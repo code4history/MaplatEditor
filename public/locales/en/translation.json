@@ -642,6 +642,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Supplement point placed on hull edge {{edge}}",
     "tin_supplement_promote": "Make it a GCP",
     "tin_supplement_list_title": "Supplement points",
+    "viewpoint_mode_label": "Viewpoint conversion mode",
+    "viewpoint_mode_grid": "Grid",
+    "viewpoint_mode_constant": "Fixed for the whole map",
+    "viewpoint_mode_help": "How the direction and scale are derived when switching maps. “Grid” uses a value for each location. “Fixed for the whole map” uses one value for the entire map, so the direction and scale do not change as you move. Adopting a CRS replaces this choice with the recommended value.",
     "tin_supplement_toggle": "Use supplement points"
   },
   "mapupload": {

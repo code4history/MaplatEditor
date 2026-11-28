@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Ergänzungspunkt auf der Hüllkante {{edge}}",
     "tin_supplement_promote": "Zum GCP machen",
     "tin_supplement_list_title": "Ergänzungspunkte",
+    "viewpoint_mode_label": "Modus der Ansichtsumrechnung",
+    "viewpoint_mode_grid": "Raster",
+    "viewpoint_mode_constant": "Für die ganze Karte fest",
+    "viewpoint_mode_help": "So werden Ausrichtung und Maßstab beim Wechseln der Karte ermittelt. „Raster“ verwendet für jeden Ort einen eigenen Wert. „Für die ganze Karte fest“ verwendet einen Wert für die gesamte Karte, sodass sich Ausrichtung und Maßstab beim Verschieben nicht ändern. Wird ein CRS übernommen, ersetzt der empfohlene Wert diese Auswahl.",
     "tin_supplement_toggle": "Ergänzungspunkte verwenden"
   },
   "mapupload": {

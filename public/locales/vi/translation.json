@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Điểm bổ sung đặt trên cạnh bao lồi {{edge}}",
     "tin_supplement_promote": "Chuyển thành GCP",
     "tin_supplement_list_title": "Các điểm bổ sung",
+    "viewpoint_mode_label": "Chế độ chuyển đổi khung nhìn",
+    "viewpoint_mode_grid": "Lưới",
+    "viewpoint_mode_constant": "Cố định cho toàn bản đồ",
+    "viewpoint_mode_help": "Cách xác định hướng và tỷ lệ khi chuyển bản đồ. “Lưới” dùng giá trị riêng cho từng vị trí. “Cố định cho toàn bản đồ” dùng một giá trị cho toàn bản đồ nên hướng và tỷ lệ không đổi khi di chuyển. Khi áp dụng một CRS, lựa chọn này được thay bằng giá trị đề xuất.",
     "tin_supplement_toggle": "Dùng điểm bổ sung"
   },
   "mapupload": {

@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Titik pelengkap yang dipasang di sisi cangkang cembung {{edge}}",
     "tin_supplement_promote": "Jadikan GCP",
     "tin_supplement_list_title": "Titik-titik pelengkap",
+    "viewpoint_mode_label": "Mode konversi tampilan",
+    "viewpoint_mode_grid": "Kisi",
+    "viewpoint_mode_constant": "Tetap untuk seluruh peta",
+    "viewpoint_mode_help": "Cara menentukan arah dan skala saat berpindah peta. “Kisi” memakai nilai untuk tiap lokasi. “Tetap untuk seluruh peta” memakai satu nilai untuk seluruh peta, sehingga arah dan skala tidak berubah saat digeser. Mengadopsi CRS akan mengganti pilihan ini dengan nilai yang direkomendasikan.",
     "tin_supplement_toggle": "Gunakan titik pelengkap"
   },
   "mapupload": {

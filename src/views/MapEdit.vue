@@ -117,6 +117,7 @@ import CrsEstimationPanel from '../components/mapedit/CrsEstimationPanel.vue';
 import { GeoJSON } from 'ol/format';
 import { edgeSplit } from '../utils/edgeSplitMath';
 import { isAllowedDeliveryUrl } from '../utils/ipClassify';
+import { effectiveViewpointMode, isViewpointMode } from '../utils/viewpointMode';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
 import { localizeTitle } from '../utils/langResource';
@@ -3772,6 +3773,22 @@ function selectSupplementPairs(enabled: boolean, event?: Event) {
     if (!applied && input instanceof HTMLInputElement) input.checked = !enabled;
 }
 
+/**
+ * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
+ * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
+ */
+const viewpointModeSelected = computed(() => effectiveViewpointMode(mapData.value.viewpointMode));
+
+function selectViewpointMode(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    if (documentEditsBlocked.value || !isViewpointMode(select.value)) {
+        // 反映しないときは、ブラウザが切り替えた見た目を文書の値へ戻す。
+        select.value = viewpointModeSelected.value;
+        return;
+    }
+    mapData.value.viewpointMode = select.value;
+}
+
 // 対象の層 ID はモデルが固定し、成功・失敗の両方で世代と現存性を照合する。
 // updateTin は文書の編集ではない。読み込み直後（W2 の履歴の抑止中）にも計算を依頼する必要があるので、
 // 履歴の復元の抑止は見ない。採用中・保存中は requestTin も自分で断る。
@@ -6551,9 +6568,21 @@ const goBack = async () => {
                                  </div>
                              </div>
 
-                             <!-- Column 3: 補完点の地図ごとの切り替え（MaplatEditor#321。map JSON 最上位の
-                                  supplementPairs: false。全層に同じ値） -->
+                             <!-- Column 3: 地図全体の項目。視点の変換モード（MaplatEditor#335。map JSON 最上位の
+                                  viewpointMode。推定を経ない地図でも選べる）と、補完点の地図ごとの切り替え
+                                  （MaplatEditor#321。map JSON 最上位の supplementPairs: false。全層に同じ値） -->
                              <div class="col-md-2">
+                                 <div class="d-flex flex-column mb-1">
+                                     <span class="d-flex align-items-center gap-1 mb-1">
+                                         <label class="fw-bold" for="viewpointModeSelect">{{ t("mapedit.viewpoint_mode_label") }}</label>
+                                         <ContextHelp :text="t('mapedit.viewpoint_mode_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.viewpoint_mode_label') })" />
+                                     </span>
+                                     <select class="form-select form-select-sm" id="viewpointModeSelect" data-testid="map-viewpoint-mode"
+                                             :value="viewpointModeSelected" :disabled="documentEditsBlocked" @change="selectViewpointMode($event)">
+                                         <option value="grid">{{ t("mapedit.viewpoint_mode_grid") }}</option>
+                                         <option value="constant">{{ t("mapedit.viewpoint_mode_constant") }}</option>
+                                     </select>
+                                 </div>
                                  <div class="form-check form-check-inline m-0">
                                      <input class="form-check-input" type="checkbox" id="supplementPairsToggle" data-testid="map-supplement-toggle"
                                             :checked="supplementPairsEnabled" :disabled="documentEditsBlocked"

@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Punto complementario colocado en el borde de la envolvente convexa {{edge}}",
     "tin_supplement_promote": "Convertir en GCP",
     "tin_supplement_list_title": "Puntos complementarios",
+    "viewpoint_mode_label": "Modo de conversión de la vista",
+    "viewpoint_mode_grid": "Cuadrícula",
+    "viewpoint_mode_constant": "Fijo para todo el mapa",
+    "viewpoint_mode_help": "Cómo se obtienen la orientación y la escala al cambiar de mapa. «Cuadrícula» usa un valor para cada lugar. «Fijo para todo el mapa» usa un único valor para todo el mapa, por lo que la orientación y la escala no cambian al desplazarse. Al adoptar un CRS, esta opción se sustituye por el valor recomendado.",
     "tin_supplement_toggle": "Usar puntos complementarios"
   },
   "mapupload": {

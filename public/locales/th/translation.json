@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "จุดเติมเต็มที่วางบนขอบของเปลือกนูน {{edge}}",
     "tin_supplement_promote": "เปลี่ยนเป็น GCP",
     "tin_supplement_list_title": "รายการจุดเติมเต็ม",
+    "viewpoint_mode_label": "โหมดการแปลงมุมมอง",
+    "viewpoint_mode_grid": "กริด",
+    "viewpoint_mode_constant": "คงที่ทั้งแผนที่",
+    "viewpoint_mode_help": "วิธีหาทิศทางและมาตราส่วนเมื่อสลับแผนที่ “กริด” ใช้ค่าของแต่ละตำแหน่ง “คงที่ทั้งแผนที่” ใช้ค่าเดียวกับแผนที่ทั้งแผ่น ทิศทางและมาตราส่วนจึงไม่เปลี่ยนเมื่อเลื่อนไปมา เมื่อนำ CRS มาใช้ ตัวเลือกนี้จะถูกแทนที่ด้วยค่าที่แนะนำ",
     "tin_supplement_toggle": "ใช้จุดเติมเต็ม"
   },
   "mapupload": {

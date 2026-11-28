@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "凸包の辺 {{edge}} に置いた補完点",
     "tin_supplement_promote": "対応点にする",
     "tin_supplement_list_title": "補完点の一覧",
+    "viewpoint_mode_label": "視点の変換モード",
+    "viewpoint_mode_grid": "グリッド",
+    "viewpoint_mode_constant": "地図全体で固定",
+    "viewpoint_mode_help": "地図を切り替えるときの、向きと縮尺の求め方です。「グリッド」は場所ごとの値を使います。「地図全体で固定」は地図全体で 1 つの値を使うので、移動しても向きと縮尺は変わりません。CRS を採用すると、推奨の値に置き換わります。",
     "tin_supplement_toggle": "補完点を使う"
   },
   "mapupload": {

@@ -662,6 +662,10 @@
     "tin_supplement_reason_hull_edge_no_anchor": "补全点，置于凸包边 {{edge}}",
     "tin_supplement_promote": "转为控制点",
     "tin_supplement_list_title": "补全点列表",
+    "viewpoint_mode_label": "视点转换模式",
+    "viewpoint_mode_grid": "网格",
+    "viewpoint_mode_constant": "整张地图固定",
+    "viewpoint_mode_help": "切换地图时确定方向和比例尺的方式。“网格”按位置分别取值。“整张地图固定”对整张地图使用同一个值，因此移动时方向和比例尺不会改变。采用 CRS 后，此选项会替换为推荐值。",
     "tin_supplement_toggle": "使用补全点"
   },
   "mapupload": {
