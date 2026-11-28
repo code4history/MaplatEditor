@@ -118,6 +118,7 @@ import { GeoJSON } from 'ol/format';
 import { edgeSplit } from '../utils/edgeSplitMath';
 import { isAllowedDeliveryUrl } from '../utils/ipClassify';
 import { effectiveViewpointMode, isViewpointMode } from '../utils/viewpointMode';
+import { recommendedViewpointModeFor } from '../utils/viewpointTransform';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
 import { localizeTitle } from '../utils/langResource';
@@ -1029,6 +1030,11 @@ function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins
         },
         buildTin: buildTinForLayerRequest,
         prepareAdoption: prepareCrsAdoption,
+        // 採用した構成に推奨する視点の変換モードで上書きする（MaplatEditor#335）。「推奨のまま採用」も「この変換の形を採用」も
+        // ここを通る。B から C へ自動で降格したときは、降格した後の三角網で推奨を出す。反映は採用と同じ 1 件の履歴になる
+        onAdoptionApplied: ({ layer, tin }) => {
+            mapData.value.viewpointMode = recommendedViewpointModeFor(layer, tin);
+        },
         // 三角網の差分更新（設定 incrementalEdits）: 局所更新で済ませた層は、編集が止まって 1 秒後と保存の前に清書する
         finalize: ({ layer, layerId, isCurrent }) => finalizeIncrementalLayer(layer, layerId, isCurrent),
         needsFinalize: (layerId) => incrementalOrigins.has(layerId),

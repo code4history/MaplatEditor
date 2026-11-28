@@ -94,6 +94,11 @@ export interface LayerTransformDependencies<Tin, Diagnostics, Selection> {
     finalize?(request: LayerFinalizeRequest): TinBuildResult<Tin, Diagnostics> | Promise<TinBuildResult<Tin, Diagnostics>>;
     /** 層の今の三角網が、清書を要するか。無ければ、`finalize` があるときは常に要る */
     needsFinalize?(layerId: string): boolean;
+    /**
+     * 採用の結果を層へ入れた（履歴を抑止している間で、履歴を記録する前）。層の変換の状態に入らない
+     * 地図の項目（視点の変換モード。MaplatEditor#335）を、同じ 1 件の履歴に乗せる。`layer` と `tin` は採用後のもの
+     */
+    onAdoptionApplied?(applied: { layer: TransformLayer; tin: Tin | 'worldFile' }): void;
     /** 清書の結果を文書へ入れた（`needsFinalize` が偽になる） */
     onFinalized?(layerId: string): void;
     /** 層が文書から無くなった（削除・履歴の復元で）。層に付いた計算の状態を捨てるのに使う */
@@ -454,6 +459,7 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
                 const volatile = new Map(state.value.volatile);
                 volatile.set(layerId, { status: 'ready', ...result });
                 replaceDocument(next, volatile);
+                dependencies.onAdoptionApplied?.({ layer: copyDocument(layer), tin: result.tin });
             });
             if (!stillActive()) return { status: 'cancelled' };
             if (!adoption.applied) return { status: 'failed', error: new Error('採用結果が反映されませんでした') };

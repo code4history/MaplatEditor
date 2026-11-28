@@ -57,6 +57,7 @@
     "test:e2e:j6-t5": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/j6-t5-crs-estimation.spec.ts",
     "smoke:j6-t4-crs-reproject": "node --experimental-strip-types scripts/j6-t4-crs-reproject-smoke.mjs",
     "smoke:viewpoint-mode-roundtrip": "node scripts/viewpoint-mode-roundtrip-smoke.mjs",
+    "smoke:viewpoint-mode-editor": "node --experimental-strip-types scripts/viewpoint-mode-editor-smoke.mjs",
     "smoke:pois-format-guard": "node scripts/pois-format-guard-smoke.mjs",
     "smoke:revisioned-save": "node scripts/revisioned-save-smoke.mjs",
     "smoke:poi-edit-session": "node scripts/poi-edit-session-smoke.mjs",
