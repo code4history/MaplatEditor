@@ -1,8 +1,10 @@
-// 視点の変換モード（MaplatEditor#335）: 推奨の計算、採用の上書き（推奨のまま採用・この変換の形を採用・
-// B→C の降格・Undo 1 回）、画面の配線（選択欄・採用の差し込み）を確かめる。Electron は起こさない。
+// 視点の変換モードとホーム位置（MaplatEditor#335）: 推奨の計算、採用の上書き（推奨のまま採用・この変換の形を
+// 採用・B→C の降格・Undo 1 回）、層 0 を指定した Transform でのホーム位置の往復、視点の変換の作り置きの鮮度、
+// 画面の配線（選択欄・採用の差し込み・旧い自前の 5 点計算の撤去）を確かめる。Electron は起こさない。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { MapTransform, xy2SysCoord } from '@maplat/transform';
 import { buildEditorLayerTin } from '../src/services/editorComputeBackend.ts';
 import { updateTin } from '../src/workers/tinComputeWorker.ts';
 import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
@@ -13,7 +15,10 @@ import { adoptRecommendedPlan, manualSelection } from '../src/utils/crsEstimatio
 import { transformLayerFromDocument } from '../src/utils/layerTransformIntent.ts';
 import { crsToMercator } from '../src/utils/crsProjection.ts';
 import { effectiveViewpointMode, isViewpointMode } from '../src/utils/viewpointMode.ts';
-import { recommendedViewpointModeFor, viewpointLayerSurface } from '../src/utils/viewpointTransform.ts';
+import {
+  createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
+  recommendedViewpointModeFor, viewpointLayerSurface,
+} from '../src/utils/viewpointTransform.ts';
 
 const source = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
 const planeVi = {
@@ -25,6 +30,7 @@ const utm33 = {
   proj4: '+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs',
 };
 const WH = [1000, 800];
+const MAXXY = 1024;
 const buildOptions = { strictMode: 'strict', vertexMode: 'plain' };
 const pixels = [[100, 100], [900, 120], [880, 700], [120, 680], [500, 400], [300, 250], [700, 560]];
 
@@ -231,6 +237,117 @@ test('採用: 失敗と中止では視点の変換モードを変えない', asy
   assert.equal(stack.snapshot().history.length, 1);
 });
 
+// ---- ホーム位置 ----
+
+const sizes = [[1200, 800], [300, 900], [640, 480], [1920, 1080], [41, 37]];
+const close = (actual, expected, tolerance, label) => assert.ok(Math.abs(actual - expected) <= tolerance,
+  `${label}: ${actual} と ${expected} の差が ${tolerance} を超える`);
+
+test('ホーム位置: strict の地図は、画面の大きさが違っても同じ値に戻る（Plan A・B・C・旧 V2、固定とグリッド）', async () => {
+  for (const [setup, warp] of [['A', 0], ['B', 0], ['B', 25], ['C', 25], ['legacyV2', 25]]) {
+    const layer = layerOf(setup, { warp });
+    const tin = setup === 'A' ? 'worldFile' : await buildTin(layer);
+    if (setup !== 'A') assert.equal(tin.strict_status, 'strict', `${setup} は strict`);
+    for (const mode of ['grid', 'constant']) {
+      const map = createHomeViewpointTransform(layer, tin, mode, MAXXY);
+      assert.ok(map, `${setup} ${mode}`);
+      assert.equal(map.layerCount, 1, '層 0 だけで計算する');
+      assert.equal(map.maxxy, MAXXY);
+      assert.equal(map.viewpointMode, mode);
+      for (const [pixel, zoom] of [[[430, 360], 3.3], [[700, 520], 5], [[210, 600], 1.7]]) {
+        const view = { center: xy2SysCoord(pixel, MAXXY), zoom };
+        const home = homeFromImageView(map, view, sizes[0]);
+        assert.ok(home);
+        // 設定のときの画面の大きさによらない
+        for (const size of sizes) {
+          const other = homeFromImageView(map, view, size);
+          close(other.zoom, home.zoom, 5e-6, `${setup} ${mode} zoom（設定の大きさ ${size}）`);
+          other.center.forEach((value, i) => close(value, home.center[i], 1e-6, '中心（設定の大きさ）'));
+        }
+        // 表示 → 設定を、大きさを変えながら繰り返しても同じ値に戻る
+        let current = home;
+        for (let round = 0; round < sizes.length; round += 1) {
+          const shown = imageViewFromHome(map, current, sizes[round]);
+          assert.ok(shown);
+          close(shown.zoom, view.zoom, 5e-6, `${setup} ${mode} 表示の zoom`);
+          shown.center.forEach((value, i) => close(value, view.center[i], 1e-2, '表示の中心（sysCoord）'));
+          current = homeFromImageView(map, shown, sizes[(round + 1) % sizes.length]);
+        }
+        close(current.zoom, home.zoom, 3e-5, `${setup} ${mode} 往復後の zoom`);
+        current.center.forEach((value, i) => close(value, home.center[i], 1e-5, '往復後の中心'));
+      }
+    }
+  }
+});
+
+test('ホーム位置: 表示の座標の基準は、表示しているタイルの源にそろえる', () => {
+  // 画像の大きさから決まる基準（1024）と違う基準の源でも、同じ画素の表示は同じホーム位置になる
+  const layer = layerOf('A');
+  const homes = [1024, 4096].map((maxxy) => {
+    const map = createHomeViewpointTransform(layer, 'worldFile', 'grid', maxxy);
+    assert.equal(map.maxxy, maxxy);
+    // 表示の zoom は基準が 4 倍なら 2 段大きい
+    return homeFromImageView(map, { center: xy2SysCoord([430, 360], maxxy), zoom: 3 + Math.log2(maxxy / 1024) }, sizes[0]);
+  });
+  close(homes[1].zoom, homes[0].zoom, 5e-6, 'zoom');
+  homes[1].center.forEach((value, i) => close(value, homes[0].center[i], 1e-5, '中心'));
+});
+
+test('ホーム位置: 画面が大きさを持たなくても有限の値になり、loose の地図も有限の値で戻る', async () => {
+  const layer = layerOf('C', { warp: 25 });
+  const map = createHomeViewpointTransform(layer, await buildTin(layer), 'grid', MAXXY);
+  const view = { center: xy2SysCoord([400, 400], MAXXY), zoom: 3 };
+  for (const size of [undefined, [0, 0], [3, 500]]) {
+    const home = homeFromImageView(map, view, size);
+    assert.ok(home && Number.isFinite(home.zoom));
+    assert.ok(imageViewFromHome(map, home, size));
+  }
+  const loose = { ...layerOf('legacyV2', { warp: 300 }), buildOptions: { strictMode: 'loose', vertexMode: 'plain' } };
+  const looseTin = await buildTin(loose);
+  assert.equal(looseTin.strict_status, 'loose');
+  const looseMap = createHomeViewpointTransform(loose, looseTin, 'grid', MAXXY);
+  const home = homeFromImageView(looseMap, view, sizes[0]);
+  const shown = imageViewFromHome(looseMap, home, sizes[1]);
+  assert.ok(home && shown && [...shown.center, shown.zoom, shown.rotation].every(Number.isFinite));
+  assert.equal(createHomeViewpointTransform(layer, 'tooLessGcps', 'grid', MAXXY), undefined);
+});
+
+test('ホーム位置: 表示の回転は、Transform の層 0 の視点の変換が返す向き', () => {
+  // 45 度回した図
+  const c = Math.SQRT2;
+  const layer = { ...layerOf('A'), intent: { setup: 'A', crs: planeVi, worldFile: { xScale: c, xSkew: c, xOrigin: 0, ySkew: c, yScale: -c, yOrigin: 0 } } };
+  const map = createHomeViewpointTransform(layer, 'worldFile', 'grid', MAXXY);
+  const merc = map.getSurfaceTransform(0).transform([500, 400], false, true);
+  const shown = imageViewFromHome(map, { center: merc, zoom: 14 }, sizes[0]);
+  close(Math.abs(shown.rotation), Math.PI / 4, 0.05, '向き');
+  const direct = map.mercs2Viewpoint(MapTransform.mercViewpoint2Mercs(merc, 14, 0, sizes[0]), sizes[0], 0);
+  assert.deepEqual(shown, direct);
+});
+
+test('作り置き: 世代・清書の済み・視点の変換モード・三角網・地図の開き直し・表示の基準がそろう間だけ使い回す', () => {
+  const cache = createViewpointTransformCache();
+  let built = 0;
+  const create = () => ({ built: ++built });
+  const base = { model: {}, editGeneration: 1, finalized: [true, true], viewpointMode: 'grid', tin: {}, maxxy: 1024 };
+  const first = cache.get(base, create);
+  assert.equal(cache.get({ ...base, finalized: [true, true] }, create), first);
+  assert.equal(built, 1);
+  let current = base;
+  for (const change of [
+    { editGeneration: 2 }, { finalized: [true, false] }, { viewpointMode: 'constant' }, { tin: {} },
+    { model: {} }, { maxxy: 2048 },
+  ]) {
+    current = { ...current, ...change };
+    const before = built;
+    cache.get(current, create);
+    cache.get(current, create);
+    assert.equal(built, before + 1, JSON.stringify(Object.keys(change)));
+  }
+  current = { ...current, editGeneration: 9 };
+  assert.equal(cache.get(current, () => undefined), undefined);
+  assert.ok(cache.get(current, create), '作れなかった結果は持たない');
+});
+
 // ---- 画面の配線 ----
 
 test('静的: 選択欄は GCP のフッターバーに常にあり、mapData の値を読み書きする', async () => {
@@ -260,4 +377,21 @@ test('静的: 採用は差し込みで推奨を書き、2 つの採用ボタン�
   const panel = await source('src/components/mapedit/CrsEstimationPanel.vue');
   assert.match(panel, /@click="recommendedPlan && emit\('adopt', recommendedPlan\.selection\)"/);
   assert.match(panel, /@click="manual && emit\('adopt', manual\)"/);
+});
+
+test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 点計算は無い', async () => {
+  const mapEdit = await source('src/views/MapEdit.vue');
+  for (const gone of ['xys2Size', 'size2Xys', 'MERC_CROSSMATRIX', 'Math.acos', 'viewpoint2SysCoords']) {
+    assert.equal(mapEdit.includes(gone), false, `${gone} が残っている`);
+  }
+  const show = mapEdit.match(/const showHomePosition = [\s\S]*?\n\};/)?.[0] ?? '';
+  const set = mapEdit.match(/const setHomeIllst = [\s\S]*?\n\};/)?.[0] ?? '';
+  assert.match(show, /imageViewFromHome\(map, \{ center: merc, zoom \}, mercMap\.getSize\(\)\)/);
+  assert.match(show, /mercView\.setRotation\(-view\.rotation\)/);
+  assert.match(set, /homeFromImageView\(map, view, size\)/);
+  for (const body of [show, set]) assert.match(body, /settleHomeTin\(\)/, '作り直しと清書を待つ');
+  const util = await source('src/utils/viewpointTransform.ts');
+  assert.match(util, /map\.viewpoint2Mercs\(\{[^}]*\}, size, 0\)/);
+  assert.match(util, /map\.mercs2Viewpoint\([^;]*, size, 0\)/);
+  assert.match(mapEdit, /finalized: layerIds\.value\.map\(\(layerId\) => !incrementalOrigins\.has\(layerId\)\)/);
 });

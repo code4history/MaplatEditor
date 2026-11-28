@@ -118,7 +118,10 @@ import { GeoJSON } from 'ol/format';
 import { edgeSplit } from '../utils/edgeSplitMath';
 import { isAllowedDeliveryUrl } from '../utils/ipClassify';
 import { effectiveViewpointMode, isViewpointMode } from '../utils/viewpointMode';
-import { recommendedViewpointModeFor } from '../utils/viewpointTransform';
+import {
+    createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
+    recommendedViewpointModeFor,
+} from '../utils/viewpointTransform';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
 import { localizeTitle } from '../utils/langResource';
@@ -149,13 +152,6 @@ const route = useRoute();
 
 // 旧実装 mapedit.js と同じ定数
 const MERC_MAX = 20037508.342789244;
-const MERC_CROSSMATRIX = [
-    [0.0, 0.0],
-    [0.0, 1.0],
-    [1.0, 0.0],
-    [0.0, -1.0],
-    [-1.0, 0.0]
-];
 
 // 保存済みslug (基盤設定など旧slugキーのIPCが参照する)。表示中のslug編集値は mapData.mapID
 const mapID = ref('');
@@ -1920,6 +1916,7 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         crsAdoptionDiagnostic,
         layerLoadDiagnostics,
         adoptCrsEstimation,
+        showHomePosition: () => showHomePosition(),
         createCrsPreviewRasterSource,
         saveMapAfterConfirm: () => saveMapAfterConfirm(),
         baseMapFilterRegion,
@@ -2516,80 +2513,58 @@ const enableSetHomeIllst = computed(() =>
 // 旧実装 map.js L.416-418: homePosition が未設定の場合のみ
 const enableSetHomeMerc = computed(() => !homePosition.value);
 
-// 旧実装 mapedit.js L.124-160: 地図座標5地点情報から地図サイズ情報（中心座標、ズーム、回転）を得る
-function xys2Size(xys: number[][], size: number[]): [number[], number, number] {
-    const center = xys[0];
-    const nesw = xys.slice(1, 5);
-    const neswDelta = nesw.map((val) => [val[0] - center[0], val[1] - center[1]]);
-    const normal = [[0.0, 1.0], [1.0, 0.0], [0.0, -1.0], [-1.0, 0.0]];
-    let abss = 0, cosx = 0, sinx = 0;
-    for (let i = 0; i < 4; i++) {
-        const delta = neswDelta[i];
-        const norm = normal[i];
-        const abs = Math.sqrt(Math.pow(delta[0], 2) + Math.pow(delta[1], 2));
-        abss += abs;
-        const outer = delta[0] * norm[1] - delta[1] * norm[0];
-        const inner = Math.acos((delta[0] * norm[0] + delta[1] * norm[1]) / abs);
-        const theta = outer > 0.0 ? -1.0 * inner : inner;
-        cosx += Math.cos(theta);
-        sinx += Math.sin(theta);
-    }
-    const scale = abss / 4.0;
-    const omega = Math.atan2(sinx, cosx);
-    const radius = Math.floor(Math.min(size[0], size[1]) / 4);
-    const zoom = Math.log((radius * MERC_MAX) / 128 / scale) / Math.log(2);
-    return [center, zoom, omega];
+// ---- ホーム位置（視点の変換。MaplatEditor#335） ----
+// 層 0（主図）を指定した MaplatTransform の視点の変換で求める。作り置きは、編集の世代・清書の済み・視点の変換モード・
+// 主図の三角網がすべて同じ間だけ使い回す（編集のたびには作らない）。
+const homeViewpointTransforms = createViewpointTransformCache();
+
+/** 主図の三角網が、いま保存してよい形でそろっているか（作り直しの途中・清書の前ではないか）。 */
+function homeTinSettled(): boolean {
+    return layerTransformState.value.getTinState('main')?.status !== 'stale' && !incrementalOrigins.has('main');
 }
 
-// 旧実装 mapedit.js L.355-364: 座標行列を theta ラジアン回転する
-function rotateMatrix(xys: number[][], theta: number): number[][] {
-    return xys.map(([x, y]) => [
-        x * Math.cos(theta) - y * Math.sin(theta),
-        x * Math.sin(theta) + y * Math.cos(theta)
-    ]);
+/** 主図の三角網の作り直しと清書を待つ。待つ間に地図を開き直したら false。 */
+async function settleHomeTin(): Promise<boolean> {
+    const model = layerTransformState.value;
+    // 作り直しの途中なら、その依頼の完了を待つ（同じ世代の依頼は 1 つにまとまる）
+    if (model.getTinState('main')?.status === 'stale') await model.requestTin('main');
+    if (incrementalOrigins.has('main')) await model.finalizeLayer('main');
+    return !isUnmounted && layerTransformState.value === model && homeTinSettled();
 }
 
-// 旧実装 mapedit.js L.162-165: zoom レベルに対応するメルカトル半径を返す
-function getRadius(size: number[], zoom: number): number {
-    const radius = Math.floor(Math.min(size[0], size[1]) / 4);
-    return (radius * MERC_MAX) / 128 / Math.pow(2, zoom);
-}
-
-// 旧実装 mapedit.js L.167-177: メルカトル中心・zoom・回転から5地点座標配列を返す
-// 戻り値: [center, N, E, S, W, [mapWidth, mapHeight]]
-function size2Xys(center: number[], zoom: number, rotate: number): number[][] {
-    const size = mercMap.getSize() as number[];
-    const radius = getRadius(size, zoom);
-    const crossDelta = rotateMatrix(MERC_CROSSMATRIX, rotate);
-    const cross = crossDelta.map(([dx, dy]) => [
-        dx * radius + center[0],
-        dy * radius + center[1]
-    ]);
-    cross.push(size);
-    return cross;
+function homeViewpointTransform() {
+    const model = layerTransformState.value;
+    const state = model.getTinState('main');
+    if (state?.status !== 'ready' || !homeTinSettled()) return undefined;
+    const viewpointMode = viewpointModeSelected.value;
+    const maxxy = Number(illstSource?._maxxy) || undefined;
+    return homeViewpointTransforms.get({
+        model, editGeneration: model.editGeneration.value,
+        finalized: layerIds.value.map((layerId) => !incrementalOrigins.has(layerId)),
+        viewpointMode, tin: state.tin, maxxy,
+    }, () => createHomeViewpointTransform(model.capture()[0], state.tin, viewpointMode, maxxy));
 }
 
 // 旧実装 mapedit.js L.366-392: ホームポジションの位置へ両地図のビューを移動する
-const showHomePosition = () => {
+const showHomePosition = async () => {
     if (!homePosition.value || !mercMap) return;
     const mercView = mercMap.getView();
     const merc = transform(homePosition.value, 'EPSG:4326', 'EPSG:3857');
+    const zoom = mercZoom.value ?? 14;
     mercView.setCenter(merc);
-    mercView.setZoom(mercZoom.value ?? 14);
+    mercView.setZoom(zoom);
 
     if ((worldFileSurfaceAt(0) || errorStatus.value === 'strict' || errorStatus.value === 'loose') && illstSource && illstMap) {
-        // mercMap の5地点を主図の CRS を経て illstMap 座標に逆変換する
-        const mercSize = size2Xys(merc, mercZoom.value ?? 14, 0);
-        const wh = mercSize[5];
-        const mercPoints = mercSize.slice(0, 5);
-        const pixels = mercPoints.map((coord) => transformMercatorToXy(coord, 0));
-        if (pixels.some((xy) => xy === false)) return;
-        const centerZoom = xys2Size((pixels as number[][]).map((xy) => illstSource.xy2SysCoord(xy)), wh);
+        if (!homeTinSettled() && !await settleHomeTin()) return;
+        const map = homeViewpointTransform();
+        if (!map) return;
+        const view = imageViewFromHome(map, { center: merc, zoom }, mercMap.getSize());
+        if (!view) return;
         const illstView = illstMap.getView();
-        illstView.setCenter(centerZoom[0]);
-        illstView.setZoom(centerZoom[1]);
+        illstView.setCenter(view.center);
+        illstView.setZoom(view.zoom);
         illstView.setRotation(0);
-        mercView.setRotation(-centerZoom[2]);
+        mercView.setRotation(-view.rotation);
     }
 };
 
@@ -2604,28 +2579,26 @@ const removeHomePosition = () => {
 };
 
 // 旧実装 mapedit.js L.1423-1441: イラストマップの現在表示領域をホームポジションとして設定
-const setHomeIllst = () => {
+const setHomeIllst = async () => {
     if (documentEditsBlocked.value) return;
     if (!illstMap || !illstSource || (!worldFileSurfaceAt(0) && (!tinObjects.value[0] || typeof tinObjects.value[0] === 'string'))) return;
-    const view = illstMap.getView();
-    const illstCenter = view.getCenter();
-    const illstZoom = view.getZoom();
+    // 押したときの表示を使う（三角網を待つ間に画面を動かしても変えない）
+    const illstView = illstMap.getView();
+    const view = { center: illstView.getCenter() as number[], zoom: illstView.getZoom() as number };
+    const size = illstMap.getSize() as number[] | undefined;
+    if (!homeTinSettled()) {
+        if (!await settleHomeTin() || documentEditsBlocked.value) return;
+    }
+    const map = homeViewpointTransform();
+    if (!map) return;
+    const home = homeFromImageView(map, view, size);
+    if (!home) return;
 
-    // illstSource.viewpoint2SysCoords([center, zoom, rotate]) → [5地点の座標配列, [width, height]]
-    const [illstSize, wh] = illstSource.viewpoint2SysCoords([illstCenter, illstZoom, 0]);
-
-    const mercSize = illstSize.map((coords: number[]) => {
-        const xy = illstSource.sysCoord2Xy(coords);
-        return transformXyToMercator(xy, 0);
-    });
-    if (mercSize.some((point: number[] | false) => point === false)) return;
-
-    const sizeArray = xys2Size(mercSize, wh);
-    const longlat = transform(sizeArray[0], 'EPSG:3857', 'EPSG:4326');
+    const longlat = transform(home.center, 'EPSG:3857', 'EPSG:4326');
     homePosition.value = longlat;
     mapData.value.homePosition = cloneDeep(longlat);
-    mercZoom.value = sizeArray[1];
-    mapData.value.mercZoom = sizeArray[1];
+    mercZoom.value = home.zoom;
+    mapData.value.mercZoom = home.zoom;
     gcpsToMarkers();
 };
 
