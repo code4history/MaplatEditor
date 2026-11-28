@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "Zu übernehmendes CRS: {{crs}} / Aufbau: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score nahe am Schwellenwert; {{setup}} wird übernommen",
     "crs_adopted_notice": "{{crs}} · {{setup}} übernommen",
+    "crs_adopted_viewpoint_mode": "Modus der Ansichtsumrechnung geändert in „{{mode}}“",
     "crs_preview_heading": "Visueller Vergleich",
     "crs_compare_original": "Ausgangszustand",
     "crs_preview_opacity": "Deckkraft",

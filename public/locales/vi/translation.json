@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "CRS sẽ áp dụng: {{crs}} / dạng biến đổi: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score gần ngưỡng; áp dụng {{setup}}",
     "crs_adopted_notice": "Đã áp dụng {{crs}} · {{setup}}",
+    "crs_adopted_viewpoint_mode": "Đã đổi chế độ chuyển đổi khung nhìn thành “{{mode}}”",
     "crs_preview_heading": "So sánh trực quan",
     "crs_compare_original": "Trạng thái ban đầu",
     "crs_preview_opacity": "Độ mờ đục",

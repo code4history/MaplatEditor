@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "채택할 CRS: {{crs}} / 변환 형태: {{setup}}",
     "crs_adopt_recommended_borderline_note": "score가 경계값 부근이어서 {{setup}}을 채택합니다",
     "crs_adopted_notice": "{{crs}} · {{setup}} 채택",
+    "crs_adopted_viewpoint_mode": "시점 변환 모드를 “{{mode}}”(으)로 변경했습니다",
     "crs_preview_heading": "눈으로 비교",
     "crs_compare_original": "원래 상태",
     "crs_preview_opacity": "불투명도",

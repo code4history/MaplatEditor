@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "CRS ที่จะนำมาใช้: {{crs}} / รูปแบบการแปลง: {{setup}}",
     "crs_adopt_recommended_borderline_note": "score ใกล้ค่าเกณฑ์ จึงนำ {{setup}} มาใช้",
     "crs_adopted_notice": "นำ {{crs}} · {{setup}} มาใช้แล้ว",
+    "crs_adopted_viewpoint_mode": "เปลี่ยนโหมดการแปลงมุมมองเป็น “{{mode}}” แล้ว",
     "crs_preview_heading": "เปรียบเทียบด้วยสายตา",
     "crs_compare_original": "สถานะเดิม",
     "crs_preview_opacity": "ความทึบ",

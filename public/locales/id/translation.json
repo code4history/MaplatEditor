@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "CRS yang akan diadopsi: {{crs}} / bentuk transformasi: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Skor mendekati ambang; mengadopsi {{setup}}",
     "crs_adopted_notice": "Mengadopsi {{crs}} · {{setup}}",
+    "crs_adopted_viewpoint_mode": "Mode konversi tampilan diubah menjadi “{{mode}}”",
     "crs_preview_heading": "Perbandingan visual",
     "crs_compare_original": "Kondisi awal",
     "crs_preview_opacity": "Opasitas",

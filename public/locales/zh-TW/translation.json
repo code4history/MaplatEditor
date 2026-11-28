@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "將採用的 CRS：{{crs}}／轉換形式：{{setup}}",
     "crs_adopt_recommended_borderline_note": "score 接近閾值，採用 {{setup}}",
     "crs_adopted_notice": "已採用 {{crs}} · {{setup}}",
+    "crs_adopted_viewpoint_mode": "視點轉換模式已改為「{{mode}}」",
     "crs_preview_heading": "外觀比較",
     "crs_compare_original": "原始狀態",
     "crs_preview_opacity": "不透明度",

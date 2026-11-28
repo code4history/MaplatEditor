@@ -335,6 +335,8 @@ async function store2HistMap_internal(
   keys.forEach(key => {
     if (store[key] !== undefined) ret[key] = store[key];
   });
+  // 視点の変換モード（MaplatEditor#335）は 2 つの値だけを通す（coreLogic では ret は store の写し）
+  if (!isViewpointMode(ret.viewpointMode)) Reflect.deleteProperty(ret, "viewpointMode");
   if ((store as any)["imageExtention"] || store.imageExtension)
     ret.imageExtension = store.imageExtension || (store as any)["imageExtention"];
 
@@ -438,6 +440,8 @@ export async function histMap2Store(
     if (key === "worldFile" || key === "tinEnabled" || (key === "delivery" && !deliveryAllowed)) return;
     if (histmap[key] !== undefined) ret[key] = histmap[key];
   });
+  // 視点の変換モード（MaplatEditor#335）は 2 つの値だけを書く
+  if (!isViewpointMode(ret.viewpointMode)) Reflect.deleteProperty(ret, "viewpointMode");
   if ((histmap as any)["imageExtention"] || (histmap as any)["imageExtension"])
     ret["imageExtension"] = (histmap as any)["imageExtension"] || (histmap as any)["imageExtention"];
   // 補完点の地図ごとの切り替え（MaplatEditor#321）は false のときだけ書く（true などは書かない）

@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "CRS que se adoptará: {{crs}} / forma de transformación: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score cerca del umbral; se adopta {{setup}}",
     "crs_adopted_notice": "Se adoptó {{crs}} · {{setup}}",
+    "crs_adopted_viewpoint_mode": "El modo de conversión de la vista cambió a «{{mode}}»",
     "crs_preview_heading": "Comparación visual",
     "crs_compare_original": "Estado original",
     "crs_preview_opacity": "Opacidad",

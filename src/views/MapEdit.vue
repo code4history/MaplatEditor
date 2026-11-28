@@ -117,10 +117,12 @@ import CrsEstimationPanel from '../components/mapedit/CrsEstimationPanel.vue';
 import { GeoJSON } from 'ol/format';
 import { edgeSplit } from '../utils/edgeSplitMath';
 import { isAllowedDeliveryUrl } from '../utils/ipClassify';
-import { effectiveViewpointMode, isViewpointMode } from '../utils/viewpointMode';
+import {
+    effectiveViewpointMode, isViewpointMode, writeViewpointModeSelection, type ViewpointMode,
+} from '../utils/viewpointMode';
 import {
     createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
-    recommendedViewpointModeFor,
+    recommendedViewpointModeForMap,
 } from '../utils/viewpointTransform';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
@@ -1026,10 +1028,11 @@ function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins
         },
         buildTin: buildTinForLayerRequest,
         prepareAdoption: prepareCrsAdoption,
-        // 採用した構成に推奨する視点の変換モードで上書きする（MaplatEditor#335）。「推奨のまま採用」も「この変換の形を採用」も
-        // ここを通る。B から C へ自動で降格したときは、降格した後の三角網で推奨を出す。反映は採用と同じ 1 件の履歴になる
-        onAdoptionApplied: ({ layer, tin }) => {
-            mapData.value.viewpointMode = recommendedViewpointModeFor(layer, tin);
+        // 地図全体に推奨する視点の変換モードで上書きする（MaplatEditor#335）。どの層で採用しても全層の推奨を出し直し、
+        // 1 層でもグリッドならグリッド。「推奨のまま採用」も「この変換の形を採用」もここを通る。B から C へ自動で
+        // 降格したときは、降格した後の三角網で推奨を出す。反映は採用と同じ 1 件の履歴になる
+        onAdoptionApplied: (layers) => {
+            mapData.value.viewpointMode = recommendedViewpointModeForMap(layers);
         },
         // 三角網の差分更新（設定 incrementalEdits）: 局所更新で済ませた層は、編集が止まって 1 秒後と保存の前に清書する
         finalize: ({ layer, layerId, isCurrent }) => finalizeIncrementalLayer(layer, layerId, isCurrent),
@@ -1085,7 +1088,8 @@ const layerLoadDiagnostics = ref<Record<string, unknown>[]>([]);
 const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
-const crsAdoptedNotice = ref<{ crs: string; setupKey: string } | null>(null);
+// changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
+const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode } | null>(null);
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1160,6 +1164,16 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
                 setup: t(crsAdoptedNotice.value.setupKey),
             }),
         });
+        const changed = crsAdoptedNotice.value.changedViewpointMode;
+        if (changed) {
+            items.push({
+                key: 'crs-adopted-viewpoint',
+                severity: 'success',
+                message: t('mapedit.crs_adopted_viewpoint_mode', {
+                    mode: t(changed === 'constant' ? 'mapedit.viewpoint_mode_constant' : 'mapedit.viewpoint_mode_grid'),
+                }),
+            });
+        }
     }
     const diagnostic = crsAdoptionDiagnostic.value;
     if (diagnostic) {
@@ -1458,6 +1472,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
     crsAdoptedNotice.value = null;
     commitPendingBeforeNavigate();
     const targetLayerId = layerIds.value[currentEditingLayer.value];
+    const viewpointModeBefore = viewpointModeSelected.value;
     const outcome = await layerTransformState.value.startAdoption(targetLayerId, selection);
     if (outcome.status === 'failed') {
         notifyOperation({ origin: 'crs-adoption', type: 'error', message: t('dataio.error_occurs') });
@@ -1475,6 +1490,8 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         crsAdoptedNotice.value = {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
+            ...(viewpointModeSelected.value !== viewpointModeBefore
+                ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
         if (selection.setup === 'A') {
             planAAdoptedLayerId.value = targetLayerId;
@@ -3765,7 +3782,7 @@ function selectViewpointMode(event: Event) {
         select.value = viewpointModeSelected.value;
         return;
     }
-    mapData.value.viewpointMode = select.value;
+    writeViewpointModeSelection(mapData.value, originalMapData.value, select.value);
 }
 
 // 対象の層 ID はモデルが固定し、成功・失敗の両方で世代と現存性を照合する。

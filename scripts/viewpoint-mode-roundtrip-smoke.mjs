@@ -195,6 +195,13 @@ try {
         const prepared = prepareImportedMap(input);
         assertMode(prepared, undefined, label + ' 取り込みの整形');
         assert.deepEqual(input, json(doc), label + ' 入力は変えない');
+        // 取り込みを通らない文書（手元の DB・画面からの受け渡し）でも、読込と保存の変換で知らない値を捨てる
+        const [histBad, tinsBad] = await store2HistMap(input, true);
+        assertMode(histBad, undefined, label + ' 読込');
+        assertMode((await store2HistMap4Core(input))[0], undefined, label + ' Core 向けの読込');
+        assertMode((await store2HistMap(input))[0], undefined, label + ' Transform を返す読込の経路');
+        assert.deepEqual(input, json(doc), label + ' 読込は入力を変えない');
+        assertMode(json(await histMap2Store({ ...histBad, viewpointMode: bad }, [...tinsBad])), undefined, label + ' 保存');
         const imported = await importZip(slug, doc);
         assert.ok(imported.mapData, label + ' ' + JSON.stringify(imported));
         assertMode(await SqliteDataService.findMapByRef(slug), undefined, label + ' 取り込み後の DB');
@@ -206,7 +213,7 @@ try {
       assert.ok(imported.mapData, slug + ' ' + JSON.stringify(imported));
       assertMode(await SqliteDataService.findMapByRef(slug), 'constant', slug);
     }
-    console.log('取り込み: 知らない値と副層の値を、CRS の宣言の有無に関係なく捨てる');
+    console.log('取り込み・読込・保存: 知らない値と副層の値を、CRS の宣言の有無に関係なく捨てる');
   `);
 
   await build({

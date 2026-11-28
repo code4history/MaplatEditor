@@ -1,10 +1,11 @@
 // 視点の変換モードとホーム位置（MaplatEditor#335）: 推奨の計算、採用の上書き（推奨のまま採用・この変換の形を
-// 採用・B→C の降格・Undo 1 回）、層 0 を指定した Transform でのホーム位置の往復、視点の変換の作り置きの鮮度、
+// 採用・B→C の降格・全層の推奨・Undo 1 回）、欄の選択の書き込み、採用の知らせ、層 0 を指定した Transform でのホーム位置の往復、視点の変換の作り置きの鮮度、
 // 画面の配線（選択欄・採用の差し込み・旧い自前の 5 点計算の撤去）を確かめる。Electron は起こさない。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { MapTransform, xy2SysCoord } from '@maplat/transform';
+import { MapTransform, mercs2MercViewpoint, xy2SysCoord } from '@maplat/transform';
+import { isEqual } from 'lodash-es';
 import { buildEditorLayerTin } from '../src/services/editorComputeBackend.ts';
 import { updateTin } from '../src/workers/tinComputeWorker.ts';
 import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
@@ -14,10 +15,10 @@ import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
 import { adoptRecommendedPlan, manualSelection } from '../src/utils/crsEstimationPanel.ts';
 import { transformLayerFromDocument } from '../src/utils/layerTransformIntent.ts';
 import { crsToMercator } from '../src/utils/crsProjection.ts';
-import { effectiveViewpointMode, isViewpointMode } from '../src/utils/viewpointMode.ts';
+import { effectiveViewpointMode, isViewpointMode, writeViewpointModeSelection } from '../src/utils/viewpointMode.ts';
 import {
   createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
-  recommendedViewpointModeFor, viewpointLayerSurface,
+  recommendedViewpointModeFor, recommendedViewpointModeForMap, viewpointLayerSurface,
 } from '../src/utils/viewpointTransform.ts';
 
 const source = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -116,11 +117,12 @@ test('推奨: Plan A でも編集中の GCP を渡し、GCP の凸包の内側�
 // ---- 採用の上書き ----
 
 /** MapEdit と同じ配線（抑止の中で反映・差し込み → 抑止を解いて 1 件記録）で、層の状態と地図の値をつなぐ。 */
-function adoptionHarness(layer, viewpointMode) {
+function adoptionHarness(layers, viewpointMode, { initialTins, unfinalized } = {}) {
   const document = viewpointMode === undefined ? {} : { viewpointMode };
   const suppression = useHistorySuppression();
-  const capture = (layers) => structuredClone({ layers, document });
-  const stack = new UndoStack(capture([layer]));
+  const capture = (snapshot) => structuredClone({ layers: snapshot, document });
+  const initial = [layers].flat();
+  const stack = new UndoStack(capture(initial));
   const applied = [];
   const navigate = (direction) => {
     if (!(direction === 'undo' ? stack.canUndo() : stack.canRedo())) return undefined;
@@ -130,20 +132,24 @@ function adoptionHarness(layer, viewpointMode) {
     Object.assign(document, state.document);
     return state.layers;
   };
-  const model = useLayerTransformState([layer], {
+  const model = useLayerTransformState(initial, {
     history: {
-      commit: (layers) => { suppression.cancelPendingSnapshot(); stack.push(capture(layers)); },
+      commit: (snapshot) => { suppression.cancelPendingSnapshot(); stack.push(capture(snapshot)); },
       undo: () => navigate('undo'),
       redo: () => navigate('redo'),
       withoutHistoryAsync: (apply) => suppression.withoutHistoryAsync('adopt-crs', apply),
     },
-    buildTin: (request) => buildEditorLayerTin(request, 0, updateTin),
+    buildTin: (request) => buildEditorLayerTin(request, initial.findIndex((l) => l.layerId === request.layerId), updateTin),
     prepareAdoption: prepareCrsAdoption,
-    onAdoptionApplied: (result) => {
-      applied.push({ ...result, suppressed: suppression.suppressed.value, historyLength: stack.snapshot().history.length });
-      document.viewpointMode = recommendedViewpointModeFor(result.layer, result.tin);
+    ...(unfinalized ? {
+      finalize: () => { throw new Error('この試験では清書しない'); },
+      needsFinalize: (layerId) => unfinalized.includes(layerId),
+    } : {}),
+    onAdoptionApplied: (adopted) => {
+      applied.push({ layers: adopted, suppressed: suppression.suppressed.value, historyLength: stack.snapshot().history.length });
+      document.viewpointMode = recommendedViewpointModeForMap(adopted);
     },
-  });
+  }, initialTins);
   return { model, stack, document, applied };
 }
 
@@ -218,10 +224,10 @@ test('採用: B が C へ自動で降格したときは、降格した後の C �
   const { model, document, applied } = adoptionHarness(layer, 'constant');
   assert.equal((await model.startAdoption('main', recommended)).status, 'adopted');
   assert.equal(model.getTinState('main').diagnostics.fallbackReason, fixture.expectedAdoption.fallbackReason);
-  const compiled = applied[0].tin.getCompiled();
+  const compiled = applied[0].layers[0].tin.getCompiled();
   assert.equal(compiled.outerTransform, 'extrapolate', '推奨の材料は降格した後の三角網');
   assert.equal(compiled.worldFile, undefined);
-  assert.equal(document.viewpointMode, recommendedViewpointModeFor(model.capture()[0], applied[0].tin));
+  assert.equal(document.viewpointMode, recommendedViewpointModeFor(model.capture()[0], applied[0].layers[0].tin));
 });
 
 test('採用: 失敗と中止では視点の変換モードを変えない', async () => {
@@ -235,6 +241,120 @@ test('採用: 失敗と中止では視点の変換モードを変えない', asy
   assert.equal(document.viewpointMode, 'constant');
   assert.equal(applied.length, 0);
   assert.equal(stack.snapshot().history.length, 1);
+});
+
+// ---- 全層の推奨（§10.3） ----
+
+const subBounds = [[0, 0], [WH[0], 0], [WH[0], WH[1]], [0, WH[1]]];
+const mainLayer = (warp = 0) => layerOf('C', { warp });
+const subLayer = (warp = 0) => ({ ...layerOf('C', { warp }), layerId: 'sub:1', bounds: subBounds });
+
+async function seededTins(...layers) {
+  const entries = [];
+  for (const [index, layer] of layers.entries()) {
+    const built = await buildEditorLayerTin(
+      { layer, layerId: layer.layerId, kind: 'edit', reqGen: 0, isCurrent: () => true }, index, updateTin);
+    entries.push([layer.layerId, built]);
+  }
+  return new Map(entries);
+}
+
+/** 層の今の GCP（平面直角 VI 系）をそのまま基準にした、Plan A の採用の選択。 */
+const planASelection = (layer) => manualSelection({
+  coreCompatible: true, crs: planeVi, worldFile: planeWorldFile,
+  gcpsNew: layer.gcps.map(([pixel, geo]) => ({ pixel: [...pixel], geo: [...geo] })),
+}, 'A');
+
+async function adoptTwoLayers({ mainWarp = 0, subWarp = 0, target, before, ...options }) {
+  const layers = [mainLayer(mainWarp), subLayer(subWarp)];
+  const initialTins = options.initialTins ?? await seededTins(...layers);
+  const harness = adoptionHarness(structuredClone(layers), before, { ...options, initialTins });
+  const adopted = layers.find((layer) => layer.layerId === target);
+  assert.deepEqual(await harness.model.startAdoption(target, planASelection(adopted)), { status: 'adopted' });
+  return { ...harness, layers };
+}
+
+test('全層の推奨: 1 層でもグリッド（計算できない層を含む）ならグリッドで、全層が固定のときだけ固定', async () => {
+  const flat = { layer: layerOf('A'), tin: 'worldFile' };
+  // 副層の三角網は、主図と並べて層の番号 1 で組む（番号 0 は主図の組み方になる）
+  const subWith = async (warp) => ({
+    layer: subLayer(warp), tin: (await seededTins(mainLayer(), subLayer(warp))).get('sub:1').tin,
+  });
+  const bent = await subWith(220);
+  const uniformSub = await subWith(0);
+  assert.equal(recommendedViewpointModeFor(uniformSub.layer, uniformSub.tin), 'constant', '一様な副層');
+  assert.equal(recommendedViewpointModeFor(bent.layer, bent.tin), 'grid', '歪んだ副層');
+  assert.equal(recommendedViewpointModeForMap([flat, uniformSub]), 'constant');
+  assert.equal(recommendedViewpointModeForMap([flat, bent]), 'grid');
+  assert.equal(recommendedViewpointModeForMap([bent, flat]), 'grid');
+  assert.equal(recommendedViewpointModeForMap([flat, { ...uniformSub, tin: undefined }]), 'grid');
+  assert.equal(recommendedViewpointModeForMap([flat, { ...uniformSub, tin: 'tooLessGcps' }]), 'grid');
+  assert.equal(recommendedViewpointModeForMap([]), 'grid');
+});
+
+test('採用: 歪んだ主図のある地図は、一様な副層を採用してもグリッドのまま。Undo 1 回で戻る', async () => {
+  for (const before of ['grid', 'constant', undefined]) {
+    const { model, document, applied, stack, layers } = await adoptTwoLayers({ mainWarp: 220, target: 'sub:1', before });
+    assert.equal(recommendedViewpointModeFor(model.capture()[1], 'worldFile'), 'constant', '採用した副層だけなら固定');
+    assert.equal(document.viewpointMode, 'grid', `前の値 ${before}`);
+    assert.deepEqual(applied[0].layers.map(({ layer }) => layer.layerId), ['main', 'sub:1']);
+    assert.deepEqual(applied[0].layers.map(({ layer }) => layer.intent.setup), ['C', 'A'], '採用後の全層');
+    assert.equal(applied[0].layers[1].tin, 'worldFile');
+    assert.equal(applied[0].suppressed, true);
+    assert.equal(stack.snapshot().history.length, 2);
+    assert.equal(model.undo().restored, true);
+    assert.equal(document.viewpointMode, before);
+    assert.deepEqual(model.capture(), layers);
+    assert.equal(stack.canUndo(), false);
+  }
+});
+
+test('採用: 主図も副層も一様なら固定。ほかの層は今の構成で判定する', async () => {
+  const uniform = await adoptTwoLayers({ target: 'sub:1', before: 'grid' });
+  assert.equal(uniform.document.viewpointMode, 'constant');
+  assert.equal(uniform.model.undo().restored, true);
+  assert.equal(uniform.document.viewpointMode, 'grid');
+  assert.equal(uniform.stack.canUndo(), false);
+  // 主図を採用しても、歪んだ副層があればグリッド
+  const bentSub = await adoptTwoLayers({ subWarp: 220, target: 'main', before: 'constant' });
+  assert.equal(bentSub.document.viewpointMode, 'grid');
+  assert.equal((await adoptTwoLayers({ target: 'main', before: 'grid' })).document.viewpointMode, 'constant');
+});
+
+test('採用: ほかの層の推奨を計算できないとき（未生成・清書の前）はグリッド', async () => {
+  const mainOnly = await seededTins(mainLayer());
+  const missing = await adoptTwoLayers({ target: 'main', before: 'constant', initialTins: mainOnly });
+  assert.equal(missing.applied[0].layers[1].tin, undefined);
+  assert.equal(missing.document.viewpointMode, 'grid', '三角網の無い層');
+  const unfinished = await adoptTwoLayers({ target: 'main', before: 'constant', unfinalized: ['sub:1'] });
+  assert.equal(unfinished.applied[0].layers[1].tin, undefined);
+  assert.equal(unfinished.document.viewpointMode, 'grid', '清書の前の層');
+  // 採用した層は全部組んだ結果なので、清書の印が残っていても使う
+  const adoptedMarked = await adoptTwoLayers({ target: 'main', before: 'grid', unfinalized: ['main'] });
+  assert.equal(adoptedMarked.document.viewpointMode, 'constant');
+});
+
+// ---- 欄で選んだ値の書き込み ----
+
+test('欄の選択: 保存済みの値が無い地図でグリッドを選んでも鍵を書かず、未保存にならない', () => {
+  for (const [saved, picks, expected] of [
+    [{}, ['grid'], undefined],
+    [{}, ['constant'], 'constant'],
+    [{}, ['constant', 'grid'], undefined],
+    [{ viewpointMode: 'grid' }, ['constant', 'grid'], 'grid'],
+    [{ viewpointMode: 'constant' }, ['grid'], 'grid'],
+  ]) {
+    const document = structuredClone(saved);
+    for (const pick of picks) writeViewpointModeSelection(document, saved, pick);
+    assert.equal(document.viewpointMode, expected, `${JSON.stringify(saved)} ${picks}`);
+    assert.equal(Object.hasOwn(document, 'viewpointMode'), expected !== undefined);
+  }
+  // 画面の履歴は、変わらない状態を積まない（isDirty は履歴の位置で決まる）
+  const document = {};
+  const stack = new UndoStack(structuredClone(document));
+  writeViewpointModeSelection(document, {}, 'grid');
+  if (!isEqual(stack.current(), document)) stack.push(structuredClone(document));
+  assert.equal(stack.isDirty(), false);
 });
 
 // ---- ホーム位置 ----
@@ -312,16 +432,27 @@ test('ホーム位置: 画面が大きさを持たなくても有限の値にな
   assert.equal(createHomeViewpointTransform(layer, 'tooLessGcps', 'grid', MAXXY), undefined);
 });
 
-test('ホーム位置: 表示の回転は、Transform の層 0 の視点の変換が返す向き', () => {
-  // 45 度回した図
-  const c = Math.SQRT2;
-  const layer = { ...layerOf('A'), intent: { setup: 'A', crs: planeVi, worldFile: { xScale: c, xSkew: c, xOrigin: 0, ySkew: c, yScale: -c, yOrigin: 0 } } };
-  const map = createHomeViewpointTransform(layer, 'worldFile', 'grid', MAXXY);
-  const merc = map.getSurfaceTransform(0).transform([500, 400], false, true);
-  const shown = imageViewFromHome(map, { center: merc, zoom: 14 }, sizes[0]);
-  close(Math.abs(shown.rotation), Math.PI / 4, 0.05, '向き');
-  const direct = map.mercs2Viewpoint(MapTransform.mercViewpoint2Mercs(merc, 14, 0, sizes[0]), sizes[0], 0);
-  assert.deepEqual(shown, direct);
+test('ホーム位置: 25 度回した図の、表示と設定の回転の向き（符号）', () => {
+  // 画像の上が、北から反時計回りに 25 度（西寄り）を向く図
+  const angle = 25 * Math.PI / 180;
+  const [cos, sin] = [2 * Math.cos(angle), 2 * Math.sin(angle)];
+  const layer = { ...layerOf('A'), intent: { setup: 'A', crs: planeVi, worldFile: {
+    xScale: cos, xSkew: sin, xOrigin: 1000, ySkew: sin, yScale: -cos, yOrigin: -2000,
+  } } };
+  for (const mode of ['grid', 'constant']) {
+    const map = createHomeViewpointTransform(layer, 'worldFile', mode, MAXXY);
+    // 表示: Web メルカトルを北上にしたときの古地図の回転は -25 度（画面は Web メルカトルへ +25 度を設定する）
+    const merc = map.getSurfaceTransform(0).transform([500, 400], false, true);
+    const shown = imageViewFromHome(map, { center: merc, zoom: 14 }, sizes[0]);
+    close(shown.rotation, -angle, 0.005, `${mode} 表示の回転`);
+    const direct = map.mercs2Viewpoint(MapTransform.mercViewpoint2Mercs(merc, 14, 0, sizes[0]), sizes[0], 0);
+    assert.deepEqual(shown, direct);
+    // 設定: 古地図を回転 0 にした表示に当たる Web メルカトルの回転は +25 度
+    const view = { center: xy2SysCoord([500, 400], MAXXY), zoom: 3, rotation: 0 };
+    const set = mercs2MercViewpoint(map.viewpoint2Mercs(view, sizes[0], 0), sizes[0]);
+    close(set.rotation, angle, 0.005, `${mode} 設定の回転`);
+    assert.deepEqual(homeFromImageView(map, view, sizes[0]), { center: set.center, zoom: set.zoom });
+  }
 });
 
 test('作り置き: 世代・清書の済み・視点の変換モード・三角網・地図の開き直し・表示の基準がそろう間だけ使い回す', () => {
@@ -361,7 +492,8 @@ test('静的: 選択欄は GCP のフッターバーに常にあり、mapData �
   assert.match(mapEdit, /const viewpointModeSelected = computed\(\(\) => effectiveViewpointMode\(mapData\.value\.viewpointMode\)\);/);
   const handler = mapEdit.match(/function selectViewpointMode[\s\S]*?\n\}\n/)?.[0] ?? '';
   assert.match(handler, /documentEditsBlocked\.value \|\| !isViewpointMode\(select\.value\)/);
-  assert.match(handler, /mapData\.value\.viewpointMode = select\.value;/);
+  assert.match(handler, /writeViewpointModeSelection\(mapData\.value, originalMapData\.value, select\.value\);/);
+  assert.doesNotMatch(handler, /mapData\.value\.viewpointMode =/);
   // 履歴・下書き・isDirty・保存は、mapData を丸ごと扱う既存の経路に乗る
   assert.match(mapEdit, /const WATCHED_FIELDS = \[\s*'mapData'/);
   assert.match(mapEdit, /mapData\.value = cloneDeep\(state\.mapData\);/);
@@ -372,11 +504,26 @@ test('静的: 選択欄は GCP のフッターバーに常にあり、mapData �
 
 test('静的: 採用は差し込みで推奨を書き、2 つの採用ボタンは同じ経路を通る', async () => {
   const mapEdit = await source('src/views/MapEdit.vue');
-  assert.match(mapEdit, /onAdoptionApplied: \(\{ layer, tin \}\) => \{\s*mapData\.value\.viewpointMode = recommendedViewpointModeFor\(layer, tin\);\s*\},/);
+  assert.match(mapEdit, /onAdoptionApplied: \(layers\) => \{\s*mapData\.value\.viewpointMode = recommendedViewpointModeForMap\(layers\);\s*\},/);
   assert.match(mapEdit, /@adopt="adoptCrsEstimation"/);
   const panel = await source('src/components/mapedit/CrsEstimationPanel.vue');
   assert.match(panel, /@click="recommendedPlan && emit\('adopt', recommendedPlan\.selection\)"/);
   assert.match(panel, /@click="manual && emit\('adopt', manual\)"/);
+});
+
+test('静的: 採用の知らせは、モードが変わったときだけ変わった後の値を 1 行出す（11 言語）', async () => {
+  const mapEdit = await source('src/views/MapEdit.vue');
+  assert.match(mapEdit, /const viewpointModeBefore = viewpointModeSelected\.value;\s*const outcome = await layerTransformState\.value\.startAdoption\(/);
+  assert.match(mapEdit, /\.\.\.\(viewpointModeSelected\.value !== viewpointModeBefore\s*\? \{ changedViewpointMode: viewpointModeSelected\.value \} : \{\}\),/);
+  const items = mapEdit.match(/const changed = crsAdoptedNotice\.value\.changedViewpointMode;[\s\S]*?\n {8}\}\n/)?.[0] ?? '';
+  assert.match(items, /if \(changed\) \{/);
+  assert.match(items, /t\('mapedit\.crs_adopted_viewpoint_mode',/);
+  assert.match(items, /changed === 'constant' \? 'mapedit\.viewpoint_mode_constant' : 'mapedit\.viewpoint_mode_grid'/);
+  for (const lang of ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW']) {
+    const message = JSON.parse(await source(`public/locales/${lang}/translation.json`)).mapedit.crs_adopted_viewpoint_mode;
+    assert.match(message ?? '', /\{\{mode\}\}/, lang);
+    assert.equal(message.includes('\n'), false, `${lang}: 1 行`);
+  }
 });
 
 test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 点計算は無い', async () => {

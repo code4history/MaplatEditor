@@ -15,3 +15,14 @@ export function isViewpointMode(value: unknown): value is ViewpointMode {
 export function effectiveViewpointMode(value: unknown): ViewpointMode {
   return value === 'constant' ? 'constant' : 'grid';
 }
+
+/**
+ * 欄で選んだ値を地図へ書く。保存済みの地図に値が無いときにグリッドを選んだ場合は、鍵を書かない
+ * （省略はグリッドと同じ扱いなので、開いただけ・選び直しただけの地図を変えない）。
+ */
+export function writeViewpointModeSelection(
+  document: { viewpointMode?: ViewpointMode }, saved: { viewpointMode?: unknown }, selected: ViewpointMode,
+): void {
+  if (selected === 'grid' && saved.viewpointMode === undefined) delete document.viewpointMode;
+  else document.viewpointMode = selected;
+}

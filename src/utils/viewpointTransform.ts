@@ -61,6 +61,18 @@ export function recommendedViewpointModeFor(layer: TransformLayer, tin: unknown)
 }
 
 /**
+ * 地図全体に推奨する視点の変換モード（設計書 §10.3）。モードは地図に 1 つで全層に効くので、全層の推奨を出し、
+ * 全層が固定のときだけ固定にする。1 層でもグリッド（推奨を計算できない層を含む）ならグリッド。
+ */
+export function recommendedViewpointModeForMap(
+  layers: readonly { layer: TransformLayer; tin: unknown }[],
+): ViewpointMode {
+  const allConstant = layers.length > 0
+    && layers.every(({ layer, tin }) => recommendedViewpointModeFor(layer, tin) === 'constant');
+  return allConstant ? 'constant' : 'grid';
+}
+
+/**
  * ホーム位置の計算に使う、主図（層 0）だけを持つ視点の変換。作れないときは undefined。
  * `maxxy` は古地図の表示の座標（sysCoord）の基準で、表示しているタイルの源の値にそろえる。
  */

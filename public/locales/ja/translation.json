@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "採用する CRS：{{crs}}／変換の形：{{setup}}",
     "crs_adopt_recommended_borderline_note": "適合スコアが境界値付近のため、{{setup}} を採ります",
     "crs_adopted_notice": "{{crs}}・{{setup}} を採用しました",
+    "crs_adopted_viewpoint_mode": "視点の変換モードを「{{mode}}」に変えました",
     "crs_preview_heading": "見た目の比較",
     "crs_compare_original": "元の状態",
     "crs_preview_opacity": "不透明度",

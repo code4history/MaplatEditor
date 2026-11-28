@@ -96,9 +96,10 @@ export interface LayerTransformDependencies<Tin, Diagnostics, Selection> {
     needsFinalize?(layerId: string): boolean;
     /**
      * 採用の結果を層へ入れた（履歴を抑止している間で、履歴を記録する前）。層の変換の状態に入らない
-     * 地図の項目（視点の変換モード。MaplatEditor#335）を、同じ 1 件の履歴に乗せる。`layer` と `tin` は採用後のもの
+     * 地図の項目（視点の変換モード。MaplatEditor#335）を、同じ 1 件の履歴に乗せる。`layers` は採用後の全層。
+     * `tin` は今の構成の保存してよい三角網で、作り直しの途中・失敗・未生成・清書の前の層は undefined
      */
-    onAdoptionApplied?(applied: { layer: TransformLayer; tin: Tin | 'worldFile' }): void;
+    onAdoptionApplied?(layers: readonly { layer: TransformLayer; tin: Tin | 'worldFile' | undefined }[]): void;
     /** 清書の結果を文書へ入れた（`needsFinalize` が偽になる） */
     onFinalized?(layerId: string): void;
     /** 層が文書から無くなった（削除・履歴の復元で）。層に付いた計算の状態を捨てるのに使う */
@@ -459,7 +460,16 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
                 const volatile = new Map(state.value.volatile);
                 volatile.set(layerId, { status: 'ready', ...result });
                 replaceDocument(next, volatile);
-                dependencies.onAdoptionApplied?.({ layer: copyDocument(layer), tin: result.tin });
+                dependencies.onAdoptionApplied?.(next.map((entry) => {
+                    const current = volatile.get(entry.layerId);
+                    // 採用した層は採用で全部組んだ三角網。ほかの層の、局所更新のままの三角網は使わない
+                    const unfinished = entry.layerId !== layerId && dependencies.finalize !== undefined
+                        && (dependencies.needsFinalize?.(entry.layerId) ?? true);
+                    return {
+                        layer: copyDocument(entry),
+                        tin: current?.status === 'ready' && !unfinished ? current.tin : undefined,
+                    };
+                }));
             });
             if (!stillActive()) return { status: 'cancelled' };
             if (!adoption.applied) return { status: 'failed', error: new Error('採用結果が反映されませんでした') };

@@ -634,6 +634,7 @@
     "crs_adopt_recommended_target": "CRS à adopter : {{crs}} / forme de transformation : {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score près du seuil ; {{setup}} est adopté",
     "crs_adopted_notice": "{{crs}} · {{setup}} adopté",
+    "crs_adopted_viewpoint_mode": "Mode de conversion de la vue remplacé par « {{mode}} »",
     "crs_preview_heading": "Comparaison visuelle",
     "crs_compare_original": "État d'origine",
     "crs_preview_opacity": "Opacité",
