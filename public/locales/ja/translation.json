@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "採用すると、視点の変換モードの欄で選んでいた値は置き換わります。",
     "crs_viewpoint_recommend_failed": "推奨を計算できなかったので、「{{gridMode}}」にします。",
     "crs_viewpoint_recommend_blocked": "このレイヤだけなら「{{constantMode}}」にできますが、ほかのレイヤが「{{gridMode}}」を推奨するので、地図全体は「{{gridMode}}」になります。",
+    "crs_viewpoint_recommend_calculating": "視点の変換モードの推奨を計算しています…",
     "crs_preview_heading": "見た目の比較",
     "crs_compare_original": "元の状態",
     "crs_preview_opacity": "不透明度",

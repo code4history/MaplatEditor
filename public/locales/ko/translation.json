@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "채택하면 시점 변환 모드 칸에서 선택했던 값이 바뀝니다.",
     "crs_viewpoint_recommend_failed": "추천을 계산할 수 없어 “{{gridMode}}”(으)로 합니다.",
     "crs_viewpoint_recommend_blocked": "이 레이어만이라면 “{{constantMode}}”(으)로 할 수 있지만, 다른 레이어가 “{{gridMode}}”을(를) 추천하므로 지도 전체는 “{{gridMode}}”이(가) 됩니다.",
+    "crs_viewpoint_recommend_calculating": "추천 시점 변환 모드를 계산하는 중…",
     "crs_preview_heading": "눈으로 비교",
     "crs_compare_original": "원래 상태",
     "crs_preview_opacity": "불투명도",

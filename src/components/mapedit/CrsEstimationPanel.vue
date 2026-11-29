@@ -159,7 +159,7 @@
           <div v-if="recommendedRecommendationText" class="small" data-testid="crs-recommended-viewpoint-recommendation">
             <div>{{ recommendedRecommendationText.headline }}</div>
             <div v-if="recommendedRecommendationText.note">{{ recommendedRecommendationText.note }}</div>
-            <div class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
+            <div v-if="!recommendedRecommendationText.calculating" class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
           </div>
 
           <DiagnosticFeedback
@@ -216,7 +216,7 @@
           <div v-if="manualRecommendationText" class="small" data-testid="crs-manual-viewpoint-recommendation">
             <div>{{ manualRecommendationText.headline }}</div>
             <div v-if="manualRecommendationText.note">{{ manualRecommendationText.note }}</div>
-            <div class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
+            <div v-if="!manualRecommendationText.calculating" class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
           </div>
         </div>
       </template>
@@ -322,7 +322,8 @@ import {
   panelViewpointRecommendation, viewpointRecommendationView, type ViewpointRecommendation,
 } from '../../utils/viewpointRecommendation';
 import {
-  buildPreviewTin, createLatestGuard, recommendationForPreviewTin, recommendationKey,
+  buildPreviewTin, createKeyMemo, createLatestGuard, otherLayersMarkKey, recommendationForPreviewTin, recommendationKey,
+  trimRecommendationCache,
   viewpointRecommendationForCandidate, type PreviewLayerContext,
 } from '../../utils/crsPreviewTin';
 import {
@@ -366,6 +367,10 @@ const props = defineProps<{
   currentSetup: string;
   /** ほかの層の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。推奨を計算するときだけ呼ぶ。MaplatEditor#335） */
   computeOtherLayerModes: () => ViewpointMode[];
+  /** ほかの層の「推奨に使ってよい三角網」の並び。清書・三角網の完成で変わる（編集の世代は進まない）。MaplatEditor#335 */
+  otherLayersMark: readonly unknown[];
+  /** 補完点の地図ごとの切り替え（採用の側の層の buildOptions.supplementPairs と同じ値） */
+  supplementPairs: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -477,26 +482,36 @@ const recommendedTarget = computed(() => (recommendedPlan.value
   : null));
 // 視点の変換モードの推奨（MaplatEditor#335・設計書 §5.3）。採用ボタンの対象（選んだ候補×形、推奨のまま採用の選択）ごとに、
 // 見た目の比較の切り替えとは別に求める。2 つの対象が同じなら、計算も表示も 1 つ。
-interface RecommendationEntry { own: ViewpointRecommendation | null; others: ViewpointMode[] }
-const recommendationCache = reactive(new Map<string, RecommendationEntry>());
-const recommendationPending = new Set<string>();
+// 覚えるのはこの層の推奨（null は三角網を作れなかった）だけ。ほかの層の推奨は、印（otherLayersMark）と世代が変わったときだけ求め直す
+const recommendationCache = reactive(new Map<string, ViewpointRecommendation | null>());
+const recommendationPending = reactive(new Set<string>());
+/** 推定の結果を反映するたびに進める。同じ候補 id でも中身が違う前の推定の推奨を、鍵から外す */
+const responseEpoch = ref(0);
+const othersMemo = createKeyMemo<ViewpointMode[]>();
+function otherModes(): ViewpointMode[] {
+  return othersMemo.get(`${props.editGeneration}|${otherLayersMarkKey(props.otherLayersMark)}`, props.computeOtherLayerModes);
+}
 
 function previewContext(): PreviewLayerContext {
   return {
     layerIndex: props.layerIndex, width: props.width, height: props.height, bounds: props.bounds,
     edges: props.edges, crs: props.crs, strictMode: props.strictMode, vertexMode: props.vertexMode,
+    supplementPairs: props.supplementPairs,
   };
 }
 function recommendationKeyFor(candidate: SelectedCrsCandidate, setup: TransformSetupKey): string {
   return recommendationKey(candidate, setup, {
     editGeneration: props.editGeneration, strictMode: props.strictMode, vertexMode: props.vertexMode,
-    layerIndex: props.layerIndex, edges: props.edges, estimateSession: estimateSessionToken.value,
+    supplementPairs: props.supplementPairs, layerIndex: props.layerIndex, edges: props.edges,
+    estimateSession: responseEpoch.value,
   });
 }
 function storeRecommendation(key: string, own: ViewpointRecommendation | undefined) {
-  // 地図全体の推奨のために、ほかの層の推奨はここ（計算するとき）だけで求める
-  recommendationCache.set(key, { own: own ?? null, others: own ? props.computeOtherLayerModes() : [] });
-  if (recommendationCache.size > 32) recommendationCache.delete(recommendationCache.keys().next().value as string);
+  // 結果が古い間・推定中は、覚え書きに書かない（推定のやり直しの前の結果を新しい鍵に入れない）
+  if (stale.value || estimating.value) return;
+  recommendationCache.set(key, own ?? null);
+  trimRecommendationCache(recommendationCache, new Set(recommendationTargets.value.map(
+    (target) => recommendationKeyFor(target.candidate, target.setup))), 32);
 }
 async function ensureRecommendation(candidate: SelectedCrsCandidate, setup: TransformSetupKey) {
   const key = recommendationKeyFor(candidate, setup);
@@ -519,14 +534,23 @@ const recommendationTargets = computed(() => {
   if (plan) targets.push({ candidate: plan.selection.selected, setup: plan.selection.setup });
   return targets;
 });
-watch([recommendationTargets, () => props.editGeneration, () => props.strictMode, () => props.vertexMode, () => props.edges],
-  () => { for (const target of recommendationTargets.value) void ensureRecommendation(target.candidate, target.setup); },
+watch([recommendationTargets, estimating, () => props.editGeneration, () => props.strictMode, () => props.vertexMode,
+  () => props.supplementPairs, () => props.edges],
+  () => {
+    if (estimating.value) return;
+    for (const target of recommendationTargets.value) void ensureRecommendation(target.candidate, target.setup);
+  },
   { immediate: true, deep: true });
 
 function recommendationTextFor(target: { candidate: SelectedCrsCandidate; setup: TransformSetupKey } | null) {
-  if (!target || stale.value) return null;
-  const entry = recommendationCache.get(recommendationKeyFor(target.candidate, target.setup));
-  const rec = entry ? panelViewpointRecommendation(entry.own ?? undefined, entry.others) : undefined;
+  if (!target || stale.value || estimating.value) return null;
+  const key = recommendationKeyFor(target.candidate, target.setup);
+  if (!recommendationCache.has(key)) {
+    return recommendationPending.has(key)
+      ? { headline: t('mapedit.crs_viewpoint_recommend_calculating'), note: null, calculating: true }
+      : null;
+  }
+  const rec = panelViewpointRecommendation(recommendationCache.get(key) ?? undefined, otherModes());
   if (!rec) return null;
   const view = viewpointRecommendationView(rec);
   const names = { mode: t(view.modeKey), constantMode: t('mapedit.viewpoint_mode_constant'), gridMode: t('mapedit.viewpoint_mode_grid') };
@@ -535,6 +559,7 @@ function recommendationTextFor(target: { candidate: SelectedCrsCandidate; setup:
       ? t('mapedit.crs_viewpoint_recommend', { ...names, ...view.detail })
       : t('mapedit.crs_viewpoint_recommend_no_stats', names),
     note: view.noteKey ? t(view.noteKey, names) : null,
+    calculating: false,
   };
 }
 const sameRecommendationTarget = computed(() => {
@@ -643,6 +668,8 @@ async function cancelEstimate() {
 function applyResponse(result: CrsEstimationResponse) {
   response.value = result;
   resultGeneration.value = props.editGeneration;
+  responseEpoch.value += 1;
+  recommendationCache.clear();
   candidateCache.clear();
   base3857Selected.value = null;
   const usableResult = usableEstimation(result);
@@ -720,7 +747,8 @@ watch([residualTable, residualScale], () => {
 const previewGuard = createLatestGuard();
 let lastPreviewGeojson: unknown = null;
 let lastPreviewRasterSpec: CrsRasterPreviewSpec | null = null;
-watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.strictMode, () => props.edges, () => props.crs], async () => {
+watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.strictMode, () => props.supplementPairs,
+  () => props.edges, () => props.crs], async () => {
   // 新しい依頼を数えるのが最初。「元のまま」へ戻したときも、走っていた B・C の結果を捨てる
   const token = previewGuard.next();
   const mode = previewMode.value;
@@ -755,6 +783,7 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
   }
   try {
     const context = previewContext();
+    const recommendationKeyAtStart = recommendationKeyFor(candidate, mode);
     const built = await buildPreviewTin(
       mode, candidate, context, (request, isCurrent) => editorComputeBackend.updateTin(request, isCurrent));
     if (!previewGuard.isCurrent(token)) return;
@@ -766,8 +795,9 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
     const geojson = previewMeshMercator({ bakw: tin.tins?.bakw, yaxisMode: tin.yaxisMode, crs: candidate.crs });
     if (!previewGuard.isCurrent(token)) return;
     // 同じ対象（候補×形）の推奨がまだ無ければ、この三角網から出す（作り直さない）
-    const key = recommendationKeyFor(candidate, mode);
-    if (!recommendationCache.has(key)) storeRecommendation(key, recommendationForPreviewTin(mode, candidate, context, tin));
+    if (!recommendationCache.has(recommendationKeyAtStart)) {
+      storeRecommendation(recommendationKeyAtStart, recommendationForPreviewTin(mode, candidate, context, tin));
+    }
     previewFallbackNotice.value = mode === 'B'
       && diagnostics?.requestedOuterTransform === 'worldFile'
       && diagnostics?.outerTransform === 'extrapolate';

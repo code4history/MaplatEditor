@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "採用後，視點轉換模式欄中原先選擇的值會被取代。",
     "crs_viewpoint_recommend_failed": "無法計算推薦，因此使用「{{gridMode}}」。",
     "crs_viewpoint_recommend_blocked": "僅此圖層可以設為「{{constantMode}}」，但其他圖層推薦「{{gridMode}}」，因此整張地圖為「{{gridMode}}」。",
+    "crs_viewpoint_recommend_calculating": "正在計算推薦的視點轉換模式…",
     "crs_preview_heading": "外觀比較",
     "crs_compare_original": "原始狀態",
     "crs_preview_opacity": "不透明度",

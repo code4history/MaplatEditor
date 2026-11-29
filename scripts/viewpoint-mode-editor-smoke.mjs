@@ -21,7 +21,8 @@ import {
   recommendedViewpointModeFor, recommendedViewpointModeForMap, viewpointLayerSurface, viewpointRecommendationFor,
 } from '../src/utils/viewpointTransform.ts';
 import {
-  candidatePreviewLayer, createLatestGuard, recommendationKey, viewpointRecommendationForCandidate,
+  buildPreviewTin, candidatePreviewLayer, createKeyMemo, createLatestGuard, otherLayersMarkKey, previewBuildOptions,
+  recommendationKey, trimRecommendationCache, viewpointRecommendationForCandidate,
 } from '../src/utils/crsPreviewTin.ts';
 import {
   combineViewpointModes, panelViewpointRecommendation, viewpointRecommendationView,
@@ -617,7 +618,7 @@ test('推定パネル: 依頼の番号は最新だけが有効（元のまま・
 });
 
 test('推定パネル: 覚え書きの鍵は、候補・形・世代・strict/vertex・対応線・層・推定の回で変わる', () => {
-  const base = { editGeneration: 1, strictMode: 'strict', vertexMode: 'plain', layerIndex: 0, edges: [], estimateSession: 0 };
+  const base = { editGeneration: 1, strictMode: 'strict', vertexMode: 'plain', supplementPairs: true, layerIndex: 0, edges: [], estimateSession: 0 };
   const key = (candidate, setup, patch = {}) => recommendationKey(candidate, setup, { ...base, ...patch });
   const reference = key({ id: 'a' }, 'B');
   assert.equal(key({ id: 'a' }, 'B'), reference);
@@ -626,6 +627,7 @@ test('推定パネル: 覚え書きの鍵は、候補・形・世代・strict/ve
     key({ id: 'a' }, 'B', { strictMode: 'loose' }), key({ id: 'a' }, 'B', { vertexMode: 'birdeye' }),
     key({ id: 'a' }, 'B', { edges: [{ illstNodes: [[0, 0]], mercNodes: [[0, 0]] }] }),
     key({ id: 'a' }, 'B', { layerIndex: 1 }), key({ id: 'a' }, 'B', { estimateSession: 1 }),
+    key({ id: 'a' }, 'B', { supplementPairs: false }),
   ]) assert.notEqual(other, reference);
 });
 
@@ -682,7 +684,7 @@ test('推定パネル: 同じ候補・形で採用した後の viewpointMode と
       const shown = await viewpointRecommendationForCandidate(setup, selected, context, updateTin);
       const { model, document } = adoptionHarness(structuredClone(layer), undefined);
       const outcome = await model.startAdoption('main', manualSelection(selected, setup));
-      if (outcome.status !== 'adopted') continue;
+      assert.equal(outcome.status, 'adopted', `${name} ${setup}: 採用できる`);
       assert.equal(
         panelViewpointRecommendation(shown, []).mode, document.viewpointMode,
         `${name} ${setup}${setup === recommended.setup ? '（推奨）' : ''}: 表示の推奨と、採用で書かれる値`);
@@ -699,6 +701,7 @@ test('三角網の選び方: 採用の差し込みと推定パネルは、ready 
   assert.match(state, /tin: tinForViewpointRecommendation\(volatile\.get\(entry\.layerId\), unfinished\),/);
   const mapEdit = await source('src/views/MapEdit.vue');
   assert.match(mapEdit, /tinForViewpointRecommendation\(model\.getTinState\(layer\.layerId\), incrementalOrigins\.has\(layer\.layerId\)\)/);
+  assert.match(mapEdit, /\.filter\(\(layer\) => layer\.layerId !== editingId\)/);
 });
 
 test('静的: 推奨は採用の 2 つのボタンのそばに出し、見た目の比較には出さない。ほかの層の推奨は計算するときだけ求める（11 言語）', async () => {
@@ -712,14 +715,21 @@ test('静的: 推奨は採用の 2 つのボタンのそばに出し、見た目
   assert.match(panel, /const token = previewGuard\.next\(\);\s*const mode = previewMode\.value;/, '依頼の番号は watch の先頭');
   assert.equal(panel.includes('resolveTinBuildOptions'), false, '三角網の作り方は crsPreviewTin.ts の 1 か所');
   assert.equal(panel.includes('editorComputeBackend.updateTin({'), false);
-  assert.match(panel, /others: own \? props\.computeOtherLayerModes\(\) : \[\]/);
+  assert.match(panel, /const recommendationCache = reactive\(new Map<string, ViewpointRecommendation \| null>\(\)\);/, '覚えるのはこの層の推奨だけ');
+  assert.match(panel, /props\.computeOtherLayerModes\);/, 'ほかの層の推奨は印と世代の鍵で出し直す');
+  assert.match(panel, /if \(stale\.value \|\| estimating\.value\) return;\s*recommendationCache\.set\(key, own \?\? null\);/);
+  assert.match(panel, /const recommendationKeyAtStart = recommendationKeyFor\(candidate, mode\);\s*const built = await buildPreviewTin\(/, '鍵は await の前');
+  assert.match(panel, /responseEpoch\.value \+= 1;\s*recommendationCache\.clear\(\);/);
+  assert.match(panel, /crs_viewpoint_recommend_calculating/);
   const mapEdit = await source('src/views/MapEdit.vue');
-  assert.match(mapEdit, /:compute-other-layer-modes="crsOtherLayerModes"/);
+  assert.match(mapEdit, /:compute-other-layer-modes="crsOtherLayerModes"\s*:other-layers-mark="crsOtherLayersMark"\s*:supplement-pairs="supplementPairsEnabled"/);
+  assert.match(mapEdit, /const incrementalOrigins = reactive\(new Set<string>\(\)\);/, '清書で印が変わる');
   const keys = ['crs_viewpoint_recommend', 'crs_viewpoint_recommend_no_stats', 'crs_viewpoint_recommend_overwrite',
     'crs_viewpoint_recommend_failed', 'crs_viewpoint_recommend_blocked'];
   for (const lang of ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW']) {
     const mapedit = JSON.parse(await source(`public/locales/${lang}/translation.json`)).mapedit;
     for (const key of keys) assert.equal(typeof mapedit[key], 'string', `${lang}.${key}`);
+    assert.equal(typeof mapedit.crs_viewpoint_recommend_calculating, 'string', `${lang}.calculating`);
     for (const param of ['mode', 'rotationDeg', 'scalePercent', 'maxRotationDeg', 'maxScalePercent', 'constantMode']) {
       assert.match(mapedit.crs_viewpoint_recommend, new RegExp(`\\{\\{${param}\\}\\}`), `${lang}: ${param}`);
     }
@@ -727,4 +737,76 @@ test('静的: 推奨は採用の 2 つのボタンのそばに出し、見た目
     assert.match(mapedit.crs_viewpoint_recommend_failed, /\{\{gridMode\}\}/, lang);
     assert.equal(/percentile|パーセンタイル|เปอร์เซ็นไทล์|標本点/i.test(mapedit.crs_viewpoint_recommend), false, lang);
   }
+});
+
+test('推定パネル: 形によって推奨が分かれる地図で、表示の推奨が採用で書かれる値と同じ（形の取り違えを検出できる）', async () => {
+  // 曲げた地図: A（ワールドファイル）は一様なので固定、C（三角網）はグリッド
+  const selected = { ...candidateOf(220), name: 'EPSG:6674', coreCompatible: true, rawWorldFile: planeWorldFile,
+    score: 0.01, rmsMeters: 1, unit: { name: 'metre', metresPerUnit: 1 }, qualityGate: 'adoptable' };
+  const layer = layerOf('legacyV2', { warp: 220 });
+  const context = { ...mainContext, crs: planeVi };
+  const shown = {};
+  const written = {};
+  for (const setup of ['A', 'C']) {
+    shown[setup] = panelViewpointRecommendation(await viewpointRecommendationForCandidate(setup, selected, context, updateTin), []).mode;
+    const { model, document } = adoptionHarness(structuredClone(layer), undefined);
+    assert.equal((await model.startAdoption('main', manualSelection(selected, setup))).status, 'adopted', setup);
+    written[setup] = document.viewpointMode;
+  }
+  assert.deepEqual(shown, written, '表示と書かれる値');
+  assert.deepEqual([shown.A, shown.C], ['constant', 'grid'], '形で分かれるデータ');
+  // 形を取り違えると食い違う（A の表示と C の採用）
+  assert.notEqual(shown.A, written.C);
+});
+
+test('推定パネル: ほかの層が未清書から清書済みになると、印が変わり、表示の推奨が採用の値と同じ「固定」に変わる', async () => {
+  const layers = [mainLayer(), subLayer()];
+  const tins = await seededTins(...layers);
+  const other = { layer: layers[1], tin: tins.get('sub:1').tin };
+  const ownRecommendation = await panelRecommendation('C');
+  const marksOf = (finalized) => [tinForViewpointRecommendation({ status: 'ready', tin: other.tin }, !finalized)];
+  const modesOf = (finalized) => [recommendedViewpointModeFor(other.layer, marksOf(finalized)[0])];
+  const before = otherLayersMarkKey(marksOf(false));
+  const after = otherLayersMarkKey(marksOf(true));
+  assert.notEqual(before, after, '清書の済みで印が変わる（編集の世代は進まない）');
+  assert.equal(otherLayersMarkKey(marksOf(true)), after, '同じ三角網なら同じ印');
+  assert.equal(panelViewpointRecommendation(ownRecommendation, modesOf(false)).mode, 'grid', '未清書は、ほかの層を計算できずグリッド');
+  const shownAfter = panelViewpointRecommendation(ownRecommendation, modesOf(true)).mode;
+  assert.equal(shownAfter, 'constant');
+  // 採用の差し込みが使う全層の規則（recommendedViewpointModeForMap）と同じ
+  assert.equal(recommendedViewpointModeForMap([
+    { layer: layerOf('C'), tin: await buildTin(layerOf('C')) }, { layer: other.layer, tin: marksOf(true)[0] },
+  ]), shownAfter);
+  // 三角網の参照が替わると、印も替わる
+  assert.notEqual(otherLayersMarkKey([{}]), otherLayersMarkKey([{}]));
+  assert.equal(otherLayersMarkKey([undefined, 'worldFile']), otherLayersMarkKey([undefined, 'worldFile']));
+});
+
+test('推定パネル: 補完点の切り替えは試しの三角網と推奨に渡り、鍵も変わる。ほかの層の推奨は印と世代の鍵が同じ間は計算し直さない', async () => {
+  assert.deepEqual(previewBuildOptions({ ...mainContext, supplementPairs: false }), { ...buildOptions, supplementPairs: false });
+  assert.equal(Object.hasOwn(previewBuildOptions(mainContext), 'supplementPairs'), false);
+  assert.equal(candidatePreviewLayer('C', candidateOf(), { ...mainContext, supplementPairs: false }).buildOptions.supplementPairs, false);
+  const seen = [];
+  const spy = async (request, ...rest) => { seen.push(request.tinOptions.supplementPairs); return updateTin(request, ...rest); };
+  for (const supplementPairs of [false, true]) {
+    assert.equal((await buildPreviewTin('C', candidateOf(), { ...mainContext, supplementPairs }, spy)).status, 'ok');
+  }
+  assert.deepEqual(seen, [false, undefined], 'false のときだけ Tin へ渡る（採用の側と同じ）');
+
+  const memo = createKeyMemo();
+  let calls = 0;
+  const compute = () => { calls += 1; return calls; };
+  assert.equal(memo.get('1|a', compute), 1);
+  assert.equal(memo.get('1|a', compute), 1);
+  assert.equal(calls, 1);
+  assert.equal(memo.get('2|a', compute), 2, '世代が変わったとき');
+  assert.equal(memo.get('2|b', compute), 3, '印が変わったとき');
+});
+
+test('推定パネル: 覚え書きの上限では、今表示している対象を残して古いものから消す', () => {
+  const cache = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 4]]);
+  trimRecommendationCache(cache, new Set(['a', 'b']), 3);
+  assert.deepEqual([...cache.keys()], ['a', 'b', 'd']);
+  trimRecommendationCache(cache, new Set(['a', 'b']), 2);
+  assert.deepEqual([...cache.keys()], ['a', 'b']);
 });

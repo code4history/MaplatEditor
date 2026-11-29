@@ -28,6 +28,16 @@ export interface PreviewLayerContext {
   crs?: CrsObject;
   strictMode: StrictMode;
   vertexMode: VertexMode;
+  /** 補完点の地図ごとの切り替え（MaplatEditor#321）。採用の側は層の buildOptions.supplementPairs を使う */
+  supplementPairs?: boolean;
+}
+
+/** 三角網を作るときの設定（試しの三角網・推奨に渡す層・採用の側の層の buildOptions と同じ項目）。 */
+export function previewBuildOptions(context: PreviewLayerContext) {
+  return {
+    strictMode: context.strictMode, vertexMode: context.vertexMode,
+    ...(context.supplementPairs === undefined ? {} : { supplementPairs: context.supplementPairs }),
+  };
 }
 
 /** 候補の座標系の対応点（画素と候補の座標の組） */
@@ -41,7 +51,7 @@ export function candidatePreviewLayer(setup: 'A' | 'B' | 'C', candidate: Selecte
     mode: setup, layerIndex: context.layerIndex, crs: candidate.crs, worldFile: candidate.worldFile as WorldFile,
     gcps: candidateGcps(candidate),
     bounds: (context.layerIndex === 0 ? [context.width, context.height] : context.bounds ?? []) as number[] | number[][],
-    buildOptions: { strictMode: context.strictMode, vertexMode: context.vertexMode },
+    buildOptions: previewBuildOptions(context),
   });
 }
 
@@ -60,9 +70,7 @@ export async function buildPreviewTin(
       ? { width: context.width, height: context.height }
       : { bounds: context.bounds }),
   };
-  const tinOptions = resolveTinBuildOptions(layerDoc, {
-    strictMode: context.strictMode, vertexMode: context.vertexMode,
-  }, setup);
+  const tinOptions = resolveTinBuildOptions(layerDoc, previewBuildOptions(context), setup);
   if (!tinOptions) return { status: 'unavailable' };
   // updateTin は内部軸の対応線を期待する（editorComputeBackend.buildEditorLayerTin と同じ経路）
   const edgesNew = previewTinEdges(context.edges, context.crs, candidate.crs, tinOptions.yaxisMode);
@@ -114,6 +122,7 @@ export interface RecommendationStamp {
   editGeneration: number;
   strictMode: StrictMode;
   vertexMode: VertexMode;
+  supplementPairs: boolean;
   layerIndex: number;
   edges: readonly EdgeSet[];
   /** 推定のやり直しで、同じ id の候補の中身が替わるのを見分ける番号 */
@@ -123,7 +132,44 @@ export interface RecommendationStamp {
 /** 推奨の覚え書きの鍵: 候補 id・形・編集の世代・strict/vertex・対応線（と層・推定の回）。 */
 export function recommendationKey(candidate: { id: string }, setup: 'A' | 'B' | 'C', stamp: RecommendationStamp): string {
   return [
-    candidate.id, setup, stamp.editGeneration, stamp.strictMode, stamp.vertexMode, stamp.layerIndex,
+    candidate.id, setup, stamp.editGeneration, stamp.strictMode, stamp.vertexMode, stamp.supplementPairs, stamp.layerIndex,
     stamp.estimateSession, JSON.stringify(stamp.edges),
   ].join('|');
+}
+
+let markSerial = 0;
+const markIds = new WeakMap<object, number>();
+/**
+ * ほかの層の「推奨に使ってよい三角網」の並びの印。三角網の参照が変わる（作り直し・清書）か、使えるかどうかが変わると、
+ * 印が変わる。清書や三角網の完成は editGeneration を進めないので、世代とは別に見る（設計書 §5.3 4.）。
+ */
+export function otherLayersMarkKey(marks: readonly unknown[]): string {
+  return marks.map((mark) => {
+    if (mark === undefined || mark === null) return '-';
+    if (typeof mark !== 'object') return `s:${String(mark)}`;
+    let id = markIds.get(mark);
+    if (id === undefined) { markSerial += 1; id = markSerial; markIds.set(mark, id); }
+    return `o:${id}`;
+  }).join(',');
+}
+
+/** 直近の 1 件だけ覚える。鍵が同じ間は計算し直さない。 */
+export function createKeyMemo<T>() {
+  let entry: { key: string; value: T } | undefined;
+  return {
+    get(key: string, compute: () => T): T {
+      if (entry?.key === key) return entry.value;
+      const value = compute();
+      entry = { key, value };
+      return value;
+    },
+  };
+}
+
+/** 覚え書きが上限を超えたら、今表示している対象（keep）以外の古いものから消す。 */
+export function trimRecommendationCache(cache: Map<string, unknown>, keep: ReadonlySet<string>, max: number): void {
+  for (const key of [...cache.keys()]) {
+    if (cache.size <= max) return;
+    if (!keep.has(key)) cache.delete(key);
+  }
 }

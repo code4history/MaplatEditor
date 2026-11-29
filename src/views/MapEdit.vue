@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import OperationNotice from "../components/editor-ui/OperationNotice.vue";
 import { useOperationNotice } from "../composables/useOperationNotice";
-import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef, reactive } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
@@ -935,7 +935,8 @@ const commitHistorySnapshot = () => {
 
 // ---- 三角網の差分更新（設定 incrementalEdits。MaplatTin#100）----
 // 局所更新の網から書き出した三角網（保存の前に清書が要るもの）を持つ層。全部組み直した結果が入ると外れる。
-const incrementalOrigins = new Set<string>();
+// 反応式にして、清書（外れる）をほかの層の推奨の印（crsOtherLayersMark）が拾えるようにする
+const incrementalOrigins = reactive(new Set<string>());
 // 編集が止まってから清書するまでの時間（設計書 §9.3 の 3）
 const INCREMENTAL_FINALIZE_IDLE_MS = 1000;
 const displaySubscriptions = new Map<string, () => void>();
@@ -1105,16 +1106,22 @@ let crsPreviewRasterToken = 0;
 const crsGcpsForEstimate = computed(() => estimateGcpsFromLayer(gcps.value, activeLayerCrs.value));
 const crsCurrentSetup = computed(() =>
     layerTransformIntents.value[layerIds.value[currentEditingLayer.value]]?.setup ?? 'legacyV2');
-// 試し表示の層以外の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。MaplatEditor#335）。
-// パネルが推奨を計算するときだけ呼ばれる（編集のたびには走らせない）。三角網は採用の差し込みと同じ規則で選ぶ
-function crsOtherLayerModes(): ViewpointMode[] {
+// 試し表示の層以外の、推奨に使ってよい三角網（採用の差し込みと同じ規則）。層ごとに、取れれば三角網・取れなければ undefined。
+// 清書や三角網の完成は編集の世代を進めないので、世代とは別の印としてパネルへ渡す（MaplatEditor#335・設計書 §5.3 4.）
+const crsOtherLayers = computed(() => {
     const model = layerTransformState.value;
     const editingId = layerIds.value[currentEditingLayer.value];
     return model.layers.value
         .filter((layer) => layer.layerId !== editingId)
-        .map((layer) => recommendedViewpointModeFor(
-            layer as TransformLayer,
-            tinForViewpointRecommendation(model.getTinState(layer.layerId), incrementalOrigins.has(layer.layerId))));
+        .map((layer) => ({
+            layer: layer as TransformLayer,
+            tin: tinForViewpointRecommendation(model.getTinState(layer.layerId), incrementalOrigins.has(layer.layerId)),
+        }));
+});
+const crsOtherLayersMark = computed(() => crsOtherLayers.value.map(({ tin }) => tin));
+// ほかの層の今の構成での推奨。パネルが、印か世代が変わったときだけ呼ぶ（編集のたびには走らせない）
+function crsOtherLayerModes(): ViewpointMode[] {
+    return crsOtherLayers.value.map(({ layer, tin }) => recommendedViewpointModeFor(layer, tin));
 }
 const crsLayerGeometry = computed(() => {
     const layer = layerDocumentAt(currentEditingLayer.value);
@@ -6442,6 +6449,8 @@ const goBack = async () => {
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
                             :compute-other-layer-modes="crsOtherLayerModes"
+                            :other-layers-mark="crsOtherLayersMark"
+                            :supplement-pairs="supplementPairsEnabled"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
                             @adopt="adoptCrsEstimation"

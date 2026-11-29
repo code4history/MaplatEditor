@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "เมื่อนำไปใช้ ค่าที่เลือกไว้ในช่องโหมดการแปลงมุมมองจะถูกแทนที่",
     "crs_viewpoint_recommend_failed": "คำนวณค่าแนะนำไม่ได้ จึงใช้ “{{gridMode}}”",
     "crs_viewpoint_recommend_blocked": "เฉพาะเลเยอร์นี้ตั้งเป็น “{{constantMode}}” ได้ แต่เลเยอร์อื่นแนะนำ “{{gridMode}}” ทั้งแผนที่จึงเป็น “{{gridMode}}”",
+    "crs_viewpoint_recommend_calculating": "กำลังคำนวณโหมดการแปลงมุมมองที่แนะนำ…",
     "crs_preview_heading": "เปรียบเทียบด้วยสายตา",
     "crs_compare_original": "สถานะเดิม",
     "crs_preview_opacity": "ความทึบ",

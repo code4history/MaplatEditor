@@ -620,6 +620,7 @@
     "crs_viewpoint_recommend_overwrite": "When you adopt it, the value chosen in the viewpoint conversion mode field is replaced.",
     "crs_viewpoint_recommend_failed": "The recommendation could not be calculated, so “{{gridMode}}” is used.",
     "crs_viewpoint_recommend_blocked": "This layer alone would allow “{{constantMode}}”, but another layer recommends “{{gridMode}}”, so the whole map uses “{{gridMode}}”.",
+    "crs_viewpoint_recommend_calculating": "Calculating the recommended viewpoint conversion mode…",
     "crs_preview_heading": "Visual comparison",
     "crs_compare_original": "Original state",
     "crs_preview_opacity": "Opacity",

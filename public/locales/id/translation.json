@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "Saat diadopsi, nilai yang dipilih di kolom mode konversi tampilan diganti.",
     "crs_viewpoint_recommend_failed": "Rekomendasi tidak dapat dihitung, sehingga “{{gridMode}}” dipakai.",
     "crs_viewpoint_recommend_blocked": "Lapisan ini saja memungkinkan “{{constantMode}}”, tetapi lapisan lain merekomendasikan “{{gridMode}}”, sehingga seluruh peta memakai “{{gridMode}}”.",
+    "crs_viewpoint_recommend_calculating": "Menghitung mode konversi tampilan yang direkomendasikan…",
     "crs_preview_heading": "Perbandingan visual",
     "crs_compare_original": "Kondisi awal",
     "crs_preview_opacity": "Opasitas",

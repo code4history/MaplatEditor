@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "Khi áp dụng, giá trị đã chọn ở ô chế độ chuyển đổi khung nhìn sẽ được thay thế.",
     "crs_viewpoint_recommend_failed": "Không tính được đề xuất nên dùng “{{gridMode}}”.",
     "crs_viewpoint_recommend_blocked": "Riêng lớp này có thể dùng “{{constantMode}}”, nhưng lớp khác đề xuất “{{gridMode}}” nên toàn bản đồ dùng “{{gridMode}}”.",
+    "crs_viewpoint_recommend_calculating": "Đang tính chế độ chuyển đổi khung nhìn được đề xuất…",
     "crs_preview_heading": "So sánh trực quan",
     "crs_compare_original": "Trạng thái ban đầu",
     "crs_preview_opacity": "Độ mờ đục",

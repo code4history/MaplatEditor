@@ -640,6 +640,7 @@
     "crs_viewpoint_recommend_overwrite": "À l’adoption, la valeur choisie dans le champ du mode de conversion de la vue est remplacée.",
     "crs_viewpoint_recommend_failed": "La recommandation n’a pas pu être calculée ; « {{gridMode}} » est donc utilisé.",
     "crs_viewpoint_recommend_blocked": "Cette couche seule permettrait « {{constantMode}} », mais une autre couche recommande « {{gridMode}} » ; toute la carte utilise donc « {{gridMode}} ».",
+    "crs_viewpoint_recommend_calculating": "Calcul du mode de conversion de la vue recommandé…",
     "crs_preview_heading": "Comparaison visuelle",
     "crs_compare_original": "État d'origine",
     "crs_preview_opacity": "Opacité",
