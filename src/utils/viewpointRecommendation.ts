@@ -1,15 +1,19 @@
 /**
  * 視点の変換モードの推奨の、画面に出す側の純粋な部分（MaplatEditor#335・設計書 §5.3 / §10.3 / §11.3）。
- * Transform には依存しない（推奨の計算そのものは viewpointTransform.ts）。
+ * Transform から読むのは判定の基準の定数だけ（推奨の計算そのものは viewpointTransform.ts）。
  */
+import {
+  VIEWPOINT_ROTATION_THRESHOLD_DEG as TRANSFORM_ROTATION_THRESHOLD_DEG,
+  VIEWPOINT_SCALE_RATIO_THRESHOLD as TRANSFORM_SCALE_RATIO_THRESHOLD,
+} from '@maplat/transform';
 import type { ViewpointMode } from './viewpointMode.ts';
 
 /**
- * 推奨の判定の基準（設計書 §5.2: p95 の向きのずれ 1.0°・縮尺のずれ 3%）。@maplat/transform は定数を export していない
- * （内部の ROTATION_THRESHOLD_DEG・SCALE_RATIO_THRESHOLD のみ）ので、表示のために同じ値をここに持つ。
+ * 推奨の判定の基準（設計書 §10.2: p95 の向きのずれ 1.0°・縮尺のずれ 3%）。値は Transform の定数をそのまま使い、
+ * 画面では縮尺を百分率で出す。
  */
-export const VIEWPOINT_ROTATION_THRESHOLD_DEG = 1.0;
-export const VIEWPOINT_SCALE_THRESHOLD_PERCENT = 3;
+export const VIEWPOINT_ROTATION_THRESHOLD_DEG = TRANSFORM_ROTATION_THRESHOLD_DEG;
+export const VIEWPOINT_SCALE_THRESHOLD_PERCENT = Math.round(TRANSFORM_SCALE_RATIO_THRESHOLD * 1000) / 10;
 
 /** 1 層の推奨。`stats` は判定に使った統計（95 パーセンタイル）。計算できなかったときは `failed`（モードはグリッド）。 */
 export interface ViewpointRecommendation {
