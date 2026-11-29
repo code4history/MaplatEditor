@@ -4,11 +4,12 @@
  */
 import {
   MapTransform, mercs2MercViewpoint, mercViewpoint2Mercs, recommendViewpointMode,
-  type CompiledTransformData, type LayerSurfaceData, type PointSet, type Viewpoint,
+  type CompiledTransformData, type CrsObject, type LayerSurfaceData, type PointSet, type StrictMode, type Viewpoint, type VertexMode, type WorldFile,
 } from '@maplat/transform';
 import type { TransformLayer } from '../composables/useLayerTransformState';
 import { projectionEngineForCrs } from './compiledGeo.ts';
 import type { ViewpointMode } from './viewpointMode.ts';
+import { combineViewpointModes, type ViewpointRecommendation } from './viewpointRecommendation.ts';
 
 /** 三角網の層で使うのは、保存する形（compiled）の取り出しだけ。 */
 type CompiledSource = { getCompiled(): CompiledTransformData };
@@ -43,33 +44,68 @@ export function viewpointLayerSurface(layer: TransformLayer, tin: unknown): Laye
 }
 
 /**
- * 層に推奨する視点の変換モード。GCP は編集中のもの（Plan A でも渡す）。
- * 推奨を計算できないときは、実行時の既定と同じグリッドにする。
+ * 層の推奨（モードと、判定に使った統計）。GCP は編集中のもの（Plan A でも渡す）。
+ * 推奨を計算できないときは、実行時の既定と同じグリッド（`failed`）にする。
  */
-export function recommendedViewpointModeFor(layer: TransformLayer, tin: unknown): ViewpointMode {
+export function viewpointRecommendationFor(layer: TransformLayer, tin: unknown): ViewpointRecommendation {
   try {
     const data = viewpointLayerSurface(layer, tin);
-    if (!data) return 'grid';
-    return recommendViewpointMode(data, {
+    if (!data) return { mode: 'grid', failed: true };
+    const result = recommendViewpointMode(data, {
       projectionEngine: data.projectionEngine,
       gcps: layer.gcps.map(([pixel, geo]) => [pixel, geo] as PointSet),
-    }).recommended;
+    });
+    return {
+      mode: result.recommended,
+      stats: {
+        p95RotationDiffDeg: result.p95RotationDiffDeg,
+        p95ScaleRatioDiff: result.p95ScaleRatioDiff,
+        sampleCount: result.sampleCount,
+      },
+    };
   } catch (error) {
     console.warn('[viewpoint] 視点の変換モードの推奨を計算できないので、グリッドにする', error);
-    return 'grid';
+    return { mode: 'grid', failed: true };
   }
+}
+
+/** 推定パネルの試し表示（A / B / C）の候補を、推奨の計算に渡す層にする。GCP は候補の座標系の対応点。 */
+export interface PreviewLayerInput {
+  mode: 'A' | 'B' | 'C';
+  layerIndex: number;
+  crs: CrsObject;
+  worldFile: WorldFile;
+  gcps: PointSet[];
+  /** 主図は [幅, 高さ]、副層は多角形の頂点 */
+  bounds: number[] | number[][];
+  buildOptions: { strictMode: StrictMode; vertexMode: VertexMode };
+}
+
+export function previewTransformLayer(input: PreviewLayerInput): TransformLayer {
+  const { mode, crs, worldFile } = input;
+  return {
+    layerId: input.layerIndex === 0 ? 'main' : `preview-${input.layerIndex}`,
+    intent: mode === 'C' ? { setup: 'C', crs } : { setup: mode, crs, worldFile },
+    buildOptions: input.buildOptions,
+    gcps: input.gcps,
+    edges: [],
+    bounds: input.bounds,
+  };
+}
+
+/** 層に推奨する視点の変換モード。 */
+export function recommendedViewpointModeFor(layer: TransformLayer, tin: unknown): ViewpointMode {
+  return viewpointRecommendationFor(layer, tin).mode;
 }
 
 /**
  * 地図全体に推奨する視点の変換モード（設計書 §10.3）。モードは地図に 1 つで全層に効くので、全層の推奨を出し、
- * 全層が固定のときだけ固定にする。1 層でもグリッド（推奨を計算できない層を含む）ならグリッド。
+ * まとめる規則（全層が固定のときだけ固定）は combineViewpointModes。
  */
 export function recommendedViewpointModeForMap(
   layers: readonly { layer: TransformLayer; tin: unknown }[],
 ): ViewpointMode {
-  const allConstant = layers.length > 0
-    && layers.every(({ layer, tin }) => recommendedViewpointModeFor(layer, tin) === 'constant');
-  return allConstant ? 'constant' : 'grid';
+  return combineViewpointModes(layers.map(({ layer, tin }) => recommendedViewpointModeFor(layer, tin)));
 }
 
 /**

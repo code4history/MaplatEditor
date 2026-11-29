@@ -1543,6 +1543,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_viewpoint_recommend_blocked": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.draft_already_saved": {
       "by": [
         "en",
@@ -4543,6 +4549,12 @@
       ]
     },
     "mapedit.confirm_layer_delete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_blocked": {
       "by": [
         "en",
         "ja"

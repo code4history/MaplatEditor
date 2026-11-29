@@ -73,6 +73,11 @@ binaries are distributed via GitHub Releases.
   - **Fixed for the whole map**: uses a single direction and scale for the
     whole map, so they do not change as you move. In both modes, the center
     position is derived from the map's coordinate transform
+- In the CRS estimation panel, switching the preview to A, B, or C shows the
+  mode that adopting that setup would give for the whole map, with the
+  direction and scale differences (95th percentile). If another layer
+  recommends Grid, the panel says the whole map becomes Grid. Adopting
+  replaces the chosen value with this one
 - The choice is written to `map.json` as `viewpointMode`. It is not written
   for a map that never had a value, and readers treat that as Grid
 - Adopting a CRS (**Adopt recommendation** or **Adopt this setup**)

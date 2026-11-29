@@ -226,6 +226,11 @@
             {{ t(previewModeLabelKey(mode)) }}
           </button>
         </div>
+        <div v-if="viewpointRecommendationText" class="small" data-testid="crs-panel-viewpoint-recommendation">
+          <div>{{ viewpointRecommendationText.headline }}</div>
+          <div v-if="viewpointRecommendationText.note">{{ viewpointRecommendationText.note }}</div>
+          <div class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
+        </div>
         <label class="small d-flex align-items-center gap-2">
           {{ t('mapedit.crs_preview_opacity') }}
           <input
@@ -308,6 +313,11 @@ import type { CrsAdoptionSelection } from '../../utils/crsAdoption';
 import type { CrsEstimationAPI, CrsEstimationResponse, SelectedCrsCandidate } from '../../types/crsEstimation';
 import { editorComputeBackend } from '../../services/editorComputeBackend';
 import { resolveTinBuildOptions } from '../../utils/tinOptions';
+import type { ViewpointMode } from '../../utils/viewpointMode';
+import {
+  panelViewpointRecommendation, viewpointRecommendationView, type ViewpointRecommendation,
+} from '../../utils/viewpointRecommendation';
+import { previewTransformLayer, viewpointRecommendationFor } from '../../utils/viewpointTransform';
 import {
   adoptRecommendedPlan,
   base3857CandidateId,
@@ -348,6 +358,8 @@ const props = defineProps<{
   height: number;
   bounds?: number[][];
   currentSetup: string;
+  /** ほかの層の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。MaplatEditor#335） */
+  otherLayerModes: ViewpointMode[];
 }>();
 
 const emit = defineEmits<{
@@ -381,6 +393,18 @@ const base3857Selected = ref<SelectedCrsCandidate | null>(null);
 const previewMode = ref<PreviewMode>('original');
 const previewOpacity = ref(0.7);
 const previewFallbackNotice = ref(false);
+/** 試し表示（A / B / C）の層だけの、視点の変換モードの推奨。元のまま・作れなかったときは無い */
+const ownViewpointRecommendation = ref<ViewpointRecommendation | undefined>(undefined);
+const viewpointRecommendationText = computed(() => {
+  const rec = panelViewpointRecommendation(ownViewpointRecommendation.value, props.otherLayerModes);
+  if (!rec) return null;
+  const view = viewpointRecommendationView(rec);
+  const mode = t(view.modeKey);
+  return {
+    headline: view.detail ? t('mapedit.crs_viewpoint_recommend', { mode, ...view.detail }) : t('mapedit.crs_viewpoint_recommend_no_stats', { mode }),
+    note: view.noteKey ? t(view.noteKey) : null,
+  };
+});
 const residualScale = ref<ResidualScaleMode>('1x');
 const selectedSetup = ref<TransformSetupKey>('A');
 const previewModes: PreviewMode[] = ['original', 'A', 'B', 'C'];
@@ -624,6 +648,21 @@ watch([residualTable, residualScale], () => {
   emit('residuals', { rows: residualTable.value, scaleMode: residualScale.value });
 }, { deep: true, immediate: true });
 
+/** 候補の座標系の対応点（画素と候補の座標の組） */
+function candidateGcps(candidate: SelectedCrsCandidate): PointSet[] {
+  return candidate.gcpsNew.map((gcp: GcpPair) => [[gcp.pixel[0], gcp.pixel[1]], [gcp.geo[0], gcp.geo[1]]]);
+}
+
+/** 試し表示の候補を、視点の変換モードの推奨を出す層にする */
+function previewLayerFor(mode: 'A' | 'B' | 'C', candidate: SelectedCrsCandidate) {
+  return previewTransformLayer({
+    mode, layerIndex: props.layerIndex, crs: candidate.crs, worldFile: candidate.worldFile as WorldFile,
+    gcps: candidateGcps(candidate),
+    bounds: (props.layerIndex === 0 ? [props.width, props.height] : props.bounds ?? []) as number[] | number[][],
+    buildOptions: { strictMode: props.strictMode, vertexMode: props.vertexMode },
+  });
+}
+
 // 比較プレビュー（A: 四隅ポリゴン / B・C: 一時ワーカーの三角網。表示専用で文書を一切変えない）
 let previewToken = 0;
 let lastPreviewGeojson: unknown = null;
@@ -633,6 +672,7 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
   const candidate = selectedCandidate.value;
   lastPreviewGeojson = null;
   lastPreviewRasterSpec = null;
+  ownViewpointRecommendation.value = undefined;
   emit('preview', { mode, opacity: previewOpacity.value, geojson: null, rasterSpec: null });
   if (mode === 'original' || !candidate) {
     previewFallbackNotice.value = false;
@@ -648,6 +688,8 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
     });
     if (token !== previewToken) return;
     previewFallbackNotice.value = false;
+    ownViewpointRecommendation.value = viewpointRecommendationFor(
+      previewLayerFor('A', candidate), undefined);
     const rasterSpec: CrsRasterPreviewSpec = {
       mode: 'A',
       layerIndex: props.layerIndex,
@@ -661,7 +703,7 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
     return;
   }
   try {
-    const gcpsNew: PointSet[] = candidate.gcpsNew.map((gcp: GcpPair) => [[gcp.pixel[0], gcp.pixel[1]], [gcp.geo[0], gcp.geo[1]]]);
+    const gcpsNew = candidateGcps(candidate);
     const layerDoc = {
       crs: candidate.crs,
       worldFile: candidate.worldFile as WorldFile,
@@ -696,6 +738,7 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
     tin.setCompiled(compiled);
     const geojson = previewMeshMercator({ bakw: tin.tins?.bakw, yaxisMode: tin.yaxisMode, crs: candidate.crs });
     if (token !== previewToken) return;
+    ownViewpointRecommendation.value = viewpointRecommendationFor(previewLayerFor(mode, candidate), tin);
     previewFallbackNotice.value = mode === 'B'
       && diagnostics?.requestedOuterTransform === 'worldFile'
       && diagnostics?.outerTransform === 'extrapolate';
@@ -712,6 +755,7 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
   } catch {
     if (token !== previewToken) return;
     previewFallbackNotice.value = false;
+    ownViewpointRecommendation.value = undefined;
     lastPreviewGeojson = null;
     lastPreviewRasterSpec = null;
     emit('preview', { mode, opacity: previewOpacity.value, geojson: null, rasterSpec: null });

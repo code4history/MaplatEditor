@@ -18,8 +18,12 @@ import { crsToMercator } from '../src/utils/crsProjection.ts';
 import { effectiveViewpointMode, isViewpointMode, writeViewpointModeSelection } from '../src/utils/viewpointMode.ts';
 import {
   createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
-  recommendedViewpointModeFor, recommendedViewpointModeForMap, viewpointLayerSurface,
+  previewTransformLayer, recommendedViewpointModeFor, recommendedViewpointModeForMap, viewpointLayerSurface,
+  viewpointRecommendationFor,
 } from '../src/utils/viewpointTransform.ts';
+import {
+  combineViewpointModes, panelViewpointRecommendation, viewpointRecommendationView,
+} from '../src/utils/viewpointRecommendation.ts';
 
 const source = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
 const planeVi = {
@@ -541,4 +545,95 @@ test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 
   assert.match(util, /map\.viewpoint2Mercs\(\{[^}]*\}, size, 0\)/);
   assert.match(util, /map\.mercs2Viewpoint\([^;]*, size, 0\)/);
   assert.match(mapEdit, /finalized: layerIds\.value\.map\(\(layerId\) => !incrementalOrigins\.has\(layerId\)\)/);
+});
+
+// ---- 推定パネルの推奨の表示（設計書 §5.3・§10.3・§11.3） ----
+
+// 試し表示の候補（画素と候補の座標の組）から、パネルと同じ経路で層と三角網を作る
+async function previewRecommendation(mode, warp = 0) {
+  const gcps = pixels.map((pixel) => [pixel, planeGeo(pixel, warp)]);
+  const layer = previewTransformLayer({
+    mode, layerIndex: 0, crs: planeVi, worldFile: planeWorldFile, gcps, bounds: [...WH], buildOptions,
+  });
+  return viewpointRecommendationFor(layer, mode === 'A' ? undefined : await buildTin(layer));
+}
+
+test('推定パネル: A・B・C のどれでも推奨と数字（95 パーセンタイル）が出る', async () => {
+  for (const mode of ['A', 'B', 'C']) {
+    const rec = await previewRecommendation(mode);
+    assert.equal(rec.mode, 'constant', mode);
+    assert.equal(rec.failed, undefined, mode);
+    assert.ok(rec.stats.sampleCount > 0, mode);
+    const view = viewpointRecommendationView(panelViewpointRecommendation(rec, []));
+    assert.equal(view.modeKey, 'mapedit.viewpoint_mode_constant', mode);
+    assert.match(view.detail.rotationDeg, /^\d+\.\d$/, mode);
+    assert.match(view.detail.scalePercent, /^\d+\.\d$/, mode);
+    assert.equal(view.noteKey, undefined, mode);
+  }
+  const bent = await previewRecommendation('C', 220);
+  assert.equal(bent.mode, 'grid');
+  assert.equal(viewpointRecommendationView(panelViewpointRecommendation(bent, [])).modeKey, 'mapedit.viewpoint_mode_grid');
+});
+
+test('推定パネル: ほかの層がグリッドなら地図全体はグリッドになり、その旨の補足が付く', async () => {
+  const own = await previewRecommendation('C');
+  const rec = panelViewpointRecommendation(own, ['constant', 'grid']);
+  assert.equal(rec.mode, 'grid');
+  assert.equal(rec.blockedByOthers, true);
+  const view = viewpointRecommendationView(rec);
+  assert.equal(view.modeKey, 'mapedit.viewpoint_mode_grid');
+  assert.equal(view.noteKey, 'mapedit.crs_viewpoint_recommend_blocked');
+  const allConstant = panelViewpointRecommendation(own, ['constant', 'constant']);
+  assert.equal(allConstant.mode, 'constant');
+  assert.equal(allConstant.blockedByOthers, false);
+  // 地図全体の規則は、採用時の全層の推奨と同じ関数を通る
+  assert.equal(combineViewpointModes([]), 'grid');
+  const flat = layerOf('A');
+  assert.equal(recommendedViewpointModeForMap([{ layer: flat, tin: 'worldFile' }, { layer: flat, tin: 'worldFile' }]), 'constant');
+  assert.equal(recommendedViewpointModeForMap([{ layer: flat, tin: 'worldFile' }, { layer: layerOf('C'), tin: 'tooLessGcps' }]), 'grid');
+});
+
+test('推定パネル: 計算できないときはグリッドで、その旨を出し、数字は出さない', () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const layer = previewTransformLayer({
+      mode: 'C', layerIndex: 0, crs: planeVi, worldFile: planeWorldFile, gcps: [], bounds: [...WH], buildOptions,
+    });
+    const rec = viewpointRecommendationFor(layer, undefined);
+    assert.deepEqual(rec, { mode: 'grid', failed: true });
+    const view = viewpointRecommendationView(panelViewpointRecommendation(rec, ['constant']));
+    assert.equal(view.modeKey, 'mapedit.viewpoint_mode_grid');
+    assert.equal(view.detail, undefined);
+    assert.equal(view.noteKey, 'mapedit.crs_viewpoint_recommend_failed');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('推定パネル: 元のまま（推奨なし）では何も出さない', () => {
+  assert.equal(panelViewpointRecommendation(undefined, []), undefined);
+  assert.equal(panelViewpointRecommendation(undefined, ['grid']), undefined);
+});
+
+test('静的: パネルは試し表示の層の推奨を試し表示ごとに出し直し、ほかの層の推奨は MapEdit から受ける（11 言語）', async () => {
+  const panel = await source('src/components/mapedit/CrsEstimationPanel.vue');
+  assert.match(panel, /ownViewpointRecommendation\.value = undefined;\s*emit\('preview', \{ mode, opacity: previewOpacity\.value, geojson: null, rasterSpec: null \}\);\s*if \(mode === 'original'/);
+  assert.match(panel, /ownViewpointRecommendation\.value = viewpointRecommendationFor\(\s*previewLayerFor\('A', candidate\), undefined\);/);
+  assert.match(panel, /ownViewpointRecommendation\.value = viewpointRecommendationFor\(previewLayerFor\(mode, candidate\), tin\);/);
+  assert.match(panel, /data-testid="crs-panel-viewpoint-recommendation"/);
+  assert.match(panel, /otherLayerModes: ViewpointMode\[\];/);
+  const mapEdit = await source('src/views/MapEdit.vue');
+  assert.match(mapEdit, /:other-layer-modes="crsOtherLayerModes"/);
+  assert.match(mapEdit, /\.filter\(\(\{ layer \}\) => layer\.layerId !== editingId\)/);
+  const keys = ['crs_viewpoint_recommend', 'crs_viewpoint_recommend_no_stats', 'crs_viewpoint_recommend_overwrite',
+    'crs_viewpoint_recommend_failed', 'crs_viewpoint_recommend_blocked'];
+  for (const lang of ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW']) {
+    const mapedit = JSON.parse(await source(`public/locales/${lang}/translation.json`)).mapedit;
+    for (const key of keys) assert.equal(typeof mapedit[key], 'string', `${lang}.${key}`);
+    for (const param of ['mode', 'rotationDeg', 'scalePercent']) {
+      assert.match(mapedit.crs_viewpoint_recommend, new RegExp(`\\{\\{${param}\\}\\}`), `${lang}: ${param}`);
+    }
+    assert.match(mapedit.crs_viewpoint_recommend_no_stats, /\{\{mode\}\}/, lang);
+  }
 });

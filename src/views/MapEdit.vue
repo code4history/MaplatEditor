@@ -122,7 +122,7 @@ import {
 } from '../utils/viewpointMode';
 import {
     createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
-    recommendedViewpointModeForMap,
+    recommendedViewpointModeFor, recommendedViewpointModeForMap,
 } from '../utils/viewpointTransform';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
@@ -1105,6 +1105,15 @@ let crsPreviewRasterToken = 0;
 const crsGcpsForEstimate = computed(() => estimateGcpsFromLayer(gcps.value, activeLayerCrs.value));
 const crsCurrentSetup = computed(() =>
     layerTransformIntents.value[layerIds.value[currentEditingLayer.value]]?.setup ?? 'legacyV2');
+// 試し表示の層以外の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。MaplatEditor#335）
+const crsOtherLayerModes = computed<ViewpointMode[]>(() => {
+    const states = tinStates.value;
+    const editingId = layerIds.value[currentEditingLayer.value];
+    return layerTransformState.value.layers.value
+        .map((layer, index) => ({ layer, tin: states[index]?.tin }))
+        .filter(({ layer }) => layer.layerId !== editingId)
+        .map(({ layer, tin }) => recommendedViewpointModeFor(layer as TransformLayer, tin));
+});
 const crsLayerGeometry = computed(() => {
     const layer = layerDocumentAt(currentEditingLayer.value);
     return currentEditingLayer.value === 0
@@ -6430,6 +6439,7 @@ const goBack = async () => {
                             :height="crsLayerGeometry.height"
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
+                            :other-layer-modes="crsOtherLayerModes"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
                             @adopt="adoptCrsEstimation"
