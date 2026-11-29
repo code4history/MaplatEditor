@@ -513,7 +513,7 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
   for (const needle of [
     'window.crs',
     'estimateCandidate',
-    'resolveTinBuildOptions',
+    'buildPreviewTin',
     'isEstimationStale',
     'data-testid="crs-adopt-recommended"',
     "t('mapedit.crs_adopt_recommended_button')",
@@ -525,6 +525,9 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
     assert.ok(panel.includes(needle), `CrsEstimationPanel.vue に ${needle} が無い`);
   }
   assert.ok(!panel.includes('toCenteredWorldFile'), '半画素換算は T2 ワーカーだけ（パネルで再換算しない）');
+  // 三角網の作り方は、見た目の比較と推奨の共通の 1 か所（crsPreviewTin.ts）
+  const preview = await readFile(path.join(root, 'src/utils/crsPreviewTin.ts'), 'utf8');
+  assert.ok(preview.includes('resolveTinBuildOptions'), 'crsPreviewTin.ts に resolveTinBuildOptions が無い');
 });
 
 test('静的: 数値の意味の説明・推奨の採用先・最良候補と比較中の候補が画面に接続されている', async () => {
@@ -563,8 +566,10 @@ test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消
   assert.ok(/function initializeLayerTransformState\(tins: any\[\] \| null\) \{[\s\S]{0,400}crsAdoptedNotice\.value = null;/.test(mapEdit),
     'initializeLayerTransformState で採用済み通知をクリアしていない');
   const panel = await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8');
+  const previewTin = await readFile(path.join(root, 'src/utils/crsPreviewTin.ts'), 'utf8');
+  assert.ok(previewTin.includes('previewTinEdges(context.edges, context.crs, candidate.crs, tinOptions.yaxisMode)'),
+    'crsPreviewTin.ts に対応線の内部軸の変換が無い');
   for (const needle of [
-    'previewTinEdges(props.edges, props.crs, candidate.crs, tinOptions.yaxisMode)',
     'residualRows(candidate, candidate.gcpsNew)',
     'estimateSessionToken',
     'uiBusyToken',

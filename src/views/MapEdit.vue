@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import OperationNotice from "../components/editor-ui/OperationNotice.vue";
 import { useOperationNotice } from "../composables/useOperationNotice";
-import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef, reactive } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
@@ -106,7 +106,7 @@ import {
     supplementPointToGcp, supplementVertexText, supplementDisplayOf,
     type SupplementPointView, type SupplementDisplay,
 } from '../utils/supplementPoints';
-import { useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
+import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
 import {
     compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
 } from '../utils/layerTransformIntent';
@@ -117,6 +117,13 @@ import CrsEstimationPanel from '../components/mapedit/CrsEstimationPanel.vue';
 import { GeoJSON } from 'ol/format';
 import { edgeSplit } from '../utils/edgeSplitMath';
 import { isAllowedDeliveryUrl } from '../utils/ipClassify';
+import {
+    effectiveViewpointMode, isViewpointMode, writeViewpointModeSelection, type ViewpointMode,
+} from '../utils/viewpointMode';
+import {
+    createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
+    recommendedViewpointModeFor, recommendedViewpointModeForMap,
+} from '../utils/viewpointTransform';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
 import { localizeTitle } from '../utils/langResource';
@@ -147,13 +154,6 @@ const route = useRoute();
 
 // 旧実装 mapedit.js と同じ定数
 const MERC_MAX = 20037508.342789244;
-const MERC_CROSSMATRIX = [
-    [0.0, 0.0],
-    [0.0, 1.0],
-    [1.0, 0.0],
-    [0.0, -1.0],
-    [-1.0, 0.0]
-];
 
 // 保存済みslug (基盤設定など旧slugキーのIPCが参照する)。表示中のslug編集値は mapData.mapID
 const mapID = ref('');
@@ -935,7 +935,8 @@ const commitHistorySnapshot = () => {
 
 // ---- 三角網の差分更新（設定 incrementalEdits。MaplatTin#100）----
 // 局所更新の網から書き出した三角網（保存の前に清書が要るもの）を持つ層。全部組み直した結果が入ると外れる。
-const incrementalOrigins = new Set<string>();
+// 反応式にして、清書（外れる）をほかの層の推奨の印（crsOtherLayersMark）が拾えるようにする
+const incrementalOrigins = reactive(new Set<string>());
 // 編集が止まってから清書するまでの時間（設計書 §9.3 の 3）
 const INCREMENTAL_FINALIZE_IDLE_MS = 1000;
 const displaySubscriptions = new Map<string, () => void>();
@@ -1028,6 +1029,12 @@ function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins
         },
         buildTin: buildTinForLayerRequest,
         prepareAdoption: prepareCrsAdoption,
+        // 地図全体に推奨する視点の変換モードで上書きする（MaplatEditor#335）。どの層で採用しても全層の推奨を出し直し、
+        // 1 層でもグリッドならグリッド。「推奨のまま採用」も「この変換の形を採用」もここを通る。B から C へ自動で
+        // 降格したときは、降格した後の三角網で推奨を出す。反映は採用と同じ 1 件の履歴になる
+        onAdoptionApplied: (layers) => {
+            mapData.value.viewpointMode = recommendedViewpointModeForMap(layers);
+        },
         // 三角網の差分更新（設定 incrementalEdits）: 局所更新で済ませた層は、編集が止まって 1 秒後と保存の前に清書する
         finalize: ({ layer, layerId, isCurrent }) => finalizeIncrementalLayer(layer, layerId, isCurrent),
         needsFinalize: (layerId) => incrementalOrigins.has(layerId),
@@ -1082,7 +1089,8 @@ const layerLoadDiagnostics = ref<Record<string, unknown>[]>([]);
 const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
-const crsAdoptedNotice = ref<{ crs: string; setupKey: string } | null>(null);
+// changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
+const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode } | null>(null);
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1098,6 +1106,23 @@ let crsPreviewRasterToken = 0;
 const crsGcpsForEstimate = computed(() => estimateGcpsFromLayer(gcps.value, activeLayerCrs.value));
 const crsCurrentSetup = computed(() =>
     layerTransformIntents.value[layerIds.value[currentEditingLayer.value]]?.setup ?? 'legacyV2');
+// 試し表示の層以外の、推奨に使ってよい三角網（採用の差し込みと同じ規則）。層ごとに、取れれば三角網・取れなければ undefined。
+// 清書や三角網の完成は編集の世代を進めないので、世代とは別の印としてパネルへ渡す（MaplatEditor#335・設計書 §5.3 4.）
+const crsOtherLayers = computed(() => {
+    const model = layerTransformState.value;
+    const editingId = layerIds.value[currentEditingLayer.value];
+    return model.layers.value
+        .filter((layer) => layer.layerId !== editingId)
+        .map((layer) => ({
+            layer: layer as TransformLayer,
+            tin: tinForViewpointRecommendation(model.getTinState(layer.layerId), incrementalOrigins.has(layer.layerId)),
+        }));
+});
+const crsOtherLayersMark = computed(() => crsOtherLayers.value.map(({ tin }) => tin));
+// ほかの層の今の構成での推奨。パネルが、印か世代が変わったときだけ呼ぶ（編集のたびには走らせない）
+function crsOtherLayerModes(): ViewpointMode[] {
+    return crsOtherLayers.value.map(({ layer, tin }) => recommendedViewpointModeFor(layer, tin));
+}
 const crsLayerGeometry = computed(() => {
     const layer = layerDocumentAt(currentEditingLayer.value);
     return currentEditingLayer.value === 0
@@ -1157,6 +1182,16 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
                 setup: t(crsAdoptedNotice.value.setupKey),
             }),
         });
+        const changed = crsAdoptedNotice.value.changedViewpointMode;
+        if (changed) {
+            items.push({
+                key: 'crs-adopted-viewpoint',
+                severity: 'success',
+                message: t('mapedit.crs_adopted_viewpoint_mode', {
+                    mode: t(changed === 'constant' ? 'mapedit.viewpoint_mode_constant' : 'mapedit.viewpoint_mode_grid'),
+                }),
+            });
+        }
     }
     const diagnostic = crsAdoptionDiagnostic.value;
     if (diagnostic) {
@@ -1455,6 +1490,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
     crsAdoptedNotice.value = null;
     commitPendingBeforeNavigate();
     const targetLayerId = layerIds.value[currentEditingLayer.value];
+    const viewpointModeBefore = viewpointModeSelected.value;
     const outcome = await layerTransformState.value.startAdoption(targetLayerId, selection);
     if (outcome.status === 'failed') {
         notifyOperation({ origin: 'crs-adoption', type: 'error', message: t('dataio.error_occurs') });
@@ -1472,6 +1508,8 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         crsAdoptedNotice.value = {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
+            ...(viewpointModeSelected.value !== viewpointModeBefore
+                ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
         if (selection.setup === 'A') {
             planAAdoptedLayerId.value = targetLayerId;
@@ -1913,6 +1951,7 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         crsAdoptionDiagnostic,
         layerLoadDiagnostics,
         adoptCrsEstimation,
+        showHomePosition: () => showHomePosition(),
         createCrsPreviewRasterSource,
         saveMapAfterConfirm: () => saveMapAfterConfirm(),
         baseMapFilterRegion,
@@ -2509,80 +2548,58 @@ const enableSetHomeIllst = computed(() =>
 // 旧実装 map.js L.416-418: homePosition が未設定の場合のみ
 const enableSetHomeMerc = computed(() => !homePosition.value);
 
-// 旧実装 mapedit.js L.124-160: 地図座標5地点情報から地図サイズ情報（中心座標、ズーム、回転）を得る
-function xys2Size(xys: number[][], size: number[]): [number[], number, number] {
-    const center = xys[0];
-    const nesw = xys.slice(1, 5);
-    const neswDelta = nesw.map((val) => [val[0] - center[0], val[1] - center[1]]);
-    const normal = [[0.0, 1.0], [1.0, 0.0], [0.0, -1.0], [-1.0, 0.0]];
-    let abss = 0, cosx = 0, sinx = 0;
-    for (let i = 0; i < 4; i++) {
-        const delta = neswDelta[i];
-        const norm = normal[i];
-        const abs = Math.sqrt(Math.pow(delta[0], 2) + Math.pow(delta[1], 2));
-        abss += abs;
-        const outer = delta[0] * norm[1] - delta[1] * norm[0];
-        const inner = Math.acos((delta[0] * norm[0] + delta[1] * norm[1]) / abs);
-        const theta = outer > 0.0 ? -1.0 * inner : inner;
-        cosx += Math.cos(theta);
-        sinx += Math.sin(theta);
-    }
-    const scale = abss / 4.0;
-    const omega = Math.atan2(sinx, cosx);
-    const radius = Math.floor(Math.min(size[0], size[1]) / 4);
-    const zoom = Math.log((radius * MERC_MAX) / 128 / scale) / Math.log(2);
-    return [center, zoom, omega];
+// ---- ホーム位置（視点の変換。MaplatEditor#335） ----
+// 層 0（主図）を指定した MaplatTransform の視点の変換で求める。作り置きは、編集の世代・清書の済み・視点の変換モード・
+// 主図の三角網がすべて同じ間だけ使い回す（編集のたびには作らない）。
+const homeViewpointTransforms = createViewpointTransformCache();
+
+/** 主図の三角網が、いま保存してよい形でそろっているか（作り直しの途中・清書の前ではないか）。 */
+function homeTinSettled(): boolean {
+    return layerTransformState.value.getTinState('main')?.status !== 'stale' && !incrementalOrigins.has('main');
 }
 
-// 旧実装 mapedit.js L.355-364: 座標行列を theta ラジアン回転する
-function rotateMatrix(xys: number[][], theta: number): number[][] {
-    return xys.map(([x, y]) => [
-        x * Math.cos(theta) - y * Math.sin(theta),
-        x * Math.sin(theta) + y * Math.cos(theta)
-    ]);
+/** 主図の三角網の作り直しと清書を待つ。待つ間に地図を開き直したら false。 */
+async function settleHomeTin(): Promise<boolean> {
+    const model = layerTransformState.value;
+    // 作り直しの途中なら、その依頼の完了を待つ（同じ世代の依頼は 1 つにまとまる）
+    if (model.getTinState('main')?.status === 'stale') await model.requestTin('main');
+    if (incrementalOrigins.has('main')) await model.finalizeLayer('main');
+    return !isUnmounted && layerTransformState.value === model && homeTinSettled();
 }
 
-// 旧実装 mapedit.js L.162-165: zoom レベルに対応するメルカトル半径を返す
-function getRadius(size: number[], zoom: number): number {
-    const radius = Math.floor(Math.min(size[0], size[1]) / 4);
-    return (radius * MERC_MAX) / 128 / Math.pow(2, zoom);
-}
-
-// 旧実装 mapedit.js L.167-177: メルカトル中心・zoom・回転から5地点座標配列を返す
-// 戻り値: [center, N, E, S, W, [mapWidth, mapHeight]]
-function size2Xys(center: number[], zoom: number, rotate: number): number[][] {
-    const size = mercMap.getSize() as number[];
-    const radius = getRadius(size, zoom);
-    const crossDelta = rotateMatrix(MERC_CROSSMATRIX, rotate);
-    const cross = crossDelta.map(([dx, dy]) => [
-        dx * radius + center[0],
-        dy * radius + center[1]
-    ]);
-    cross.push(size);
-    return cross;
+function homeViewpointTransform() {
+    const model = layerTransformState.value;
+    const state = model.getTinState('main');
+    if (state?.status !== 'ready' || !homeTinSettled()) return undefined;
+    const viewpointMode = viewpointModeSelected.value;
+    const maxxy = Number(illstSource?._maxxy) || undefined;
+    return homeViewpointTransforms.get({
+        model, editGeneration: model.editGeneration.value,
+        finalized: layerIds.value.map((layerId) => !incrementalOrigins.has(layerId)),
+        viewpointMode, tin: state.tin, maxxy,
+    }, () => createHomeViewpointTransform(model.capture()[0], state.tin, viewpointMode, maxxy));
 }
 
 // 旧実装 mapedit.js L.366-392: ホームポジションの位置へ両地図のビューを移動する
-const showHomePosition = () => {
+const showHomePosition = async () => {
     if (!homePosition.value || !mercMap) return;
     const mercView = mercMap.getView();
     const merc = transform(homePosition.value, 'EPSG:4326', 'EPSG:3857');
+    const zoom = mercZoom.value ?? 14;
     mercView.setCenter(merc);
-    mercView.setZoom(mercZoom.value ?? 14);
+    mercView.setZoom(zoom);
 
     if ((worldFileSurfaceAt(0) || errorStatus.value === 'strict' || errorStatus.value === 'loose') && illstSource && illstMap) {
-        // mercMap の5地点を主図の CRS を経て illstMap 座標に逆変換する
-        const mercSize = size2Xys(merc, mercZoom.value ?? 14, 0);
-        const wh = mercSize[5];
-        const mercPoints = mercSize.slice(0, 5);
-        const pixels = mercPoints.map((coord) => transformMercatorToXy(coord, 0));
-        if (pixels.some((xy) => xy === false)) return;
-        const centerZoom = xys2Size((pixels as number[][]).map((xy) => illstSource.xy2SysCoord(xy)), wh);
+        if (!homeTinSettled() && !await settleHomeTin()) return;
+        const map = homeViewpointTransform();
+        if (!map) return;
+        const view = imageViewFromHome(map, { center: merc, zoom }, mercMap.getSize());
+        if (!view) return;
         const illstView = illstMap.getView();
-        illstView.setCenter(centerZoom[0]);
-        illstView.setZoom(centerZoom[1]);
+        illstView.setCenter(view.center);
+        illstView.setZoom(view.zoom);
         illstView.setRotation(0);
-        mercView.setRotation(-centerZoom[2]);
+        mercView.setRotation(-view.rotation);
     }
 };
 
@@ -2597,28 +2614,26 @@ const removeHomePosition = () => {
 };
 
 // 旧実装 mapedit.js L.1423-1441: イラストマップの現在表示領域をホームポジションとして設定
-const setHomeIllst = () => {
+const setHomeIllst = async () => {
     if (documentEditsBlocked.value) return;
     if (!illstMap || !illstSource || (!worldFileSurfaceAt(0) && (!tinObjects.value[0] || typeof tinObjects.value[0] === 'string'))) return;
-    const view = illstMap.getView();
-    const illstCenter = view.getCenter();
-    const illstZoom = view.getZoom();
+    // 押したときの表示を使う（三角網を待つ間に画面を動かしても変えない）
+    const illstView = illstMap.getView();
+    const view = { center: illstView.getCenter() as number[], zoom: illstView.getZoom() as number };
+    const size = illstMap.getSize() as number[] | undefined;
+    if (!homeTinSettled()) {
+        if (!await settleHomeTin() || documentEditsBlocked.value) return;
+    }
+    const map = homeViewpointTransform();
+    if (!map) return;
+    const home = homeFromImageView(map, view, size);
+    if (!home) return;
 
-    // illstSource.viewpoint2SysCoords([center, zoom, rotate]) → [5地点の座標配列, [width, height]]
-    const [illstSize, wh] = illstSource.viewpoint2SysCoords([illstCenter, illstZoom, 0]);
-
-    const mercSize = illstSize.map((coords: number[]) => {
-        const xy = illstSource.sysCoord2Xy(coords);
-        return transformXyToMercator(xy, 0);
-    });
-    if (mercSize.some((point: number[] | false) => point === false)) return;
-
-    const sizeArray = xys2Size(mercSize, wh);
-    const longlat = transform(sizeArray[0], 'EPSG:3857', 'EPSG:4326');
+    const longlat = transform(home.center, 'EPSG:3857', 'EPSG:4326');
     homePosition.value = longlat;
     mapData.value.homePosition = cloneDeep(longlat);
-    mercZoom.value = sizeArray[1];
-    mapData.value.mercZoom = sizeArray[1];
+    mercZoom.value = home.zoom;
+    mapData.value.mercZoom = home.zoom;
     gcpsToMarkers();
 };
 
@@ -3770,6 +3785,22 @@ function selectSupplementPairs(enabled: boolean, event?: Event) {
     // `:checked` は文書の値が変わらないと描き直されない。拒否されたときは、ブラウザが切り替えた見た目を戻す。
     const input = event?.target;
     if (!applied && input instanceof HTMLInputElement) input.checked = !enabled;
+}
+
+/**
+ * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
+ * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
+ */
+const viewpointModeSelected = computed(() => effectiveViewpointMode(mapData.value.viewpointMode));
+
+function selectViewpointMode(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    if (documentEditsBlocked.value || !isViewpointMode(select.value)) {
+        // 反映しないときは、ブラウザが切り替えた見た目を文書の値へ戻す。
+        select.value = viewpointModeSelected.value;
+        return;
+    }
+    writeViewpointModeSelection(mapData.value, originalMapData.value, select.value);
 }
 
 // 対象の層 ID はモデルが固定し、成功・失敗の両方で世代と現存性を照合する。
@@ -6417,6 +6448,9 @@ const goBack = async () => {
                             :height="crsLayerGeometry.height"
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
+                            :compute-other-layer-modes="crsOtherLayerModes"
+                            :other-layers-mark="crsOtherLayersMark"
+                            :supplement-pairs="supplementPairsEnabled"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
                             @adopt="adoptCrsEstimation"
@@ -6551,9 +6585,21 @@ const goBack = async () => {
                                  </div>
                              </div>
 
-                             <!-- Column 3: 補完点の地図ごとの切り替え（MaplatEditor#321。map JSON 最上位の
-                                  supplementPairs: false。全層に同じ値） -->
+                             <!-- Column 3: 地図全体の項目。視点の変換モード（MaplatEditor#335。map JSON 最上位の
+                                  viewpointMode。推定を経ない地図でも選べる）と、補完点の地図ごとの切り替え
+                                  （MaplatEditor#321。map JSON 最上位の supplementPairs: false。全層に同じ値） -->
                              <div class="col-md-2">
+                                 <div class="d-flex flex-column mb-1">
+                                     <span class="d-flex align-items-center gap-1 mb-1">
+                                         <label class="fw-bold" for="viewpointModeSelect">{{ t("mapedit.viewpoint_mode_label") }}</label>
+                                         <ContextHelp :text="t('mapedit.viewpoint_mode_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.viewpoint_mode_label') })" />
+                                     </span>
+                                     <select class="form-select form-select-sm" id="viewpointModeSelect" data-testid="map-viewpoint-mode"
+                                             :value="viewpointModeSelected" :disabled="documentEditsBlocked" @change="selectViewpointMode($event)">
+                                         <option value="grid">{{ t("mapedit.viewpoint_mode_grid") }}</option>
+                                         <option value="constant">{{ t("mapedit.viewpoint_mode_constant") }}</option>
+                                     </select>
+                                 </div>
                                  <div class="form-check form-check-inline m-0">
                                      <input class="form-check-input" type="checkbox" id="supplementPairsToggle" data-testid="map-supplement-toggle"
                                             :checked="supplementPairsEnabled" :disabled="documentEditsBlocked"

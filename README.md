@@ -62,6 +62,45 @@ binaries are distributed via GitHub Releases.
   removed; only Title being non-empty is still required
 - The display label is written to the map's exported `map.json` as `label`
 
+### Viewpoint Conversion Mode and Home Position
+
+- **Viewpoint conversion mode**, at the bottom of the **Edit GCP** tab on the
+  map edit screen, chooses how the direction and scale are derived when switching maps.
+  There is one value per map, and it applies to the main layer and every sub
+  layer. It can be chosen even for maps without an estimated CRS
+  - **Grid** (the default): uses the direction and scale of each location, so
+    on a distorted map they change as you move
+  - **Fixed for the whole map**: uses a single direction and scale for the
+    whole map, so they do not change as you move. In both modes, the center
+    position is derived from the map's coordinate transform
+- In the CRS estimation panel, the mode that adopting would give for the whole
+  map is shown next to each adopt button (**Adopt recommendation** and
+  **Adopt this setup**), for exactly the setup that button adopts. It is
+  independent of the **Visual comparison** buttons. It shows the direction and
+  scale deviation by location, with the criterion: 95% of the map's locations
+  within 1.0° and 3% gives "Fixed for the whole map"; otherwise "Grid". If
+  another layer recommends Grid, the panel says the whole map becomes Grid.
+  Adopting replaces the chosen value with this one
+- Nothing is shown when the recommendation cannot be shown: if the setup's
+  triangulation cannot be built, no line appears; if the calculation itself
+  fails, the panel says "Grid" is used and shows no numbers
+- The choice is written to `map.json` as `viewpointMode`. It is not written
+  for a map that never had a value, and readers treat that as Grid
+- Adopting a CRS (**Adopt recommendation** or **Adopt this setup**)
+  **replaces the chosen value with the recommended one**. The recommendation
+  looks at all layers — the adopted layer with its new setup, the others with
+  their current setup — and is "Fixed for the whole map" only when every layer
+  recommends it. If any layer recommends Grid, or cannot be evaluated (for
+  example, too few control points, or its transform is still being rebuilt),
+  the result is Grid. A change of value is shown in the adoption notice, one
+  Undo restores the state before adoption, and you can choose again afterwards
+- Setting and showing the **home position** now derive it from the main
+  layer's coordinate transform and the chosen viewpoint conversion mode. This
+  differs from the earlier calculation from five points on the screen, so on
+  distorted maps a newly set home position, and the direction and scale when
+  showing it, may differ from earlier versions. A saved home position does not
+  change unless you set it again
+
 ### Importing from IIIF
 
 - **Import from IIIF** on the map list takes the URL of an IIIF Manifest or

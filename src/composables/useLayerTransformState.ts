@@ -20,6 +20,16 @@ export interface LayerBuildOptions {
     supplementPairs?: boolean;
 }
 
+/**
+ * 視点の変換モードの推奨に使ってよい三角網。「status が ready で、清書の済み」のものだけ。
+ * 採用の差し込み（onAdoptionApplied）と、推定パネルのほかの層の推奨は、この 1 つの規則を通す。
+ */
+export function tinForViewpointRecommendation<T>(
+    state: { status: string; tin?: T } | undefined, unfinished: boolean,
+): T | undefined {
+    return state?.status === 'ready' && !unfinished ? state.tin : undefined;
+}
+
 export interface TransformLayer {
     readonly layerId: string;
     intent: LayerTransformIntent;
@@ -94,6 +104,12 @@ export interface LayerTransformDependencies<Tin, Diagnostics, Selection> {
     finalize?(request: LayerFinalizeRequest): TinBuildResult<Tin, Diagnostics> | Promise<TinBuildResult<Tin, Diagnostics>>;
     /** 層の今の三角網が、清書を要するか。無ければ、`finalize` があるときは常に要る */
     needsFinalize?(layerId: string): boolean;
+    /**
+     * 採用の結果を層へ入れた（履歴を抑止している間で、履歴を記録する前）。層の変換の状態に入らない
+     * 地図の項目（視点の変換モード。MaplatEditor#335）を、同じ 1 件の履歴に乗せる。`layers` は採用後の全層。
+     * `tin` は今の構成の保存してよい三角網で、作り直しの途中・失敗・未生成・清書の前の層は undefined
+     */
+    onAdoptionApplied?(layers: readonly { layer: TransformLayer; tin: Tin | 'worldFile' | undefined }[]): void;
     /** 清書の結果を文書へ入れた（`needsFinalize` が偽になる） */
     onFinalized?(layerId: string): void;
     /** 層が文書から無くなった（削除・履歴の復元で）。層に付いた計算の状態を捨てるのに使う */
@@ -454,6 +470,15 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
                 const volatile = new Map(state.value.volatile);
                 volatile.set(layerId, { status: 'ready', ...result });
                 replaceDocument(next, volatile);
+                dependencies.onAdoptionApplied?.(next.map((entry) => {
+                    // 採用した層は採用で全部組んだ三角網。ほかの層の、局所更新のままの三角網は使わない
+                    const unfinished = entry.layerId !== layerId && dependencies.finalize !== undefined
+                        && (dependencies.needsFinalize?.(entry.layerId) ?? true);
+                    return {
+                        layer: copyDocument(entry),
+                        tin: tinForViewpointRecommendation(volatile.get(entry.layerId), unfinished),
+                    };
+                }));
             });
             if (!stillActive()) return { status: 'cancelled' };
             if (!adoption.applied) return { status: 'failed', error: new Error('採用結果が反映されませんでした') };

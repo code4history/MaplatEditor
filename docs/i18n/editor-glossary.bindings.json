@@ -1543,6 +1543,18 @@
         "ja"
       ]
     },
+    "mapedit.crs_viewpoint_recommend": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_blocked": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.draft_already_saved": {
       "by": [
         "en",
@@ -1843,6 +1855,18 @@
       ]
     },
     "mapedit.upload_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.viewpoint_mode_constant": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.viewpoint_mode_help": {
       "by": [
         "en",
         "ja"
@@ -4531,6 +4555,12 @@
       ]
     },
     "mapedit.confirm_layer_delete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_blocked": {
       "by": [
         "en",
         "ja"
