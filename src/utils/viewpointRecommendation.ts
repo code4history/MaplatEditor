@@ -4,6 +4,13 @@
  */
 import type { ViewpointMode } from './viewpointMode.ts';
 
+/**
+ * 推奨の判定の基準（設計書 §5.2: p95 の向きのずれ 1.0°・縮尺のずれ 3%）。@maplat/transform は定数を export していない
+ * （内部の ROTATION_THRESHOLD_DEG・SCALE_RATIO_THRESHOLD のみ）ので、表示のために同じ値をここに持つ。
+ */
+export const VIEWPOINT_ROTATION_THRESHOLD_DEG = 1.0;
+export const VIEWPOINT_SCALE_THRESHOLD_PERCENT = 3;
+
 /** 1 層の推奨。`stats` は判定に使った統計（95 パーセンタイル）。計算できなかったときは `failed`（モードはグリッド）。 */
 export interface ViewpointRecommendation {
   mode: ViewpointMode;
@@ -45,7 +52,7 @@ export function panelViewpointRecommendation(
 export interface ViewpointRecommendationView {
   modeKey: 'mapedit.viewpoint_mode_constant' | 'mapedit.viewpoint_mode_grid';
   /** 向きの差（度）と縮尺の差（%）。95 パーセンタイル。計算できなかったときは無い */
-  detail?: { rotationDeg: string; scalePercent: string };
+  detail?: { rotationDeg: string; scalePercent: string; maxRotationDeg: string; maxScalePercent: string };
   /** 補足の文言のキー（計算できなかった・ほかの層のせい） */
   noteKey?: 'mapedit.crs_viewpoint_recommend_failed' | 'mapedit.crs_viewpoint_recommend_blocked';
 }
@@ -59,6 +66,8 @@ export function viewpointRecommendationView(rec: PanelViewpointRecommendation): 
     view.detail = {
       rotationDeg: stats.p95RotationDiffDeg.toFixed(1),
       scalePercent: (stats.p95ScaleRatioDiff * 100).toFixed(1),
+      maxRotationDeg: String(VIEWPOINT_ROTATION_THRESHOLD_DEG),
+      maxScalePercent: String(VIEWPOINT_SCALE_THRESHOLD_PERCENT),
     };
   }
   if (rec.own.failed) view.noteKey = 'mapedit.crs_viewpoint_recommend_failed';

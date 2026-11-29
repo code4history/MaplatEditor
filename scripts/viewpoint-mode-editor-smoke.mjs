@@ -8,7 +8,7 @@ import { MapTransform, mercs2MercViewpoint, xy2SysCoord } from '@maplat/transfor
 import { isEqual } from 'lodash-es';
 import { buildEditorLayerTin } from '../src/services/editorComputeBackend.ts';
 import { updateTin } from '../src/workers/tinComputeWorker.ts';
-import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
+import { tinForViewpointRecommendation, useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
 import { useHistorySuppression } from '../src/composables/useHistorySuppression.ts';
 import { UndoStack } from '../src/services/editorUndoStack.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
@@ -18,11 +18,14 @@ import { crsToMercator } from '../src/utils/crsProjection.ts';
 import { effectiveViewpointMode, isViewpointMode, writeViewpointModeSelection } from '../src/utils/viewpointMode.ts';
 import {
   createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
-  previewTransformLayer, recommendedViewpointModeFor, recommendedViewpointModeForMap, viewpointLayerSurface,
-  viewpointRecommendationFor,
+  recommendedViewpointModeFor, recommendedViewpointModeForMap, viewpointLayerSurface, viewpointRecommendationFor,
 } from '../src/utils/viewpointTransform.ts';
 import {
+  candidatePreviewLayer, createLatestGuard, recommendationKey, viewpointRecommendationForCandidate,
+} from '../src/utils/crsPreviewTin.ts';
+import {
   combineViewpointModes, panelViewpointRecommendation, viewpointRecommendationView,
+  VIEWPOINT_ROTATION_THRESHOLD_DEG, VIEWPOINT_SCALE_THRESHOLD_PERCENT,
 } from '../src/utils/viewpointRecommendation.ts';
 
 const source = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -549,34 +552,85 @@ test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 
 
 // ---- 推定パネルの推奨の表示（設計書 §5.3・§10.3・§11.3） ----
 
-// 試し表示の候補（画素と候補の座標の組）から、パネルと同じ経路で層と三角網を作る
-async function previewRecommendation(mode, warp = 0) {
-  const gcps = pixels.map((pixel) => [pixel, planeGeo(pixel, warp)]);
-  const layer = previewTransformLayer({
-    mode, layerIndex: 0, crs: planeVi, worldFile: planeWorldFile, gcps, bounds: [...WH], buildOptions,
-  });
-  return viewpointRecommendationFor(layer, mode === 'A' ? undefined : await buildTin(layer));
-}
+// パネルと同じ経路（候補×形 → 層 →（B・C は buildPreviewTin → updateTin）→ 推奨）。updateTin は worker のもの
+const candidateOf = (warp = 0, crs = planeVi, worldFile = planeWorldFile) => ({
+  id: 'EPSG:6674', authority: 'EPSG', code: '6674', crs, worldFile,
+  gcpsNew: pixels.map((pixel) => ({ pixel, geo: planeGeo(pixel, warp) })),
+});
+const mainContext = { layerIndex: 0, width: WH[0], height: WH[1], edges: [], crs: undefined, ...buildOptions };
+const SUB_BOUNDS = [[100, 100], [900, 120], [880, 700], [120, 680]];
+const subContext = { layerIndex: 1, width: 0, height: 0, bounds: SUB_BOUNDS, edges: [], crs: undefined, ...buildOptions };
+const panelRecommendation = (setup, { warp = 0, context = mainContext } = {}) =>
+  viewpointRecommendationForCandidate(setup, candidateOf(warp), context, updateTin);
 
-test('推定パネル: A・B・C のどれでも推奨と数字（95 パーセンタイル）が出る', async () => {
-  for (const mode of ['A', 'B', 'C']) {
-    const rec = await previewRecommendation(mode);
-    assert.equal(rec.mode, 'constant', mode);
-    assert.equal(rec.failed, undefined, mode);
-    assert.ok(rec.stats.sampleCount > 0, mode);
+test('推定パネル: A・B・C のどれでも推奨と数字が出て、基準と並べて表示できる', async () => {
+  assert.equal(VIEWPOINT_ROTATION_THRESHOLD_DEG, 1);
+  assert.equal(VIEWPOINT_SCALE_THRESHOLD_PERCENT, 3);
+  for (const setup of ['A', 'B', 'C']) {
+    const rec = await panelRecommendation(setup);
+    assert.equal(rec.mode, 'constant', setup);
+    assert.equal(rec.failed, undefined, setup);
+    assert.ok(rec.stats.sampleCount > 0, setup);
     const view = viewpointRecommendationView(panelViewpointRecommendation(rec, []));
-    assert.equal(view.modeKey, 'mapedit.viewpoint_mode_constant', mode);
-    assert.match(view.detail.rotationDeg, /^\d+\.\d$/, mode);
-    assert.match(view.detail.scalePercent, /^\d+\.\d$/, mode);
-    assert.equal(view.noteKey, undefined, mode);
+    assert.equal(view.modeKey, 'mapedit.viewpoint_mode_constant', setup);
+    assert.match(view.detail.rotationDeg, /^\d+\.\d$/, setup);
+    assert.match(view.detail.scalePercent, /^\d+\.\d$/, setup);
+    assert.deepEqual([view.detail.maxRotationDeg, view.detail.maxScalePercent], ['1', '3'], setup);
+    assert.equal(view.noteKey, undefined, setup);
   }
-  const bent = await previewRecommendation('C', 220);
+  const bent = await panelRecommendation('C', { warp: 220 });
   assert.equal(bent.mode, 'grid');
   assert.equal(viewpointRecommendationView(panelViewpointRecommendation(bent, [])).modeKey, 'mapedit.viewpoint_mode_grid');
 });
 
+test('推定パネル: 副層（layerIndex>0・bounds は多角形）でも A・B・C の推奨が出る', async () => {
+  for (const setup of ['A', 'B', 'C']) {
+    const layer = candidatePreviewLayer(setup, candidateOf(), subContext);
+    assert.equal(layer.layerId, 'preview-1');
+    assert.deepEqual(layer.bounds, SUB_BOUNDS);
+    const rec = await panelRecommendation(setup, { context: subContext });
+    assert.equal(rec?.mode, 'constant', `副層 ${setup}`);
+    assert.ok(rec.stats.sampleCount > 0, `副層 ${setup}`);
+  }
+  assert.equal((await panelRecommendation('C', { warp: 220, context: subContext })).mode, 'grid');
+});
+
+test('推定パネル: 層の組み立ては、形ごとの意図・主図は [幅, 高さ]・候補の対応点を使う', () => {
+  const candidate = candidateOf();
+  const main = candidatePreviewLayer('B', candidate, mainContext);
+  assert.equal(main.layerId, 'main');
+  assert.deepEqual(main.bounds, WH);
+  assert.deepEqual(main.intent, { setup: 'B', crs: planeVi, worldFile: planeWorldFile });
+  assert.deepEqual(candidatePreviewLayer('A', candidate, mainContext).intent, { setup: 'A', crs: planeVi, worldFile: planeWorldFile });
+  assert.deepEqual(candidatePreviewLayer('C', candidate, mainContext).intent, { setup: 'C', crs: planeVi });
+  assert.deepEqual(main.gcps, pixels.map((pixel) => [pixel, planeGeo(pixel)]));
+  assert.deepEqual(main.buildOptions, buildOptions);
+});
+
+test('推定パネル: 依頼の番号は最新だけが有効（元のまま・切り替えで走っていた依頼の結果を捨てる）', () => {
+  const guard = createLatestGuard();
+  const first = guard.next();
+  assert.equal(guard.isCurrent(first), true);
+  const second = guard.next();
+  assert.equal(guard.isCurrent(first), false, '新しい依頼を数えたら、前のは捨てる');
+  assert.equal(guard.isCurrent(second), true);
+});
+
+test('推定パネル: 覚え書きの鍵は、候補・形・世代・strict/vertex・対応線・層・推定の回で変わる', () => {
+  const base = { editGeneration: 1, strictMode: 'strict', vertexMode: 'plain', layerIndex: 0, edges: [], estimateSession: 0 };
+  const key = (candidate, setup, patch = {}) => recommendationKey(candidate, setup, { ...base, ...patch });
+  const reference = key({ id: 'a' }, 'B');
+  assert.equal(key({ id: 'a' }, 'B'), reference);
+  for (const other of [
+    key({ id: 'b' }, 'B'), key({ id: 'a' }, 'C'), key({ id: 'a' }, 'B', { editGeneration: 2 }),
+    key({ id: 'a' }, 'B', { strictMode: 'loose' }), key({ id: 'a' }, 'B', { vertexMode: 'birdeye' }),
+    key({ id: 'a' }, 'B', { edges: [{ illstNodes: [[0, 0]], mercNodes: [[0, 0]] }] }),
+    key({ id: 'a' }, 'B', { layerIndex: 1 }), key({ id: 'a' }, 'B', { estimateSession: 1 }),
+  ]) assert.notEqual(other, reference);
+});
+
 test('推定パネル: ほかの層がグリッドなら地図全体はグリッドになり、その旨の補足が付く', async () => {
-  const own = await previewRecommendation('C');
+  const own = await panelRecommendation('C');
   const rec = panelViewpointRecommendation(own, ['constant', 'grid']);
   assert.equal(rec.mode, 'grid');
   assert.equal(rec.blockedByOthers, true);
@@ -597,10 +651,7 @@ test('推定パネル: 計算できないときはグリッドで、その旨を
   const warn = console.warn;
   console.warn = () => {};
   try {
-    const layer = previewTransformLayer({
-      mode: 'C', layerIndex: 0, crs: planeVi, worldFile: planeWorldFile, gcps: [], bounds: [...WH], buildOptions,
-    });
-    const rec = viewpointRecommendationFor(layer, undefined);
+    const rec = viewpointRecommendationFor(candidatePreviewLayer('C', { ...candidateOf(), gcpsNew: [] }, mainContext), undefined);
     assert.deepEqual(rec, { mode: 'grid', failed: true });
     const view = viewpointRecommendationView(panelViewpointRecommendation(rec, ['constant']));
     assert.equal(view.modeKey, 'mapedit.viewpoint_mode_grid');
@@ -611,29 +662,69 @@ test('推定パネル: 計算できないときはグリッドで、その旨を
   }
 });
 
-test('推定パネル: 元のまま（推奨なし）では何も出さない', () => {
+test('推定パネル: 三角網を作れないとき（生成の設定が無い）と、元のまま（推奨なし）では何も出さない', async () => {
+  // 副層に bounds が無いと生成の設定を作れない
+  const none = await viewpointRecommendationForCandidate('B', candidateOf(), { ...subContext, bounds: undefined }, updateTin)
+    .catch(() => undefined);
+  assert.equal(none, undefined);
   assert.equal(panelViewpointRecommendation(undefined, []), undefined);
   assert.equal(panelViewpointRecommendation(undefined, ['grid']), undefined);
 });
 
-test('静的: パネルは試し表示の層の推奨を試し表示ごとに出し直し、ほかの層の推奨は MapEdit から受ける（11 言語）', async () => {
-  const panel = await source('src/components/mapedit/CrsEstimationPanel.vue');
-  assert.match(panel, /ownViewpointRecommendation\.value = undefined;\s*emit\('preview', \{ mode, opacity: previewOpacity\.value, geojson: null, rasterSpec: null \}\);\s*if \(mode === 'original'/);
-  assert.match(panel, /ownViewpointRecommendation\.value = viewpointRecommendationFor\(\s*previewLayerFor\('A', candidate\), undefined\);/);
-  assert.match(panel, /ownViewpointRecommendation\.value = viewpointRecommendationFor\(previewLayerFor\(mode, candidate\), tin\);/);
-  assert.match(panel, /data-testid="crs-panel-viewpoint-recommendation"/);
-  assert.match(panel, /otherLayerModes: ViewpointMode\[\];/);
+test('推定パネル: 同じ候補・形で採用した後の viewpointMode と、採用前に表示する推奨が一致する（採用の経路を通しで）', async () => {
+  for (const name of FIXTURES) {
+    const { fixture, layer, selected, recommended } = await fixtureCase(name);
+    const context = {
+      layerIndex: 0, width: fixture.wh[0], height: fixture.wh[1], edges: [], crs: layer.intent.crs,
+      strictMode: fixture.strictMode, vertexMode: fixture.vertexMode,
+    };
+    for (const setup of ['A', 'B', 'C']) {
+      const shown = await viewpointRecommendationForCandidate(setup, selected, context, updateTin);
+      const { model, document } = adoptionHarness(structuredClone(layer), undefined);
+      const outcome = await model.startAdoption('main', manualSelection(selected, setup));
+      if (outcome.status !== 'adopted') continue;
+      assert.equal(
+        panelViewpointRecommendation(shown, []).mode, document.viewpointMode,
+        `${name} ${setup}${setup === recommended.setup ? '（推奨）' : ''}: 表示の推奨と、採用で書かれる値`);
+    }
+  }
+});
+
+test('三角網の選び方: 採用の差し込みと推定パネルは、ready かつ清書済みの三角網だけを使う規則を共有する', async () => {
+  assert.equal(tinForViewpointRecommendation({ status: 'ready', tin: 'T' }, false), 'T');
+  assert.equal(tinForViewpointRecommendation({ status: 'ready', tin: 'T' }, true), undefined, '清書の前');
+  assert.equal(tinForViewpointRecommendation({ status: 'stale', tin: 'T' }, false), undefined);
+  assert.equal(tinForViewpointRecommendation(undefined, false), undefined);
+  const state = await source('src/composables/useLayerTransformState.ts');
+  assert.match(state, /tin: tinForViewpointRecommendation\(volatile\.get\(entry\.layerId\), unfinished\),/);
   const mapEdit = await source('src/views/MapEdit.vue');
-  assert.match(mapEdit, /:other-layer-modes="crsOtherLayerModes"/);
-  assert.match(mapEdit, /\.filter\(\(\{ layer \}\) => layer\.layerId !== editingId\)/);
+  assert.match(mapEdit, /tinForViewpointRecommendation\(model\.getTinState\(layer\.layerId\), incrementalOrigins\.has\(layer\.layerId\)\)/);
+});
+
+test('静的: 推奨は採用の 2 つのボタンのそばに出し、見た目の比較には出さない。ほかの層の推奨は計算するときだけ求める（11 言語）', async () => {
+  const panel = await source('src/components/mapedit/CrsEstimationPanel.vue');
+  assert.match(panel, /\? \{ candidate: recommendedPlan\.value\.selection\.selected, setup: recommendedPlan\.value\.selection\.setup \}/);
+  assert.match(panel, /targets\.push\(\{ candidate: manual\.value\.selected, setup: manual\.value\.setup \}\)/);
+  assert.match(panel, /data-testid="crs-recommended-viewpoint-recommendation"/);
+  assert.match(panel, /data-testid="crs-manual-viewpoint-recommendation"/);
+  const preview = panel.match(/<div class="d-flex flex-column gap-2" data-testid="crs-panel-preview">[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/)?.[0] ?? '';
+  assert.equal(preview.includes('viewpoint-recommendation'), false, '見た目の比較の欄には推奨を出さない');
+  assert.match(panel, /const token = previewGuard\.next\(\);\s*const mode = previewMode\.value;/, '依頼の番号は watch の先頭');
+  assert.equal(panel.includes('resolveTinBuildOptions'), false, '三角網の作り方は crsPreviewTin.ts の 1 か所');
+  assert.equal(panel.includes('editorComputeBackend.updateTin({'), false);
+  assert.match(panel, /others: own \? props\.computeOtherLayerModes\(\) : \[\]/);
+  const mapEdit = await source('src/views/MapEdit.vue');
+  assert.match(mapEdit, /:compute-other-layer-modes="crsOtherLayerModes"/);
   const keys = ['crs_viewpoint_recommend', 'crs_viewpoint_recommend_no_stats', 'crs_viewpoint_recommend_overwrite',
     'crs_viewpoint_recommend_failed', 'crs_viewpoint_recommend_blocked'];
   for (const lang of ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW']) {
     const mapedit = JSON.parse(await source(`public/locales/${lang}/translation.json`)).mapedit;
     for (const key of keys) assert.equal(typeof mapedit[key], 'string', `${lang}.${key}`);
-    for (const param of ['mode', 'rotationDeg', 'scalePercent']) {
+    for (const param of ['mode', 'rotationDeg', 'scalePercent', 'maxRotationDeg', 'maxScalePercent', 'constantMode']) {
       assert.match(mapedit.crs_viewpoint_recommend, new RegExp(`\\{\\{${param}\\}\\}`), `${lang}: ${param}`);
     }
-    assert.match(mapedit.crs_viewpoint_recommend_no_stats, /\{\{mode\}\}/, lang);
+    assert.match(mapedit.crs_viewpoint_recommend_blocked, /\{\{constantMode\}\}.*\{\{gridMode\}\}/, lang);
+    assert.match(mapedit.crs_viewpoint_recommend_failed, /\{\{gridMode\}\}/, lang);
+    assert.equal(/percentile|パーセンタイル|เปอร์เซ็นไทล์|標本点/i.test(mapedit.crs_viewpoint_recommend), false, lang);
   }
 });

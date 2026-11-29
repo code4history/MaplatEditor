@@ -106,7 +106,7 @@ import {
     supplementPointToGcp, supplementVertexText, supplementDisplayOf,
     type SupplementPointView, type SupplementDisplay,
 } from '../utils/supplementPoints';
-import { useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
+import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
 import {
     compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
 } from '../utils/layerTransformIntent';
@@ -1105,15 +1105,17 @@ let crsPreviewRasterToken = 0;
 const crsGcpsForEstimate = computed(() => estimateGcpsFromLayer(gcps.value, activeLayerCrs.value));
 const crsCurrentSetup = computed(() =>
     layerTransformIntents.value[layerIds.value[currentEditingLayer.value]]?.setup ?? 'legacyV2');
-// 試し表示の層以外の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。MaplatEditor#335）
-const crsOtherLayerModes = computed<ViewpointMode[]>(() => {
-    const states = tinStates.value;
+// 試し表示の層以外の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。MaplatEditor#335）。
+// パネルが推奨を計算するときだけ呼ばれる（編集のたびには走らせない）。三角網は採用の差し込みと同じ規則で選ぶ
+function crsOtherLayerModes(): ViewpointMode[] {
+    const model = layerTransformState.value;
     const editingId = layerIds.value[currentEditingLayer.value];
-    return layerTransformState.value.layers.value
-        .map((layer, index) => ({ layer, tin: states[index]?.tin }))
-        .filter(({ layer }) => layer.layerId !== editingId)
-        .map(({ layer, tin }) => recommendedViewpointModeFor(layer as TransformLayer, tin));
-});
+    return model.layers.value
+        .filter((layer) => layer.layerId !== editingId)
+        .map((layer) => recommendedViewpointModeFor(
+            layer as TransformLayer,
+            tinForViewpointRecommendation(model.getTinState(layer.layerId), incrementalOrigins.has(layer.layerId))));
+}
 const crsLayerGeometry = computed(() => {
     const layer = layerDocumentAt(currentEditingLayer.value);
     return currentEditingLayer.value === 0
@@ -6439,7 +6441,7 @@ const goBack = async () => {
                             :height="crsLayerGeometry.height"
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
-                            :other-layer-modes="crsOtherLayerModes"
+                            :compute-other-layer-modes="crsOtherLayerModes"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
                             @adopt="adoptCrsEstimation"

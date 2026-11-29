@@ -20,6 +20,16 @@ export interface LayerBuildOptions {
     supplementPairs?: boolean;
 }
 
+/**
+ * 視点の変換モードの推奨に使ってよい三角網。「status が ready で、清書の済み」のものだけ。
+ * 採用の差し込み（onAdoptionApplied）と、推定パネルのほかの層の推奨は、この 1 つの規則を通す。
+ */
+export function tinForViewpointRecommendation<T>(
+    state: { status: string; tin?: T } | undefined, unfinished: boolean,
+): T | undefined {
+    return state?.status === 'ready' && !unfinished ? state.tin : undefined;
+}
+
 export interface TransformLayer {
     readonly layerId: string;
     intent: LayerTransformIntent;
@@ -461,13 +471,12 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
                 volatile.set(layerId, { status: 'ready', ...result });
                 replaceDocument(next, volatile);
                 dependencies.onAdoptionApplied?.(next.map((entry) => {
-                    const current = volatile.get(entry.layerId);
                     // 採用した層は採用で全部組んだ三角網。ほかの層の、局所更新のままの三角網は使わない
                     const unfinished = entry.layerId !== layerId && dependencies.finalize !== undefined
                         && (dependencies.needsFinalize?.(entry.layerId) ?? true);
                     return {
                         layer: copyDocument(entry),
-                        tin: current?.status === 'ready' && !unfinished ? current.tin : undefined,
+                        tin: tinForViewpointRecommendation(volatile.get(entry.layerId), unfinished),
                     };
                 }));
             });
