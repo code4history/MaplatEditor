@@ -129,6 +129,15 @@ overrides:
   # （2026-11-04 に 4.67.4 で実測: dist のファイル 797→819）。アプリの出力を保つため、ここだけは完全一致で留める。
   # 次の見直し: 2027-01-15
   rollup: "4.62.4"
+  # cross-spawn: >=7.0.0 <7.1.0 の critical（GHSA-ghv9-86vm-4v8m）。7.1.0 で修正。
+  # 親はどれも ^7 を宣言するので、親に限って 7 系のまま下限を上げる
+  "eslint>cross-spawn": "^7.1.0"
+  "@malept/cross-spawn-promise>cross-spawn": "^7.1.0"
+  "@modelcontextprotocol/sdk>cross-spawn": "^7.1.0"
+  "builder-util>cross-spawn": "^7.1.0"
+  # ws: >=8.0.0 <8.23.0 の high（GHSA-37g9-w4hg-h9qr）。8.23.0 で修正。
+  # 親は ^8 を宣言するので、親に限って 8 系のまま下限を上げる
+  "puppeteer-core>ws": "^8.23.0"
 
 # 自組織パッケージは publisher が我々自身のため、pnpm 11 既定の 24h 隔離
 # （minimumReleaseAge=1440・サプライチェーン保護）の対象外とする。第三者依存への
