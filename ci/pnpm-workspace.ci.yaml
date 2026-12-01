@@ -88,18 +88,20 @@ overrides:
   # minimatch 11 では何も一致しなくなる（実測）ので 9 系のまま残す。上流の electron-builder 26.18 も
   # @electron/asar 3.4.1（glob 7）を固定しているため、それが上がるまでこの経路の警告は残る。
   # glob 10・11 も minimatch 11 と組めないので、glob の下は親の版を 14 に限る
-  "js-beautify>glob": "^14.0.2"
-  "glob@14>minimatch": "^11.0.1"
-  "editorconfig>minimatch": "^11.0.1"
-  "eslint>minimatch": "^11.0.1"
-  "@eslint/config-array>minimatch": "^11.0.1"
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.1"
-  "@vue/language-core>minimatch": "^11.0.1"
-  "app-builder-lib>minimatch": "^11.0.1"
-  "@electron/asar>minimatch": "^11.0.1"
-  "@electron/universal>minimatch": "^11.0.1"
-  "dir-compare>minimatch": "^11.0.1"
-  "filelist>minimatch": "^11.0.1"
+  # glob: >=13.0.5 <=14.0.5 の medium（GHSA-qxr8-q827-836c）。14.0.6 で修正。14 系のまま下限を上げる
+  # minimatch: >=11.0.0 <=11.0.6 の high（GHSA-cf2h-pxjq-68xw）。11.0.7 で修正。11 系のまま下限を上げる
+  "js-beautify>glob": "^14.0.6"
+  "glob@14>minimatch": "^11.0.7"
+  "editorconfig>minimatch": "^11.0.7"
+  "eslint>minimatch": "^11.0.7"
+  "@eslint/config-array>minimatch": "^11.0.7"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.7"
+  "@vue/language-core>minimatch": "^11.0.7"
+  "app-builder-lib>minimatch": "^11.0.7"
+  "@electron/asar>minimatch": "^11.0.7"
+  "@electron/universal>minimatch": "^11.0.7"
+  "dir-compare>minimatch": "^11.0.7"
+  "filelist>minimatch": "^11.0.7"
   # 全体の brace-expansion: "^2.1.7" が minimatch 11 の brace-expansion まで 2 系へ寄せる。minimatch 11 は
   # brace-expansion 5 の名前つきの expand を使い、2 系では TypeError になる（実測）ので、宣言どおり 5 系へ戻す
   "minimatch@11>brace-expansion": "^5.0.12"
