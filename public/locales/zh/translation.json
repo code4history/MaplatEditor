@@ -590,9 +590,11 @@
       "local_description": "从电脑中选择一张图像。",
       "local_button": "选择电脑中的图像",
       "not_publishable": "此图像目前无法公开",
-      "truncated": "结果较多，仅显示部分结果",
+      "truncated": "结果较多，因此只搜索其中一部分",
       "load_more": "查看更多",
-      "load_failed": "无法加载地图图像，请重试。"
+      "load_failed": "无法加载地图图像，请重试。",
+      "search_placeholder": "搜索地图图像…",
+      "thumbnail_unavailable": "无法生成缩略图，但已添加地图图像。"
     }
   },
   "mapupload": {

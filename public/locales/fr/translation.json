@@ -590,9 +590,11 @@
       "local_description": "Choisissez une image sur votre ordinateur.",
       "local_button": "Choisir une image sur l’ordinateur",
       "not_publishable": "Cette image ne peut pas être publiée en l’état",
-      "truncated": "Il y a beaucoup de résultats ; seule une partie est affichée",
+      "truncated": "Il y a beaucoup de résultats ; seule une partie est parcourue",
       "load_more": "Afficher plus",
-      "load_failed": "Impossible de charger les images de carte. Veuillez réessayer."
+      "load_failed": "Impossible de charger les images de carte. Veuillez réessayer.",
+      "search_placeholder": "Rechercher des images de carte…",
+      "thumbnail_unavailable": "La vignette n’a pas pu être créée, mais l’image de la carte a été ajoutée."
     }
   },
   "mapupload": {

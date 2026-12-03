@@ -516,6 +516,11 @@ export interface MapImageExternalSource {
     pick(id: string, mapUid: string): Promise<MapImageDeliveryResult | { err: string }>;
 }
 
+export interface MapUploadAPI {
+    showMapSelectDialog(label: string, mapUid: string, confirmed?: boolean): Promise<any>;
+    externalSource?: MapImageExternalSource;
+}
+
 declare global {
   interface Window {
     /** preload が渡す OS の種類（process.platform）。Electron の外（ブラウザだけの試験等）では無い */
@@ -538,6 +543,7 @@ declare global {
     search: SearchAPI;
     wmtsGen: WmtsGenAPI;
     iiifImport: IiifImportAPI;
+    mapupload?: MapUploadAPI;
     isE2E: boolean;
     testDebug?: any;
   }

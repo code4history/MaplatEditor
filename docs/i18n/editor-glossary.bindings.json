@@ -1800,6 +1800,18 @@
         "ja"
       ]
     },
+    "mapedit.picker.search_placeholder": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.thumbnail_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.picker.title": {
       "by": [
         "en",

@@ -572,7 +572,9 @@
       "not_publishable": "This image cannot be published as it is",
       "truncated": "There are many results, so only some are being searched",
       "load_more": "Load more",
-      "load_failed": "Map images could not be loaded. Please try again."
+      "load_failed": "Map images could not be loaded. Please try again.",
+      "search_placeholder": "Search map images…",
+      "thumbnail_unavailable": "The thumbnail could not be created, but the map image was added."
     }
   },
   "mapupload": {

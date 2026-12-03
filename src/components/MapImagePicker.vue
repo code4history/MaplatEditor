@@ -29,7 +29,7 @@
                 type="button"
                 class="nav-link"
                 :class="{ active: activeTab === 'external' }"
-                @click="activeTab = 'external'"
+                @click="openExternalTab"
               >
                 {{ source.label }}
               </button>
@@ -37,7 +37,12 @@
           </ul>
 
           <div v-if="activeTab === 'local'" class="text-center py-3">
-            <p>{{ t("mapedit.picker.local_description") }}</p>
+            <div class="d-flex justify-content-center mb-2">
+              <ContextHelp
+                :text="t('mapedit.picker.local_description')"
+                :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.picker.tab_local') })"
+              />
+            </div>
             <button type="button" class="btn btn-primary" @click="pickLocal">
               {{ t("mapedit.picker.local_button") }}
             </button>
@@ -46,10 +51,12 @@
           <div v-else>
             <input
               v-model="searchQuery"
-              type="search"
+              type="text"
               class="form-control mb-2"
-              :placeholder="t('assetlist.search_placeholder')"
-              @input="loadItems({ q: searchQuery })"
+              :placeholder="t('mapedit.picker.search_placeholder')"
+              @input="scheduleSearch"
+              @compositionstart="isComposing = true"
+              @compositionend="onCompositionEnd"
             />
             <div v-if="truncated" class="small text-muted mb-2">
               {{ t("mapedit.picker.truncated") }}
@@ -57,18 +64,13 @@
             <div v-if="loading && items.length === 0" class="text-muted text-center py-3">
               {{ t("assetlist.loading") }}
             </div>
-            <DiagnosticFeedback
-              v-else-if="error"
-              scope="section"
-              :items="[{ key: 'map-images-load', severity: 'danger', message: error }]"
-            />
             <ResourceResultStatus
-              v-else-if="items.length === 0"
+              v-if="!loading && !error && items.length === 0"
               state="empty"
               :total="0"
               :loaded="0"
             />
-            <div v-else class="d-flex flex-wrap gap-2 pick-grid">
+            <div v-if="items.length > 0" class="d-flex flex-wrap gap-2 pick-grid">
               <button
                 v-for="item in items"
                 :key="item.id"
@@ -82,6 +84,7 @@
                   loading="lazy"
                   class="pick-thumb"
                   :alt="item.title"
+                  @error="onThumbnailError"
                 />
                 <span class="d-block small text-truncate">{{ item.title }}</span>
                 <span v-if="item.publishable === false" class="d-block small text-warning-emphasis">
@@ -89,6 +92,11 @@
                 </span>
               </button>
             </div>
+            <DiagnosticFeedback
+              v-if="error"
+              scope="section"
+              :items="[{ key: 'map-images-load', severity: 'danger', message: error }]"
+            />
             <div v-if="error" class="text-end mt-2">
               <button type="button" class="btn btn-outline-secondary btn-sm" @click="retry">
                 {{ t("resource_list.retry") }}
@@ -116,6 +124,7 @@ import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { useTranslation } from "i18next-vue";
 import type { MapImageExternalItem, MapImageExternalSource } from "../electron";
 import noImage from "../assets/img/no_image.png";
+import ContextHelp from "./editor-ui/ContextHelp.vue";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
 import ResourceResultStatus from "./resource-list/ResourceResultStatus.vue";
 
@@ -136,6 +145,9 @@ const loading = ref(false);
 const error = ref("");
 let requestToken = 0;
 let picked = false;
+const externalLoaded = ref(false);
+const isComposing = ref(false);
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function loadItems(options: { q?: string; cursor?: string; append?: boolean } = {}): Promise<void> {
   const token = ++requestToken;
@@ -163,6 +175,35 @@ async function loadItems(options: { q?: string; cursor?: string; append?: boolea
 function loadMore(): void {
   if (next.value && !loading.value) {
     void loadItems({ q: searchQuery.value, cursor: next.value, append: true });
+  }
+}
+
+function openExternalTab(): void {
+  activeTab.value = "external";
+  if (!externalLoaded.value) {
+    externalLoaded.value = true;
+    void loadItems({ q: "" });
+  }
+}
+
+function scheduleSearch(): void {
+  if (isComposing.value) return;
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    void loadItems({ q: searchQuery.value });
+  }, 250);
+}
+
+function onCompositionEnd(): void {
+  isComposing.value = false;
+  scheduleSearch();
+}
+
+function onThumbnailError(event: Event): void {
+  const image = event.currentTarget;
+  if (image instanceof HTMLImageElement && image.dataset.fallback !== "true") {
+    image.dataset.fallback = "true";
+    image.src = noImage;
   }
 }
 
@@ -199,10 +240,19 @@ watch(
   () => props.visible,
   (visible) => {
     if (!visible) return;
+    requestToken += 1;
     picked = false;
     activeTab.value = "local";
     searchQuery.value = "";
-    void loadItems({ q: "" });
+    items.value = [];
+    next.value = undefined;
+    truncated.value = false;
+    loading.value = false;
+    error.value = "";
+    externalLoaded.value = false;
+    isComposing.value = false;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = undefined;
   },
   { immediate: true },
 );
@@ -213,7 +263,10 @@ function onKeyDown(event: KeyboardEvent): void {
 }
 
 onMounted(() => window.addEventListener("keydown", onKeyDown));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKeyDown);
+  if (searchTimer) clearTimeout(searchTimer);
+});
 </script>
 
 <style scoped>

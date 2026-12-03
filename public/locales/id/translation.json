@@ -590,9 +590,11 @@
       "local_description": "Pilih gambar dari komputer Anda.",
       "local_button": "Pilih gambar dari komputer",
       "not_publishable": "Gambar ini belum dapat dipublikasikan",
-      "truncated": "Ada banyak hasil, jadi hanya sebagian yang ditampilkan",
+      "truncated": "Ada banyak hasil, jadi hanya sebagian yang ditelusuri",
       "load_more": "Muat lagi",
-      "load_failed": "Gambar peta tidak dapat dimuat. Silakan coba lagi."
+      "load_failed": "Gambar peta tidak dapat dimuat. Silakan coba lagi.",
+      "search_placeholder": "Cari gambar peta…",
+      "thumbnail_unavailable": "Gambar mini tidak dapat dibuat, tetapi gambar peta berhasil ditambahkan."
     }
   },
   "mapupload": {

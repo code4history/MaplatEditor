@@ -590,9 +590,11 @@
       "local_description": "Chọn ảnh từ máy tính của bạn.",
       "local_button": "Chọn ảnh từ máy tính",
       "not_publishable": "Ảnh này chưa thể xuất bản",
-      "truncated": "Có nhiều kết quả nên chỉ hiển thị một phần",
+      "truncated": "Có nhiều kết quả nên chỉ tìm kiếm một phần",
       "load_more": "Tải thêm",
-      "load_failed": "Không thể tải ảnh bản đồ. Vui lòng thử lại."
+      "load_failed": "Không thể tải ảnh bản đồ. Vui lòng thử lại.",
+      "search_placeholder": "Tìm kiếm ảnh bản đồ…",
+      "thumbnail_unavailable": "Không thể tạo ảnh thu nhỏ nhưng đã thêm ảnh bản đồ."
     }
   },
   "mapupload": {

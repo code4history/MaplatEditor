@@ -1424,7 +1424,7 @@ const performRedo = async () => {
 };
 
 const onHistoryKeydown = (event: KeyboardEvent) => {
-    if (poiRefEditor.value?.pickerOpen) return; // picker 表示中はグローバルキーを抑止 (品質の確認での追加)
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
     if (key === 's') {
@@ -1449,7 +1449,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
 let removeMainProcessListener: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
-    if (poiRefEditor.value?.pickerOpen) return; // picker 表示中はグローバルキーを抑止 (品質の確認での追加)
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
     if (isEditableElement(document.activeElement)) return;
@@ -1533,9 +1533,15 @@ const hasAllowedDelivery = (md: any): boolean =>
 // IIIF のまま配る地図か（delivery を持つ）。この地図の画像・大きさ・タイルは IIIF の配信先（info.json）で
 // 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は ? で出す）
 const iiifDeliveryMap = computed(() => typeof mapData.value?.delivery?.url === 'string');
-const externalSource = computed<MapImageExternalSource | undefined>(() => (window as any).mapupload?.externalSource);
-const hasExternalSource = computed(() => !!(window as any).mapupload?.externalSource);
+const readExternalSource = (): MapImageExternalSource | undefined => window.mapupload?.externalSource;
+const externalSource = ref<MapImageExternalSource | undefined>();
+const hasExternalSource = computed(() => !!externalSource.value);
+const mapUploadBlocked = computed(() => iiifDeliveryMap.value && !hasExternalSource.value);
 const mapImagePickerVisible = ref(false);
+const refreshExternalSource = () => {
+    externalSource.value = readExternalSource();
+};
+const onExternalSourceOpportunity = () => refreshExternalSource();
 const gcpsEditReady = computed(() =>
     !!(mapData.value.width && mapData.value.height && (mapData.value.url_ || hasAllowedDelivery(mapData.value)))
 );
@@ -2381,6 +2387,9 @@ let isUnmounted = false;
 let stopActiveTabWatch: (() => void) | undefined;
 
 onMounted(async () => {
+    refreshExternalSource();
+    window.addEventListener('focus', onExternalSourceOpportunity);
+    window.addEventListener('pointerenter', onExternalSourceOpportunity);
     // 地図編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /mapedit?uid=<uid>。uid未指定は新規作成
     const uid = route.query.uid as string | undefined;
     const isNew = !uid || uid === 'new';
@@ -2642,6 +2651,8 @@ onBeforeUnmount(() => {
     stopActiveTabWatch = undefined;
     // 終端廃棄
     cancelPendingSnapshot();
+    window.removeEventListener('focus', onExternalSourceOpportunity);
+    window.removeEventListener('pointerenter', onExternalSourceOpportunity);
     window.removeEventListener('keydown', onHistoryKeydown);
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
@@ -4120,9 +4131,11 @@ const applyMapImageResult = async (result: any): Promise<void> => {
         mapData.value.width = result.width;
         mapData.value.height = result.height;
         delete mapData.value.url_;
+        // delivery は地図画像の配信先そのものを表すため、手入力タイル URL は残さない。
+        delete mapData.value.url;
         delete mapData.value.imageExtension;
         if (Array.isArray(result.warnings) && result.warnings.length > 0) {
-            notifyOperation({ type: 'warning', message: result.warnings.join('\n') });
+            notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     } else {
         mapData.value.width = result.width;
@@ -4136,15 +4149,20 @@ const applyMapImageResult = async (result: any): Promise<void> => {
         }
         delete mapData.value.delivery;
         if (Array.isArray(result.warnings) && result.warnings.length > 0) {
-            notifyOperation({ type: 'warning', message: result.warnings.join('\n') });
+            notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     }
     // await を跨いで着地した編集を履歴に確定してから、地図の源と対応点を作り直す。
+    // U17: await を跨いで着地した編集。直後に W2 を内包する loadMapTiles() へ入るため、
+    // ここで明示確定しないと履歴に残らない。
     commitHistorySnapshot();
-    await loadMapTiles();
-    gcpsToMarkers();
-    updateTin();
-    modalFinish('mapedit.success_image_upload');
+    try {
+        await loadMapTiles();
+        gcpsToMarkers();
+        updateTin();
+    } finally {
+        modalHide();
+    }
 };
 
 const runLocalUpload = async (): Promise<void> => {
@@ -4153,16 +4171,21 @@ const runLocalUpload = async (): Promise<void> => {
         modalProgress(progress.text, progress.percent, progress.progress);
     });
     try {
-        // 下書きの asset uid を渡し、staging を <draftTileRoot>/<assetUid> に per-draft 化する。
+        // 旧実装: window.mapupload.showMapSelectDialog(t('mapupload.map_image'))
+        // 下書きの asset uid（3529行の asset-uid / 1988行の draft キーと同一値）を
+        // 渡し、staging を <draftTileRoot>/<assetUid> に per-draft 化する
         const invokeUpload = (confirmed?: boolean) =>
-            (window as any).mapupload.showMapSelectDialog(
+            window.mapupload!.showMapSelectDialog(
                 t('mapupload.map_image'),
                 mapUid.value || newMapUid,
                 confirmed,
             );
         let arg = await invokeUpload();
 
-        // 取り込み前の確認。確認後も同じ IPC を送り、ファイル選択を再表示しない。
+        // 取り込み前の確認。**同じ IPC へ confirmed を載せて再送**する
+        // （useRevisionedAssetSave の revision 衝突と同形）。main が選択を保持しているため
+        // ファイル選択ダイアログは再表示されない。この時点でデコードもタイル化も、
+        // staging dir のクリアすらまだ起きていないので、キャンセルの後始末は不要である。
         if (arg.needsConfirmation === 'long_import') {
             const confirmLong = await (window as any).dialog.showMessageBox({
                 type: 'info',
@@ -4185,7 +4208,13 @@ const runLocalUpload = async (): Promise<void> => {
                 return;
             }
             console.error('[mapUpload] Error:', arg.err);
+            // 分岐鍵は arg.prediction の有無。
+            // prediction は「全部入りか無しか」なので、あれば数値は揃っている。
+            // 無い場合（予測できなかった失敗）は従来どおり汎用文言へ落とす。
+            // 英文メッセージの文字列 parse は renderer では行わない（main 側で errorCode 化済み）。
             if (arg.errorCode === 'jpeg_machine_limit') {
+                // この機械では構造的に扱えない。machine は「全部入りか無しか」で
+                // あり、この errorCode のときは必ず揃っている
                 modalFinish('mapedit.error_image_machine_limit', {
                     megapixels: Math.round(arg.machine.megapixels),
                     required: arg.machine.requiredHeapMB,
@@ -4209,6 +4238,8 @@ const runLocalUpload = async (): Promise<void> => {
             return;
         }
 
+        // 旧実装どおり、成功文言を先に出してから地図データを書き換える。
+        modalFinish('mapedit.success_image_upload');
         await applyMapImageResult(arg);
     } finally {
         unsubscribe();
@@ -4216,26 +4247,40 @@ const runLocalUpload = async (): Promise<void> => {
 };
 
 const applyExternalPick = async (id: string): Promise<void> => {
-    const source = externalSource.value;
+    const source = readExternalSource();
     if (!source) return;
+    externalSource.value = source;
     modalShow('mapedit.image_uploading');
+    let mapWriteStarted = false;
     try {
         const result = await source.pick(id, mapUid.value || newMapUid);
         if ('err' in result) {
-            // ホストからの失敗文言は利用者へそのまま表示し、地図には書き込まない。
-            modalFinish(result.err);
+            modalHide();
+            notifyOperation({ type: 'error', message: result.err });
             return;
         }
+        const delivery = deliveryForSource(result);
+        if (!result.delivery || !delivery
+            || !Number.isFinite(result.width) || result.width <= 0
+            || !Number.isFinite(result.height) || result.height <= 0) {
+            modalFinish('mapedit.error_image_upload');
+            return;
+        }
+        // 検証後に書き始める。書き込み後の例外は利用者向けの失敗表示へ置き換えない。
+        modalFinish('mapedit.success_image_upload');
+        mapWriteStarted = true;
         await applyMapImageResult(result);
     } catch (error) {
         console.error('[mapUpload] External image selection failed:', error);
-        modalFinish('mapedit.error_image_upload');
+        if (mapWriteStarted) modalHide();
+        else modalFinish('mapedit.error_image_upload');
     }
 };
 
 const mapUpload = async () => {
+    refreshExternalSource();
     // 配信先がある地図は、外部画像を選べるホストに限って差し替えを許す。
-    if (iiifDeliveryMap.value && !hasExternalSource.value) return;
+    if (mapUploadBlocked.value) return;
     // GCPが存在する場合は、選択画面を開く前に上書き確認する。
     if (gcpsEditReady.value) {
         const confirm = await (window as any).dialog.showMessageBox({
@@ -4246,7 +4291,7 @@ const mapUpload = async () => {
         });
         if (confirm.response === 1) return;
     }
-    if (hasExternalSource.value) {
+    if (readExternalSource()) {
         mapImagePickerVisible.value = true;
         return;
     }
@@ -5194,13 +5239,13 @@ const goBack = async () => {
                              <input type="text" class="form-control form-control-sm" data-testid="map-image-extension" :value="imageExtensionCalc" disabled>
                         </div>
                          <!-- IIIF のまま配る地図は画像を登録できない。押せない理由をボタンの右の ? に出す（ui-grammar §2.1） -->
-                         <div class="d-flex align-items-start gap-1 pt-4" :class="iiifDeliveryMap && !hasExternalSource ? 'col-md-3' : 'col-md-2'">
+                         <div class="d-flex align-items-start gap-1 pt-4" :class="mapUploadBlocked ? 'col-md-3' : 'col-md-2'">
                             <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
                                     data-testid="map-upload-image"
                                     @click="mapUpload"
-                                    :disabled="translationMode || (iiifDeliveryMap && !hasExternalSource)">{{ t("mapedit.upload_map") }}</button>
+                                    :disabled="translationMode || mapUploadBlocked">{{ t("mapedit.upload_map") }}</button>
                             <ContextHelp
-                                v-if="iiifDeliveryMap && !hasExternalSource"
+                                v-if="mapUploadBlocked"
                                 class="mt-1"
                                 data-testid="map-upload-image-iiif-reason"
                                 :text="t('mapedit.iiif_upload_map_reason')"

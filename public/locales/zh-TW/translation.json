@@ -590,9 +590,11 @@
       "local_description": "從電腦中選擇一張影像。",
       "local_button": "選擇電腦中的影像",
       "not_publishable": "此影像目前無法公開",
-      "truncated": "結果較多，僅顯示部分結果",
+      "truncated": "結果很多，因此只搜尋其中一部分",
       "load_more": "查看更多",
-      "load_failed": "無法載入地圖影像，請再試一次。"
+      "load_failed": "無法載入地圖影像，請再試一次。",
+      "search_placeholder": "搜尋地圖影像…",
+      "thumbnail_unavailable": "無法建立縮圖，但已新增地圖影像。"
     }
   },
   "mapupload": {

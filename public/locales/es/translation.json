@@ -590,9 +590,11 @@
       "local_description": "Elija una imagen de su ordenador.",
       "local_button": "Elegir una imagen del ordenador",
       "not_publishable": "Esta imagen no se puede publicar tal como está",
-      "truncated": "Hay muchos resultados, por lo que solo se muestran algunos",
+      "truncated": "Hay muchos resultados, por lo que solo se busca en una parte",
       "load_more": "Cargar más",
-      "load_failed": "No se pudieron cargar las imágenes del mapa. Inténtelo de nuevo."
+      "load_failed": "No se pudieron cargar las imágenes del mapa. Inténtelo de nuevo.",
+      "search_placeholder": "Buscar imágenes de mapas…",
+      "thumbnail_unavailable": "No se pudo crear la miniatura, pero se añadió la imagen del mapa."
     }
   },
   "mapupload": {

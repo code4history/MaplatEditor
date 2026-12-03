@@ -592,7 +592,9 @@
       "not_publishable": "このままでは公開できません",
       "truncated": "件数が多いので、一部だけを探しています",
       "load_more": "もっと見る",
-      "load_failed": "地図画像を読み込めませんでした。もう一度お試しください。"
+      "load_failed": "地図画像を読み込めませんでした。もう一度お試しください。",
+      "search_placeholder": "地図画像を検索…",
+      "thumbnail_unavailable": "サムネイルを作れませんでしたが、地図画像は登録しました"
     }
   },
   "mapupload": {
