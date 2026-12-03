@@ -54,6 +54,29 @@ assert.match(externalErrBranch, /else\s*\{\s*modalFinish\('mapedit\.error_image_
 assert.doesNotMatch(applyExternalPick, /modalFinish\(result\.err\)/);
 assert.match(applyExternalPick, /deliveryForSource\(result\)/);
 assert.match(applyExternalPick, /Number\.isFinite\(result\.width\)[\s\S]*?Number\.isFinite\(result\.height\)/);
+// delivery の枝は手入力のタイル URL も消し、warnings は決まった文言で 1 回だけ知らせる
+assert.match(deliveryBranchSource, /^\s+delete mapData\.value\.url;\s*$/m);
+assert.match(deliveryBranchSource, /notifyOperation\(\{ type: 'info', message: t\('mapedit\.picker\.thumbnail_unavailable'\) \}\)/);
+assert.doesNotMatch(applyMapImageResult, /warnings\.join/);
+assert.doesNotMatch(applyExternalPick, /mapData\.value\.iiif\s*=/);
+// url の枝も幅と高さを書く（枝は delivery の枝の後の else から始まる）
+const urlElseBranchSource = applyMapImageResult.slice(deliveryBranchEnd, applyMapImageResult.indexOf('commitHistorySnapshot()'));
+assert.match(urlElseBranchSource, /^\s+mapData\.value\.width = result\.width;\s*$/m);
+assert.match(urlElseBranchSource, /^\s+mapData\.value\.height = result\.height;\s*$/m);
+// 外部の画像源の呼び出しと、err のときは地図を書かずに抜けること（Review Focus 1）
+assert.match(applyExternalPick, /source\.pick\(id, mapUid\.value \|\| newMapUid\)/);
+assert.match(externalErrBranch, /modalHide\(\);\s*notifyOperation\(\{ type: 'error', message: result\.err \}\)/);
+assert.match(externalErrBranch, /return;\s*\}\s*$/, 'err branch must return before map data is written');
+assert.ok(applyExternalPick.indexOf("if ('err' in result) {") < applyExternalPick.indexOf('applyMapImageResult('), 'err branch must precede the map write');
+// 検証の失敗で抜けること・成功の文言は書き込みの前に出し、モーダルは OK まで残すこと
+assert.match(applyExternalPick, /modalFinish\('mapedit\.error_image_upload'\);\s*return;\s*\}\s*\/\/[^\n]*\n\s*modalFinish\('mapedit\.success_image_upload'\)/);
+assert.match(applyExternalPick, /await applyMapImageResult\(result\);\s*\} catch/);
+const runLocalUpload = extract(view, 'const runLocalUpload = async', 'const applyExternalPick = async', 'runLocalUpload');
+assert.match(runLocalUpload, /modalFinish\('mapedit\.success_image_upload'\);\s*await applyMapImageResult\(arg\);\s*\} finally \{\s*unsubscribe\(\);/);
+// 選ぶ画面の配線
+assert.match(view, /@local="runLocalUpload"/);
+assert.match(view, /@external="applyExternalPick"/);
+assert.match(view, /@close="mapImagePickerVisible = false"/);
 
 const writeEnd = applyMapImageResult.indexOf('\n    // await を跨いで着地した編集', localBranch);
 assert.ok(writeEnd > localBranch, 'both result branches must finish before history handling');
