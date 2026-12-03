@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import OperationNotice from "../components/editor-ui/OperationNotice.vue";
 import { useOperationNotice } from "../composables/useOperationNotice";
-import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue';
+import { ref, shallowRef, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
@@ -1424,7 +1424,7 @@ const performRedo = async () => {
 };
 
 const onHistoryKeydown = (event: KeyboardEvent) => {
-    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
     if (key === 's') {
@@ -1449,7 +1449,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
 let removeMainProcessListener: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
-    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
     if (isEditableElement(document.activeElement)) return;
@@ -1534,12 +1534,14 @@ const hasAllowedDelivery = (md: any): boolean =>
 // 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は ? で出す）
 const iiifDeliveryMap = computed(() => typeof mapData.value?.delivery?.url === 'string');
 const readExternalSource = (): MapImageExternalSource | undefined => window.mapupload?.externalSource;
-const externalSource = ref<MapImageExternalSource | undefined>();
+const externalSource = shallowRef<MapImageExternalSource | undefined>();
 const hasExternalSource = computed(() => !!externalSource.value);
 const mapUploadBlocked = computed(() => iiifDeliveryMap.value && !hasExternalSource.value);
 const mapImagePickerVisible = ref(false);
 const refreshExternalSource = () => {
-    externalSource.value = readExternalSource();
+    const nextSource = readExternalSource();
+    if (externalSource.value !== nextSource) externalSource.value = nextSource;
+    if (!nextSource) mapImagePickerVisible.value = false;
 };
 const onExternalSourceOpportunity = () => refreshExternalSource();
 const gcpsEditReady = computed(() =>
@@ -2389,7 +2391,7 @@ let stopActiveTabWatch: (() => void) | undefined;
 onMounted(async () => {
     refreshExternalSource();
     window.addEventListener('focus', onExternalSourceOpportunity);
-    window.addEventListener('pointerenter', onExternalSourceOpportunity);
+    document.addEventListener('pointerover', onExternalSourceOpportunity);
     // 地図編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /mapedit?uid=<uid>。uid未指定は新規作成
     const uid = route.query.uid as string | undefined;
     const isNew = !uid || uid === 'new';
@@ -2652,7 +2654,7 @@ onBeforeUnmount(() => {
     // 終端廃棄
     cancelPendingSnapshot();
     window.removeEventListener('focus', onExternalSourceOpportunity);
-    window.removeEventListener('pointerenter', onExternalSourceOpportunity);
+    document.removeEventListener('pointerover', onExternalSourceOpportunity);
     window.removeEventListener('keydown', onHistoryKeydown);
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
@@ -4156,13 +4158,9 @@ const applyMapImageResult = async (result: any): Promise<void> => {
     // U17: await を跨いで着地した編集。直後に W2 を内包する loadMapTiles() へ入るため、
     // ここで明示確定しないと履歴に残らない。
     commitHistorySnapshot();
-    try {
-        await loadMapTiles();
-        gcpsToMarkers();
-        updateTin();
-    } finally {
-        modalHide();
-    }
+    await loadMapTiles();
+    gcpsToMarkers();
+    updateTin();
 };
 
 const runLocalUpload = async (): Promise<void> => {
@@ -4255,8 +4253,12 @@ const applyExternalPick = async (id: string): Promise<void> => {
     try {
         const result = await source.pick(id, mapUid.value || newMapUid);
         if ('err' in result) {
-            modalHide();
-            notifyOperation({ type: 'error', message: result.err });
+            if (typeof result.err === 'string' && result.err.trim()) {
+                modalHide();
+                notifyOperation({ type: 'error', message: result.err });
+            } else {
+                modalFinish('mapedit.error_image_upload');
+            }
             return;
         }
         const delivery = deliveryForSource(result);
@@ -4272,8 +4274,7 @@ const applyExternalPick = async (id: string): Promise<void> => {
         await applyMapImageResult(result);
     } catch (error) {
         console.error('[mapUpload] External image selection failed:', error);
-        if (mapWriteStarted) modalHide();
-        else modalFinish('mapedit.error_image_upload');
+        if (!mapWriteStarted) modalFinish('mapedit.error_image_upload');
     }
 };
 
@@ -4291,7 +4292,7 @@ const mapUpload = async () => {
         });
         if (confirm.response === 1) return;
     }
-    if (readExternalSource()) {
+    if (externalSource.value) {
         mapImagePickerVisible.value = true;
         return;
     }

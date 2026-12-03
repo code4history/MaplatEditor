@@ -37,15 +37,15 @@
           </ul>
 
           <div v-if="activeTab === 'local'" class="text-center py-3">
-            <div class="d-flex justify-content-center mb-2">
+            <div class="d-flex justify-content-center align-items-center gap-2">
+              <button type="button" class="btn btn-primary" @click="pickLocal">
+                {{ t("mapedit.picker.local_button") }}
+              </button>
               <ContextHelp
                 :text="t('mapedit.picker.local_description')"
                 :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.picker.tab_local') })"
               />
             </div>
-            <button type="button" class="btn btn-primary" @click="pickLocal">
-              {{ t("mapedit.picker.local_button") }}
-            </button>
           </div>
 
           <div v-else>
