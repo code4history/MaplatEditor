@@ -273,5 +273,12 @@
     "key": "editor_ui.export_dirty_prompt",
     "reason": "未保存のまま書き出すかを判断させる確認（保存して実施・保存済みを書き出す・キャンセルの 2〜3 個）。保存済みかどうかでボタンの数が変わるので配列を変数で渡しており、検査器は数を決められない。通知だけではない。",
     "source": "docs/ui-grammar.md#51-いつダイアログを出すか"
+  },
+  {
+    "rule": "dialog.ad-hoc-modal",
+    "file": "src/components/MapImagePicker.vue",
+    "testid": "map-image-picker-dialog",
+    "reason": "地図画像のタブ選択を含むモーダル。AssetPicker と同じ操作の枠に合わせている。",
+    "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
   }
 ]
