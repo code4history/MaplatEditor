@@ -583,7 +583,17 @@
     "iiif_image_size_help": "IIIF から配信する地図の大きさは、IIIF の画像の info.json で決まります。",
     "iiif_upload_map_reason": "IIIF から配信する地図は、画像を IIIF の配信元から読み込みます。別の画像を登録すると、配信元の画像と大きさが合わなくなり地図が壊れるため、使えません。",
     "iiif_map_tile_reason": "IIIF から配信する地図のタイルは、ここに出ている IIIF の画像の配信元から読み込みます。配信元はインポートした IIIF の情報で決まるため、ここでは入力できません。",
-    "image_size": "地図画像の大きさ"
+    "image_size": "地図画像の大きさ",
+    "picker": {
+      "title": "地図画像を選ぶ",
+      "tab_local": "パソコンから",
+      "local_description": "パソコンの画像を使う場合はこちらから選びます。",
+      "local_button": "パソコンの画像を選ぶ",
+      "not_publishable": "このままでは公開できません",
+      "truncated": "件数が多いので、一部だけを探しています",
+      "load_more": "もっと見る",
+      "load_failed": "地図画像を読み込めませんでした。もう一度お試しください。"
+    }
   },
   "mapupload": {
     "map_image": "地図画像",

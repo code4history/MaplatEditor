@@ -1794,6 +1794,18 @@
         "ja"
       ]
     },
+    "mapedit.picker.load_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.staging.missing_tiles": {
       "by": [
         "en",

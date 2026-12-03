@@ -583,7 +583,17 @@
     "iiif_image_size_help": "從 IIIF 提供的地圖尺寸由 IIIF 圖像的 info.json 決定。",
     "iiif_upload_map_reason": "從 IIIF 提供的地圖會從 IIIF 圖像服務讀取圖像。登錄其他圖像會與 IIIF 圖像的尺寸不符並使地圖損壞，因此無法使用。",
     "iiif_map_tile_reason": "從 IIIF 提供的地圖圖磚會從此處顯示的 IIIF 圖像服務讀取。該服務由匯入的 IIIF 資訊決定，因此無法在此輸入。",
-    "image_size": "地圖圖像尺寸"
+    "image_size": "地圖圖像尺寸",
+    "picker": {
+      "title": "選擇地圖影像",
+      "tab_local": "從電腦選擇",
+      "local_description": "從電腦中選擇一張影像。",
+      "local_button": "選擇電腦中的影像",
+      "not_publishable": "此影像目前無法公開",
+      "truncated": "結果較多，僅顯示部分結果",
+      "load_more": "查看更多",
+      "load_failed": "無法載入地圖影像，請再試一次。"
+    }
   },
   "mapupload": {
     "map_image": "地圖圖像",

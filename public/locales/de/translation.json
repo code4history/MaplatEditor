@@ -583,7 +583,17 @@
     "iiif_image_size_help": "Die Größe einer über IIIF bereitgestellten Karte wird durch die info.json des IIIF-Bildes bestimmt.",
     "iiif_upload_map_reason": "Eine über IIIF bereitgestellte Karte lädt ihr Bild vom IIIF-Bilddienst. Ein anderes Bild würde nicht zur Größe des IIIF-Bildes passen und die Karte beschädigen, daher ist dies nicht verfügbar.",
     "iiif_map_tile_reason": "Die Kacheln einer über IIIF bereitgestellten Karte werden vom hier angezeigten IIIF-Bilddienst geladen. Der Dienst wird durch die importierten IIIF-Angaben bestimmt und kann hier nicht eingegeben werden.",
-    "image_size": "Größe des Kartenbilds"
+    "image_size": "Größe des Kartenbilds",
+    "picker": {
+      "title": "Kartenbild auswählen",
+      "tab_local": "Vom Computer",
+      "local_description": "Wählen Sie ein Bild von Ihrem Computer aus.",
+      "local_button": "Bild vom Computer auswählen",
+      "not_publishable": "Dieses Bild kann noch nicht veröffentlicht werden",
+      "truncated": "Es werden nur einige der vielen Treffer durchsucht",
+      "load_more": "Mehr laden",
+      "load_failed": "Kartenbilder konnten nicht geladen werden. Bitte versuchen Sie es erneut."
+    }
   },
   "mapupload": {
     "map_image": "Kartenbild",

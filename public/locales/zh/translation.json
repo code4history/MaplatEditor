@@ -583,7 +583,17 @@
     "iiif_image_size_help": "从 IIIF 提供的地图的尺寸由 IIIF 图像的 info.json 决定。",
     "iiif_upload_map_reason": "从 IIIF 提供的地图从 IIIF 图像服务读取图像。注册其他图像会与 IIIF 图像的尺寸不符并导致地图损坏，因此无法使用。",
     "iiif_map_tile_reason": "从 IIIF 提供的地图的瓦片从此处显示的 IIIF 图像服务读取。该服务由导入的 IIIF 信息决定，因此无法在此输入。",
-    "image_size": "地图图像尺寸"
+    "image_size": "地图图像尺寸",
+    "picker": {
+      "title": "选择地图图像",
+      "tab_local": "从电脑选择",
+      "local_description": "从电脑中选择一张图像。",
+      "local_button": "选择电脑中的图像",
+      "not_publishable": "此图像目前无法公开",
+      "truncated": "结果较多，仅显示部分结果",
+      "load_more": "查看更多",
+      "load_failed": "无法加载地图图像，请重试。"
+    }
   },
   "mapupload": {
     "map_image": "地图图像",

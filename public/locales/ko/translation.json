@@ -583,7 +583,17 @@
     "iiif_image_size_help": "IIIF에서 제공하는 지도의 크기는 IIIF 이미지의 info.json으로 정해집니다.",
     "iiif_upload_map_reason": "IIIF에서 제공하는 지도는 이미지를 IIIF 이미지 서비스에서 불러옵니다. 다른 이미지를 등록하면 IIIF 이미지와 크기가 맞지 않아 지도가 깨지므로 사용할 수 없습니다.",
     "iiif_map_tile_reason": "IIIF에서 제공하는 지도의 타일은 여기에 표시된 IIIF 이미지 서비스에서 불러옵니다. 서비스는 가져올 때 사용한 IIIF 정보로 정해지므로 여기에서는 입력할 수 없습니다.",
-    "image_size": "지도 이미지 크기"
+    "image_size": "지도 이미지 크기",
+    "picker": {
+      "title": "지도 이미지 선택",
+      "tab_local": "컴퓨터에서",
+      "local_description": "컴퓨터에 있는 이미지를 선택하세요.",
+      "local_button": "컴퓨터에서 이미지 선택",
+      "not_publishable": "이 이미지는 현재 상태로 공개할 수 없습니다",
+      "truncated": "결과가 많아 일부만 표시합니다",
+      "load_more": "더 보기",
+      "load_failed": "지도 이미지를 불러오지 못했습니다. 다시 시도해 주세요."
+    }
   },
   "mapupload": {
     "map_image": "지도 이미지",

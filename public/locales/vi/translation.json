@@ -583,7 +583,17 @@
     "iiif_image_size_help": "Kích thước của bản đồ cung cấp từ IIIF do info.json của ảnh IIIF quyết định.",
     "iiif_upload_map_reason": "Bản đồ cung cấp từ IIIF tải ảnh từ dịch vụ ảnh IIIF. Đăng ký ảnh khác sẽ không khớp kích thước với ảnh IIIF và làm hỏng bản đồ, nên không dùng được.",
     "iiif_map_tile_reason": "Tile của bản đồ cung cấp từ IIIF được tải từ dịch vụ ảnh IIIF hiển thị ở đây. Dịch vụ do thông tin IIIF đã nhập quyết định, nên không thể nhập ở đây.",
-    "image_size": "Kích thước ảnh bản đồ"
+    "image_size": "Kích thước ảnh bản đồ",
+    "picker": {
+      "title": "Chọn ảnh bản đồ",
+      "tab_local": "Từ máy tính",
+      "local_description": "Chọn ảnh từ máy tính của bạn.",
+      "local_button": "Chọn ảnh từ máy tính",
+      "not_publishable": "Ảnh này chưa thể xuất bản",
+      "truncated": "Có nhiều kết quả nên chỉ hiển thị một phần",
+      "load_more": "Tải thêm",
+      "load_failed": "Không thể tải ảnh bản đồ. Vui lòng thử lại."
+    }
   },
   "mapupload": {
     "map_image": "Ảnh bản đồ",

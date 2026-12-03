@@ -583,7 +583,17 @@
     "iiif_image_size_help": "El tamaño de un mapa servido desde IIIF lo determina el info.json de la imagen IIIF.",
     "iiif_upload_map_reason": "Un mapa servido desde IIIF carga su imagen desde el servicio de imágenes IIIF. Registrar otra imagen no coincidiría con el tamaño de la imagen IIIF y rompería el mapa, por lo que no está disponible.",
     "iiif_map_tile_reason": "Las teselas de un mapa servido desde IIIF se cargan desde el servicio de imágenes IIIF que se muestra aquí. El servicio lo determina la información IIIF importada, por lo que no se puede introducir aquí.",
-    "image_size": "Tamaño de la imagen del mapa"
+    "image_size": "Tamaño de la imagen del mapa",
+    "picker": {
+      "title": "Elegir una imagen de mapa",
+      "tab_local": "Desde el ordenador",
+      "local_description": "Elija una imagen de su ordenador.",
+      "local_button": "Elegir una imagen del ordenador",
+      "not_publishable": "Esta imagen no se puede publicar tal como está",
+      "truncated": "Hay muchos resultados, por lo que solo se muestran algunos",
+      "load_more": "Cargar más",
+      "load_failed": "No se pudieron cargar las imágenes del mapa. Inténtelo de nuevo."
+    }
   },
   "mapupload": {
     "map_image": "Imagen del mapa",

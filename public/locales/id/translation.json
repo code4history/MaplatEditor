@@ -583,7 +583,17 @@
     "iiif_image_size_help": "Ukuran peta yang disajikan dari IIIF ditentukan oleh info.json gambar IIIF.",
     "iiif_upload_map_reason": "Peta yang disajikan dari IIIF memuat gambarnya dari layanan gambar IIIF. Mendaftarkan gambar lain tidak akan cocok dengan ukuran gambar IIIF dan merusak peta, sehingga tidak tersedia.",
     "iiif_map_tile_reason": "Tile peta yang disajikan dari IIIF dimuat dari layanan gambar IIIF yang ditampilkan di sini. Layanan ditentukan oleh informasi IIIF yang diimpor, sehingga tidak dapat diisi di sini.",
-    "image_size": "Ukuran gambar peta"
+    "image_size": "Ukuran gambar peta",
+    "picker": {
+      "title": "Pilih gambar peta",
+      "tab_local": "Dari komputer",
+      "local_description": "Pilih gambar dari komputer Anda.",
+      "local_button": "Pilih gambar dari komputer",
+      "not_publishable": "Gambar ini belum dapat dipublikasikan",
+      "truncated": "Ada banyak hasil, jadi hanya sebagian yang ditampilkan",
+      "load_more": "Muat lagi",
+      "load_failed": "Gambar peta tidak dapat dimuat. Silakan coba lagi."
+    }
   },
   "mapupload": {
     "map_image": "Gambar peta",

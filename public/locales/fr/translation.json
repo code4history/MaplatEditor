@@ -583,7 +583,17 @@
     "iiif_image_size_help": "La taille d'une carte diffusée depuis IIIF est fixée par le info.json de l'image IIIF.",
     "iiif_upload_map_reason": "Une carte diffusée depuis IIIF charge son image depuis le service d'images IIIF. Enregistrer une autre image ne correspondrait pas à la taille de l'image IIIF et casserait la carte ; cette action n'est donc pas disponible.",
     "iiif_map_tile_reason": "Les tuiles d'une carte diffusée depuis IIIF sont chargées depuis le service d'images IIIF affiché ici. Ce service est fixé par les informations IIIF importées ; vous ne pouvez pas le saisir ici.",
-    "image_size": "Taille de l'image de la carte"
+    "image_size": "Taille de l'image de la carte",
+    "picker": {
+      "title": "Choisir une image de carte",
+      "tab_local": "Depuis l’ordinateur",
+      "local_description": "Choisissez une image sur votre ordinateur.",
+      "local_button": "Choisir une image sur l’ordinateur",
+      "not_publishable": "Cette image ne peut pas être publiée en l’état",
+      "truncated": "Il y a beaucoup de résultats ; seule une partie est affichée",
+      "load_more": "Afficher plus",
+      "load_failed": "Impossible de charger les images de carte. Veuillez réessayer."
+    }
   },
   "mapupload": {
     "map_image": "Image de la carte",
