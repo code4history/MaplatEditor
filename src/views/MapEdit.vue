@@ -5687,6 +5687,7 @@ const goBack = async () => {
                                     @click="wmtsGenerate">{{ t("merc.generate") }}</button>
                             <DiagnosticFeedback
                                 v-if="!wmtsEditReady"
+                                class="mt-2"
                                 scope="section"
                                 :items="[{ key: 'merc-not-ready', severity: 'info', message: t('merc.generate_not_ready') }]"
                             />
