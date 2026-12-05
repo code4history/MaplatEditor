@@ -1529,7 +1529,7 @@ const legacyAttributionWarning = computed(() =>
 const hasAllowedDelivery = (md: any): boolean =>
     !!md?.delivery && typeof md.delivery.url === 'string' && isAllowedDeliveryUrl(md.delivery.url);
 // IIIF のまま配る地図か（delivery を持つ）。この地図の画像・大きさ・タイルは IIIF の配信先（info.json）で
-// 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は ? で出す）
+// 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は i で出す）
 const iiifDeliveryMap = computed(() => typeof mapData.value?.delivery?.url === 'string');
 const gcpsEditReady = computed(() =>
     !!(mapData.value.width && mapData.value.height && (mapData.value.url_ || hasAllowedDelivery(mapData.value)))
@@ -4973,7 +4973,7 @@ const goBack = async () => {
                             <input id="mapExportOptionTiles" type="checkbox" class="form-check-input"
                                    data-testid="map-export-option-tiles" v-model="mapExportOptions.tiles" />
                             <label class="form-check-label" for="mapExportOptionTiles">{{ t('mapedit.export_option_tiles') }}</label>
-                            <!-- 「タイル」の説明は既存の ? ヘルプ（ContextHelp）で出す -->
+                            <!-- 「タイル」の説明は既存の i ヘルプ（ContextHelp）で出す -->
                             <ContextHelp
                                 :text="t('mapedit.export_option_tiles_help')"
                                 :ariaLabel="t('mapedit.export_option_tiles_help')"
@@ -4990,7 +4990,7 @@ const goBack = async () => {
                                    data-testid="map-export-option-originals" v-model="mapExportOptions.originals" />
                             <label class="form-check-label" for="mapExportOptionOriginals">{{ t('mapedit.export_option_originals') }}</label>
                             <ContextHelp class="ms-1" :text="t('mapedit.export_option_originals_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.export_option_originals') })" data-testid="map-export-option-originals-help" />
-                            <!-- ui-grammar §2.4（U1）: ファイルサイズ・個人情報の注意は ? に入れず、選んだときに黄色の警告で常に見せる -->
+                            <!-- ui-grammar §2.4（U1）: ファイルサイズ・個人情報の注意は i に入れず、選んだときに黄色の警告で常に見せる -->
                             <DiagnosticFeedback v-if="mapExportOptions.originals" scope="field"
                                                 :items="[{ key: 'export-originals', severity: 'warning', message: t('mapedit.export_option_originals_warning') }]"
                                                 data-testid="map-export-option-originals-warning" />
@@ -5137,8 +5137,8 @@ const goBack = async () => {
 
                     <div class="row g-1 mb-2">
                         <!-- IIIF のまま配る地図の大きさは IIIF の info.json で決まる（入力欄はもともと読み取り専用）。
-                             決まり方を幅と高さの両方の説明として、高さの後ろの ? 1 つで示す（読み上げの名前は「地図画像の大きさ」）。
-                             2 つのラベルは同じ高さにそろえ、? の有無で入力欄がずれないようにする。
+                             決まり方を幅と高さの両方の説明として、高さの後ろの i 1 つで示す（読み上げの名前は「地図画像の大きさ」）。
+                             2 つのラベルは同じ高さにそろえ、i の有無で入力欄がずれないようにする。
                              拡張子は使わない（タイルの形式は Viewer が info.json から選ぶ）ので出さない -->
                         <div class="col-md-2">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1 map-image-size-label">{{ t("mapedit.image_width") }}</label>
@@ -5156,7 +5156,7 @@ const goBack = async () => {
                              <label class="form-label fw-bold small mb-0">{{ t("mapedit.extension") }}</label>
                              <input type="text" class="form-control form-control-sm" data-testid="map-image-extension" :value="imageExtensionCalc" disabled>
                         </div>
-                         <!-- IIIF のまま配る地図は画像を登録できない。押せない理由をボタンの右の ? に出す（ui-grammar §2.1） -->
+                         <!-- IIIF のまま配る地図は画像を登録できない。押せない理由をボタンの右の i に出す（ui-grammar §2.1） -->
                          <div class="d-flex align-items-start gap-1 pt-4" :class="iiifDeliveryMap ? 'col-md-3' : 'col-md-2'">
                             <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
                                     data-testid="map-upload-image"
@@ -5249,7 +5249,7 @@ const goBack = async () => {
                              <input type="text" class="form-control form-control-sm" v-model="mapData.reference" :disabled="translationMode" :placeholder="t('mapedit.map_source_pf')">
                         </div>
                          <!-- IIIF のまま配る地図のタイルは IIIF の配信先から取る。配信先を入力できない形で見せ、
-                              使えない理由を ? に出す（ui-grammar §2.1。値は状態の表示 §2.3） -->
+                              使えない理由を i に出す（ui-grammar §2.1。値は状態の表示 §2.3） -->
                          <div v-if="iiifDeliveryMap" class="col-md-8">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">
                                  {{ t("mapedit.map_tile") }}
@@ -5687,7 +5687,8 @@ const goBack = async () => {
                                     @click="wmtsGenerate">{{ t("merc.generate") }}</button>
                             <DiagnosticFeedback
                                 v-if="!wmtsEditReady"
-                                scope="field"
+                                class="mt-2"
+                                scope="section"
                                 :items="[{ key: 'merc-not-ready', severity: 'info', message: t('merc.generate_not_ready') }]"
                             />
                         </div>
@@ -5883,7 +5884,7 @@ const goBack = async () => {
 </template>
 
 <style scoped>
-/* 地図画像の幅・高さのラベル: ? を置く高さのラベルと置かない幅のラベルを、? のボタンの高さ（1.5rem）にそろえる */
+/* 地図画像の幅・高さのラベル: i を置く高さのラベルと置かない幅のラベルを、i のボタンの高さ（1.5rem）にそろえる */
 .map-image-size-label {
     min-height: 1.5rem;
 }

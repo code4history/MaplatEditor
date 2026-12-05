@@ -73,8 +73,8 @@ for (const phase of ['before', 'after']) {
       if (phase === 'after') {
         // POI のソースを保存した通知は、地図の編集画面へ移ったら消えている（ui-grammar §5.3）
         await expect(page.getByTestId('operation-notice')).toHaveCount(0);
-        await expect(page.getByTestId('map-export-option-originals-help').locator('i.bi-question-circle')).toHaveCount(1);
-        // ファイルサイズ・写真の付帯情報の注意は ? に入れず、オリジナル画像を選んだときに黄色の警告で出す
+        await expect(page.getByTestId('map-export-option-originals-help').locator('i.bi-info-circle')).toHaveCount(1);
+        // ファイルサイズ・写真の付帯情報の注意は i に入れず、オリジナル画像を選んだときに黄色の警告で出す
         await expect(page.getByTestId('map-export-option-originals-warning')).toHaveCount(0);
         await page.getByTestId('map-export-option-originals').check();
         await expect(page.getByTestId('map-export-option-originals-warning')).toHaveAttribute('data-diagnostic-scope', 'field');
@@ -88,7 +88,7 @@ for (const phase of ['before', 'after']) {
         await page.getByTestId('map-export-option-tiles').uncheck();
         await page.getByTestId('map-export-option-json').uncheck();
         await expect(page.getByTestId('map-export-options-confirm')).toBeDisabled();
-        await expect(page.getByTestId('map-export-options-none-selected').locator('i.bi-question-circle')).toHaveCount(1);
+        await expect(page.getByTestId('map-export-options-none-selected').locator('i.bi-info-circle')).toHaveCount(1);
       }
       await page.getByTestId('map-export-options-cancel').click();
       await openHash(page, '#/settings');
@@ -106,7 +106,7 @@ for (const phase of ['before', 'after']) {
       if (phase === 'after') {
         await expect(page.getByTestId('settings-mcp-external-notice')).toHaveAttribute('data-diagnostic-scope', 'field');
         await expect(page.getByTestId('settings-mcp-recommend-loopback')).toHaveCount(1);
-        // ? の読み上げ名は、何の説明かが分かる名前（隣のタブの名前ではない）
+        // i の読み上げ名は、何の説明かが分かる名前（隣のタブの名前ではない）
         await expect(page.getByTestId('settings-mcp-recommend-loopback')).toHaveAttribute('aria-label', '「クライアントへの登録」の説明');
       }
       {
