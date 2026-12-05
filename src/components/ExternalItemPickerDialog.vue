@@ -66,10 +66,9 @@ function onClose(): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === "Escape") {
-    event.stopPropagation();
-    onClose();
-  }
+  // window の listener なので、伝播を止めても他の window の listener には効かない（止めない）。呼び出し元の IIIF から取り込む画面は
+  // Escape で閉じないので、ここで閉じるのは選ぶ画面だけ
+  if (event.key === "Escape") onClose();
 }
 
 onMounted(() => window.addEventListener("keydown", onKeyDown));

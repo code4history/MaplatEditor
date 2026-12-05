@@ -1399,7 +1399,8 @@
     "save_first": "Es gibt ungespeicherte Änderungen. Bitte zuerst speichern.",
     "progress": "Wird verschoben. Das kann einige Minuten dauern.",
     "done": "„{{label}}“ ist abgeschlossen.",
-    "failed": "Verschieben nicht möglich. Bitte versuchen Sie es erneut."
+    "failed": "Verschieben nicht möglich. Bitte versuchen Sie es erneut.",
+    "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut."
   },
   "external_source": {
     "search_placeholder": "Nach Stichwort suchen…",

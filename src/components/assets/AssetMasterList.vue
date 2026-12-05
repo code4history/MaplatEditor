@@ -84,7 +84,8 @@ const props = defineProps<{
   recentError?: string | null;
   // ホストが「外の置き場へ移す」口を差し出したときだけ渡る。label はホストの言葉、movable は
   // 表示中の行をまとめて聞いた canMove の答え（true の行にだけ操作を出す）
-  moveAction?: { label: string; movable: Record<string, true | string> } | null;
+  // busy は確かめの答えを待つ間から移し終えるまで true（その間は操作を出さない）
+  moveAction?: { label: string; movable: Record<string, true | string>; busy: boolean } | null;
 }>();
 const emit = defineEmits<{
   "update:query": [value: string];
@@ -136,16 +137,18 @@ function draftViewModel(draft: AssetDraftSummary) {
 }
 
 // 「外の置き場へ移す」は、口があり canMove が true の行にだけ足す。保存していない変更（下書き）が
-// ある行は押せない形で出し、理由を title に出す（ResourceActionMenu の既存の押せない項目と同じ形）
+// ある行は押せない形で出し、理由を項目の右の ? に出す（ResourceActionMenu。ui-grammar §2.1・§8 U4）。
+// 移す操作は破壊的な色にしない（地図の編集の画面のボタンと同じ中立の色。確かめは危険の確かめで出す）。
+// 1 件を移している間（確かめの答えを待つ間も）は、どの行にも出さない（二重に走らせない）
 function moveActionsOf(asset: ImageAssetRow): ResourceListAction[] {
   const move = props.moveAction;
-  if (!move || move.movable[asset.uid] !== true) return [];
+  if (!move || move.busy || move.movable[asset.uid] !== true) return [];
   const hasDraft = props.draftUids.has(asset.uid);
   return [{
     key: "move-external",
     labelKey: "",
     label: move.label,
-    destructive: true,
+    destructive: false,
     enabled: !hasDraft,
     reasonKey: hasDraft ? "move_external.save_first" : undefined,
   }];

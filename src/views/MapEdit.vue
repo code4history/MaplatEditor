@@ -223,6 +223,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         // 表示に反映する(loadMapTiles() 全体は使わない。exchangeTileSource() の理由は
         // 定義側コメント参照)。url_ 代入・cloneDeep・markHistorySaved 完了後なので dirty 判定は汚さない
         if (result.url) await exchangeTileSource();
+        // 保存で移せるかが変わることがある（同じ uid のままでも）。ホストに聞き直す
+        void queryMapMove();
     },
     reloadFromStore: () => reloadFromStore(),
     isDirty: () => isDirty.value,
@@ -1553,8 +1555,8 @@ const refreshMoveTarget = () => {
 };
 watch(mapUid, () => { void queryMapMove(); });
 const mapMoveVisible = computed(() => !!mapUid.value && mapMove.canMove(mapUid.value));
-// 保存していない変更を、移すことで失わせない（先に保存させる）
-const mapMoveBlocked = computed(() => isDirty.value || saving.value || mapMove.moving.value);
+// 保存していない変更を、移すことで失わせない（先に保存させる）。確かめの答えを待つ間（busy）も押せない
+const mapMoveBlocked = computed(() => isDirty.value || saving.value || mapMove.busy.value);
 const onExternalSourceOpportunity = () => {
     refreshExternalSource();
     refreshMoveTarget();
@@ -4451,9 +4453,25 @@ const reloadFromStore = async () => {
 const runMapMove = async () => {
     const uid = mapUid.value;
     if (!uid || mapMoveBlocked.value || !mapMove.canMove(uid)) return;
-    await mapMove.run(uid, async () => {
-        await reloadFromStore();
-    });
+    await mapMove.run(
+        uid,
+        async () => {
+            // 移している間に画面を離れたら、離れた先で読み直さない
+            if (isUnmounted) return;
+            await reloadFromStore();
+            // 移すとホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
+            // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
+            // （保存の成功の後と同じ rebase。移す前は保存済みで下書きは無い）
+            if (isUnmounted || mapUid.value !== uid) return;
+            draftLifecycle.rebase(uid, revision.value ?? null);
+        },
+        // 確かめの間に別の地図に移った・編集や保存が始まったときは移さない
+        () => {
+            if (mapUid.value !== uid) return t('move_external.failed');
+            return isDirty.value || saving.value ? t('move_external.save_first') : true;
+        },
+    );
+    if (isUnmounted) return;
     // 移した後は移せなくなる（ボタンを消す）。答えはホストに聞き直す
     await queryMapMove();
 };
@@ -5298,8 +5316,9 @@ const goBack = async () => {
                             />
                         </div>
                          <!-- ホストが「外の置き場へ移す」口を差し出し、この地図を移せるときだけ出る。名前と確かめの文は
-                              ホストが渡す。保存していない変更があると押せず、理由をボタンの右の ? に出す（ui-grammar §2.1） -->
-                         <div v-if="mapMoveVisible && mapMove.target.value" class="d-flex align-items-start gap-1 pt-4 col-md-2">
+                              ホストが渡す。保存していない変更があると押せず、理由をボタンの右の ? に出す（ui-grammar §2.1）。
+                              左の「地図画像登録」の ? がこのボタンの説明に見えないよう、左に余白（ps-3）を空けて組を分ける -->
+                         <div v-if="mapMoveVisible && mapMove.target.value" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">
                             <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
                                     data-testid="map-move-external"
                                     @click="runMapMove"

@@ -201,6 +201,7 @@ function onLoaded(rows: ImageAssetRow[]): void {
 // ホストが差し出したときだけある「外の置き場へ移す」口。口はホストが後から入れ替えることがあるので、
 // mount・focus・ポインタが乗ったときに読み直し、入れ替わったら表示中の行をまとめて聞き直す
 const assetMove = useExternalMove(() => window.imageAssets?.moveTarget);
+let isUnmounted = false;
 function queryAssetMove(): Promise<void> {
   return assetMove.query(items.value.map((row) => row.uid));
 }
@@ -209,15 +210,22 @@ function refreshMoveTarget(): void {
 }
 const moveAction = computed(() => {
   const target = assetMove.target.value;
-  return target ? { label: target.label, movable: assetMove.movable.value } : null;
+  return target ? { label: target.label, movable: assetMove.movable.value, busy: assetMove.busy.value } : null;
 });
 async function moveAsset(row: ImageAssetRow): Promise<void> {
   // 保存していない変更（下書き）がある行は移さない（操作は押せない形で出ている）
-  if (effectiveDraftUids.value.has(row.uid)) return;
-  await assetMove.run(row.uid, async () => {
-    await masterList.value?.reload();
-    await refreshDraftsNow();
-  });
+  if (assetMove.busy.value || effectiveDraftUids.value.has(row.uid)) return;
+  await assetMove.run(
+    row.uid,
+    async () => {
+      // 移している間に画面を離れたら、離れた先で読み直さない
+      if (isUnmounted) return;
+      await masterList.value?.reload();
+      await refreshDraftsNow();
+    },
+    // 確かめの間に下書きができた（右の編集の画面で編集した）ときは移さない
+    () => (effectiveDraftUids.value.has(row.uid) ? t("move_external.save_first") : true),
+  );
 }
 
 async function updateQuery(value: string): Promise<void> {
@@ -309,6 +317,7 @@ watch([selectedUid, isNew], () => { void resolveSelected(); });
 // 未記録の q を確定させる（選択の直前に打った検索語を取りこぼさない）
 watch(selectedUid, () => { flushRecent(); });
 onBeforeUnmount(() => {
+  isUnmounted = true;
   window.removeEventListener("focus", refreshMoveTarget);
   document.removeEventListener("pointerover", refreshMoveTarget);
   flushRecent();

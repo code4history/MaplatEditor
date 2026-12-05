@@ -81,12 +81,12 @@
       </div>
 
       <ExternalItemPickerDialog
-        v-if="externalPickerVisible && externalSource"
-        :source="externalSource"
+        v-if="externalPickerVisible && externalSource && pickerSource"
+        :source="pickerSource"
         :search-placeholder="t('external_source.search_placeholder')"
         :load-failed-message="t('external_source.load_failed')"
         @pick="applyExternalPick"
-        @close="externalPickerVisible = false"
+        @close="closeExternalPicker"
       />
 
       <div class="mt-3">
@@ -372,6 +372,9 @@ async function chooseMetadataOnly(): Promise<void> {
 const readExternalSource = (): IiifImportExternalSource | undefined => window.iiifImport?.externalSource;
 const externalSource = shallowRef<IiifImportExternalSource | undefined>();
 const externalPickerVisible = ref(false);
+// 選ぶ画面を開いたときの口。一覧も pick もこの口で行う（間に口が入れ替わっても、前の一覧の id を
+// 新しい口へ渡さない）
+const pickerSource = shallowRef<IiifImportExternalSource | undefined>();
 const externalError = ref('');
 function refreshExternalSource(): void {
   const nextSource = readExternalSource();
@@ -383,14 +386,23 @@ function openExternalPicker(): void {
   refreshExternalSource();
   if (!externalSource.value || busy.value) return;
   externalError.value = '';
+  pickerSource.value = externalSource.value;
   externalPickerVisible.value = true;
+}
+
+function closeExternalPicker(): void {
+  externalPickerVisible.value = false;
+  pickerSource.value = undefined;
 }
 
 /** 選んだ資料の URL を欄に入れて、今の「調べる」をそのまま走らせる。 */
 async function applyExternalPick(id: string): Promise<void> {
   externalPickerVisible.value = false;
-  const source = readExternalSource();
+  const source = pickerSource.value;
+  pickerSource.value = undefined;
   if (!source || busy.value) return;
+  // 前の「調べる」の失敗を残さない（選んだ資料の結果だけを出す）
+  error.value = null;
   externalError.value = '';
   busy.value = true;
   let pickedUrl: string;

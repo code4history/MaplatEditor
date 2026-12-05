@@ -1399,7 +1399,8 @@
     "save_first": "Có thay đổi chưa lưu. Hãy lưu trước.",
     "progress": "Đang di chuyển. Có thể mất vài phút.",
     "done": "“{{label}}” đã xong.",
-    "failed": "Không thể di chuyển. Vui lòng thử lại."
+    "failed": "Không thể di chuyển. Vui lòng thử lại.",
+    "reload_failed": "“{{label}}” đã xong nhưng không thể tải lại màn hình. Hãy mở lại."
   },
   "external_source": {
     "search_placeholder": "Tìm theo từ khóa…",

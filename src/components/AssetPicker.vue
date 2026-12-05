@@ -217,11 +217,21 @@ const externalPicking = ref(false);
 const externalError = ref("");
 let externalToken = 0;
 
-// 開くたびに状態をリセットして一覧を読み込む (前回の検索語 / URL 入力は持ち越さない)
+// 外の置き場から選んでいる最中の答えを捨てる（閉じた後に届いた uid で、やめたはずの欄を埋めない）
+const abandonExternalPick = (): void => {
+  externalToken += 1;
+  externalPicking.value = false;
+};
+
+// 開くたびに状態をリセットして一覧を読み込む (前回の検索語 / URL 入力は持ち越さない)。
+// 閉じたときは、外の置き場から選んでいる最中の答えを捨てる
 watch(
   () => props.visible,
   (visible) => {
-    if (!visible) return;
+    if (!visible) {
+      abandonExternalPick();
+      return;
+    }
     picked = false;
     externalSource.value = readExternalSource();
     session.value += 1;
@@ -261,7 +271,8 @@ const pickExternal = async (id: string): Promise<void> => {
   externalError.value = "";
   try {
     const result = await source.pick(id);
-    if (token !== externalToken) return;
+    // 閉じた・開き直した後に届いた答えは使わない
+    if (token !== externalToken || !props.visible) return;
     if ("err" in result) {
       externalError.value = typeof result.err === "string" && result.err.trim()
         ? result.err
@@ -288,6 +299,7 @@ const pickUrl = (): void => {
 };
 
 const onCancel = (): void => {
+  abandonExternalPick();
   emit("close");
 };
 

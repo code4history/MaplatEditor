@@ -32,6 +32,7 @@ const actionMenu = read('src/components/resource-list/ResourceActionMenu.vue');
 const assetPicker = read('src/components/AssetPicker.vue');
 const iiifDialog = read('src/components/mapedit/IiifImportDialog.vue');
 const pickerDialog = read('src/components/ExternalItemPickerDialog.vue');
+const browser = read('src/components/ExternalItemBrowser.vue');
 const mapImagePicker = read('src/components/MapImagePicker.vue');
 const packageJson = JSON.parse(read('package.json'));
 
@@ -56,19 +57,26 @@ for (const file of ['src/views/MapEdit.vue', 'src/views/AssetList.vue', 'src/com
 }
 const run = extract(composable, 'async function run', '\n  return {', 'run');
 assert.match(run, /showMessageBox\(\{\s*type: "warning",\s*buttons: \[current\.label, t\("common\.cancel"\)\],\s*defaultId: 1,\s*cancelId: 1,\s*message: current\.confirm,/, 'confirmation is the native dialog with the host text');
-assert.match(run, /if \(!moved\) \{\s*notifyOperation\(\{ type: "error", message: failure \}\);\s*return false;\s*\}\s*await onDone\(\);/, 'err must not run onDone (no map/list rewrite)');
+assert.match(run, /if \(!moved\) \{\s*notifyOperation\(\{ type: "error", message: failure \}\);\s*return false;\s*\}\s*if \(disposed\) return true;\s*try \{\s*await onDone\(\);/, 'err must not run onDone (no map/list rewrite)');
+// busy は確かめの前に立て、finally で下ろす（確かめの答えを待つ間の二度押しを止める）
+assert.match(run, /if \(!current \|\| busy\.value \|\| !canMove\(uid\)\) return false;\s*busy\.value = true;\s*try \{/, 'busy must be raised before the confirmation');
+assert.match(run, /\} finally \{\s*busy\.value = false;\s*\}\s*\}\s*$/, 'busy must be lowered in finally');
 
 // --- 地図の編集の画面 ---
 assert.match(mapEdit, /const mapMove = useExternalMove\(\(\) => window\.mapupload\?\.moveTarget\);/);
 assert.match(mapEdit, /const queryMapMove = \(\) => mapMove\.query\(mapUid\.value \? \[mapUid\.value\] : \[\]\);/, 'saved maps only, one uid');
 assert.match(mapEdit, /const mapMoveVisible = computed\(\(\) => !!mapUid\.value && mapMove\.canMove\(mapUid\.value\)\);/);
-assert.match(mapEdit, /const mapMoveBlocked = computed\(\(\) => isDirty\.value \|\| saving\.value \|\| mapMove\.moving\.value\);/, 'unsaved changes block the move');
+assert.match(mapEdit, /const mapMoveBlocked = computed\(\(\) => isDirty\.value \|\| saving\.value \|\| mapMove\.busy\.value\);/, 'unsaved changes and a pending confirmation block the move');
 const mapMoveTemplate = extract(mapEdit, '<div v-if="mapMoveVisible && mapMove.target.value"', '</div>', 'map move button');
 assert.match(mapMoveTemplate, /data-testid="map-move-external"[\s\S]*?@click="runMapMove"[\s\S]*?:disabled="mapMoveBlocked">\{\{ mapMove\.target\.value\.label \}\}<\/button>/);
 assert.match(mapMoveTemplate, /<ContextHelp\s+v-if="isDirty"[\s\S]*?:text="t\('move_external\.save_first'\)"[\s\S]*?:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: mapMove\.target\.value\.label \}\)"/);
 const runMapMove = extract(mapEdit, 'const runMapMove = async', 'const discardRestoredDraft', 'runMapMove');
 assert.match(runMapMove, /if \(!uid \|\| mapMoveBlocked\.value \|\| !mapMove\.canMove\(uid\)\) return;/);
-assert.match(runMapMove, /await mapMove\.run\(uid, async \(\) => \{\s*await reloadFromStore\(\);\s*\}\);/, 'reload the map the same way as reopening it, only on success');
+assert.match(runMapMove, /await mapMove\.run\(\s*uid,\s*async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*await reloadFromStore\(\);/, 'reload the map the same way as reopening it, only on success and only while mounted');
+assert.match(runMapMove, /draftLifecycle\.rebase\(uid, revision\.value \?\? null\);/, 'the draft base follows the reloaded revision');
+assert.match(runMapMove, /if \(mapUid\.value !== uid\) return t\('move_external\.failed'\);\s*return isDirty\.value \|\| saving\.value \? t\('move_external\.save_first'\) : true;/, 're-check unsaved changes after the confirmation');
+// 保存の成功の後に、移せるかを聞き直す（同じ uid のままでも答えが変わる）
+assert.match(extract(mapEdit, 'applySuccess: async (result) =>', 'reloadFromStore: () => reloadFromStore()', 'applySuccess'), /void queryMapMove\(\);\s*\},\s*$/, 'ask canMove again after a save');
 assert.doesNotMatch(runMapMove, /mapData\.value/, 'runMapMove must not write map data itself');
 const reloadFromStore = extract(mapEdit, 'const reloadFromStore = async', 'const runMapMove', 'reloadFromStore');
 assert.match(reloadFromStore, /const delivery = deliveryForSource\(data\);\s*if \(delivery\) data\.delivery = delivery;\s*else delete data\.delivery;/);
@@ -81,17 +89,24 @@ assert.match(mapEdit, /<ProgressModal\s+:visible="mapMove\.moving\.value"\s+text
 assert.match(assetList, /const assetMove = useExternalMove\(\(\) => window\.imageAssets\?\.moveTarget\);/);
 assert.match(assetList, /function queryAssetMove\(\): Promise<void> \{\s*return assetMove\.query\(items\.value\.map\(\(row\) => row\.uid\)\);\s*\}/, 'ask once for every visible row');
 assert.match(extract(assetList, 'function onLoaded', '\n}\n', 'onLoaded'), /void queryAssetMove\(\);/);
-assert.match(assetList, /const moveAction = computed\(\(\) => \{\s*const target = assetMove\.target\.value;\s*return target \? \{ label: target\.label, movable: assetMove\.movable\.value \} : null;/, 'no port → no action');
+assert.match(assetList, /const moveAction = computed\(\(\) => \{\s*const target = assetMove\.target\.value;\s*return target \? \{ label: target\.label, movable: assetMove\.movable\.value, busy: assetMove\.busy\.value \} : null;/, 'no port → no action');
 const moveAsset = extract(assetList, 'async function moveAsset', '\n}\n', 'moveAsset');
-assert.match(moveAsset, /if \(effectiveDraftUids\.value\.has\(row\.uid\)\) return;/, 'unsaved changes block the move');
-assert.match(moveAsset, /await assetMove\.run\(row\.uid, async \(\) => \{\s*await masterList\.value\?\.reload\(\);/);
+assert.match(moveAsset, /if \(assetMove\.busy\.value \|\| effectiveDraftUids\.value\.has\(row\.uid\)\) return;/, 'unsaved changes block the move');
+assert.match(moveAsset, /await assetMove\.run\(\s*row\.uid,\s*async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*await masterList\.value\?\.reload\(\);/);
+assert.match(moveAsset, /\(\) => \(effectiveDraftUids\.value\.has\(row\.uid\) \? t\("move_external\.save_first"\) : true\),/, 're-check drafts after the confirmation');
+assert.match(assetList, /onBeforeUnmount\(\(\) => \{\s*isUnmounted = true;/);
 assert.match(assetList, /<ProgressModal\s+:visible="assetMove\.moving\.value"/);
 const moveActionsOf = extract(assetMasterList, 'function moveActionsOf', '\n}\n', 'moveActionsOf');
-assert.match(moveActionsOf, /if \(!move \|\| move\.movable\[asset\.uid\] !== true\) return \[\];/);
-assert.match(moveActionsOf, /enabled: !hasDraft,\s*reasonKey: hasDraft \? "move_external\.save_first" : undefined,/);
+assert.match(moveActionsOf, /if \(!move \|\| move\.busy \|\| move\.movable\[asset\.uid\] !== true\) return \[\];/);
+assert.match(moveActionsOf, /destructive: false,\s*enabled: !hasDraft,\s*reasonKey: hasDraft \? "move_external\.save_first" : undefined,/, 'moving is not painted as destructive; a draft row shows the reason');
+// 押せない項目: 赤字にせず、理由は項目の右の ContextHelp（title は使わない。ui-grammar §2.1・§8 U4）
+assert.match(actionMenu, /:class="\{ 'text-danger': action\.destructive && action\.enabled, disabled: !action\.enabled \}"/);
+assert.doesNotMatch(actionMenu, /:title=/, 'the reason must not be a title');
+assert.match(actionMenu, /<ContextHelp\s+v-if="!action\.enabled && action\.reasonKey"[\s\S]*?:text="t\(action\.reasonKey\)"\s+:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: actionLabel\(action\) \}\)"/);
 assert.match(assetMasterList, /if \(key === "move-external"\) emit\("move", asset\);/);
 assert.match(masterRow, /extraActions: \(\) => \[\]/, 'rows have no extra action by default');
-assert.match(actionMenu, /\{\{ action\.label \?\? t\(action\.labelKey\) \}\}/);
+assert.match(actionMenu, /return action\.label \?\? t\(action\.labelKey\);/);
+assert.match(actionMenu, /\{\{ actionLabel\(action\) \}\}/);
 
 // --- 選ぶ画面（一覧の部品は共通） ---
 for (const [name, source] of [['MapImagePicker', mapImagePicker], ['AssetPicker', assetPicker], ['ExternalItemPickerDialog', pickerDialog]]) {
@@ -107,14 +122,34 @@ assert.ok(
   'the external tab block must follow the iconset/assets/url v-if chain',
 );
 const assetPickExternal = extract(assetPicker, 'const pickExternal = async', 'const pickUrl', 'AssetPicker pickExternal');
-assert.match(assetPickExternal, /const result = await source\.pick\(id\);/);
+assert.match(assetPickExternal, /if \(!source \|\| picked \|\| externalPicking\.value\) return;/, 'one external pick at a time');
+assert.match(assetPickExternal, /const result = await source\.pick\(id\);\s*\/\/[^\n]*\n\s*if \(token !== externalToken \|\| !props\.visible\) return;/, 'a late answer after closing is dropped');
+// 閉じたとき（キャンセル・Escape・背景・親が visible を下ろす）に、選んでいる最中の答えを捨てる
+assert.match(assetPicker, /const abandonExternalPick = \(\): void => \{\s*externalToken \+= 1;\s*externalPicking\.value = false;\s*\};/);
+assert.match(assetPicker, /const onCancel = \(\): void => \{\s*abandonExternalPick\(\);\s*emit\("close"\);/);
+assert.match(assetPicker, /\(visible\) => \{\s*if \(!visible\) \{\s*abandonExternalPick\(\);\s*return;\s*\}/);
+// 選んでいる間は一覧を押せない（AssetPicker が渡し、共通の部品がボタンに付ける）
+assert.match(assetPicker, /<ExternalItemBrowser[\s\S]*?:disabled="externalPicking"[\s\S]*?@pick="pickExternal"/);
+assert.match(browser, /data-testid="external-item"[\s\S]*?:disabled="disabled"[\s\S]*?@click="emit\('pick', item\.id\)"/);
+// 選ぶ画面: 連打で 2 回選ばない・選んだ後に閉じない
+assert.match(extract(pickerDialog, 'function onPick', '\n}\n', 'onPick'), /if \(done\) return;\s*done = true;\s*emit\("pick", id\);/);
+assert.match(extract(pickerDialog, 'function onClose', '\n}\n', 'onClose'), /if \(done\) return;\s*done = true;\s*emit\("close"\);/);
+assert.doesNotMatch(pickerDialog, /\.stop(Immediate)?Propagation\(/, 'stopPropagation on a window listener does nothing');
 assert.match(assetPickExternal, /if \("err" in result\) \{[\s\S]*?return;\s*\}/);
 assert.match(assetPickExternal, /pickAsset\(result\.uid\);/);
 assert.match(iiifDialog, /const readExternalSource = \(\): IiifImportExternalSource \| undefined => window\.iiifImport\?\.externalSource;/);
 assert.match(iiifDialog, /<button\s+v-if="externalSource"[\s\S]*?data-testid="iiif-import-external"[\s\S]*?>\{\{ externalSource\.label \}\}<\/button>/, 'no port → no button');
-assert.match(iiifDialog, /<ExternalItemPickerDialog\s+v-if="externalPickerVisible && externalSource"/);
+assert.match(iiifDialog, /<ExternalItemPickerDialog\s+v-if="externalPickerVisible && externalSource && pickerSource"/);
 const iiifPick = extract(iiifDialog, 'async function applyExternalPick', 'onMounted(', 'IiifImportDialog applyExternalPick');
 assert.match(iiifPick, /if \('err' in result\) \{[\s\S]*?return;\s*\}/);
+// 開いたときの口で pick する（間に入れ替わっても前の一覧の id を新しい口へ渡さない）
+assert.match(iiifDialog, /pickerSource\.value = externalSource\.value;\s*externalPickerVisible\.value = true;/);
+assert.match(iiifDialog, /<ExternalItemPickerDialog[\s\S]*?:source="pickerSource"/);
+assert.match(iiifPick, /const source = pickerSource\.value;/);
+assert.doesNotMatch(iiifPick, /readExternalSource\(\)/);
+// pick の間は busy（調べる・選ぶ・やめるを押せない）。前の「調べる」の失敗を消す
+assert.match(iiifPick, /if \(!source \|\| busy\.value\) return;[\s\S]*?error\.value = null;[\s\S]*?busy\.value = true;[\s\S]*?await source\.pick\(id\);[\s\S]*?\} finally \{\s*busy\.value = false;/);
+assert.match(iiifDialog, /data-testid="iiif-import-external"\s+:disabled="busy"/);
 assert.match(iiifPick, /url\.value = pickedUrl;\s*await inspect\(\);/, 'the picked URL goes into the field and the existing inspect runs');
 
 // --- 文言（11 言語）と登録 ---
@@ -122,10 +157,11 @@ const locales = fs.readdirSync(path.join(root, 'public/locales'), { withFileType
 assert.equal(locales.length, 11);
 for (const locale of locales) {
   const tr = JSON.parse(read(`public/locales/${locale}/translation.json`));
-  for (const key of ['save_first', 'progress', 'done', 'failed']) {
+  for (const key of ['save_first', 'progress', 'done', 'failed', 'reload_failed']) {
     assert.equal(typeof tr.move_external?.[key], 'string', `${locale} is missing move_external.${key}`);
   }
   assert.match(tr.move_external.done, /\{\{label\}\}/, `${locale} move_external.done must interpolate {{label}}`);
+  assert.match(tr.move_external.reload_failed, /\{\{label\}\}/, `${locale} move_external.reload_failed must interpolate {{label}}`);
   for (const key of ['search_placeholder', 'load_failed', 'pick_failed']) {
     assert.equal(typeof tr.external_source?.[key], 'string', `${locale} is missing external_source.${key}`);
   }
@@ -140,11 +176,12 @@ const entryFile = path.join(workDir, 'entry.ts');
 await writeFile(stubFile, `export function useTranslation() { return { t: (key: string, params?: Record<string, unknown>) => params ? key + JSON.stringify(params) : key }; }\n`);
 await writeFile(entryFile, `
 import assert from "node:assert/strict";
+import { effectScope } from "vue";
 import { useExternalMove } from ${JSON.stringify(path.join(root, 'src/composables/useExternalMove.ts'))};
 import { useOperationNotice } from ${JSON.stringify(path.join(root, 'src/composables/useOperationNotice.ts'))};
 
 const notices = useOperationNotice().operationNotices;
-let dialogAnswer: number | Error = 0;
+let dialogAnswer: number | Error | Promise<number> = 0;
 let dialogCalls = 0;
 (globalThis as any).window = {
   dialog: {
@@ -153,10 +190,17 @@ let dialogCalls = 0;
       assert.equal(options.message, "host confirm");
       assert.deepEqual(options.buttons, ["host label", "common.cancel"]);
       if (dialogAnswer instanceof Error) throw dialogAnswer;
-      return { response: dialogAnswer };
+      return { response: await dialogAnswer };
     },
   },
 };
+/** 答えを後から決める確かめ（ホストの確かめが待ち行列に積まれて、答えを保留している状態） */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // 口が無い: 何も聞かず、何も出さない
 let port: any = undefined;
@@ -193,10 +237,12 @@ assert.equal(await move.run("a", async () => { throw new Error("must not run"); 
 assert.equal(dialogCalls, 1);
 assert.deepEqual(moveCalls, []);
 
-// 確かめを出せない: 壊さない側（やめる）
+// 確かめを出せない: 壊さない側（やめる）を選び、出せなかったことを知らせる
 dialogAnswer = new Error("no dialog");
 assert.equal(await move.run("a", async () => { throw new Error("must not run"); }), false);
 assert.deepEqual(moveCalls, []);
+assert.deepEqual(notices.value.map((n) => [n.severity, n.message]), [["danger", "move_external.failed"]]);
+assert.equal(move.busy.value, false, "busy is lowered when the confirmation fails");
 
 // err: 呼び出し側の読み直し（地図・一覧の書き換え）をせず、err をそのまま知らせる
 dialogAnswer = 0;
@@ -225,6 +271,110 @@ moveImpl = async () => ({ ok: true });
 assert.equal(await move.run("a", async () => { doneCalls += 1; }), true);
 assert.equal(doneCalls, 1);
 assert.equal(notices.value[0].severity, "success");
+
+// 確かめの答えを保留したまま 2 回押す: 2 つ目は確かめも出さず、move は 1 回・onDone も 1 回
+{
+  const before = { dialog: dialogCalls, move: moveCalls.length, done: doneCalls };
+  const pending = deferred<number>();
+  dialogAnswer = pending.promise;
+  const first = move.run("a", async () => { doneCalls += 1; });
+  await tick();
+  assert.equal(move.busy.value, true, "busy is raised while the confirmation is pending");
+  assert.equal(await move.run("a", async () => { doneCalls += 1; }), false, "a second press while confirming does nothing");
+  assert.equal(dialogCalls, before.dialog + 1, "the second press must not queue another confirmation");
+  pending.resolve(0);
+  assert.equal(await first, true);
+  assert.equal(moveCalls.length, before.move + 1, "move runs once");
+  assert.equal(doneCalls, before.done + 1, "onDone runs once");
+  assert.equal(move.busy.value, false);
+  dialogAnswer = 0;
+}
+
+// 確かめの間に保存していない変更ができた: 移さず、呼び出し側の理由を知らせる
+{
+  const before = moveCalls.length;
+  assert.equal(await move.run("a", async () => { throw new Error("must not run"); }, () => "dirty now"), false);
+  assert.equal(moveCalls.length, before, "move must not run when canProceed refuses");
+  assert.deepEqual(notices.value.map((n) => [n.severity, n.message]), [["danger", "dirty now"]]);
+}
+
+// 確かめの間に口が入れ替わった: 前の口で移さない
+{
+  const before = moveCalls.length;
+  const pending = deferred<number>();
+  dialogAnswer = pending.promise;
+  const run = move.run("a", async () => { throw new Error("must not run"); });
+  await tick();
+  const oldPort = port;
+  port = { ...port };
+  move.refresh();
+  pending.resolve(0);
+  assert.equal(await run, false);
+  assert.equal(moveCalls.length, before, "a replaced port must not move");
+  port = oldPort;
+  move.refresh();
+  await move.query(["a"]);
+  dialogAnswer = 0;
+}
+
+// onDone が投げた: 移し終えているので true を返し、読み直せなかったことを知らせる
+moveImpl = async () => ({ ok: true });
+assert.equal(await move.run("a", async () => { throw new Error("reload failed"); }), true);
+assert.deepEqual(notices.value.map((n) => [n.severity, n.message]), [["danger", 'move_external.reload_failed{"label":"host label"}']]);
+assert.equal(move.busy.value, false);
+
+// 古い canMove の答えは捨てる: 先に聞いた答えが後から届いても、後に聞いた答えを残す
+{
+  const slow = deferred<Record<string, true | string>>();
+  let calls = 0;
+  const stalePort = {
+    label: "host label",
+    confirm: "host confirm",
+    canMove(_uids: string[]) { calls += 1; return calls === 1 ? slow.promise : Promise.resolve({ x: "not now" }); },
+    async move() { return { ok: true }; },
+  };
+  const stale = useExternalMove(() => stalePort as any);
+  stale.refresh();
+  const firstQuery = stale.query(["x"]);
+  await stale.query(["x"]);
+  slow.resolve({ x: true });
+  await firstQuery;
+  assert.equal(stale.canMove("x"), false, "a stale canMove answer must be dropped");
+}
+
+// 移している間に画面が外れた: 読み直しも成功の知らせもしない。失敗の知らせは残す
+{
+  const scope = effectScope();
+  const scoped = scope.run(() => useExternalMove(() => port))!;
+  scoped.refresh();
+  await scoped.query(["a"]);
+  const moving = deferred<any>();
+  moveImpl = () => moving.promise;
+  let scopedDone = 0;
+  const run = scoped.run("a", async () => { scopedDone += 1; });
+  await tick();
+  assert.equal(scoped.moving.value, true);
+  useOperationNotice().clearOperationNotice();
+  scope.stop();
+  moving.resolve({ ok: true });
+  assert.equal(await run, true);
+  assert.equal(scopedDone, 0, "onDone must not run after the screen is gone");
+  assert.deepEqual(notices.value, [], "success must not be carried to another screen");
+
+  const scope2 = effectScope();
+  const scoped2 = scope2.run(() => useExternalMove(() => port))!;
+  scoped2.refresh();
+  await scoped2.query(["a"]);
+  const failing = deferred<any>();
+  moveImpl = () => failing.promise;
+  const run2 = scoped2.run("a", async () => { throw new Error("must not run"); });
+  await tick();
+  scope2.stop();
+  failing.resolve({ err: "host failure after leaving" });
+  assert.equal(await run2, false);
+  assert.deepEqual(notices.value.map((n) => [n.severity, n.message]), [["danger", "host failure after leaving"]], "failure is still told");
+  moveImpl = async () => ({ ok: true });
+}
 
 // 口の入れ替え: 前の答えを捨てる
 port = { ...port };

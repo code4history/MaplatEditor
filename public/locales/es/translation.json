@@ -1399,7 +1399,8 @@
     "save_first": "Hay cambios sin guardar. Guarde primero.",
     "progress": "Moviendo. Puede tardar unos minutos.",
     "done": "«{{label}}» se ha completado.",
-    "failed": "No se pudo mover. Inténtelo de nuevo."
+    "failed": "No se pudo mover. Inténtelo de nuevo.",
+    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla."
   },
   "external_source": {
     "search_placeholder": "Buscar por palabra clave…",
