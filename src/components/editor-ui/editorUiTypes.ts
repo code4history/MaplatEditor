@@ -31,8 +31,10 @@ export interface DiagnosticItem {
   message: string;        // 表示文字列（i18n 解決済み。生エラーメッセージ可）
 }
 
-export const DIAGNOSTIC_SEVERITY_ICON: Record<DiagnosticSeverity, string> = {
-  info: 'bi-info-circle',
+// info には印を付けない。重さは箱の色と文で示す。「i」の形（bi-info-circle）は、押すと説明が開く
+// ContextHelp にだけ使う（同じ見た目なら同じ挙動。2026-12-05 の決定・MaplatEditor#340）
+export const DIAGNOSTIC_SEVERITY_ICON: Record<DiagnosticSeverity, string | null> = {
+  info: null,
   success: 'bi-check-circle',
   warning: 'bi-exclamation-triangle',
   danger: 'bi-exclamation-octagon',

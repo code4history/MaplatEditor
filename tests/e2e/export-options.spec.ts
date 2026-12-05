@@ -47,7 +47,7 @@ async function expectDefaultMapOptions(page: Page): Promise<void> {
     'aria-label',
     '地図を表示するために、画像を小さな正方形に分けたものです。地図を開くときに使います。サムネイル（一覧に出る小さな画像）も含みます。',
   );
-  await expect(tilesHelp.locator('i.bi-question-circle')).toHaveCount(1);
+  await expect(tilesHelp.locator('i.bi-info-circle')).toHaveCount(1);
 }
 
 /** 書き出しの完了の進捗モーダル（OK で閉じる）を閉じる。前例 map-name-unification の dismissStartupModals */

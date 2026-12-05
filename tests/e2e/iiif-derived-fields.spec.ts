@@ -129,7 +129,7 @@ async function expectIiifDerivedFields(page: Page): Promise<void> {
   await expect(page.getByTestId('map-image-extension')).toHaveCount(0);
   await expect(page.getByTestId('map-image-width')).toHaveValue('4074');
   await expect(page.getByTestId('map-image-height')).toHaveValue('2705');
-  // 大きさの ? は幅と高さの両方の説明（高さの後ろに 1 つ）。? の有無で幅と高さの入力欄がずれない
+  // 大きさの i は幅と高さの両方の説明（高さの後ろに 1 つ）。i の有無で幅と高さの入力欄がずれない
   await expect(page.getByTestId('map-image-size-iiif-help')).toHaveAttribute('aria-label', '「地図画像の大きさ」の説明');
   const widthBox = await page.getByTestId('map-image-width').boundingBox();
   const heightBox = await page.getByTestId('map-image-height').boundingBox();

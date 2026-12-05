@@ -254,7 +254,7 @@ for (const rel of ["ResourceListShell.vue", "ResourceListToolbar.vue", "Resource
 }
 console.log("smoke Part 4: OK");
 
-// --- Part 4b: ResourceMasterRow の読み上げ名（使えない理由の ? の aria-label）---
+// --- Part 4b: ResourceMasterRow の読み上げ名（使えない理由の i の aria-label）---
 // title が空でも空の括弧「」を出さない。行に出ている識別子（slug）で名乗り、
 // 識別子も無ければ括弧ごと出さない文にする。実レンダリングで確かめる
 // （vite で SFC を SSR バンドルし、vue/server-renderer で描画して読む）。

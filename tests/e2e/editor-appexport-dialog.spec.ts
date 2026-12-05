@@ -98,7 +98,7 @@ test.describe('editor-appexport-dialog: アプリのエクスポートの確認�
       const tilesHelp = modal.getByTestId('app-export-option-tiles-help');
       await expect(tilesHelp).toBeVisible();
       await expect(tilesHelp).toHaveAttribute('aria-label', TILES_HELP_JA);
-      await expect(tilesHelp.locator('i.bi-question-circle')).toHaveCount(1);
+      await expect(tilesHelp.locator('i.bi-info-circle')).toHaveCount(1);
       await expect(modal.getByText('タイル（サムネイルを含む）')).toBeVisible();
 
       // 取り消すと何もしない（保存先の選択も呼ばれない）

@@ -22,7 +22,9 @@
           class="editor-diagnostic__item"
           :class="`editor-diagnostic__item--${item.severity}`"
         >
-          <i :class="['bi', iconFor(item.severity)]" aria-hidden="true"></i>
+          <i v-if="iconFor(item.severity)" :class="['bi', iconFor(item.severity)]" aria-hidden="true"></i>
+          <!-- 印の無い行（info）が印のある行と同じ箱に並ぶときは、印の幅だけ空けて文の頭をそろえる -->
+          <span v-else-if="hasIcon" class="editor-diagnostic__icon-gap" aria-hidden="true"></span>
           <span class="editor-diagnostic__message">{{ item.message }}</span>
         </li>
       </ul>
@@ -80,6 +82,7 @@ const topSeverity = computed<DiagnosticSeverity>(() =>
   ),
 );
 const iconFor = (severity: DiagnosticSeverity) => DIAGNOSTIC_SEVERITY_ICON[severity];
+const hasIcon = computed(() => shownItems.value.some((item) => iconFor(item.severity) !== null));
 </script>
 
 <style scoped>
@@ -109,6 +112,12 @@ const iconFor = (severity: DiagnosticSeverity) => DIAGNOSTIC_SEVERITY_ICON[sever
   display: flex;
   align-items: flex-start;
   gap: var(--editor-ui-space-1);
+}
+
+/* 印（.bi）と同じ幅。Bootstrap Icons の字形は 1em 四方 */
+.editor-diagnostic__icon-gap {
+  flex: 0 0 1em;
+  width: 1em;
 }
 
 .editor-diagnostic__item--info { color: var(--editor-ui-diag-info-fg); }

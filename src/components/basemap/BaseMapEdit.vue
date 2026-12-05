@@ -58,7 +58,7 @@
               :data-testid="'basemap-kind-' + k"
               @click="selectKind(k)"
             >{{ t('basemap.kind.label_' + k) }}</button>
-            <!-- 無効理由をボタン右側の ContextHelp（? アイコン）で明示。:title は
+            <!-- 無効理由をボタン右側の ContextHelp（i アイコン）で明示。:title は
                  api-key-tiers.spec.ts:133 が非空を assert しているため維持する -->
             <ContextHelp
               v-if="kindDisabledReason(k)"

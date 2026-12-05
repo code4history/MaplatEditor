@@ -91,8 +91,8 @@ function toggle(page: Page, label: string) {
 }
 
 /**
- * ラベル要素の中の「？」を focus して popover を開き、その locator を返す。
- * Bootstrap の popover は hide のフェード中も DOM に残る。連続して別の「？」を開くと
+ * ラベル要素の中の「i」を focus して popover を開き、その locator を返す。
+ * Bootstrap の popover は hide のフェード中も DOM に残る。連続して別の「i」を開くと
  * `.editor-ui-help-popover` が 2 件に解決して strict mode 違反になるため、
  * 開く前に必ず直前の popover が DOM から消えるまで待つ。
  */
@@ -250,7 +250,7 @@ test.describe('アプリ管理の既定値と説明', () => {
   });
 
   // -------------------------------------------------------------------------
-  test('E4/E5/E8: 説明・他情報の「？」/ HTTP 設定 8 個の「？」/ 言語切替の移設', async () => {
+  test('E4/E5/E8: 説明・他情報の「i」/ HTTP 設定 8 個の「i」/ 言語切替の移設', async () => {
     test.setTimeout(300_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-editor-ui-help-and-defaults-e4-'));
     const { app, page } = await launch(e2eRoot);
@@ -361,7 +361,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
   });
 
   // -------------------------------------------------------------------------
-  test('E7: ベースマップ編集の帰属・ライセンス・表示ラベル 7 欄の「？」', async () => {
+  test('E7: ベースマップ編集の帰属・ライセンス・表示ラベル 7 欄の「i」', async () => {
     test.setTimeout(300_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-editor-ui-help-and-defaults-e7-'));
     const { app, page } = await launch(e2eRoot);

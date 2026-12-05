@@ -5138,7 +5138,7 @@ const goBack = async () => {
                     <div class="row g-1 mb-2">
                         <!-- IIIF のまま配る地図の大きさは IIIF の info.json で決まる（入力欄はもともと読み取り専用）。
                              決まり方を幅と高さの両方の説明として、高さの後ろの ? 1 つで示す（読み上げの名前は「地図画像の大きさ」）。
-                             2 つのラベルは同じ高さにそろえ、? の有無で入力欄がずれないようにする。
+                             2 つのラベルは同じ高さにそろえ、i の有無で入力欄がずれないようにする。
                              拡張子は使わない（タイルの形式は Viewer が info.json から選ぶ）ので出さない -->
                         <div class="col-md-2">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1 map-image-size-label">{{ t("mapedit.image_width") }}</label>
@@ -5883,7 +5883,7 @@ const goBack = async () => {
 </template>
 
 <style scoped>
-/* 地図画像の幅・高さのラベル: ? を置く高さのラベルと置かない幅のラベルを、? のボタンの高さ（1.5rem）にそろえる */
+/* 地図画像の幅・高さのラベル: i を置く高さのラベルと置かない幅のラベルを、i のボタンの高さ（1.5rem）にそろえる */
 .map-image-size-label {
     min-height: 1.5rem;
 }

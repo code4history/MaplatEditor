@@ -57,7 +57,7 @@ const menuRef = ref<InstanceType<typeof ResourceActionMenu> | null>(null);
 const thumbBroken = ref(false); // 壊れた thumbnail(file:// 欠損等)は placeholder へフォールバック
 const isDisabled = computed(() => props.variant === "selector" && props.disabled);
 const showActionMenu = computed(() => props.variant === "master");
-// 使えない理由の ? の読み上げ名。title が空でも「」のような空の括弧にしないため、
+// 使えない理由の i の読み上げ名。title が空でも「」のような空の括弧にしないため、
 // 行に出ている識別子（slug）で名乗る。識別子も無ければ括弧ごと出さない文にする
 const helpAriaLabel = computed(() => {
   const name = props.item.title.trim() || props.item.slug.trim();

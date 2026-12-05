@@ -83,7 +83,7 @@ test('Settings ベースマップタブでキーの保存・再読込・同一�
     await page.getByTestId('settings-basemap-tab').click();
     await expect(page.getByTestId('settings-editor-google-api-key')).toBeVisible();
 
-    // /case 8: 説明文が ContextHelp（? アイコン）で表示される
+    // /case 8: 説明文が ContextHelp（i アイコン）で表示される
     // （description-grammar.spec.ts:68-70 の確立済みパターン）
     const editorKeyHelp = page.getByTestId('settings-editor-api-key-help');
     await expect(editorKeyHelp).toBeVisible();
