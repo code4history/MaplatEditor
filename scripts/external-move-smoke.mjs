@@ -361,6 +361,16 @@ assert.equal(move.busy.value, false);
   assert.equal(scopedDone, 0, "onDone must not run after the screen is gone");
   assert.deepEqual(notices.value, [], "success must not be carried to another screen");
 
+  // 読み直しの最中に画面が外れた: 成功を知らせない
+  const scope3 = effectScope();
+  const scoped3 = scope3.run(() => useExternalMove(() => port))!;
+  scoped3.refresh();
+  await scoped3.query(["a"]);
+  moveImpl = async () => ({ ok: true });
+  useOperationNotice().clearOperationNotice();
+  assert.equal(await scoped3.run("a", async () => { scope3.stop(); }), true);
+  assert.deepEqual(notices.value, [], "success must not be told when the screen goes away while reloading");
+
   const scope2 = effectScope();
   const scoped2 = scope2.run(() => useExternalMove(() => port))!;
   scoped2.refresh();
