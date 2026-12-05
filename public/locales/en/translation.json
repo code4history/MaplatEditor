@@ -1394,5 +1394,16 @@
     "recent_search_remove": "Remove \"{{q}}\" from history",
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
+  },
+  "move_external": {
+    "save_first": "There are unsaved changes. Save them first.",
+    "progress": "Moving. This can take a few minutes.",
+    "done": "“{{label}}” is complete.",
+    "failed": "Could not move it. Please try again."
+  },
+  "external_source": {
+    "search_placeholder": "Search by keyword…",
+    "load_failed": "The list could not be loaded. Please try again.",
+    "pick_failed": "The selected item could not be used. Please try again."
   }
 }

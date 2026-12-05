@@ -1394,5 +1394,16 @@
     "recent_search_remove": "從歷史記錄中刪除「{{q}}」",
     "recent_search_record_failed": "無法儲存搜尋歷史",
     "badge_missing_attribution": "無署名"
+  },
+  "move_external": {
+    "save_first": "有尚未儲存的變更。請先儲存。",
+    "progress": "正在移動。可能需要幾分鐘。",
+    "done": "「{{label}}」已完成。",
+    "failed": "無法移動，請再試一次。"
+  },
+  "external_source": {
+    "search_placeholder": "以關鍵字搜尋…",
+    "load_failed": "無法載入清單，請再試一次。",
+    "pick_failed": "無法使用所選項目，請再試一次。"
   }
 }

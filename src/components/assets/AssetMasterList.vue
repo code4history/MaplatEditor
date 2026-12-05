@@ -50,6 +50,7 @@
           :draft-label="t('editor_ui.draft_badge')"
           draft-badge-test-id="asset-draft-badge"
           :data-testid="`asset-row-${asset.slug}`"
+          :extra-actions="moveActionsOf(asset)"
           @select="(uid) => emit('select', uid)"
           @action="(key) => onRowAction(key, asset)"
         />
@@ -69,6 +70,7 @@ import ResourceMasterRow from "../resource-list/ResourceMasterRow.vue";
 import RecentSearchChips from "../resource-list/RecentSearchChips.vue";
 import DiagnosticFeedback from "../editor-ui/DiagnosticFeedback.vue";
 import { createAssetListAdapter } from "./assetListAdapter";
+import type { ResourceListAction } from "../resource-list/resourceListTypes";
 
 const props = defineProps<{
   selectedUid: string | null;
@@ -80,6 +82,9 @@ const props = defineProps<{
   recentSearches?: ReadonlyArray<{ q: string }>;
   recentActiveQuery?: string;
   recentError?: string | null;
+  // ホストが「外の置き場へ移す」口を差し出したときだけ渡る。label はホストの言葉、movable は
+  // 表示中の行をまとめて聞いた canMove の答え（true の行にだけ操作を出す）
+  moveAction?: { label: string; movable: Record<string, true | string> } | null;
 }>();
 const emit = defineEmits<{
   "update:query": [value: string];
@@ -96,6 +101,7 @@ const emit = defineEmits<{
   "create": [];
   "delete": [row: ImageAssetRow];
   "duplicate": [row: ImageAssetRow];
+  "move": [row: ImageAssetRow];
   "scroll": [element: HTMLElement | null];
 }>();
 
@@ -129,10 +135,27 @@ function draftViewModel(draft: AssetDraftSummary) {
   };
 }
 
+// 「外の置き場へ移す」は、口があり canMove が true の行にだけ足す。保存していない変更（下書き）が
+// ある行は押せない形で出し、理由を title に出す（ResourceActionMenu の既存の押せない項目と同じ形）
+function moveActionsOf(asset: ImageAssetRow): ResourceListAction[] {
+  const move = props.moveAction;
+  if (!move || move.movable[asset.uid] !== true) return [];
+  const hasDraft = props.draftUids.has(asset.uid);
+  return [{
+    key: "move-external",
+    labelKey: "",
+    label: move.label,
+    destructive: true,
+    enabled: !hasDraft,
+    reasonKey: hasDraft ? "move_external.save_first" : undefined,
+  }];
+}
+
 // 削除は ResourceActionMenu の `削除` から host へ委譲（参照チェック・draft 削除は host が担う）
 function onRowAction(key: string, asset: ImageAssetRow): void {
   if (key === "delete") emit("delete", asset);
   if (key === "duplicate") emit("duplicate", asset);
+  if (key === "move-external") emit("move", asset);
 }
 
 async function reload(): Promise<void> {

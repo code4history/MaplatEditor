@@ -1394,5 +1394,16 @@
     "recent_search_remove": "Xóa \"{{q}}\" khỏi lịch sử",
     "recent_search_record_failed": "Không thể lưu lịch sử tìm kiếm",
     "badge_missing_attribution": "Không có ghi công"
+  },
+  "move_external": {
+    "save_first": "Có thay đổi chưa lưu. Hãy lưu trước.",
+    "progress": "Đang di chuyển. Có thể mất vài phút.",
+    "done": "“{{label}}” đã xong.",
+    "failed": "Không thể di chuyển. Vui lòng thử lại."
+  },
+  "external_source": {
+    "search_placeholder": "Tìm theo từ khóa…",
+    "load_failed": "Không thể tải danh sách. Vui lòng thử lại.",
+    "pick_failed": "Không thể dùng mục đã chọn. Vui lòng thử lại."
   }
 }

@@ -31,6 +31,7 @@ import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
 import type { MapImageExternalSource } from '../electron';
+import { useExternalMove } from '../composables/useExternalMove';
 import {
     applyIiifCopy,
     applyIiifRecopy,
@@ -1543,7 +1544,21 @@ const refreshExternalSource = () => {
     if (externalSource.value !== nextSource) externalSource.value = nextSource;
     if (!nextSource) mapImagePickerVisible.value = false;
 };
-const onExternalSourceOpportunity = () => refreshExternalSource();
+// ホストが差し出したときだけある「外の置き場へ移す」口。保存済みの地図で canMove が true のときだけ
+// ボタンを出す。口はホストが後から入れ替えることがあるので、地図画像を選ぶ口と同じ機会に読み直す
+const mapMove = useExternalMove(() => window.mapupload?.moveTarget);
+const queryMapMove = () => mapMove.query(mapUid.value ? [mapUid.value] : []);
+const refreshMoveTarget = () => {
+    if (mapMove.refresh()) void queryMapMove();
+};
+watch(mapUid, () => { void queryMapMove(); });
+const mapMoveVisible = computed(() => !!mapUid.value && mapMove.canMove(mapUid.value));
+// 保存していない変更を、移すことで失わせない（先に保存させる）
+const mapMoveBlocked = computed(() => isDirty.value || saving.value || mapMove.moving.value);
+const onExternalSourceOpportunity = () => {
+    refreshExternalSource();
+    refreshMoveTarget();
+};
 const gcpsEditReady = computed(() =>
     !!(mapData.value.width && mapData.value.height && (mapData.value.url_ || hasAllowedDelivery(mapData.value)))
 );
@@ -2390,6 +2405,7 @@ let stopActiveTabWatch: (() => void) | undefined;
 
 onMounted(async () => {
     refreshExternalSource();
+    refreshMoveTarget();
     window.addEventListener('focus', onExternalSourceOpportunity);
     document.addEventListener('pointerover', onExternalSourceOpportunity);
     // 地図編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /mapedit?uid=<uid>。uid未指定は新規作成
@@ -4390,6 +4406,10 @@ const reloadFromStore = async () => {
         const data = await (window as any).mapedit.request(mapUid.value);
         if (!data) return;
         const reloadCompiledTins = extractCompiledTins(data);
+        // 開くとき（onMounted）と同じく、配れない配信先は地図の源に渡さない
+        const delivery = deliveryForSource(data);
+        if (delivery) data.delivery = delivery;
+        else delete data.delivery;
         if (!data.status) data.status = 'Update';
         // wmtsFolder は request 結果に含まれないため現在値を引き継ぐ
         data.wmtsFolder = mapData.value.wmtsFolder;
@@ -4412,7 +4432,8 @@ const reloadFromStore = async () => {
         newlyAddEdge.value = undefined;
         resetHistoryBase();
         await nextTick();
-        if (data.url_) await loadMapTiles();
+        // 開くとき（onMounted）と同じく、IIIF のまま配る地図もタイルを読む
+        if (data.url_ || deliveryForSource(data)) await loadMapTiles();
         gcpsToMarkers();
         // compiled 種付け済みなら再計算せず描画のみ
         if (!tinObject.value || typeof tinObject.value === 'string') updateTin();
@@ -4420,6 +4441,21 @@ const reloadFromStore = async () => {
     } catch (e) {
         console.error('[reloadFromStore] Failed to reload map data:', e);
     }
+};
+
+/**
+ * 「外の置き場へ移す」（ホストが差し出したときだけ出る）。確かめ・進み具合・失敗の知らせは
+ * useExternalMove が持つ。済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す
+ * （画像の配り方が変わるため）。失敗のときは地図を書き換えない。
+ */
+const runMapMove = async () => {
+    const uid = mapUid.value;
+    if (!uid || mapMoveBlocked.value || !mapMove.canMove(uid)) return;
+    await mapMove.run(uid, async () => {
+        await reloadFromStore();
+    });
+    // 移した後は移せなくなる（ボタンを消す）。答えはホストに聞き直す
+    await queryMapMove();
 };
 
 const discardRestoredDraft = async () => {
@@ -5035,6 +5071,14 @@ const goBack = async () => {
             :enable-close="modalEnableClose"
             @close="modalHide"
         />
+        <!-- 外の置き場へ移す間の進み具合。終わるまで閉じられず、済んだら閉じる -->
+        <ProgressModal
+            :visible="mapMove.moving.value"
+            text="move_external.progress"
+            :percent="100"
+            :progress-text="mapMove.progressMessage.value"
+            :enable-close="false"
+        />
         <MapImagePicker
             v-if="mapImagePickerVisible && externalSource"
             :visible="mapImagePickerVisible"
@@ -5251,6 +5295,21 @@ const goBack = async () => {
                                 data-testid="map-upload-image-iiif-reason"
                                 :text="t('mapedit.iiif_upload_map_reason')"
                                 :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.upload_map') })"
+                            />
+                        </div>
+                         <!-- ホストが「外の置き場へ移す」口を差し出し、この地図を移せるときだけ出る。名前と確かめの文は
+                              ホストが渡す。保存していない変更があると押せず、理由をボタンの右の ? に出す（ui-grammar §2.1） -->
+                         <div v-if="mapMoveVisible && mapMove.target.value" class="d-flex align-items-start gap-1 pt-4 col-md-2">
+                            <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
+                                    data-testid="map-move-external"
+                                    @click="runMapMove"
+                                    :disabled="mapMoveBlocked">{{ mapMove.target.value.label }}</button>
+                            <ContextHelp
+                                v-if="isDirty"
+                                class="mt-1"
+                                data-testid="map-move-external-reason"
+                                :text="t('move_external.save_first')"
+                                :ariaLabel="t('editor_ui.unavailable_reason', { name: mapMove.target.value.label })"
                             />
                         </div>
                     </div>

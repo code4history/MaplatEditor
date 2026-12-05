@@ -20,9 +20,19 @@
           :disabled="busy || !url.trim()"
           @click="inspect"
         >{{ t("iiif_import.inspect") }}</button>
+        <!-- ホストが外の置き場を差し出したときだけ出る。名前はホストが渡す -->
+        <button
+          v-if="externalSource"
+          type="button"
+          class="btn btn-outline-secondary text-nowrap"
+          data-testid="iiif-import-external"
+          :disabled="busy"
+          @click="openExternalPicker"
+        >{{ externalSource.label }}</button>
       </div>
 
       <DiagnosticFeedback v-if="error" scope="section" :items="[{ key: 'iiif-import', severity: 'danger', message: t(error) }]" data-testid="iiif-import-error" />
+      <DiagnosticFeedback v-if="externalError" scope="section" :items="[{ key: 'iiif-import-external', severity: 'danger', message: externalError }]" data-testid="iiif-import-external-error" />
 
       <div v-if="canvases.length > 0" class="mt-3">
         <p class="small text-muted mb-1">{{ t("iiif_import.canvas_heading") }}</p>
@@ -70,6 +80,15 @@
         </div>
       </div>
 
+      <ExternalItemPickerDialog
+        v-if="externalPickerVisible && externalSource"
+        :source="externalSource"
+        :search-placeholder="t('external_source.search_placeholder')"
+        :load-failed-message="t('external_source.load_failed')"
+        @pick="applyExternalPick"
+        @close="externalPickerVisible = false"
+      />
+
       <div class="mt-3">
         <button
           type="button"
@@ -85,7 +104,9 @@
 
 <script setup lang="ts">
 import DiagnosticFeedback from "../editor-ui/DiagnosticFeedback.vue";
-import { computed, ref } from 'vue';
+import ExternalItemPickerDialog from "../ExternalItemPickerDialog.vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import type { IiifImportExternalSource } from '../../electron';
 import { useRouter } from 'vue-router';
 import { useTranslation } from 'i18next-vue';
 import i18next from 'i18next';
@@ -164,6 +185,7 @@ async function inspect(): Promise<void> {
   const entered = url.value.trim();
   if (!entered || busy.value) return;
   resetResult();
+  externalError.value = '';
   busy.value = true;
   try {
     const result = await window.iiifImport.inspect({ manifestUrl: entered });
@@ -344,6 +366,66 @@ async function chooseMetadataOnly(): Promise<void> {
     busy.value = false;
   }
 }
+
+// ホストが差し出したときだけある「外の置き場から選ぶ」口。ホストが後から入れ替えることがあるので、
+// 開いたとき・窓に戻ったとき・ポインタが乗ったときに読み直す（地図画像を選ぶ口と同じ）
+const readExternalSource = (): IiifImportExternalSource | undefined => window.iiifImport?.externalSource;
+const externalSource = shallowRef<IiifImportExternalSource | undefined>();
+const externalPickerVisible = ref(false);
+const externalError = ref('');
+function refreshExternalSource(): void {
+  const nextSource = readExternalSource();
+  if (externalSource.value !== nextSource) externalSource.value = nextSource;
+  if (!nextSource) externalPickerVisible.value = false;
+}
+
+function openExternalPicker(): void {
+  refreshExternalSource();
+  if (!externalSource.value || busy.value) return;
+  externalError.value = '';
+  externalPickerVisible.value = true;
+}
+
+/** 選んだ資料の URL を欄に入れて、今の「調べる」をそのまま走らせる。 */
+async function applyExternalPick(id: string): Promise<void> {
+  externalPickerVisible.value = false;
+  const source = readExternalSource();
+  if (!source || busy.value) return;
+  externalError.value = '';
+  busy.value = true;
+  let pickedUrl: string;
+  try {
+    const result = await source.pick(id);
+    if ('err' in result) {
+      externalError.value = typeof result.err === 'string' && result.err.trim()
+        ? result.err
+        : t('external_source.pick_failed');
+      return;
+    }
+    if (typeof result.url !== 'string' || !result.url.trim()) {
+      externalError.value = t('external_source.pick_failed');
+      return;
+    }
+    pickedUrl = result.url.trim();
+  } catch (_error) {
+    externalError.value = t('external_source.pick_failed');
+    return;
+  } finally {
+    busy.value = false;
+  }
+  url.value = pickedUrl;
+  await inspect();
+}
+
+onMounted(() => {
+  refreshExternalSource();
+  window.addEventListener('focus', refreshExternalSource);
+  document.addEventListener('pointerover', refreshExternalSource);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshExternalSource);
+  document.removeEventListener('pointerover', refreshExternalSource);
+});
 
 /** やめる。預けたものがあれば捨てる。 */
 async function cancel(): Promise<void> {

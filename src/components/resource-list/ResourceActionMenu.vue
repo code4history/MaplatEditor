@@ -33,7 +33,7 @@
           :data-resource-action="action.key"
           @click="choose(action)"
         >
-          {{ t(action.labelKey) }}
+          {{ action.label ?? t(action.labelKey) }}
         </button>
       </li>
     </ul>
