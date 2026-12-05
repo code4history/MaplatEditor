@@ -226,7 +226,7 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         // 保存で移せるかが変わることがある（同じ uid のままでも）。ホストに聞き直す
         void queryMapMove();
     },
-    reloadFromStore: () => reloadFromStore(),
+    reloadFromStore: async () => { await reloadFromStore(); },
     isDirty: () => isDirty.value,
     onFailure: async (result) => {
         if (result.result === 'Exist') {
@@ -4400,13 +4400,14 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
 };
 
 /**
- * revision-conflict 後の「読み直す」: 最新の保存済み状態をuidで再取得して編集状態を置き換える
+ * revision-conflict 後の「読み直す」: 最新の保存済み状態をuidで再取得して編集状態を置き換える。
+ * 読み直せたら true（「外の置き場へ移す」の後に、読み直せなかったことを知らせるため）
  */
-const reloadFromStore = async () => {
-    if (!mapUid.value) return;
+const reloadFromStore = async (): Promise<boolean> => {
+    if (!mapUid.value) return false;
     try {
         const data = await (window as any).mapedit.request(mapUid.value);
-        if (!data) return;
+        if (!data) return false;
         const reloadCompiledTins = extractCompiledTins(data);
         // 開くとき（onMounted）と同じく、配れない配信先は地図の源に渡さない
         const delivery = deliveryForSource(data);
@@ -4440,8 +4441,10 @@ const reloadFromStore = async () => {
         // compiled 種付け済みなら再計算せず描画のみ
         if (!tinObject.value || typeof tinObject.value === 'string') updateTin();
         else tinResultUpdate();
+        return true;
     } catch (e) {
         console.error('[reloadFromStore] Failed to reload map data:', e);
+        return false;
     }
 };
 
@@ -4458,7 +4461,8 @@ const runMapMove = async () => {
         async () => {
             // 移している間に画面を離れたら、離れた先で読み直さない
             if (isUnmounted) return;
-            await reloadFromStore();
+            // 読み直せなかったら投げる（useExternalMove が、移し終えたことと読み直せなかったことを知らせる）
+            if (!(await reloadFromStore())) throw new Error('reload after the move failed');
             // 移すとホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
             // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
             // （保存の成功の後と同じ rebase。移す前は保存済みで下書きは無い）

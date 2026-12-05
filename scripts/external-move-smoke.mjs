@@ -72,11 +72,12 @@ assert.match(mapMoveTemplate, /data-testid="map-move-external"[\s\S]*?@click="ru
 assert.match(mapMoveTemplate, /<ContextHelp\s+v-if="isDirty"[\s\S]*?:text="t\('move_external\.save_first'\)"[\s\S]*?:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: mapMove\.target\.value\.label \}\)"/);
 const runMapMove = extract(mapEdit, 'const runMapMove = async', 'const discardRestoredDraft', 'runMapMove');
 assert.match(runMapMove, /if \(!uid \|\| mapMoveBlocked\.value \|\| !mapMove\.canMove\(uid\)\) return;/);
-assert.match(runMapMove, /await mapMove\.run\(\s*uid,\s*async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*await reloadFromStore\(\);/, 'reload the map the same way as reopening it, only on success and only while mounted');
+assert.match(runMapMove, /await mapMove\.run\(\s*uid,\s*async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*\/\/[^\n]*\n\s*if \(!\(await reloadFromStore\(\)\)\) throw new Error\('reload after the move failed'\);/, 'reload the map the same way as reopening it, only on success and only while mounted; a failed reload is told');
+assert.match(extract(mapEdit, 'const reloadFromStore = async', 'const runMapMove', 'reloadFromStore'), /tinResultUpdate\(\);\s*return true;\s*\} catch \(e\) \{\s*console\.error\([^)]*\);\s*return false;/, 'reloadFromStore tells whether it reloaded');
 assert.match(runMapMove, /draftLifecycle\.rebase\(uid, revision\.value \?\? null\);/, 'the draft base follows the reloaded revision');
 assert.match(runMapMove, /if \(mapUid\.value !== uid\) return t\('move_external\.failed'\);\s*return isDirty\.value \|\| saving\.value \? t\('move_external\.save_first'\) : true;/, 're-check unsaved changes after the confirmation');
 // 保存の成功の後に、移せるかを聞き直す（同じ uid のままでも答えが変わる）
-assert.match(extract(mapEdit, 'applySuccess: async (result) =>', 'reloadFromStore: () => reloadFromStore()', 'applySuccess'), /void queryMapMove\(\);\s*\},\s*$/, 'ask canMove again after a save');
+assert.match(extract(mapEdit, 'applySuccess: async (result) =>', 'reloadFromStore: async () =>', 'applySuccess'), /void queryMapMove\(\);\s*\},\s*$/, 'ask canMove again after a save');
 assert.doesNotMatch(runMapMove, /mapData\.value/, 'runMapMove must not write map data itself');
 const reloadFromStore = extract(mapEdit, 'const reloadFromStore = async', 'const runMapMove', 'reloadFromStore');
 assert.match(reloadFromStore, /const delivery = deliveryForSource\(data\);\s*if \(delivery\) data\.delivery = delivery;\s*else delete data\.delivery;/);
