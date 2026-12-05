@@ -173,7 +173,7 @@
              1行目: 地図画像帰属 / データ帰属 / 2行目: 地図画像ライセンス / 補足 / 3行目: データライセンス / 補足。
              attr は必須 (地図側と同様)。ただし Google の地図は入力させない（下の分岐） -->
         <!-- Google の地図の帰属表記とデータの帰属表記は Google が返す表示を使う（Viewer は Google の著作権の表示を
-             全文で出し、Google Maps のロゴも出す）。欄は消さずに入力できない状態で見せ、使えない理由を ? に書く
+             全文で出し、Google Maps のロゴも出す）。欄は消さずに入力できない状態で見せ、使えない理由を i に書く
              （ui-grammar §2.1「押せない理由」と同じ形。値は状態の表示 §2.3）。判定は usesGoogleAttribution -->
         <div v-if="googleAttribution" class="col-12 col-xl-6">
           <label class="form-label fw-semibold d-flex align-items-center gap-1">

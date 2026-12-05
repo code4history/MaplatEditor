@@ -298,7 +298,7 @@ import vue from "@vitejs/plugin-vue";
     interpolation: { escapeValue: false },
   });
 
-  // selector variant + disabled + disabledReason の行（使えない理由の ? が出る条件）で描画する
+  // selector variant + disabled + disabledReason の行（使えない理由の i が出る条件）で描画する
   const renderLabel = async (over) => {
     const item = {
       uid: "u1", slug: "map-a", title: "", thumbnailUrl: null, metadata: [], badges: [],

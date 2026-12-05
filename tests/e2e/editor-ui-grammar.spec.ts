@@ -74,7 +74,7 @@ for (const phase of ['before', 'after']) {
         // POI のソースを保存した通知は、地図の編集画面へ移ったら消えている（ui-grammar §5.3）
         await expect(page.getByTestId('operation-notice')).toHaveCount(0);
         await expect(page.getByTestId('map-export-option-originals-help').locator('i.bi-info-circle')).toHaveCount(1);
-        // ファイルサイズ・写真の付帯情報の注意は ? に入れず、オリジナル画像を選んだときに黄色の警告で出す
+        // ファイルサイズ・写真の付帯情報の注意は i に入れず、オリジナル画像を選んだときに黄色の警告で出す
         await expect(page.getByTestId('map-export-option-originals-warning')).toHaveCount(0);
         await page.getByTestId('map-export-option-originals').check();
         await expect(page.getByTestId('map-export-option-originals-warning')).toHaveAttribute('data-diagnostic-scope', 'field');

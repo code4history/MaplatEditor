@@ -263,25 +263,25 @@ test.describe('アプリ管理の既定値と説明', () => {
       await expect(descLabel).toBeVisible();
       await expect(
         await openHelp(page, descLabel),
-        'E4/「説明」の ？ が出力先（OGP / meta description）を述べる',
+        'E4/「説明」の i が出力先（OGP / meta description）を述べる',
       ).toContainText(JA.descriptionNote);
 
       const extraLabel = page.locator('label.form-label', { hasText: '他情報' }).first();
       await expect(extraLabel).toBeVisible();
       await expect(
         await openHelp(page, extraLabel),
-        'E4/「他情報」の ？ が「エディタ内メモ」であることを述べる',
+        'E4/「他情報」の i が「エディタ内メモ」であることを述べる',
       ).toContainText(JA.extraInfoNote);
 
       // ---- E5 : HTTP 設定の 8 チェックボックス ----
       await expect(
         page.locator('.toggle-grid [data-editor-help]'),
-        'E5/HTTP 設定の 8 トグルすべてに ？ がある',
+        'E5/HTTP 設定の 8 トグルすべてに i がある',
       ).toHaveCount(8);
       const cacheLabel = page.locator('.toggle-grid label.form-check', { hasText: 'キャッシュ' }).first();
       await expect(
         await openHelp(page, cacheLabel),
-        'E5/キャッシュの ？ が Service Worker 同梱と PWA 前提を述べる',
+        'E5/キャッシュの i が Service Worker 同梱と PWA 前提を述べる',
       ).toContainText(JA.cacheNote);
 
       // ---- E8 : プレビュー言語切替がタブ下のバーへ移り、地図 iframe と重ならない ----
@@ -353,7 +353,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
       ).toHaveCount(0);
       await expect(
         await openHelp(page, pane.locator('.card-header')),
-        'E6/見出しの ？ が「ベースマップとして登録」を述べる',
+        'E6/見出しの i が「ベースマップとして登録」を述べる',
       ).toContainText(JA.mercNote);
     } finally {
       await quitElectronApplication(app);
@@ -391,7 +391,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
       await page.getByTestId(`basemap-row-${slug}`).click();
       await expect(page.getByTestId('basemap-label')).toBeVisible({ timeout: 30000 });
 
-      // 7 欄のラベルに ？ が付いている（既存 3 箇所は種別 / プリセット / 存在範囲）
+      // 7 欄のラベルに i が付いている（既存 3 箇所は種別 / プリセット / 存在範囲）
       for (const label of [
         '表示ラベル',
         '地図画像帰属',
@@ -405,7 +405,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
         await expect(host, `E7/「${label}」のラベルがある`).toBeVisible();
         await expect(
           host.locator('[data-editor-help]'),
-          `E7/「${label}」に ？ がある`,
+          `E7/「${label}」に i がある`,
         ).toHaveCount(1);
       }
 

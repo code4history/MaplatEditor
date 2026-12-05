@@ -148,10 +148,9 @@ for (const icon of ["bi-check-circle", "bi-exclamation-triangle", "bi-exclamatio
   assert.match(uiTypes, new RegExp(icon), `DIAGNOSTIC_SEVERITY_ICON must map ${icon}`);
 }
 // info には印を付けない。「i」の形は ContextHelp にだけ使う（同じ見た目なら同じ挙動。MaplatEditor#340）
-assert.match(uiTypes, /^\s+info: null,$/m, "DIAGNOSTIC_SEVERITY_ICON must not give info an icon");
-assert.doesNotMatch(uiTypes, /bi-info-circle'/, "bi-info-circle is reserved for ContextHelp");
+assert.match(uiTypes, /^\s+info: null,/m, "DIAGNOSTIC_SEVERITY_ICON must not give info an icon");
 assert.match(diag, /<i v-if="iconFor\(item\.severity\)"/, "DiagnosticFeedback must skip the icon when the severity has none");
-assert.match(diag, /editor-diagnostic__icon-gap/, "DiagnosticFeedback must keep the icon width for icon-less rows beside icon rows");
+assert.match(diag, /<span v-else-if="hasIcon" class="editor-diagnostic__icon-gap"/, "DiagnosticFeedback must keep the icon width for icon-less rows beside icon rows");
 assert.match(diag, /DIAGNOSTIC_SEVERITY_ICON/, "DiagnosticFeedback must wire to severity icon map");
 // role は danger→alert / それ以外→status を dynamic bind で割り当てる
 assert.match(diag, /:role="[^"]*'alert'[^"]*'status'[^"]*"/, "DiagnosticFeedback must bind role danger→alert else→status");
@@ -164,13 +163,20 @@ assert.match(diag, /\.editor-diagnostic--operation \.editor-diagnostic__list \{[
 const help = await read("src/components/editor-ui/ContextHelp.vue");
 assert.match(help, /bi-info-circle/);
 assert.doesNotMatch(help, /bi-question-circle/);
-// 「?」の印（bi-question-*）は画面のどこにも使わない（説明のアイコンは「i」1 種類。MaplatEditor#340）
+// 説明のアイコンに「?」を使わない（「i」1 種類。MaplatEditor#340）。Editor の src には「?」の印のほかの用途も無いので、
+// bi-question-* を全部禁じる。逆に「i」の形（bi-info-*）は、押すと説明が開く ContextHelp にだけ使う（同じ見た目なら同じ挙動）
 {
   const { readdir } = await import("node:fs/promises");
   const files = (await readdir(path.join(projectRoot, "src"), { recursive: true })).filter((rel) => /\.(vue|ts|js|scss|css|html)$/.test(rel));
-  const hits = [];
-  for (const rel of files) if (/bi-question/.test(await read(path.join("src", rel)))) hits.push(rel);
-  assert.deepEqual(hits, [], `bi-question-* must not appear in src: ${hits.join(", ")}`);
+  const questionHits = [];
+  const infoHits = [];
+  for (const rel of files) {
+    const text = await read(path.join("src", rel));
+    if (/bi-question/.test(text)) questionHits.push(rel);
+    if (/bi-info/.test(text) && rel.split(path.sep).join("/") !== "components/editor-ui/ContextHelp.vue") infoHits.push(rel);
+  }
+  assert.deepEqual(questionHits, [], `bi-question-* must not appear in src: ${questionHits.join(", ")}`);
+  assert.deepEqual(infoHits, [], `bi-info-* is reserved for ContextHelp: ${infoHits.join(", ")}`);
 }
 // v3: Tooltip/Popover の 2 mode を廃止し、Popover を trigger 'hover focus' で単一化する
 assert.doesNotMatch(help, /\bTooltip\b/, "ContextHelp v3 must not use Tooltip");

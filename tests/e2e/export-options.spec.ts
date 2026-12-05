@@ -39,7 +39,7 @@ async function expectDefaultMapOptions(page: Page): Promise<void> {
   await expect(page.getByTestId('map-export-option-json')).toBeChecked();
   await expect(page.getByTestId('map-export-option-originals')).not.toBeChecked();
   await expect(page.getByTestId('map-export-options-confirm')).toBeEnabled();
-  // 「タイル」の横に標準の ? ヘルプ（ContextHelp）が描かれ、
+  // 「タイル」の横に標準の i ヘルプ（ContextHelp）が描かれ、
   // 説明（タイルとは何か）を aria-label/ポップオーバーの本文に持つ
   const tilesHelp = modal.getByTestId('map-export-option-tiles-help');
   await expect(tilesHelp).toBeVisible();

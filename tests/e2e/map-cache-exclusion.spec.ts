@@ -1,7 +1,7 @@
 // #85: アプリの地図ごとに「オフライン表示から外す」を選べる。
 //
 // S1 画面: アプリの「オフライン表示（キャッシュ）」（と「ホーム画面に追加（PWA）」）が働かないときは不活性で、
-//          右の ? に理由が出る。働くときに印を付けて保存すると、そのソースのトップレベルに noCache: true が入る。
+//          右の i に理由が出る。働くときに印を付けて保存すると、そのソースのトップレベルに noCache: true が入る。
 //          Undo で外れ、開き直しても残る。保存済みの「PWA オフ・キャッシュオン」の文書でも不活性（値は消さない）
 // S2 書き出し: 印を付けた地図（組み込みの OpenStreetMap）の apps/<appID>.json の要素に noCache: true、
 //          対照のベースマップ（利用者定義の tms）には無い
@@ -199,7 +199,7 @@ test.describe('#85 地図ごとにオフライン表示の対象から外す', (
     });
   }
 
-  test('S1 画面: キャッシュが働かないときは不活性で、説明の ? は 1 つのまま。印は保存・Undo・開き直しに耐える', async () => {
+  test('S1 画面: キャッシュが働かないときは不活性で、説明の i は 1 つのまま。印は保存・Undo・開き直しに耐える', async () => {
     await openAppEdit(uids.ui);
     await showSources();
     const a = card('osm');
@@ -207,12 +207,12 @@ test.describe('#85 地図ごとにオフライン表示の対象から外す', (
     const aBox = a.getByTestId('app-source-no-cache');
     const aHelp = a.getByTestId('app-source-no-cache-help');
 
-    // PWA・キャッシュともオフ: 不活性。? は説明の 1 つだけ（使える条件は説明の文の末尾）。組み込みにも tms にも欄がある
+    // PWA・キャッシュともオフ: 不活性。i は説明の 1 つだけ（使える条件は説明の文の末尾）。組み込みにも tms にも欄がある
     await expect(aBox).toBeDisabled();
     await expect(aHelp).toHaveCount(1);
     await expect(b.getByTestId('app-source-no-cache')).toBeDisabled();
 
-    // PWA とキャッシュをオンにすると活性になる。? は 1 つのまま
+    // PWA とキャッシュをオンにすると活性になる。i は 1 つのまま
     await setHttp(true, true);
     await showSources();
     await expect(aBox).toBeEnabled();

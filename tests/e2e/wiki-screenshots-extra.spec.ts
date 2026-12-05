@@ -221,7 +221,7 @@ test.describe('Wiki 掲載用スクリーンショット（新規 7 枚）', () 
       const jpegHelp = page.getByTestId('settings-jpeg-decode-help');
       await expect(jpegHelp).toBeVisible({ timeout: 15000 });
       // 「i」の中身（ContextHelp のポップアップ）が開いた状態を撮る。掲載文（Concepts.md）が
-      // 「説明は欄の下に印字せず ? に入れた」と述べており、開いていないと何も示せない
+      // 「説明は欄の下に印字せず i に入れた」と述べており、開いていないと何も示せない
       await jpegHelp.hover();
       await expect(page.locator('.popover')).toBeVisible({ timeout: 10000 });
       await page.waitForTimeout(300);
