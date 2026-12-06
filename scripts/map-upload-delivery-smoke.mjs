@@ -5,6 +5,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => fs.readFileSync(new URL(path, root), 'utf8');
 const view = read('src/views/MapEdit.vue');
 const picker = read('src/components/MapImagePicker.vue');
+const browser = read('src/components/ExternalItemBrowser.vue');
 const packageJson = JSON.parse(read('package.json'));
 
 function extract(source, startText, endText, label) {
@@ -95,16 +96,17 @@ assert.match(view, /if \(!nextSource\) mapImagePickerVisible\.value = false/);
 assert.equal((view.match(/mapImagePickerVisible\.value && !!externalSource\.value/g) ?? []).length, 2, 'both global undo/save handlers must match picker visibility');
 assert.match(view, /v-if="mapImagePickerVisible && externalSource"/);
 
-assert.match(picker, /v-else-if="next"[\s\S]*?mapedit\.picker\.load_more/);
-assert.match(picker, /item\.publishable === false[\s\S]*?mapedit\.picker\.not_publishable/);
-assert.match(picker, /v-if="truncated"[\s\S]*?t\("mapedit\.picker\.truncated"\)/);
+assert.match(browser, /v-else-if="next"[\s\S]*?mapedit\.picker\.load_more/);
+assert.match(browser, /item\.publishable === false[\s\S]*?mapedit\.picker\.not_publishable/);
+assert.match(browser, /v-if="truncated"[\s\S]*?t\("mapedit\.picker\.truncated"\)/);
 assert.match(pickExternal, /^function pickExternal\(id: string\): void \{\s*if \(picked\) return;[\s\S]*?picked = true;[\s\S]*?^\s+emit\("external", id\);\s*$/m);
 assert.match(pickLocal, /^function pickLocal\(\): void \{\s*if \(picked\) return;[\s\S]*?picked = true;[\s\S]*?^\s+emit\("local"\);\s*$/m);
 assert.match(picker, /function onKeyDown\(event: KeyboardEvent\): void \{[\s\S]*?event\.key === "Escape" && props\.visible\) onClose\(\)/);
 assert.match(picker, /function onClose\(\): void \{\s*closeOnce\(\);/);
-assert.match(picker, /items\.value = options\.append \? \[\.\.\.items\.value, \.\.\.result\.items\] : result\.items/);
-assert.match(picker, /catch \{[\s\S]*?error\.value = t\("mapedit\.picker\.load_failed"\)/);
-assert.doesNotMatch(picker, /catch \{[\s\S]{0,120}items\.value = \[\]/, 'append failures must retain current items');
+assert.match(browser, /items\.value = options\.append \? \[\.\.\.items\.value, \.\.\.result\.items\] : result\.items/);
+assert.match(browser, /catch \{[\s\S]*?error\.value = props\.loadFailedMessage/);
+assert.match(picker, /:load-failed-message="t\('mapedit\.picker\.load_failed'\)"/);
+assert.doesNotMatch(browser, /catch \{[\s\S]{0,120}items\.value = \[\]/, 'append failures must retain current items');
 assert.match(picker, /watch\([\s\S]*?\(\) => props\.visible[\s\S]*?if \(!visible\) return/);
 assert.doesNotMatch(pickerVisibilityWatch, /loadItems\(/, 'opening must not load until the external tab opens');
 

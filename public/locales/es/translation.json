@@ -1394,5 +1394,17 @@
     "recent_search_remove": "Quitar \"{{q}}\" del historial",
     "recent_search_record_failed": "No se pudo guardar el historial de búsquedas",
     "badge_missing_attribution": "Sin atribución"
+  },
+  "move_external": {
+    "save_first": "Hay cambios sin guardar. Guarde primero.",
+    "progress": "Moviendo. Puede tardar unos minutos.",
+    "done": "«{{label}}» se ha completado.",
+    "failed": "No se pudo mover. Inténtelo de nuevo.",
+    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla."
+  },
+  "external_source": {
+    "search_placeholder": "Buscar por palabra clave…",
+    "load_failed": "No se pudo cargar la lista. Inténtelo de nuevo.",
+    "pick_failed": "No se pudo usar el elemento seleccionado. Inténtelo de nuevo."
   }
 }

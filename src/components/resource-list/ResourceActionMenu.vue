@@ -22,19 +22,28 @@
       :style="{ top: position.y + 'px', left: position.x + 'px' }"
       @click.stop
     >
-      <li v-for="action in actions" :key="action.key" role="none">
+      <li v-for="action in actions" :key="action.key" role="none" class="d-flex align-items-center">
+        <!-- 押せない項目は赤字にせず、理由を項目の右の ? に出す（docs/ui-grammar.md §2.1・§8 U4）。
+             title はキーボード・タッチで出ないので使わない -->
         <button data-testid="resource-menu-action"
           type="button"
           role="menuitem"
           class="dropdown-item"
-          :class="{ 'text-danger': action.destructive, disabled: !action.enabled }"
+          :class="{ 'text-danger': action.destructive && action.enabled, disabled: !action.enabled }"
           :disabled="!action.enabled"
-          :title="!action.enabled && action.reasonKey ? t(action.reasonKey) : undefined"
           :data-resource-action="action.key"
           @click="choose(action)"
         >
-          {{ t(action.labelKey) }}
+          {{ actionLabel(action) }}
         </button>
+        <ContextHelp
+          v-if="!action.enabled && action.reasonKey"
+          class="me-2"
+          placement="right"
+          data-testid="resource-menu-action-reason"
+          :text="t(action.reasonKey)"
+          :ariaLabel="t('editor_ui.unavailable_reason', { name: actionLabel(action) })"
+        />
       </li>
     </ul>
   </span>
@@ -44,6 +53,7 @@
 import { nextTick, onBeforeUnmount, ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import type { ResourceListAction } from "./resourceListTypes";
+import ContextHelp from "../editor-ui/ContextHelp.vue";
 
 const props = defineProps<{ actions: ResourceListAction[] }>();
 const emit = defineEmits<{ select: [key: string] }>();
@@ -53,6 +63,11 @@ const triggerRef = ref<HTMLButtonElement | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
 const open = ref(false);
 const position = ref({ x: 0, y: 0 });
+
+/** ホストが渡した名前（翻訳しない）があればそれを、無ければ labelKey を訳して出す */
+function actionLabel(action: ResourceListAction): string {
+  return action.label ?? t(action.labelKey);
+}
 
 async function openAt(x: number, y: number): Promise<void> {
   if (!props.actions.length) return;

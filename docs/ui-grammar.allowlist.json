@@ -280,5 +280,12 @@
     "testid": "map-image-picker-dialog",
     "reason": "地図画像のタブ選択を含むモーダル。AssetPicker と同じ操作の枠に合わせている。",
     "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
+  },
+  {
+    "rule": "dialog.ad-hoc-modal",
+    "file": "src/components/ExternalItemPickerDialog.vue",
+    "testid": "external-item-picker-dialog",
+    "reason": "ホストが差し出した外の置き場から 1 件を選ぶモーダル（検索・一覧の選択を伴う）。MapImagePicker・AssetPicker と同じ操作の枠に合わせている。",
+    "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
   }
 ]
