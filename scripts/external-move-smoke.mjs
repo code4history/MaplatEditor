@@ -309,6 +309,9 @@ assert.equal(notices.value[0].severity, "success");
   const oldPort = port;
   port = { ...port };
   move.refresh();
+  // 新しい口でも移せると答えが出そろっても、確かめを出した前の口では移さない
+  await move.query(["a"]);
+  assert.equal(move.canMove("a"), true);
   pending.resolve(0);
   assert.equal(await run, false);
   assert.equal(moveCalls.length, before, "a replaced port must not move");
@@ -316,6 +319,61 @@ assert.equal(notices.value[0].severity, "success");
   move.refresh();
   await move.query(["a"]);
   dialogAnswer = 0;
+}
+
+// 同じ口のまま、確かめの間に canMove の答えが変わった: 移さない
+{
+  const before = moveCalls.length;
+  let answer: Record<string, true | string> = { a: true };
+  const changing = useExternalMove(() => changingPort as any);
+  const changingPort = {
+    label: "host label",
+    confirm: "host confirm",
+    async canMove() { return answer; },
+    async move(uid: string) { moveCalls.push(uid); return { ok: true }; },
+  };
+  changing.refresh();
+  await changing.query(["a"]);
+  const pending = deferred<number>();
+  dialogAnswer = pending.promise;
+  const run = changing.run("a", async () => { throw new Error("must not run"); });
+  await tick();
+  answer = { a: "moved elsewhere" };
+  await changing.query(["a"]);
+  pending.resolve(0);
+  assert.equal(await run, false);
+  assert.equal(moveCalls.length, before, "a changed canMove answer must stop the move");
+  dialogAnswer = 0;
+}
+
+// 確かめの間に画面が外れた: 移さない
+{
+  const before = moveCalls.length;
+  const scope = effectScope();
+  const scoped = scope.run(() => useExternalMove(() => port))!;
+  scoped.refresh();
+  await scoped.query(["a"]);
+  const pending = deferred<number>();
+  dialogAnswer = pending.promise;
+  const run = scoped.run("a", async () => { throw new Error("must not run"); });
+  await tick();
+  scope.stop();
+  pending.resolve(0);
+  assert.equal(await run, false);
+  assert.equal(moveCalls.length, before, "a screen gone during the confirmation must not move");
+  dialogAnswer = 0;
+}
+
+// 画面が外れた後に読み直しが投げた: 読み直せなかったことも、離れた先には知らせない
+{
+  const scope = effectScope();
+  const scoped = scope.run(() => useExternalMove(() => port))!;
+  scoped.refresh();
+  await scoped.query(["a"]);
+  moveImpl = async () => ({ ok: true });
+  useOperationNotice().clearOperationNotice();
+  assert.equal(await scoped.run("a", async () => { scope.stop(); throw new Error("reload failed after leaving"); }), true);
+  assert.deepEqual(notices.value, [], "reload_failed must not be told after the screen is gone");
 }
 
 // onDone が投げた: 移し終えているので true を返し、読み直せなかったことを知らせる

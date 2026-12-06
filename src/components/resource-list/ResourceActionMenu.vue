@@ -39,6 +39,7 @@
         <ContextHelp
           v-if="!action.enabled && action.reasonKey"
           class="me-2"
+          placement="right"
           data-testid="resource-menu-action-reason"
           :text="t(action.reasonKey)"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: actionLabel(action) })"
