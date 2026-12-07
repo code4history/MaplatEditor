@@ -213,7 +213,8 @@ export function createEditorPluginRegistry(options: {
       unavailable();
       return;
     }
-    Promise.resolve(answer).then((value) => settle(row, check, readVerdict(value)), unavailable);
+    // 答えの then は、ここでは呼ばない（取り込みの途中の例外は、確かめられなかったことにする）
+    new Promise((resolve) => resolve(answer)).then((value) => settle(row, check, readVerdict(value)), unavailable);
   }
 
   function settle(row: Row, check: number, verdict: EntitlementVerdict): void {

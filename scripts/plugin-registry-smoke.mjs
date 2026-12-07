@@ -1090,6 +1090,109 @@ section('a failed verification blocks the entry and is not retried by the table'
   assert.equal(stateOf(registry, quick.key), 'active', 'the timeout is cancelled once the answer arrives');
 });
 
+section('an answer whose then throws is treated as unavailable and never thrown to the caller', async () => {
+  // 時間切れを待たずに決まることを見るので、答えを待つ時間は長くする
+  const limits = { answerTimeoutMs: 5000 };
+  const unavailable = { code: 'entitlement', verdict: { allowed: false, code: 'unavailable' } };
+  const blockOf = (registry, key) => registry.list().find((entry) => entry.key === key)?.block;
+  /** then が投げる関数になっている、本物の Promise */
+  const throwingThen = () => {
+    const answer = Promise.resolve(ALLOW);
+    answer.then = () => {
+      throw new Error('then failure');
+    };
+    return answer;
+  };
+  /** 欄を読むと投げる、本物の Promise */
+  const throwingGetter = (field) => () =>
+    Object.defineProperty(Promise.resolve(ALLOW), field, {
+      get() {
+        throw new Error(`${field} failure`);
+      },
+    });
+  /** 答え方を後から替えられる検証器 */
+  function switchable(answer) {
+    const verifier = {
+      answer,
+      calls: [],
+      verify(request) {
+        verifier.calls.push(request.pluginId);
+        return verifier.answer();
+      },
+    };
+    return verifier;
+  }
+
+  // 検証器を置いた時の確かめ直し
+  for (const [label, answer] of [
+    ['a then that throws', throwingThen],
+    ['a then getter that throws', throwingGetter('then')],
+    ['a constructor getter that throws', throwingGetter('constructor')],
+  ]) {
+    const { registry } = makeTable({ limits });
+    const one = addKeyed(registry, entitled('@example/one'));
+    const two = addKeyed(registry, entitled('@example/two'));
+    assert.deepEqual(states(registry), ['@example/one:blocked/no-verifier', '@example/two:blocked/no-verifier'], label);
+    const verifier = switchable(answer);
+    assert.doesNotThrow(() => registry.setEntitlementVerifier(verifier), `${label}: setEntitlementVerifier must not throw`);
+    assert.deepEqual(verifier.calls, ['@example/one', '@example/two'], `${label}: every entry is asked`);
+    assert.equal(stateOf(registry, one.key), 'checking', `${label}: the answer is not taken in synchronously`);
+    assert.equal(stateOf(registry, two.key), 'checking', label);
+    await flush();
+    assert.deepEqual(blockOf(registry, one.key), unavailable, `${label}: first entry`);
+    assert.deepEqual(blockOf(registry, two.key), unavailable, `${label}: second entry`);
+  }
+  {
+    // 登録を外した時の繰り上げ
+    const { registry } = makeTable({ limits });
+    const verifier = switchable(() => Promise.resolve(ALLOW));
+    registry.setEntitlementVerifier(verifier);
+    const a = addKeyed(registry, entitled('@example/chain'));
+    const b = addKeyed(registry, entitled('@example/chain'));
+    await flush();
+    assert.deepEqual([a, b].map((item) => stateOf(registry, item.key)), ['active', 'blocked/duplicate']);
+
+    verifier.answer = throwingThen;
+    assert.doesNotThrow(() => a.off(), 'the disposer must not throw');
+    assert.equal(stateOf(registry, a.key), 'gone');
+    assert.equal(stateOf(registry, b.key), 'checking', 'the promoted entry is being checked');
+    await flush();
+    assert.deepEqual(blockOf(registry, b.key), unavailable, 'the promoted entry');
+  }
+  {
+    // 答えの後の繰り上げ（次の項目の確かめが、前の答えを受け取る処理の中で始まる）
+    const { registry } = makeTable({ limits });
+    const verifier = switchable(() => Promise.resolve(ALLOW));
+    registry.setEntitlementVerifier(verifier);
+    const a = addKeyed(registry, entitled('@example/chain'));
+    const b = addKeyed(registry, entitled('@example/chain'));
+    const c = addKeyed(registry, entitled('@example/chain'));
+    await flush();
+    assert.deepEqual(
+      [a, b, c].map((item) => stateOf(registry, item.key)),
+      ['active', 'blocked/duplicate', 'blocked/duplicate'],
+    );
+
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      verifier.answer = () => Promise.resolve(DENY);
+      a.off();
+      assert.equal(stateOf(registry, b.key), 'checking');
+      verifier.answer = throwingThen;
+      await flush();
+      await flush();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    assert.equal(verifier.calls.length, 3, 'the next duplicate is asked after the refusal');
+    assert.equal(unhandled.length, 0, 'no rejection is left unhandled');
+    assert.deepEqual(blockOf(registry, b.key), { code: 'entitlement', verdict: DENY });
+    assert.deepEqual(blockOf(registry, c.key), unavailable, 'the entry asked after the refusal');
+  }
+});
+
 section('a recheck keeps the previous state until the new answer arrives', async () => {
   const { registry } = makeTable();
   const verifier = makeVerifier();
