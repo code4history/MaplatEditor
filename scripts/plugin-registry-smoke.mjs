@@ -1395,6 +1395,37 @@ section('resolveLocalized turns plugin text into one string', async () => {
   ]) {
     assert.equal(api.resolveLocalized(value, 'en', fallback), fallback, label);
   }
+  // どんな値でも例外を出さず、必ず文字列を返す
+  const throwingGetter = {
+    en: 'English',
+    get ja() {
+      throw new Error('getter failure');
+    },
+  };
+  const throwingKeys = new Proxy(
+    {},
+    {
+      ownKeys() {
+        throw new Error('ownKeys failure');
+      },
+    },
+  );
+  const inheritedNumber = Object.assign(Object.create({ ja: 5 }), { en: 'English' });
+  const unexpected = [];
+  for (const [label, value, lang] of [
+    ['a getter that throws', throwingGetter, 'ja'],
+    ['a proxy whose ownKeys throws', throwingKeys, 'ja'],
+    ['an inherited value that is not a string', inheritedNumber, 'ja'],
+    ['a language name that hits an inherited member', { en: 'x' }, 'constructor'],
+  ]) {
+    try {
+      const result = api.resolveLocalized(value, lang, fallback);
+      if (result !== fallback) unexpected.push(`${label}: returned a ${typeof result}`);
+    } catch {
+      unexpected.push(`${label}: threw`);
+    }
+  }
+  assert.deepEqual(unexpected, [], 'any value resolves to the standard text without throwing');
   const exact = '字'.repeat(500);
   assert.equal(api.resolveLocalized(exact, 'ja', fallback), exact, '500 characters are kept');
   assert.equal(api.resolveLocalized(`${exact}字`, 'ja', fallback), `${exact}…`, '501 characters are cut');

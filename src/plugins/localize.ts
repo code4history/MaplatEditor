@@ -14,6 +14,7 @@ export function isLocalizedValue(value: unknown): value is string | Record<strin
 /**
  * 形の合う文言を lang で 1 つの文字列にする。言語の選び方は localizeTitle と同じ。
  * 空・形の違うものは fallback（ホストの標準の文言）にし、maxLength（符号位置）を超えた分は「…」にする。
+ * どんな value でも例外を出さず、必ず文字列を返す（形を見ていない値を、ここを通して文字にしてよい）。
  */
 export function resolveLocalized(
   value: unknown,
@@ -21,10 +22,16 @@ export function resolveLocalized(
   fallback: string,
   maxLength: number = PLUGIN_LIMITS.textMaxLength,
 ): string {
-  if (!isLocalizedValue(value)) return fallback;
-  const text = localizeTitle(value, lang);
-  if (text === "") return fallback;
-  const points = Array.from(text);
-  if (points.length <= maxLength) return text;
-  return `${points.slice(0, maxLength).join("")}…`;
+  try {
+    if (!isLocalizedValue(value)) return fallback;
+    // 選んだ結果が文字列とは限らない（継承した欄を拾うことがある）
+    const text: unknown = localizeTitle(value, lang);
+    if (typeof text !== "string" || text === "") return fallback;
+    const points = Array.from(text);
+    if (points.length <= maxLength) return text;
+    return `${points.slice(0, maxLength).join("")}…`;
+  } catch {
+    // 読む途中の例外（投げる getter・Proxy）も標準の文言にする
+    return fallback;
+  }
 }
