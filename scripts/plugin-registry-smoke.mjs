@@ -157,21 +157,29 @@ function addKeyed(registry, manifest, impl) {
   return { off, key: entry.key };
 }
 
-/** 答えを後から決められる検証器 */
-function makeVerifier() {
+/**
+ * 答えを後から決められる検証器。
+ * hooks.onSubscribe(listener) は subscribe の呼び出しの中で、hooks.onVerify(request) は verify の呼び出しの中で呼ばれる。
+ */
+function makeVerifier(hooks = {}) {
   const listeners = new Set();
   const verifier = {
     calls: [],
     pending: [],
     unsubscribed: 0,
+    /** 今までに受け取った聞き手（解除された後のものも残す） */
+    received: [],
     verify(request) {
       verifier.calls.push(request);
       const answer = deferred();
       verifier.pending.push(answer);
+      hooks.onVerify?.(request);
       return answer.promise;
     },
     subscribe(listener) {
       listeners.add(listener);
+      verifier.received.push(listener);
+      hooks.onSubscribe?.(listener);
       return () => {
         verifier.unsubscribed += 1;
         listeners.delete(listener);
@@ -183,6 +191,11 @@ function makeVerifier() {
     /** いちばん古い待ちに答える */
     async answer(verdict) {
       verifier.pending.shift().resolve(verdict);
+      await flush();
+    },
+    /** いちばん新しい待ちに答える */
+    async answerLatest(verdict) {
+      verifier.pending.pop().resolve(verdict);
       await flush();
     },
     callsFor(pluginId) {
@@ -993,6 +1006,174 @@ section('an entry goes through checking again after the verifier was removed and
   assert.equal(stateOf(registry, paid.key), 'checking');
   await next.answer(ALLOW);
   assert.equal(stateOf(registry, paid.key), 'active');
+});
+
+// ---------------------------------------------------------------------------
+// 検証器が、置かれる途中・確かめの途中で表を呼び返すとき
+// ---------------------------------------------------------------------------
+section('a verifier that notifies while it is being subscribed is asked once per entry', async () => {
+  const { registry } = makeTable();
+  const one = addKeyed(registry, entitled('@example/one'));
+  const two = addKeyed(registry, entitled('@example/two'));
+  assert.equal(stateOf(registry, one.key), 'blocked/no-verifier');
+  assert.equal(stateOf(registry, two.key), 'blocked/no-verifier');
+
+  // 置かれる時（subscribe の呼び出しの中）に、同期に知らせる検証器
+  const first = makeVerifier({ onSubscribe: (listener) => listener() });
+  registry.setEntitlementVerifier(first);
+  assert.deepEqual(
+    first.calls.map((call) => call.pluginId),
+    ['@example/one', '@example/two'],
+    'one verification per entry when the verifier is set',
+  );
+  assert.equal(stateOf(registry, one.key), 'checking');
+  assert.equal(stateOf(registry, two.key), 'checking');
+  await first.answer(ALLOW);
+  await first.answer(ALLOW);
+  assert.equal(first.pending.length, 0);
+  assert.equal(stateOf(registry, one.key), 'active');
+  assert.equal(stateOf(registry, two.key), 'active');
+
+  // 同じ形の 2 つ目の検証器へ差し替える
+  const second = makeVerifier({ onSubscribe: (listener) => listener() });
+  registry.setEntitlementVerifier(second);
+  assert.equal(first.unsubscribed, 1, 'the previous verifier is unsubscribed once');
+  assert.deepEqual(
+    second.calls.map((call) => call.pluginId),
+    ['@example/one', '@example/two'],
+    'one verification per entry when the verifier is replaced',
+  );
+  assert.equal(stateOf(registry, one.key), 'active', 'active entries stay active until the new answer arrives');
+  assert.equal(stateOf(registry, two.key), 'active');
+
+  // subscribe が返った後の知らせは、今までどおり 1 回につき 1 巡
+  second.notify();
+  assert.equal(second.calls.length, 4, 'a notice after subscribing still starts a recheck');
+  assert.deepEqual(second.calls.slice(2).map((call) => call.pluginId), ['@example/one', '@example/two']);
+  assert.equal(stateOf(registry, one.key), 'active');
+  assert.equal(stateOf(registry, two.key), 'active');
+});
+
+section('a verifier replaced while it is being subscribed is unsubscribed and never asked', async () => {
+  {
+    const { registry } = makeTable();
+    const paid = addKeyed(registry, entitled('@example/paid'));
+    const second = makeVerifier();
+    // subscribe の呼び出しの中から、別の検証器へ替える
+    const first = makeVerifier({ onSubscribe: () => registry.setEntitlementVerifier(second) });
+    registry.setEntitlementVerifier(first);
+    assert.equal(first.calls.length, 0, 'the replaced verifier is never asked');
+    assert.equal(first.unsubscribed, 1, 'the replaced verifier is unsubscribed once');
+    assert.equal(second.calls.length, 1);
+    assert.equal(stateOf(registry, paid.key), 'checking');
+    await second.answer(DENY);
+    assert.equal(stateOf(registry, paid.key), 'blocked/entitlement');
+
+    // 前の検証器が、手元に残した聞き手へ知らせても、確かめ直しは起きない
+    assert.equal(first.received.length, 1);
+    first.received[0]();
+    await flush();
+    assert.equal(second.calls.length, 1, 'a notice from the replaced verifier is ignored');
+    assert.equal(first.calls.length, 0);
+
+    registry.setEntitlementVerifier(null);
+    assert.equal(second.unsubscribed, 1);
+    assert.equal(first.unsubscribed, 1, 'the replaced verifier is not unsubscribed twice');
+    assert.equal(stateOf(registry, paid.key), 'blocked/no-verifier');
+  }
+  {
+    // subscribe の呼び出しの中から、検証器を外す
+    const { registry } = makeTable();
+    const paid = addKeyed(registry, entitled('@example/paid'));
+    const first = makeVerifier({ onSubscribe: () => registry.setEntitlementVerifier(null) });
+    registry.setEntitlementVerifier(first);
+    assert.equal(first.unsubscribed, 1, 'a verifier removed while subscribing is unsubscribed once');
+    assert.equal(first.calls.length, 0);
+    assert.equal(stateOf(registry, paid.key), 'blocked/no-verifier');
+    first.received[0]();
+    await flush();
+    assert.equal(first.calls.length, 0);
+    assert.equal(stateOf(registry, paid.key), 'blocked/no-verifier');
+    registry.setEntitlementVerifier(null);
+    assert.equal(first.unsubscribed, 1);
+  }
+});
+
+section('a verifier replaced from inside verify hands the recheck over to the new one', async () => {
+  const { registry } = makeTable();
+  const second = makeVerifier();
+  let replaceOnNextVerify = false;
+  const first = makeVerifier({
+    onVerify: () => {
+      if (!replaceOnNextVerify) return;
+      replaceOnNextVerify = false;
+      registry.setEntitlementVerifier(second);
+    },
+  });
+  registry.setEntitlementVerifier(first);
+  const one = addKeyed(registry, entitled('@example/one'));
+  const two = addKeyed(registry, entitled('@example/two'));
+  await first.answer(ALLOW);
+  await first.answer(ALLOW);
+  assert.equal(stateOf(registry, one.key), 'active');
+  assert.equal(stateOf(registry, two.key), 'active');
+  assert.equal(first.calls.length, 2);
+
+  replaceOnNextVerify = true;
+  first.notify();
+  assert.equal(first.unsubscribed, 1);
+  assert.equal(first.calls.length, 3, 'the replaced verifier is not asked about the remaining entries');
+  assert.deepEqual(
+    second.calls.map((call) => call.pluginId),
+    ['@example/one', '@example/two'],
+    'the new verifier is asked once per entry',
+  );
+  assert.equal(stateOf(registry, one.key), 'active', 'entries stay active during the recheck');
+  assert.equal(stateOf(registry, two.key), 'active');
+
+  // 前の検証器の遅れた答えは使わない
+  while (first.pending.length > 0) await first.answer(DENY);
+  assert.equal(stateOf(registry, one.key), 'active', 'a late answer of the replaced verifier is dropped');
+  assert.equal(stateOf(registry, two.key), 'active');
+
+  await second.answer(DENY);
+  await second.answer(ALLOW);
+  assert.equal(second.pending.length, 0);
+  assert.equal(stateOf(registry, one.key), 'blocked/entitlement');
+  assert.equal(stateOf(registry, two.key), 'active');
+});
+
+section('only the latest answer for an entry is used', async () => {
+  const { registry } = makeTable();
+  const verifier = makeVerifier();
+  registry.setEntitlementVerifier(verifier);
+  const paid = addKeyed(registry, entitled('@example/paid'));
+  await verifier.answer(ALLOW);
+  assert.equal(stateOf(registry, paid.key), 'active');
+  let notices = 0;
+  registry.subscribe(() => {
+    notices += 1;
+  });
+
+  // 古い方の答えが先に届く
+  verifier.notify();
+  verifier.notify();
+  assert.equal(verifier.pending.length, 2);
+  await verifier.answer(DENY);
+  assert.equal(stateOf(registry, paid.key), 'active', 'the older answer is dropped');
+  await verifier.answer(ALLOW);
+  assert.equal(stateOf(registry, paid.key), 'active');
+  assert.equal(notices, 0, 'nothing changed, so nothing is announced');
+
+  // 新しい方の答えが先に届く
+  verifier.notify();
+  verifier.notify();
+  assert.equal(verifier.pending.length, 2);
+  await verifier.answerLatest(DENY);
+  assert.equal(stateOf(registry, paid.key), 'blocked/entitlement');
+  await verifier.answer(ALLOW);
+  assert.equal(stateOf(registry, paid.key), 'blocked/entitlement', 'the older answer does not overwrite the newer one');
+  assert.equal(notices, 1);
 });
 
 // ---------------------------------------------------------------------------

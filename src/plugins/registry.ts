@@ -236,7 +236,10 @@ export function createEditorPluginRegistry(options: {
 
   /** 検証器を置いた・替えた時と、検証器の知らせの時。登録の順に 1 つずつ見る */
   function recheckAll(): void {
+    const epoch = verifierEpoch;
     for (const row of [...rows]) {
+      // 途中で検証器が替わったら、残りは見ない（替えた側の処理が全部の項目を見ている）
+      if (epoch !== verifierEpoch) return;
       if (row.removed || !row.entitlement) continue;
       if (row.state === "active" || row.state === "checking") {
         // 確かめ直しの間は前の状態を保つ
@@ -275,18 +278,34 @@ export function createEditorPluginRegistry(options: {
       for (const folded of stalled) promote(folded);
       return;
     }
+    // 検証器を置いた・替えた 1 回につき、確かめ直しは下の 1 巡だけ。
+    // subscribe の呼び出しが返るまでに届いた知らせは、その 1 巡が兼ねる
+    let subscribed = false;
     try {
       const current = verifier;
       if (typeof current.subscribe === "function") {
         const unsubscribe = current.subscribe(() => {
-          if (epoch === verifierEpoch) recheckAll();
+          if (subscribed && epoch === verifierEpoch) recheckAll();
         });
-        if (typeof unsubscribe === "function" && epoch === verifierEpoch) unsubscribeVerifier = unsubscribe;
+        if (typeof unsubscribe === "function") {
+          if (epoch === verifierEpoch) unsubscribeVerifier = unsubscribe;
+          else releaseStaleSubscription(unsubscribe);
+        }
       }
     } catch (error) {
       console.error("[plugins] subscribing to the entitlement verifier threw", error);
     }
+    subscribed = true;
     if (epoch === verifierEpoch) recheckAll();
+  }
+
+  /** subscribe の途中で替えられた・外された検証器の購読を、その場で解く（表が持たない購読を残さない） */
+  function releaseStaleSubscription(unsubscribe: () => void): void {
+    try {
+      unsubscribe();
+    } catch (error) {
+      console.error("[plugins] unsubscribing a replaced entitlement verifier threw", error);
+    }
   }
 
   // --- 登録・解除 -------------------------------------------------------------
