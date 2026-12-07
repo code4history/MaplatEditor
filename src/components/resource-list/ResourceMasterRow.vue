@@ -36,7 +36,7 @@ import { computed, ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import ResourceActionMenu from "./ResourceActionMenu.vue";
 import { buildResourceListActions } from "./buildResourceListActions";
-import { resourceBadgeClass, type ResourceListItemViewModel, type ResourceListKind } from "./resourceListTypes";
+import { resourceBadgeClass, type ResourceListAction, type ResourceListItemViewModel, type ResourceListKind } from "./resourceListTypes";
 
 const props = withDefaults(defineProps<{
   item: ResourceListItemViewModel;
@@ -49,7 +49,9 @@ const props = withDefaults(defineProps<{
   variant?: "master" | "selector";
   // selector variant 専用: 行がクリック不可（previewDisabled 等）の場合 true
   disabled?: boolean;
-}>(), { variant: "master", disabled: false, draftLabel: "", draftBadgeTestId: undefined });
+  // view model の capability の後ろに足す操作（ホストが差し出したときだけ出る操作など）
+  extraActions?: ResourceListAction[];
+}>(), { variant: "master", disabled: false, draftLabel: "", draftBadgeTestId: undefined, extraActions: () => [] });
 const emit = defineEmits<{ select: [uid: string]; action: [key: string, item: ResourceListItemViewModel] }>();
 
 const { t } = useTranslation();
@@ -63,7 +65,7 @@ const helpAriaLabel = computed(() => {
   const name = props.item.title.trim() || props.item.slug.trim();
   return name ? t("editor_ui.unavailable_reason", { name }) : t("editor_ui.unavailable_reason_unnamed");
 });
-const actions = computed(() => buildResourceListActions(props.kind, props.item));
+const actions = computed(() => [...buildResourceListActions(props.kind, props.item), ...props.extraActions]);
 // .active → .selected rename（Bootstrap 競合回避）。
 // selector variant では added（selected=true）を青で表示。disabled は追加不可。
 // 優先順位: selected（added）が最優先（追加済みかつ previewDisabled の場合、追加済みが意味を持つ）
