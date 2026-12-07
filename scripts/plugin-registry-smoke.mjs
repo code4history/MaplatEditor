@@ -339,6 +339,39 @@ section('changes made in one synchronous step are announced once', async () => {
   assert.equal(logged.length, 1, 'the listener failure is logged');
 });
 
+section('listeners can register, unregister and subscribe during a notice', async () => {
+  const { registry } = makeTable();
+  const seen = [];
+  let first = true;
+  registry.subscribe(() => {
+    seen.push(['L1', states(registry)]);
+    if (!first) return;
+    first = false;
+    offL2();
+    registry.subscribe(() => seen.push(['L3', states(registry)]));
+    add(registry, plain('@example/second'));
+  });
+  const offL2 = registry.subscribe(() => seen.push(['L2', states(registry)]));
+
+  add(registry, plain('@example/first'));
+  await flush();
+  const both = ['@example/first:active', '@example/second:active'];
+  assert.deepEqual(
+    seen,
+    [
+      // 最初の知らせ: 外された聞き手も、その巡に足した聞き手も呼ばれない
+      ['L1', ['@example/first:active']],
+      // 知らせの中の登録のための、次の知らせ（ちょうど 1 回）
+      ['L1', both],
+      ['L3', both],
+    ],
+    'the first notice reaches L1 only, and the registration made inside it is announced once',
+  );
+  await flush();
+  await sleep(5);
+  assert.equal(seen.length, 3, 'no further notice');
+});
+
 // ---------------------------------------------------------------------------
 // 登録のときの検査
 // ---------------------------------------------------------------------------
