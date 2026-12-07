@@ -159,7 +159,8 @@ function addKeyed(registry, manifest, impl) {
 
 /**
  * 答えを後から決められる検証器。
- * hooks.onSubscribe(listener) は subscribe の呼び出しの中で、hooks.onVerify(request) は verify の呼び出しの中で呼ばれる。
+ * hooks.onSubscribe(listener) は subscribe の呼び出しの中で、hooks.onVerify(request) は verify の呼び出しの中で、
+ * hooks.onUnsubscribe() は subscribe が返した解除の関数の中で呼ばれる。
  */
 function makeVerifier(hooks = {}) {
   const listeners = new Set();
@@ -183,6 +184,7 @@ function makeVerifier(hooks = {}) {
       return () => {
         verifier.unsubscribed += 1;
         listeners.delete(listener);
+        hooks.onUnsubscribe?.();
       };
     },
     notify() {
@@ -1207,6 +1209,85 @@ section('only the latest answer for an entry is used', async () => {
   await verifier.answer(ALLOW);
   assert.equal(stateOf(registry, paid.key), 'blocked/entitlement', 'the older answer does not overwrite the newer one');
   assert.equal(notices, 1);
+});
+
+section('a verifier replaced from inside the previous unsubscribe keeps the later one', async () => {
+  /** 許可された項目が 1 つあり、前の検証器の解除の関数が、呼ばれた時に 1 回だけ reenter を呼ぶ表 */
+  async function tableWithReentrantUnsubscribe(reenter) {
+    const { registry } = makeTable();
+    let armed = true;
+    const first = makeVerifier({
+      onUnsubscribe: () => {
+        if (!armed) return;
+        armed = false;
+        reenter(registry);
+      },
+    });
+    registry.setEntitlementVerifier(first);
+    const paid = addKeyed(registry, entitled('@example/paid'));
+    await first.answer(ALLOW);
+    assert.equal(stateOf(registry, paid.key), 'active');
+    return { registry, first, paid };
+  }
+
+  {
+    // 別の検証器へ替える途中で、前の検証器の解除の関数が、さらに別の検証器を置く
+    const second = makeVerifier();
+    const third = makeVerifier();
+    const { registry, first, paid } = await tableWithReentrantUnsubscribe((table) => table.setEntitlementVerifier(third));
+    registry.setEntitlementVerifier(second);
+    assert.equal(first.unsubscribed, 1, 'the previous verifier is unsubscribed once');
+    assert.equal(second.received.length, 0, 'the verifier that lost to a later one is never subscribed');
+    assert.equal(second.calls.length, 0, 'the verifier that lost to a later one is never asked');
+    assert.equal(third.calls.length, 1, 'the later verifier is asked once');
+    assert.equal(third.received.length, 1, 'the later verifier is subscribed once');
+    assert.equal(third.unsubscribed, 0);
+    assert.equal(stateOf(registry, paid.key), 'active', 'the entry stays active until the later verifier answers');
+    await third.answer(DENY);
+    assert.equal(stateOf(registry, paid.key), 'blocked/entitlement');
+
+    // 知らせを聞く相手も、確かめる相手も、後から置かれた検証器
+    third.notify();
+    assert.equal(third.calls.length, 2, 'a notice from the later verifier asks the later verifier');
+    assert.equal(second.calls.length, 0);
+    const other = addKeyed(registry, entitled('@example/other'));
+    assert.equal(third.callsFor('@example/other'), 1, 'an entry registered afterwards is checked by the later verifier');
+    assert.equal(second.calls.length, 0);
+    assert.equal(stateOf(registry, other.key), 'checking');
+  }
+  {
+    // 別の検証器へ替える途中で、前の検証器の解除の関数が、検証器を外す
+    const second = makeVerifier();
+    const { registry, first, paid } = await tableWithReentrantUnsubscribe((table) => table.setEntitlementVerifier(null));
+    registry.setEntitlementVerifier(second);
+    assert.equal(first.unsubscribed, 1);
+    assert.equal(second.received.length, 0, 'removed from inside: the outer verifier is never subscribed');
+    assert.equal(second.calls.length, 0, 'removed from inside: the outer verifier is never asked');
+    assert.equal(stateOf(registry, paid.key), 'blocked/no-verifier');
+    const other = addKeyed(registry, entitled('@example/other'));
+    assert.equal(stateOf(registry, other.key), 'blocked/no-verifier', 'an entry registered afterwards finds no verifier');
+    assert.equal(second.calls.length, 0);
+  }
+  {
+    // 検証器を外す途中で、前の検証器の解除の関数が、別の検証器を置く
+    const third = makeVerifier();
+    const { registry, first, paid } = await tableWithReentrantUnsubscribe((table) => table.setEntitlementVerifier(third));
+    registry.setEntitlementVerifier(null);
+    assert.equal(first.unsubscribed, 1);
+    assert.equal(third.calls.length, 1, 'set from inside a removal: the later verifier is asked once');
+    assert.equal(third.received.length, 1, 'set from inside a removal: the later verifier is subscribed once');
+    assert.equal(stateOf(registry, paid.key), 'active', 'the entry follows the later verifier, not the removal');
+    await third.answer(DENY);
+    assert.equal(stateOf(registry, paid.key), 'blocked/entitlement');
+    const other = addKeyed(registry, entitled('@example/other'));
+    assert.equal(third.callsFor('@example/other'), 1);
+    assert.equal(stateOf(registry, other.key), 'checking');
+
+    registry.setEntitlementVerifier(null);
+    assert.equal(third.unsubscribed, 1, 'the later verifier is the one the table holds');
+    assert.equal(stateOf(registry, paid.key), 'blocked/no-verifier');
+    assert.equal(stateOf(registry, other.key), 'blocked/no-verifier');
+  }
 });
 
 // ---------------------------------------------------------------------------

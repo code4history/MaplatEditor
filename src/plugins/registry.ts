@@ -263,6 +263,9 @@ export function createEditorPluginRegistry(options: {
         console.error("[plugins] unsubscribing the previous entitlement verifier threw", error);
       }
     }
+    // 前の検証器の解除の関数の中から別の置き換えが始まっていたら、後から始まった方を採る
+    // （検証器・購読・確かめ直しは、その呼び出しが済ませている）
+    if (epoch !== verifierEpoch) return;
     verifier = next ?? null;
     if (verifier === null) {
       // それまでの答えは無かったことにする
