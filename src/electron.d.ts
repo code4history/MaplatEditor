@@ -494,6 +494,33 @@ export interface IiifImportAPI {
     recopy(args: { manifestUrl: string }): Promise<IiifImportInspectResult>;
 }
 
+export interface MapImageExternalItem {
+    id: string;
+    title: string;
+    thumbnailUrl: string | null;
+    width: number;
+    height: number;
+    publishable: boolean;
+}
+
+export interface MapImageDeliveryResult {
+    delivery: { type: 'iiifImage'; url: string };
+    width: number;
+    height: number;
+    warnings?: string[];
+}
+
+export interface MapImageExternalSource {
+    label: string;
+    list(opts: { q?: string; cursor?: string }): Promise<{ items: MapImageExternalItem[]; next?: string; truncated?: boolean }>;
+    pick(id: string, mapUid: string): Promise<MapImageDeliveryResult | { err: string }>;
+}
+
+export interface MapUploadAPI {
+    showMapSelectDialog(label: string, mapUid: string, confirmed?: boolean): Promise<any>;
+    externalSource?: MapImageExternalSource;
+}
+
 declare global {
   interface Window {
     /** preload が渡す OS の種類（process.platform）。Electron の外（ブラウザだけの試験等）では無い */
@@ -516,6 +543,7 @@ declare global {
     search: SearchAPI;
     wmtsGen: WmtsGenAPI;
     iiifImport: IiifImportAPI;
+    mapupload?: MapUploadAPI;
     isE2E: boolean;
     testDebug?: any;
   }
