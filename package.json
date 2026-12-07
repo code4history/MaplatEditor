@@ -327,6 +327,7 @@
     "smoke:iiif-real-manifests": "node scripts/iiif-real-manifests-smoke.mjs",
     "smoke:map-image-picker": "node scripts/map-image-picker-smoke.mjs",
     "smoke:map-upload-delivery": "node scripts/map-upload-delivery-smoke.mjs",
+    "smoke:external-move": "node scripts/external-move-smoke.mjs",
     "smoke:iiif-import": "node scripts/iiif-import-smoke.mjs",
     "smoke:iiif-thumbnail-safety": "node scripts/iiif-thumbnail-safety-smoke.mjs",
     "smoke:iiif-import-verdict": "node scripts/iiif-import-verdict-smoke.mjs",
