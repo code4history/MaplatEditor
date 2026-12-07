@@ -175,11 +175,8 @@ export interface EditorExportHooksImpl {
 // ---------------------------------------------------------------------------
 
 export type EntitlementDenyCode =
-  | "no-license"
-  | "expired"
-  | "not-included" // デスクトップ
-  | "plan"
-  | "role" // 同じプロセスの中でプラグインを登録するホスト
+  | "no-license" | "expired" | "not-included" // デスクトップ
+  | "plan" | "role" // 同じプロセスの中でプラグインを登録するホスト
   | "unavailable"; // 確かめられなかった
 
 export interface EntitlementDenied {
