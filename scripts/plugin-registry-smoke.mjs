@@ -375,6 +375,85 @@ section('listeners can register, unregister and subscribe during a notice', asyn
   assert.equal(seen.length, 3, 'no further notice');
 });
 
+section('an entry listed while it is being checked shows the result of the check afterwards', async () => {
+  /** name の欄を、読まれた時に onRead() を呼ぶ getter にする */
+  const readingName = (manifest, onRead) =>
+    Object.defineProperty(manifest, 'name', {
+      enumerable: true,
+      get() {
+        onRead();
+        return 'Alpha';
+      },
+    });
+
+  {
+    // このホストの版に合わない manifest が、検査の途中で一覧を読む
+    const { registry } = makeTable();
+    const noticed = [];
+    registry.subscribe(() => noticed.push(registry.list()));
+    let held;
+    const manifest = readingName(plain('@example/alpha', { requires: { host: { 'maplat-editor': '>=9' } } }), () => {
+      held ??= registry.list();
+    });
+    add(registry, manifest, implFor(plain('@example/alpha')));
+    assert.equal(held.length, 1, 'the entry is in the table while it is being checked');
+    const [early] = held;
+    assert.equal(early.id, '', 'during the check: no id yet');
+    assert.equal(`${early.state}/${early.block.code}`, 'blocked/invalid-manifest', 'during the check: blocked');
+
+    const [entry] = registry.list();
+    assert.equal(entry.id, '@example/alpha', 'after the check: id');
+    assert.equal(entry.manifest.name, 'Alpha', 'after the check: manifest');
+    assert.equal(`${entry.state}/${entry.block.code}`, 'blocked/host-version', 'after the check: the reason found by the check');
+    assert.notEqual(entry, early, 'the entry handed out during the check is a different object');
+    assert.equal(early.id, '', 'the entry handed out during the check is not rewritten');
+    assert.deepEqual(early.manifest, {});
+    assert.equal(early.block.code, 'invalid-manifest');
+
+    await flush();
+    assert.equal(noticed.length, 1, 'one registration is announced once');
+    assert.equal(noticed[0][0].id, '@example/alpha', 'the notice sees the result of the check');
+    assert.equal(noticed[0][0].block.code, 'host-version');
+  }
+  {
+    // 宣言した id の関数が無い実装が、検査の途中で一覧を読む
+    const { registry } = makeTable();
+    const impl = Object.defineProperty({}, 'actions', {
+      enumerable: true,
+      get() {
+        registry.list();
+        return {};
+      },
+    });
+    add(registry, plain('@example/beta'), impl);
+    const [entry] = registry.list();
+    assert.equal(entry.id, '@example/beta', 'implementation mismatch: id');
+    assert.equal(entry.manifest.name, 'Alpha', 'implementation mismatch: manifest');
+    assert.equal(`${entry.state}/${entry.block.code}`, 'blocked/invalid-manifest', 'implementation mismatch: state');
+  }
+  {
+    // editor でない kind の manifest が、検査の途中で画面の側の取り出し口の一覧を読む
+    const { registry, port } = makeTable();
+    const manifest = readingName(plain('@example/gamma', { kind: 'core' }), () => port.list());
+    add(registry, manifest, {});
+    assert.equal(registry.list()[0].id, '@example/gamma', 'read through the port: the registry list shows the id');
+    assert.equal(port.list()[0].id, '@example/gamma', 'read through the port: the port list shows the id');
+    assert.equal(port.list()[0].manifest.kind, 'core');
+  }
+  {
+    // 検査に通る manifest でも同じ
+    const { registry } = makeTable();
+    let held;
+    const manifest = readingName(plain('@example/delta'), () => {
+      held ??= registry.list();
+    });
+    add(registry, manifest, implFor(plain('@example/delta')));
+    assert.equal(held[0].id, '');
+    assert.deepEqual(states(registry), ['@example/delta:active'], 'an entry that passes the check is active');
+    assert.equal(registry.list()[0].manifest.name, 'Alpha');
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 登録のときの検査
 // ---------------------------------------------------------------------------

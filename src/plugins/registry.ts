@@ -347,6 +347,8 @@ export function createEditorPluginRegistry(options: {
     markChanged();
     try {
       const result = checkPluginRegistration(manifest, impl, checkOptions);
+      // 検査の途中に一覧が読まれていたら、その時の写しは検査の前の姿なので捨てる
+      row.snapshot = null;
       row.id = result.id;
       row.manifest = result.manifest;
       if (!result.ok) {
