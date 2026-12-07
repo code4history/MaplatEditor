@@ -5321,7 +5321,7 @@ const goBack = async () => {
                         </div>
                          <!-- ホストが「外の置き場へ移す」口を差し出し、この地図を移せるときだけ出る。名前と確かめの文は
                               ホストが渡す。保存していない変更があると押せず、理由をボタンの右の i に出す（ui-grammar §2.1）。
-                              左の「地図画像登録」の ? がこのボタンの説明に見えないよう、左に余白（ps-3）を空けて組を分ける -->
+                              左の「地図画像登録」の i がこのボタンの説明に見えないよう、左に余白（ps-3）を空けて組を分ける -->
                          <div v-if="mapMoveVisible && mapMove.target.value" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">
                             <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
                                     data-testid="map-move-external"
