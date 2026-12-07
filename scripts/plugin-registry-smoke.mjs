@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { types } from 'node:util';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
 
@@ -445,6 +446,54 @@ section('register never throws and keeps a blocked entry for unusable manifests'
   const entry = expectActive(registry, shifting, 'a getter is read once', implFor(manifestOf()));
   assert.equal(reads, 1, 'each property is read exactly once');
   assert.equal(entry.manifest.kind, 'editor', 'the kept copy is the value that was checked');
+
+  // 配列も同じ: 要素を読むのは 1 回で、持つのは検査した値の写し
+  const declaration = { id: 'go', title: 'Go', places: ['mapEdit.header'] };
+  const broken = { ...declaration, places: [] };
+  let elementReads = 0;
+  const shiftingActions = [];
+  Object.defineProperty(shiftingActions, 0, {
+    enumerable: true,
+    configurable: true,
+    get() {
+      elementReads += 1;
+      return elementReads === 1 ? declaration : broken;
+    },
+  });
+  const viaGetter = expectActive(
+    registry,
+    manifestOf({ contributes: { editor: { actions: shiftingActions } } }),
+    'an array element getter is read once',
+    implFor(manifestOf()),
+  );
+  const keptViaGetter = viaGetter.manifest.contributes.editor.actions;
+  assert.equal(elementReads, 1, 'each array element is read exactly once');
+  assert.deepEqual(keptViaGetter, [declaration], 'the kept array holds the value that was checked');
+  assert.notEqual(keptViaGetter[0], declaration, 'the kept element is a copy');
+  assert.ok(Object.isFrozen(keptViaGetter) && Object.isFrozen(keptViaGetter[0]), 'the kept array is frozen');
+
+  // 配列の Proxy: length と各要素を読むのは 1 回ずつ
+  const proxyReads = {};
+  const proxyTarget = [declaration];
+  const proxiedActions = new Proxy(proxyTarget, {
+    get(target, key, receiver) {
+      if (typeof key === 'string') proxyReads[key] = (proxyReads[key] ?? 0) + 1;
+      if (key === '0') return proxyReads[key] === 1 ? declaration : broken;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const viaProxy = expectActive(
+    registry,
+    manifestOf({ contributes: { editor: { actions: proxiedActions } } }),
+    'an array proxy is read once per element',
+    implFor(manifestOf()),
+  );
+  const keptViaProxy = viaProxy.manifest.contributes.editor.actions;
+  assert.deepEqual(proxyReads, { length: 1, 0: 1 }, 'length and each element are read exactly once');
+  assert.deepEqual(keptViaProxy, [declaration]);
+  assert.ok(!types.isProxy(keptViaProxy), 'the kept array is not the proxy');
+  assert.notEqual(keptViaProxy, proxyTarget, 'the kept array is not the array behind the proxy');
+  assert.ok(Object.isFrozen(keptViaProxy));
 });
 
 section('manifest schema checks', async () => {
