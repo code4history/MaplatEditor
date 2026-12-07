@@ -137,7 +137,7 @@ function draftViewModel(draft: AssetDraftSummary) {
 }
 
 // 「外の置き場へ移す」は、口があり canMove が true の行にだけ足す。保存していない変更（下書き）が
-// ある行は押せない形で出し、理由を項目の右の ? に出す（ResourceActionMenu。ui-grammar §2.1・§8 U4）。
+// ある行は押せない形で出し、理由を項目の右の i に出す（ResourceActionMenu。ui-grammar §2.1・§8 U4）。
 // 移す操作は破壊的な色にしない（地図の編集の画面のボタンと同じ中立の色。確かめは危険の確かめで出す）。
 // 1 件を移している間（確かめの答えを待つ間も）は、どの行にも出さない（二重に走らせない）
 function moveActionsOf(asset: ImageAssetRow): ResourceListAction[] {
