@@ -830,6 +830,44 @@ section('promotion moves on to the next duplicate when the promoted entry ends u
   }
 });
 
+section('an entry removed while it is rechecked for promotion does not take the seat', async () => {
+  const { registry, port } = makeTable();
+  const a = addKeyed(registry, plain('@example/chain'));
+
+  // 実装の actions を 2 回目に読まれた時（繰り上げのやり直しの検査）に、自分の登録を外すプラグイン
+  const manifest = plain('@example/chain');
+  const impl = implFor(manifest);
+  const actions = impl.actions;
+  let reads = 0;
+  Object.defineProperty(impl, 'actions', {
+    enumerable: true,
+    get() {
+      reads += 1;
+      if (reads === 2) b.off();
+      return actions;
+    },
+  });
+  const b = addKeyed(registry, manifest, impl);
+  const c = addKeyed(registry, plain('@example/chain'));
+  assert.equal(reads, 1, 'the implementation is read once when it is registered');
+  assert.deepEqual(
+    [a, b, c].map((item) => stateOf(registry, item.key)),
+    ['active', 'blocked/duplicate', 'blocked/duplicate'],
+  );
+
+  a.off();
+  assert.equal(reads, 2, 'the first duplicate is rechecked');
+  assert.deepEqual(registry.list().map((entry) => entry.key), [c.key], 'the entry that removed itself is gone');
+  assert.equal(stateOf(registry, c.key), 'active', 'the next duplicate is promoted instead');
+  assert.equal(port.implOf(b.key), null, 'the removed entry is not active');
+
+  // 席は、残った項目のもの
+  const d = addKeyed(registry, plain('@example/chain'));
+  assert.equal(stateOf(registry, d.key), 'blocked/duplicate', 'the seat is held by the promoted entry');
+  c.off();
+  assert.equal(stateOf(registry, d.key), 'active');
+});
+
 // ---------------------------------------------------------------------------
 // 権利
 // ---------------------------------------------------------------------------

@@ -169,6 +169,8 @@ export function createEditorPluginRegistry(options: {
       const next = rows.find((row) => row.folded === folded && row.block?.code === "duplicate");
       if (!next) return;
       const result = checkPluginRegistration(next.manifest, next.impl, checkOptions);
+      // 検査の途中（実装を読む間）にその項目が外されたら、席に入れずに次へ進む
+      if (next.removed) continue;
       if (!result.ok) {
         setState(next, "blocked", { code: result.code });
         continue;
