@@ -1405,7 +1405,7 @@
     "unresponsive": "応答がありません。閉じても、エディターの外の処理は止まりません。",
     "result_unknown": "「{{label}}」の結果を確かめられませんでした。"
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "キーワードで検索…",
     "load_failed": "一覧を読み込めませんでした。もう一度お試しください。",
     "pick_failed": "選んだものを使えませんでした。もう一度お試しください。"

@@ -1405,7 +1405,7 @@
     "unresponsive": "응답이 없습니다. 이 대화상자를 닫아도 편집기 외부의 처리는 멈추지 않습니다.",
     "result_unknown": "「{{label}}」의 결과를 확인할 수 없습니다."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "키워드로 검색…",
     "load_failed": "목록을 불러오지 못했습니다. 다시 시도해 주세요.",
     "pick_failed": "선택한 항목을 사용할 수 없습니다. 다시 시도해 주세요."

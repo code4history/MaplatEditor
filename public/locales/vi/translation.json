@@ -1405,7 +1405,7 @@
     "unresponsive": "Không có phản hồi. Đóng hộp thoại này sẽ không dừng xử lý bên ngoài trình chỉnh sửa.",
     "result_unknown": "Không thể xác minh kết quả của “{{label}}”."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Tìm theo từ khóa…",
     "load_failed": "Không thể tải danh sách. Vui lòng thử lại.",
     "pick_failed": "Không thể dùng mục đã chọn. Vui lòng thử lại."

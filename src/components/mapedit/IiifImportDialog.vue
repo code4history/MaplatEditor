@@ -83,8 +83,8 @@
       <ExternalItemPickerDialog
         v-if="externalPickerVisible && externalSource && pickerSource"
         :source="pickerSource"
-        :search-placeholder="t('external_source.search_placeholder')"
-        :load-failed-message="t('external_source.load_failed')"
+        :search-placeholder="t('plugin_source.search_placeholder')"
+        :load-failed-message="t('plugin_source.load_failed')"
         @pick="applyExternalPick"
         @close="closeExternalPicker"
       />
@@ -411,16 +411,16 @@ async function applyExternalPick(id: string): Promise<void> {
     if ('err' in result) {
       externalError.value = typeof result.err === 'string' && result.err.trim()
         ? result.err
-        : t('external_source.pick_failed');
+        : t('plugin_source.pick_failed');
       return;
     }
     if (typeof result.url !== 'string' || !result.url.trim()) {
-      externalError.value = t('external_source.pick_failed');
+      externalError.value = t('plugin_source.pick_failed');
       return;
     }
     pickedUrl = result.url.trim();
   } catch (_error) {
-    externalError.value = t('external_source.pick_failed');
+    externalError.value = t('plugin_source.pick_failed');
     return;
   } finally {
     busy.value = false;

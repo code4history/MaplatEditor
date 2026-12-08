@@ -143,8 +143,8 @@
               :key="session"
               :source="externalSource"
               :active="activeTab === 'external'"
-              :search-placeholder="t('external_source.search_placeholder')"
-              :load-failed-message="t('external_source.load_failed')"
+              :search-placeholder="t('plugin_source.search_placeholder')"
+              :load-failed-message="t('plugin_source.load_failed')"
               :disabled="externalPicking"
               @pick="pickExternal"
             />
@@ -276,17 +276,17 @@ const pickExternal = async (id: string): Promise<void> => {
     if ("err" in result) {
       externalError.value = typeof result.err === "string" && result.err.trim()
         ? result.err
-        : t("external_source.pick_failed");
+        : t("plugin_source.pick_failed");
       return;
     }
     if (typeof result.uid !== "string" || !result.uid) {
-      externalError.value = t("external_source.pick_failed");
+      externalError.value = t("plugin_source.pick_failed");
       return;
     }
     pickAsset(result.uid);
   } catch {
     if (token !== externalToken) return;
-    externalError.value = t("external_source.pick_failed");
+    externalError.value = t("plugin_source.pick_failed");
   } finally {
     if (token === externalToken) externalPicking.value = false;
   }

@@ -94,8 +94,9 @@ assert.equal(locales.length, 11);
 for (const locale of locales) {
   const tr = JSON.parse(read(`public/locales/${locale}/translation.json`));
   for (const key of ['search_placeholder', 'load_failed', 'pick_failed']) {
-    assert.equal(typeof tr.external_source?.[key], 'string', `${locale} is missing external_source.${key}`);
+    assert.equal(typeof tr.plugin_source?.[key], 'string', `${locale} is missing plugin_source.${key}`);
   }
+  assert.equal(tr.external_source, undefined, `${locale} still has the old key`);
 }
 assert.equal(packageJson.scripts['smoke:plugin-sources'], 'node scripts/plugin-sources-smoke.mjs');
 console.log('plugin-sources smoke head (source shape of the shared parts): ok');

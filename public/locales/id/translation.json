@@ -1405,7 +1405,7 @@
     "unresponsive": "Tidak ada respons. Menutup dialog ini tidak akan menghentikan proses di luar editor.",
     "result_unknown": "Hasil “{{label}}” tidak dapat dipastikan."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Cari dengan kata kunci…",
     "load_failed": "Daftar tidak dapat dimuat. Silakan coba lagi.",
     "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi."

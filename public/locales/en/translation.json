@@ -1405,7 +1405,7 @@
     "unresponsive": "No response. Closing this dialog will not stop processing outside the editor.",
     "result_unknown": "The result of “{{label}}” could not be verified."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Search by keyword…",
     "load_failed": "The list could not be loaded. Please try again.",
     "pick_failed": "The selected item could not be used. Please try again."

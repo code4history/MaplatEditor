@@ -1405,7 +1405,7 @@
     "unresponsive": "没有响应。关闭此对话框不会停止编辑器外部的处理。",
     "result_unknown": "无法确认“{{label}}”的结果。"
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "按关键词搜索…",
     "load_failed": "无法加载列表，请重试。",
     "pick_failed": "无法使用所选项目，请重试。"

@@ -1405,7 +1405,7 @@
     "unresponsive": "Keine Antwort. Auch beim Schließen wird die Verarbeitung außerhalb des Editors nicht beendet.",
     "result_unknown": "Das Ergebnis von „{{label}}“ konnte nicht überprüft werden."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Nach Stichwort suchen…",
     "load_failed": "Die Liste konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
     "pick_failed": "Die Auswahl konnte nicht verwendet werden. Bitte versuchen Sie es erneut."

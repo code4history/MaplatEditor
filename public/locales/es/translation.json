@@ -1405,7 +1405,7 @@
     "unresponsive": "No hay respuesta. Cerrar este cuadro no detendrá el procesamiento fuera del editor.",
     "result_unknown": "No se pudo verificar el resultado de «{{label}}»."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Buscar por palabra clave…",
     "load_failed": "No se pudo cargar la lista. Inténtelo de nuevo.",
     "pick_failed": "No se pudo usar el elemento seleccionado. Inténtelo de nuevo."

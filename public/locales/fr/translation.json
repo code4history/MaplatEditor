@@ -1405,7 +1405,7 @@
     "unresponsive": "Aucune réponse. Fermer cette fenêtre ne mettra pas fin au traitement en dehors de l’éditeur.",
     "result_unknown": "Le résultat de « {{label}} » n’a pas pu être vérifié."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Rechercher par mot-clé…",
     "load_failed": "Impossible de charger la liste. Veuillez réessayer.",
     "pick_failed": "Impossible d’utiliser l’élément choisi. Veuillez réessayer."
