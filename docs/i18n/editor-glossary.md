@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 48・結び付いたキー 539・例外 293（anchorExclusion 12・omission 100・untranslated 181）
+概念 48・結び付いたキー 605・例外 293（anchorExclusion 12・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -18,47 +18,47 @@
 | [export](#export) | 配布・交換用データを出す操作 | `editor_ui.export_button` | 40 |
 | [configure](#configure) | 振る舞いを指定する画面・項目。データ主体の名詞にはしない（2026-10-21）。役割 screen（strict）と item（weak）に分ける | `navbar.settings` | 35 |
 | [settings-file](#settings-file) | 地図・アプリ等の定義データを保持する主体（設定ファイル） | `appedit.source_advanced` | 7 |
-| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 159 |
+| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 165 |
 | [basemap](#basemap) | 古地図の下に敷く地図（ベースマップ） | `navbar.add_basemap` | 65 |
 | [app](#app) | 地図と POI をまとめて公開するアプリ | `navbar.edit_app` | 54 |
 | [poi](#poi) | 地図上の地点情報 | `navbar.edit_poi` | 63 |
 | [source](#source) | POI ソース | `resource_list.kind_poi_source` | 34 |
 | [citation](#citation) | 地図・ベースマップの出所（書誌的な典拠） | `mapedit.map_source` | 4 |
 | [attribution](#attribution) | 地図画像・データの帰属（著作権表示） | `mapedit.map_copyright_pf` | 19 |
-| [gcp](#gcp) | 地図画像と地理座標の対応点 | `editor_ui.tabs.gcps` | 15 |
+| [gcp](#gcp) | 地図画像と地理座標の対応点 | `editor_ui.tabs.gcps` | 29 |
 | [bibliography](#bibliography) | IIIF 等から写す書誌情報。Maplat の地図メタデータ（editor_ui.tabs.metadata）とは別。代表語は ja・en だけ | `iiif_metadata.heading` | 9 |
 | [tile](#tile) | 地図画像を分割した配信用画像。スタイル・TileJSON の tiles 配列・ベクタータイルセットは除外 | `editor_ui.tabs.merc` | 39 |
-| [save](#save) | 編集内容を永続化する操作。エクスポート・端末キャッシュとは区別 | `common.save` | 58 |
+| [save](#save) | 編集内容を永続化する操作。エクスポート・端末キャッシュとは区別 | `common.save` | 61 |
 | [overwrite](#overwrite) | 既存値の置換。POI import では同一 ID を更新し、無ければ追加 | `common.overwrite` | 9 |
 | [override](#override) | 参照先を変えずに表示属性（タイトル・アイコン・非表示）だけを差し替える | `poiref.add_override` | 6 |
 | [append](#append) | 既存 POI を置換せず全行を新規 POI として足す | `poiio.import_mode_append` | 1 |
-| [viewer](#viewer) | エクスポートしたアプリの表示部（Maplat UI） | `appedit.border_ui_note` | 16 |
-| [layer](#layer) | 地図のレイヤー・POI のレイヤー | `mapedit.edit_layer` | 13 |
+| [viewer](#viewer) | エクスポートしたアプリの表示部（Maplat UI） | `appedit.border_ui_note` | 17 |
+| [layer](#layer) | 地図のレイヤー・POI のレイヤー | `mapedit.edit_layer` | 14 |
 | [preview](#preview) | エクスポートする前の確認表示 | `editor_ui.tabs.preview` | 20 |
 | [publish-key](#publish-key) | エクスポートしたアプリが使う API キー（公開用キー） | `settings.default_publish_api_key_heading` | 5 |
 | [server](#server) | MCP サーバー・タイルサーバー等 | `settings.mcp_tab` | 4 |
-| [crs](#crs) | 座標参照系（CRS）。定義データを指して「設定」とは呼ばない | `mapedit.crs_estimate_button` | 0 |
-| [crs-estimation](#crs-estimation) | GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない | `mapedit.crs_estimate_button` | 0 |
-| [crs-candidate](#crs-candidate) | 推定結果として比較する候補の CRS。採用済みの CRS とは区別する | `mapedit.crs_candidates_heading` | 0 |
-| [crs-score](#crs-score) | 相似の当てはめの残差 RMS を GCP の bbox の対角で割った、小さいほど良い当てはまりの指標（score） | `mapedit.crs_setup_borderline_note` | 0 |
-| [transform-setup](#transform-setup) | CRS・world file・三角網・外側の変換を組み合わせた変換の形（CRS／三角網＋大域外挿／三角網＋扇形外挿。画面には A〜C の記号を出さない）。定義データを指して「設定」とは呼ばない | `mapedit.crs_adopt_button` | 0 |
-| [transform-setup-a](#transform-setup-a) | 変換の形「CRS」: CRS と world file だけを使い、三角網を持たない形。画面には A〜C の記号を出さない。定義データを指して「設定」とは呼ばない | `mapedit.crs_setup_a` | 0 |
-| [transform-setup-b](#transform-setup-b) | 変換の形「三角網＋大域外挿」: CRS と三角網を使い、四辺形の外を大域外挿（world file が表す大域モデル）で変換する形。画面には A〜C の記号を出さない | `mapedit.crs_setup_b` | 0 |
-| [transform-setup-c](#transform-setup-c) | 変換の形「三角網＋扇形外挿」: CRS と三角網を使い、四辺形の外を扇形に外挿する形。画面には A〜C の記号を出さない | `mapedit.crs_setup_c` | 0 |
-| [transform-setup-legacy](#transform-setup-legacy) | CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は今も使えるので、廃止予定のような響きにしない | `mapedit.crs_setup_legacy` | 0 |
-| [world-file](#world-file) | 画像の画素座標と CRS の座標を対応付ける 6 係数の world file。定義データを指して「設定」とは呼ばない | `mapedit.crs_gcp_edited_after_adopt` | 0 |
-| [tin](#tin) | GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持たない | `appedit.preview.compiled_required` | 1 |
+| [crs](#crs) | 座標参照系（CRS）。定義データを指して「設定」とは呼ばない | `mapedit.crs_estimate_button` | 19 |
+| [crs-estimation](#crs-estimation) | GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない | `mapedit.crs_estimate_button` | 7 |
+| [crs-candidate](#crs-candidate) | 推定結果として比較する候補の CRS。採用済みの CRS とは区別する | `mapedit.crs_candidates_heading` | 8 |
+| [crs-score](#crs-score) | 相似の当てはめの残差 RMS を GCP の bbox の対角で割った、小さいほど良い当てはまりの指標（score） | `mapedit.crs_setup_borderline_note` | 9 |
+| [transform-setup](#transform-setup) | CRS・world file・三角網・外側の変換を組み合わせた変換の形（CRS／三角網＋大域外挿／三角網＋扇形外挿。画面には A〜C の記号を出さない）。定義データを指して「設定」とは呼ばない | `mapedit.crs_adopt_button` | 8 |
+| [transform-setup-a](#transform-setup-a) | 変換の形「CRS」: CRS と world file だけを使い、三角網を持たない形。画面には A〜C の記号を出さない。定義データを指して「設定」とは呼ばない | `mapedit.crs_setup_a` | 1 |
+| [transform-setup-b](#transform-setup-b) | 変換の形「三角網＋大域外挿」: CRS と三角網を使い、四辺形の外を大域外挿（world file が表す大域モデル）で変換する形。画面には A〜C の記号を出さない | `mapedit.crs_setup_b` | 1 |
+| [transform-setup-c](#transform-setup-c) | 変換の形「三角網＋扇形外挿」: CRS と三角網を使い、四辺形の外を扇形に外挿する形。画面には A〜C の記号を出さない | `mapedit.crs_setup_c` | 1 |
+| [transform-setup-legacy](#transform-setup-legacy) | CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は今も使えるので、廃止予定のような響きにしない | `mapedit.crs_setup_legacy` | 1 |
+| [world-file](#world-file) | 画像の画素座標と CRS の座標を対応付ける 6 係数の world file。定義データを指して「設定」とは呼ばない | `mapedit.crs_gcp_edited_after_adopt` | 2 |
+| [tin](#tin) | GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持たない | `appedit.preview.compiled_required` | 8 |
 | [corresponding-line](#corresponding-line) | 2 つの GCP を結ぶ線（技術文書では制約エッジ）。三角網は必ずこの線を辺に含む。人間が打つ | `mapedit.edge_error_not_found` | 10 |
 | [bend-point](#bend-point) | 対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。人間が打つ。GCP のマーカーとは別 | `mapedit.context_marker_on_line` | 0 |
-| [proportional-point](#proportional-point) | 折れ点の、相手の面での位置。相手の面の折れ線の上で、始点から同じ長さの比になる点。Tin が求める（システムが置く） | `mapedit.tin_proportional_point` | 0 |
-| [supplement-point](#supplement-point) | strict を保つために制約から外した凸包の辺や、向きが食い違う所に、システムが足す対応の組。補助頂点とは別（システムが置く） | `mapedit.tin_supplement_point` | 0 |
-| [extrapolation-quadrilateral](#extrapolation-quadrilateral) | GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域外挿か扇形外挿で変換する（システムが置く） | `mapedit.tin_extrapolation_quadrilateral` | 0 |
-| [auxiliary-vertex](#auxiliary-vertex) | 外挿四辺形の四隅と辺の上に置く頂点（隅の補助頂点・辺の補助頂点）。補完点とは別（システムが置く） | `mapedit.tin_auxiliary_vertex` | 0 |
-| [residual](#residual) | 変換後の位置と GCP の地理座標の GCP ごとのずれ（残差）。変換失敗や往復検査の誤差とは区別する | `mapedit.crs_residuals_heading` | 0 |
-| [global-model](#global-model) | 三角網＋大域外挿で四辺形の外に使う、world file が表す大域的なアフィン変換（大域モデル） | `mapedit.crs_setup_fallback_notice` | 0 |
-| [recommendation](#recommendation) | score と閾値から示す推奨。採用を強制するものではない | `mapedit.crs_setup_recommended_badge` | 0 |
-| [adoption](#adoption) | 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する | `mapedit.crs_adopt_button` | 0 |
-| [fan-fallback](#fan-fallback) | 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する | `mapedit.crs_setup_fallback_notice` | 0 |
+| [proportional-point](#proportional-point) | 折れ点の、相手の面での位置。相手の面の折れ線の上で、始点から同じ長さの比になる点。Tin が求める（システムが置く） | `mapedit.tin_proportional_point` | 1 |
+| [supplement-point](#supplement-point) | strict を保つために制約から外した凸包の辺や、向きが食い違う所に、システムが足す対応の組。補助頂点とは別（システムが置く） | `mapedit.tin_supplement_point` | 5 |
+| [extrapolation-quadrilateral](#extrapolation-quadrilateral) | GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域外挿か扇形外挿で変換する（システムが置く） | `mapedit.tin_extrapolation_quadrilateral` | 1 |
+| [auxiliary-vertex](#auxiliary-vertex) | 外挿四辺形の四隅と辺の上に置く頂点（隅の補助頂点・辺の補助頂点）。補完点とは別（システムが置く） | `mapedit.tin_auxiliary_vertex` | 1 |
+| [residual](#residual) | 変換後の位置と GCP の地理座標の GCP ごとのずれ（残差）。変換失敗や往復検査の誤差とは区別する | `mapedit.crs_residuals_heading` | 9 |
+| [global-model](#global-model) | 三角網＋大域外挿で四辺形の外に使う、world file が表す大域的なアフィン変換（大域モデル） | `mapedit.crs_setup_fallback_notice` | 3 |
+| [recommendation](#recommendation) | score と閾値から示す推奨。採用を強制するものではない | `mapedit.crs_setup_recommended_badge` | 3 |
+| [adoption](#adoption) | 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する | `mapedit.crs_adopt_button` | 4 |
+| [fan-fallback](#fan-fallback) | 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する | `mapedit.crs_setup_fallback_notice` | 2 |
 
 ## asset
 

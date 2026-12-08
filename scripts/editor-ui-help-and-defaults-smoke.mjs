@@ -165,12 +165,14 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
 //   BaseMapEdit +1（Google の地図の帰属表記を入力できない理由）∴ 12
 //   MapEdit +3（IIIF から配信する地図の大きさの決まり方・画像の登録とタイルの URL を使えない理由）∴ 25
 //   BaseMapEdit +1（Google の地図のデータの帰属表記を入力できない理由）∴ 13
-//   MapEdit +1（ホストが差し出す「外の置き場へ移す」ボタンを押せない理由。口が無いホストでは出ない）∴ 26
+//   MapEdit +1（CRS を推定できない理由・J6-T5a）∴ 26
+//   MapEdit +1（視点の変換モードの説明・#335）∴ 27
+//   MapEdit +1（ホストが差し出す「外の置き場へ移す」ボタンを押せない理由。口が無いホストでは出ない）∴ 28
 // ---------------------------------------------------------------------------
 {
   const cases = [
     [APP_EDIT, appEditVue, 15, "S3"],
-    [MAP_EDIT, mapEditVue, 26, "S4"],
+    [MAP_EDIT, mapEditVue, 28, "S4"],
     [BASE_MAP_EDIT, baseMapEditVue, 13, "S5"],
   ];
   for (const [rel, source, expected, label] of cases) {
@@ -188,9 +190,10 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
   // Google の地図の帰属表記を入力できない理由で +1 ∴ 75（BaseMapEdit）
   // IIIF から配信する地図の欄の説明・使えない理由で +4 ∴ 79（MapEdit 3・AppSourceEditor 1）
   // Google の地図のデータの帰属表記を入力できない理由で +1 ∴ 80（BaseMapEdit）
-  // 地図画像を選ぶ画面の「パソコンの画像を選ぶ」の説明で +1 ∴ 81（MapImagePicker）
-  // 「外の置き場へ移す」ボタンを押せない理由（保存していない変更がある）で +1 ∴ 82（MapEdit）
-  // 一覧の ⋮ の押せない項目の理由（項目の右の ?。title をやめた）で +1 ∴ 83（ResourceActionMenu）
+  // 三角網の差分更新（MaplatTin#100）の設定の説明で +1 ∴ 81（Settings）
+  // J6-T5a: CRS 推定パネル 6 + MapEdit の推定ボタン無効理由 1 で +7 ∴ 88
+  // CRS 推定パネルの数値の意味で +8 ∴ 96
+  // 視点の変換モードの説明で +1 ∴ 97（MapEdit）、地図画像を選ぶ画面・外部移行・一覧の説明も含む
   let total = 0;
   const walk = async (dir) => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -200,8 +203,8 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
     }
   };
   await walk(path.join(projectRoot, "src"));
-  assert.equal(total, 83, `S3-S5: src 全体の <ContextHelp タグ数は 83 であること（上の注記の 56 + UI 文法の 17 + #85 の 1 + Google の帰属表記の 2 + IIIF の 4 + 地図画像を選ぶ画面の 1 + 外の置き場へ移すボタンの 1 + 一覧の ⋮ の押せない理由の 1） (got ${total})`);
-  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 26 / BaseMapEdit 13 / src 計 83: PASS");
+  assert.equal(total, 97, `S3-S5: src 全体の <ContextHelp タグ数は 97 であること（CRS・三角網更新・視点モード・外部置き場の説明を含む） (got ${total})`);
+  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 28 / BaseMapEdit 13 / src 計 97: PASS");
 }
 
 // S4 続き: 旧 <p class="text-muted small"> の merc.tab_description が残っていない

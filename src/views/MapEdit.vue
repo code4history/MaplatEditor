@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import OperationNotice from "../components/editor-ui/OperationNotice.vue";
 import { useOperationNotice } from "../composables/useOperationNotice";
-import { ref, shallowRef, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef, reactive } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
@@ -68,7 +68,12 @@ import {
 } from '../utils/editorLanguages';
 import { UndoStack } from '../services/editorUndoStack';
 import { useHistorySuppression } from '../composables/useHistorySuppression';
-import { editorComputeBackend } from '../services/editorComputeBackend';
+import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin } from '../services/editorComputeBackend';
+import { normalizeIncrementalEdits } from '../utils/incrementalEditsSetting';
+import { TinMeshRenderer } from '../utils/tinMeshRenderer';
+import { createIdleRunner } from '../utils/idleRunner';
+import { createSpecialMeshLayers } from '../utils/specialMeshLayers';
+import type { TinMeshSide } from '../utils/tinMeshRenderer';
 import { useRevisionedAssetSave } from '../composables/useRevisionedAssetSave';
 import { useAssetDraftLifecycle } from '../composables/useAssetDraftLifecycle';
 import { useInitialDraftPersist } from '../composables/useInitialDraftPersist';
@@ -77,7 +82,7 @@ import type { SelectorSpatialContextView, ResourceListItemViewModel } from '../c
 import { createBaseMapVisibilityListAdapter } from '../views/resource-adapters/baseMapVisibilityListAdapter';
 import type { BaseMapVisibilityItem } from '../../electron/services/SqliteDataService';
 import { runEditorExportDecision } from '../composables/useEditorExportDecision';
-import type { EditorSaveState } from '../components/editor-ui/editorUiTypes';
+import type { EditorSaveState, DiagnosticItem } from '../components/editor-ui/editorUiTypes';
 import type { MapSaveResult } from '../electron';
 // @ts-ignore
 import { useTranslation } from 'i18next-vue';
@@ -92,10 +97,36 @@ import { MaplatMap } from '@maplat/core/src/map_ex';
 import { mapSourceFactory } from '@maplat/core/src/source_ex';
 // @ts-ignore
 import type { IiifBindings } from '@maplat/core/src/iiif/manifest';
-import Tin from '@maplat/tin';
+import type { Tin, BoundaryDiagnostics } from '@maplat/tin';
+import { WorldFileSurface, type CrsObject, type StrictMode, type VertexMode } from '@maplat/transform';
+import { crsToLonLat, crsToMercator, mercatorToCrs, lonLatToCrs, CrsReprojectionError } from '../utils/crsProjection';
+import {
+    transformMercatorToXy as transformMercatorToXyIn, transformXyToMercator as transformXyToMercatorIn,
+    type LayerCoordTarget,
+} from '../utils/layerCoordTransform';
+import { compiledGeoJsonToMercator, compiledPointToMercator, projectionEngineForCrs } from '../utils/compiledGeo';
+import {
+    supplementPointToGcp, supplementVertexText, supplementDisplayOf,
+    type SupplementPointView, type SupplementDisplay,
+} from '../utils/supplementPoints';
+import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
+import {
+    compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
+} from '../utils/layerTransformIntent';
+import { prepareCrsAdoption, type CrsAdoptionSelection } from '../utils/crsAdoption';
+import { estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
+import { createCrsPreviewRasterSource, type CrsPreviewEventPayload, type CrsRasterPreviewSpec } from '../utils/crsRasterOverlay';
+import CrsEstimationPanel from '../components/mapedit/CrsEstimationPanel.vue';
 import { GeoJSON } from 'ol/format';
 import { edgeSplit } from '../utils/edgeSplitMath';
 import { isAllowedDeliveryUrl } from '../utils/ipClassify';
+import {
+    effectiveViewpointMode, isViewpointMode, writeViewpointModeSelection, type ViewpointMode,
+} from '../utils/viewpointMode';
+import {
+    createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
+    recommendedViewpointModeFor, recommendedViewpointModeForMap,
+} from '../utils/viewpointTransform';
 import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
 import { localizeTitle } from '../utils/langResource';
@@ -106,8 +137,9 @@ import { altKeyOnly } from 'ol/events/condition';
 import { Tile, Group } from 'ol/layer';
 import { Vector as VectorLayer } from 'ol/layer';
 import { Vector as VectorSource } from 'ol/source';
-import { Style, Icon } from 'ol/style';
-import { LineString } from 'ol/geom';
+import { Style, Icon, Stroke, Fill, Text, RegularShape } from 'ol/style';
+import { LineString, Point, Polygon } from 'ol/geom';
+import OlFeature from 'ol/Feature';
 import { transform } from 'ol/proj';
 import { useGcpAutoRange } from '../composables/useGcpAutoRange';
 import { navigateBackToList } from '../utils/listBackNavigation';
@@ -115,24 +147,16 @@ import { navigateBackToList } from '../utils/listBackNavigation';
 // import { Projection } from 'ol/proj';
 // import { XYZ } from 'ol/source';
 import type { MapBrowserEvent } from 'ol';
-import type Feature from 'ol/Feature';
+import Feature from 'ol/Feature';
 import type { SimpleGeometry } from 'ol/geom';
 
 const { t, i18next } = useTranslation();
 const { notifyOperation, clearOperationNotice } = useOperationNotice();
-const TIN_V2_OPTIONS = { useV2Algorithm: true };
 const router = useRouter();
 const route = useRoute();
 
 // 旧実装 mapedit.js と同じ定数
 const MERC_MAX = 20037508.342789244;
-const MERC_CROSSMATRIX = [
-    [0.0, 0.0],
-    [0.0, 1.0],
-    [1.0, 0.0],
-    [0.0, -1.0],
-    [-1.0, 0.0]
-];
 
 // 保存済みslug (基盤設定など旧slugキーのIPCが参照する)。表示中のslug編集値は mapData.mapID
 const mapID = ref('');
@@ -358,32 +382,37 @@ const createCoordinateComputed = (isX: boolean, isIllst: boolean) => computed({
         if (isIllst) {
             return pt[isX ? 0 : 1];
         } else {
-            const lonlat = transform(pt, 'EPSG:3857', 'EPSG:4326');
-            return arrayRoundTo(lonlat, 6)[isX ? 0 : 1];
+            const lonlat = crsToLonLat(pt, activeLayerCrs.value);
+            return lonlat === false ? '' : arrayRoundTo(lonlat, 6)[isX ? 0 : 1];
         }
     },
     set: (val: number | string) => {
-        if (!editingID.value || val === '') return;
+        if (documentEditsBlocked.value || !editingID.value || val === '') return;
         const numVal = Number(val);
+        if (!Number.isFinite(numVal)) return;
         const isNew = newGcp.value && Number(editingID.value) === newGcp.value[2];
         
         if (isNew) {
              if (!newGcp.value[isIllst ? 0 : 1]) newGcp.value[isIllst ? 0 : 1] = [0, 0];
         }
         
-        const targetPoint = isNew ? newGcp.value[isIllst ? 0 : 1] : gcps.value[Number(editingID.value) - 1][isIllst ? 0 : 1];
+        const targetPoint = isNew ? newGcp.value[isIllst ? 0 : 1] : gcps.value[Number(editingID.value) - 1]?.[isIllst ? 0 : 1];
         if (!targetPoint) return;
         
         if (isIllst) {
             targetPoint[isX ? 0 : 1] = numVal;
         } else {
-            const lonlat = transform(targetPoint, 'EPSG:3857', 'EPSG:4326');
+            const lonlat = crsToLonLat(targetPoint, activeLayerCrs.value);
+            if (lonlat === false) return;
             lonlat[isX ? 0 : 1] = numVal;
-            const merc = transform(lonlat, 'EPSG:4326', 'EPSG:3857');
-            targetPoint[0] = merc[0];
-            targetPoint[1] = merc[1];
+            const native = lonLatToCrs(lonlat, activeLayerCrs.value);
+            if (native === false) return;
+            targetPoint[0] = native[0];
+            targetPoint[1] = native[1];
         }
         
+        if (!isNew) syncLayerData();
+
         // OpenLayers マーカー座標を更新（旧実装の Vue Event Bus 相当）
         const map = isIllst ? illstMap : mercMap;
         const source = map?.getSource('marker');
@@ -391,8 +420,9 @@ const createCoordinateComputed = (isX: boolean, isIllst: boolean) => computed({
             const feature = source.getFeatures().find((f: any) => f.get('gcpIndex') === (isNew ? 'new' : Number(editingID.value) - 1));
             if (feature) {
                 const geom = feature.getGeometry();
-                const coords = (isIllst && illstSource) ? illstSource.xy2SysCoord(targetPoint) : targetPoint;
-                if (geom) geom.setCoordinates(coords);
+                const mercator = isIllst ? targetPoint : crsToMercator(targetPoint, activeLayerCrs.value);
+                const coords = (isIllst && illstSource) ? illstSource.xy2SysCoord(targetPoint) : mercator;
+                if (geom && coords) geom.setCoordinates(coords);
             }
         }
     }
@@ -575,7 +605,9 @@ const poiRangeState = computed<"none" | "auto" | "manual">(() => {
 const activeTab = ref('metadata');
 
 const gcps = ref<any[]>([]);
-const gcpAutoRange = useGcpAutoRange({ gcps });
+const activeLayerCrs = computed<CrsObject | undefined>(() =>
+    currentEditingLayer.value === 0 ? mapData.value.crs : sub_maps.value[currentEditingLayer.value - 1]?.crs);
+const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
 const homePosition = ref<any>(undefined);
 const mercZoom = ref<number | undefined>(undefined);
@@ -586,18 +618,7 @@ const newlyAddEdge = ref<number | undefined>(undefined);
  * インデックス 0 = メインレイヤー, 1以降 = サブマップ
  * tinObject は currentEditingLayer に対応するスロットへのアクセサ
  */
-const tinObjects = ref<any[]>([undefined]);
-
-const tinObject = computed({
-    get: () => tinObjects.value[currentEditingLayer.value],
-    set: (val: any) => {
-        // 配列が足りない場合は拡張
-        while (tinObjects.value.length <= currentEditingLayer.value) {
-            tinObjects.value.push(undefined);
-        }
-        tinObjects.value[currentEditingLayer.value] = val;
-    }
-});
+const tinObject = computed(() => tinObjects.value[currentEditingLayer.value]);
 
 const errorNumber = ref<number | null>(null);
 // 座標変換テスト用レイヤーの VectorSource 参照（モジュールレベル）
@@ -636,42 +657,22 @@ watch(sub_maps, (newVal) => {
     mapData.value.sub_maps = newVal;
 }, { deep: true });
 
-watch(currentEditingLayer, (newLayer) => {
-    if (newLayer === 0) {
-        gcps.value = mapData.value.gcps || [];
-        edges.value = mapData.value.edges || [];
-    } else {
-        const subMap = sub_maps.value[newLayer - 1];
-        if (subMap) {
-            gcps.value = subMap.gcps || [];
-            edges.value = subMap.edges || [];
-        }
-    }
+watch(currentEditingLayer, () => {
+    // 層が変わったら前の層の推定結果を残さない
+    if (crsPanelVisible.value) closeCrsPanel();
+    reflectActiveLayer();
     editingID.value = '';
     newGcp.value = undefined;
-    nextTick(() => {
+    newlyAddEdge.value = undefined;
+    void nextTick(() => {
+        if (historyRestoring.value || !illstSource) return;
         gcpsToMarkers();
-        updateTin(); // 新レイヤー用に TIN と bounds 描画を更新
+        void updateTin();
     });
 });
 
-// const editingID_ = ref('');
-const strictMode = ref('auto');
-const vertexMode = ref<'plain' | 'birdeye'>('plain');
-
-// const editableGCPID = computed({
-//   get() {
-//     if (newGcp.value) editingID_.value = '';
-//     return newGcp.value ? newGcp.value[2] : editingID_.value;
-//   },
-//   set(newValue) {
-//     if (newGcp.value) {
-//       editingID_.value = '';
-//     } else {
-//       editingID_.value = newValue;
-//     }
-//   }
-// });
+const strictMode = computed(() => layerTransformState.value.layers.value[0].buildOptions.strictMode);
+const vertexMode = computed(() => layerTransformState.value.layers.value[0].buildOptions.vertexMode);
 
 const currentLang = ref<LangCode>('ja');
 const selectEditorLanguage = (language: LangCode) => {
@@ -688,9 +689,13 @@ type MapEditHistoryState = {
     edges: any[];
     homePosition: any;
     mercZoom: number | undefined;
-    strictMode: string;
-    vertexMode: 'plain' | 'birdeye';
+    strictMode: StrictMode;
+    vertexMode: VertexMode;
     currentEditingLayer: number;
+    layerIds?: string[];
+    layerTransformIntents?: Record<string, LayerTransformIntent>;
+    layerBuildOptions?: Record<string, TransformLayer['buildOptions']>;
+    layerSnapshot?: LayerTransformSnapshot;
 };
 
 const historyStack = ref<UndoStack<MapEditHistoryState> | null>(null);
@@ -711,6 +716,7 @@ let historyShadow: Record<string, unknown> | null = null;
 const WATCHED_FIELDS = [
     'mapData', 'sub_maps', 'gcps', 'edges', 'homePosition',
     'mercZoom', 'strictMode', 'vertexMode', 'currentEditingLayer',
+    'layerIds', 'layerTransformIntents', 'layerBuildOptions',
 ] as const;
 
 const watchedSnapshotForDiag = (): Record<string, unknown> => ({
@@ -723,6 +729,9 @@ const watchedSnapshotForDiag = (): Record<string, unknown> => ({
     strictMode: strictMode.value,
     vertexMode: vertexMode.value,
     currentEditingLayer: currentEditingLayer.value,
+    layerIds: [...layerIds.value],
+    layerTransformIntents: cloneDeep(layerTransformIntents.value),
+    layerBuildOptions: cloneDeep(layerBuildOptions.value),
 });
 
 /**
@@ -800,6 +809,7 @@ const { withoutHistory, withoutHistoryAsync, cancelPendingSnapshot, mergeOrigin,
 const historyRestoring = historySuppression.suppressed;
 
 const captureHistoryState = (): MapEditHistoryState => ({
+    layerSnapshot: layerTransformState.value.capture(),
     // 複製元UID。draft 経由(hot-exit→復元→保存)でもタイル/サムネイル複製を失わない
     copyFromUid: copyFromUidSource.value,
     mapData: cloneDeep(mapData.value),
@@ -811,48 +821,83 @@ const captureHistoryState = (): MapEditHistoryState => ({
     strictMode: strictMode.value,
     vertexMode: vertexMode.value,
     currentEditingLayer: currentEditingLayer.value,
+    layerIds: [...layerIds.value],
+    layerTransformIntents: cloneDeep(layerTransformIntents.value),
+    layerBuildOptions: cloneDeep(layerBuildOptions.value),
 });
 
-const restoreHistoryState = async (state: MapEditHistoryState) => await withoutHistoryAsync('W1', async () => {
-    // W1: 復元。源が復元スナップショットで宛先が ref = 読み込み・再同期（S2）
+function snapshotForHistoryState(state: MapEditHistoryState): LayerTransformSnapshot {
+    return state.layerSnapshot ?? [state.mapData, ...state.sub_maps].map((document, index) => {
+        const layerId = index === 0 ? 'main' : state.layerIds?.[index] ?? `sub:${crypto.randomUUID()}`;
+        const source = index === state.currentEditingLayer
+            ? { ...document, gcps: state.gcps ?? document.gcps, edges: state.edges ?? document.edges }
+            : document;
+        const layer = transformLayerFromDocument(layerId, source, document.compiled, {
+            strictMode: state.strictMode, vertexMode: state.vertexMode, yaxisMode: state.mapData.yaxisMode,
+            supplementPairs: state.mapData.supplementPairs,
+            width: state.mapData.width, height: state.mapData.height, bounds: state.mapData.bounds,
+        });
+        layer.intent = state.layerTransformIntents?.[layerId] ?? layer.intent;
+        // 古い下書きの buildOptions に残る yaxisMode は読まない（y 軸の向きは crs から導く）。
+        const savedOptions = state.layerBuildOptions?.[layerId];
+        if (savedOptions) {
+            layer.buildOptions = {
+                strictMode: savedOptions.strictMode,
+                vertexMode: savedOptions.vertexMode,
+                // 古い下書きの buildOptions に補完点の切り替えが無いときは、地図最上位の値に従う
+                supplementPairs: savedOptions.supplementPairs ?? layer.buildOptions.supplementPairs,
+            };
+        }
+        return layer;
+    });
+}
+
+function restoreHistoryDocuments(state: MapEditHistoryState): void {
     copyFromUidSource.value = state.copyFromUid;
     mapData.value = cloneDeep(state.mapData);
     sub_maps.value = cloneDeep(state.sub_maps);
-    currentEditingLayer.value = Math.min(
-        state.currentEditingLayer,
-        state.sub_maps.length
-    );
-    gcps.value = cloneDeep(state.gcps);
-    edges.value = cloneDeep(state.edges);
     homePosition.value = cloneDeep(state.homePosition);
     mercZoom.value = state.mercZoom;
-    strictMode.value = state.strictMode || 'strict';
-    vertexMode.value = state.vertexMode || 'plain';
-    tinObjects.value = Array(1 + sub_maps.value.length).fill(undefined);
+    // Undo 復元で前回の採用済み通知・診断を残さない
+    crsAdoptedNotice.value = null;
+    crsAdoptionDiagnostic.value = null;
+    const snapshot = layerTransformState.value.capture();
+    documentLayerIds = snapshot.map(({ layerId }) => layerId);
+    currentEditingLayer.value = Math.min(state.currentEditingLayer, snapshot.length - 1);
+    applyLayerSnapshotToDocuments(snapshot);
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
-    await nextTick();
-    // Draft restore runs before initMaps()/loadMapTiles() during mount. Rendering
-    // here is only valid for Undo/Redo after the map runtime is ready; initial
-    // draft rendering is performed by loadMapTiles() below.
-    if (illstMap && mercMap && illstSource) {
-        // 復元された url に対して url_ を作り直してからキーを比較する。
-        // スナップショットが url 編集の途中（url は新しいが url_ は古い）で取られていた場合の
-        // 補正であり、あわせて lastDerivedUrl を復元後の url へ更新する。
-        // 交換の判断と実行は下に残す（exchange: false）。
-        await refreshRuntimeTileUrl((mapData.value?.url ?? '') as string, { applyUrl: false, exchange: false });
-        // 復元した mapData が指すタイルと表示中のタイルが異なるなら
-        // ソースを再構築する。gcpsToMarkers()/updateTin() は
-        // illstSource の座標変換を使うため、必ずそれらより前に行う。
-        // 本関数は W1 抑止スコープの内側なので、再構築に伴う書き戻しは履歴へ入らない。
-        if (tileIdentityKey(mapData.value) !== illstSourceKey) {
-            await exchangeTileSource();
-        }
+}
+
+async function syncRestoredTiles() {
+    // 起動中の下書き復元は、後続の地図初期化で描画する。
+    if (!illstMap || !mercMap || !illstSource) return;
+    const model = layerTransformState.value;
+    const generation = model.editGeneration.value;
+    const layerId = layerIds.value[currentEditingLayer.value];
+    const stillCurrent = () => !isUnmounted && layerTransformState.value === model &&
+        model.editGeneration.value === generation && layerIds.value[currentEditingLayer.value] === layerId;
+    await withoutHistoryAsync('W1', async () => {
+        await refreshRuntimeTileUrl(mapData.value.url ?? '', { applyUrl: false, exchange: false });
+        if (stillCurrent() && tileIdentityKey(mapData.value) !== illstSourceKey) await exchangeTileSource();
+    });
+    if (stillCurrent()) {
         gcpsToMarkers();
-        updateTin();
+        tinResultUpdate();
+        void updateTin();
     }
-});
+}
+
+const restoreHistoryState = async (state: MapEditHistoryState) => {
+    if (documentEditsBlocked.value) return;
+    await withoutHistoryAsync('W1', () => {
+        const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
+        if (!result.restored) return;
+        restoreHistoryDocuments(state);
+    });
+    await syncRestoredTiles();
+};
 
 const initializeHistoryStack = () => {
     historyStack.value = new UndoStack<MapEditHistoryState>(captureHistoryState());
@@ -892,6 +937,604 @@ const commitHistorySnapshot = () => {
     recordHistorySnapshot(mergeOrigin(pending, ['(direct)', ...snapshotScope()]));
     journal('commit', mergeOrigin(pending, ['(direct)']));
 };
+
+// ---- 三角網の差分更新（設定 incrementalEdits。MaplatTin#100）----
+// 局所更新の網から書き出した三角網（保存の前に清書が要るもの）を持つ層。全部組み直した結果が入ると外れる。
+// 反応式にして、清書（外れる）をほかの層の推奨の印（crsOtherLayersMark）が拾えるようにする
+const incrementalOrigins = reactive(new Set<string>());
+// 編集が止まってから清書するまでの時間（設計書 §9.3 の 3）
+const INCREMENTAL_FINALIZE_IDLE_MS = 1000;
+const displaySubscriptions = new Map<string, () => void>();
+// 特例の保存（局所更新の網をそのまま保存したもの）の層。Tin の証拠が合格しても、表示用の Tin に印は付かないので、Editor が持つ。
+// 次の清書が全部組み直しの結果になったら外す。
+const specialMeshLayers = createSpecialMeshLayers();
+const finalizeDecisions = new Map<string, { source: 'rebuild' | 'incremental'; reason: string }>();
+function noticeSpecialMesh() {
+    notifyOperation({ origin: 'mesh-origin', type: 'info', message: t('mapedit.mesh_origin_incremental_notice') });
+}
+// 開いた地図の層ごとの保存済みの三角網。網を持たない層の最初の編集で、全部組み直す代わりに、restoreMesh で網を戻す（§9.5 (c)）。
+// 使ったら外すのは consume（種を使い切った知らせ。失効した依頼では呼ばれないので、その種は次の編集でも使える）。
+const restoreSeeds = new Map<string, { tin: Tin; layer: TransformLayer }>();
+// 設定 incrementalEdits は、画面を開いたときに 1 回だけ読んで持つ（依頼のたびに IPC で読まない）。設定画面での切り替えは、
+// 設定画面から戻ってこの画面を開き直したときに効く。
+const incrementalEditsSetting: Promise<boolean> = readIncrementalEditsSetting();
+// 三角網の網を描く部品。表示用の網（worker が持つ網の写し）の差分を、地図の上の三角形へ当てる
+const meshTriangleStyle = haloLineStyles('blue', 1.5, { fill: 'rgba(0, 0, 255, 0.05)', outline: false });
+const meshRenderer = new TinMeshRenderer<OlFeature>({
+    forwToMap: (position) => illstSource ? illstSource.xy2SysCoord(position) as number[] : false,
+    bakwToMap: (position) => {
+        const tin = tinObject.value;
+        return compiledPointToMercator(position, typeof tin === 'object' && tin ? tin.yaxisMode : undefined, activeLayerCrs.value);
+    },
+    createPolygon: (_side: TinMeshSide, ring) => {
+        const feature = new OlFeature({ geometry: new Polygon([ring]) });
+        feature.setStyle(meshTriangleStyle);
+        return feature;
+    },
+    add: (side, features) => (side === 'forw' ? illstJsonSource : mercJsonSource)?.addFeatures(features),
+    remove: (side, features) => {
+        const source = side === 'forw' ? illstJsonSource : mercJsonSource;
+        for (const feature of features) source?.removeFeature(feature);
+    },
+});
+
+async function finalizeIncrementalLayer(layer: TransformLayer, layerId: string, isCurrent: () => boolean) {
+    const { tin, diagnostics, decision } = await finalizeEditorLayerTin(
+        { layer, layerId, isCurrent }, layerIds.value.indexOf(layerId),
+        (input, current) => editorComputeBackend.finalize(input, current), { incrementalEdits: true },
+    );
+    // 清書の判断は、結果が文書へ入った（onFinalized）ときだけ使う（失効して捨てた結果で、印を動かさない）
+    finalizeDecisions.set(layerId, decision);
+    return { tin, diagnostics };
+}
+
+/** 層が文書から無くなった（削除・履歴の復元）。worker の網と、表示用の網の購読を捨てる。 */
+function releaseLayerTin(layerId: string) {
+    incrementalOrigins.delete(layerId);
+    // 特例の層が外れたら、特例の保存の知らせも消す（見ている特例の層が無くなれば、もう関係ない）
+    const specialCleared = specialMeshLayers.clear(layerId);
+    if (specialCleared && specialMeshLayers.size === 0) clearOperationNotice('mesh-origin');
+    finalizeDecisions.delete(layerId);
+    restoreSeeds.delete(layerId);
+    displaySubscriptions.get(layerId)?.();
+    displaySubscriptions.delete(layerId);
+    void editorComputeBackend.disposeLayer(layerId);
+}
+
+/** 地図を開き直したとき: 前の地図の層の網（同じ層の id で残っている）を、全部捨てる。 */
+function releaseAllLayerTins() {
+    incrementalOrigins.clear();
+    restoreSeeds.clear();
+    specialMeshLayers.clearAll();
+    clearOperationNotice('mesh-origin');
+    finalizeDecisions.clear();
+    for (const unsubscribe of displaySubscriptions.values()) unsubscribe();
+    displaySubscriptions.clear();
+    meshRenderer.forget();
+    void editorComputeBackend.disposeAllLayers();
+}
+
+type MapEditTin = Tin | string;
+type MapEditTinSeed = ReadonlyMap<string, { tin: MapEditTin; diagnostics?: BoundaryDiagnostics }>;
+
+function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins?: MapEditTinSeed) {
+    releaseAllLayerTins();
+    return useLayerTransformState<MapEditTin, BoundaryDiagnostics, CrsAdoptionSelection>(snapshot, {
+        history: {
+            commit: (layers) => {
+                applyLayerSnapshotToDocuments(layers);
+                commitHistorySnapshot();
+            },
+            undo: () => moveHistoryPointer('undo'),
+            redo: () => moveHistoryPointer('redo'),
+            withoutHistoryAsync: (apply) => withoutHistoryAsync('adopt-crs', () => {
+                apply();
+                applyLayerSnapshotToDocuments(layerTransformState.value.capture());
+            }),
+        },
+        buildTin: buildTinForLayerRequest,
+        prepareAdoption: prepareCrsAdoption,
+        // 地図全体に推奨する視点の変換モードで上書きする（MaplatEditor#335）。どの層で採用しても全層の推奨を出し直し、
+        // 1 層でもグリッドならグリッド。「推奨のまま採用」も「この変換の形を採用」もここを通る。B から C へ自動で
+        // 降格したときは、降格した後の三角網で推奨を出す。反映は採用と同じ 1 件の履歴になる
+        onAdoptionApplied: (layers) => {
+            mapData.value.viewpointMode = recommendedViewpointModeForMap(layers);
+        },
+        // 三角網の差分更新（設定 incrementalEdits）: 局所更新で済ませた層は、編集が止まって 1 秒後と保存の前に清書する
+        finalize: ({ layer, layerId, isCurrent }) => finalizeIncrementalLayer(layer, layerId, isCurrent),
+        needsFinalize: (layerId) => incrementalOrigins.has(layerId),
+        onFinalized: (layerId) => {
+            incrementalOrigins.delete(layerId);
+            const decision = finalizeDecisions.get(layerId);
+            finalizeDecisions.delete(layerId);
+            if (!decision) return;
+            const change = specialMeshLayers.observeFinalize(layerId, decision);
+            if (change === 'marked') noticeSpecialMesh();
+            else if (change === 'cleared' && specialMeshLayers.size === 0) clearOperationNotice('mesh-origin');
+        },
+        onLayerRemoved: (layerId) => releaseLayerTin(layerId),
+        // Plan A（ワールドファイルだけ）に切り替わった・復元された層の、古い三角網（補完点の印の元）を捨てる（MaplatEditor#321）
+        onTinDiscarded: (layerId) => releaseLayerTin(layerId),
+    }, initialTins);
+}
+
+const layerTransformState = shallowRef(createLayerTransformState([
+    transformLayerFromDocument('main', defaultMapData(), undefined),
+]));
+let documentLayerIds = ['main'];
+let navigationRestoreState: MapEditHistoryState | undefined;
+
+function moveHistoryPointer(direction: 'undo' | 'redo') {
+    const stack = historyStack.value;
+    if (!stack || !(direction === 'undo' ? stack.canUndo() : stack.canRedo())) return undefined;
+    stack[direction]();
+    navigationRestoreState = stack.current();
+    return snapshotForHistoryState(navigationRestoreState);
+}
+
+const layerIds = computed(() => layerTransformState.value.layers.value.map(({ layerId }) => layerId));
+const layerTransformIntents = computed(() => Object.fromEntries(
+    layerTransformState.value.layers.value.map(({ layerId, intent }) => [layerId, intent])));
+const layerBuildOptions = computed(() => Object.fromEntries(
+    layerTransformState.value.layers.value.map(({ layerId, buildOptions }) => [layerId, buildOptions])));
+const editGeneration = computed(() => layerTransformState.value.editGeneration.value);
+const adoptionInProgress = computed(() => layerTransformState.value.adoptionInProgress.value);
+const saveWriting = computed(() => layerTransformState.value.saveWriting.value);
+const documentEditsBlocked = computed(() => adoptionInProgress.value || saveWriting.value || historyRestoring.value);
+const tinStates = computed(() => layerIds.value.map((layerId) => layerTransformState.value.getTinState(layerId)));
+const tinObjects = computed(() => tinStates.value.map((state) =>
+    state?.status === 'failed' ? 'unknownError' : state?.tin));
+const tinDiagnostics = computed(() => Object.fromEntries(tinStates.value.flatMap((state, index) =>
+    state && 'diagnostics' in state && state.diagnostics ? [[layerIds.value[index], state.diagnostics]] : [])));
+const crsAdoptionDiagnostic = ref<Record<string, unknown> | null>(null);
+// 読み込みで見つけた層ごとの診断（揮発）。食い違った y 軸の向きなど。
+const layerLoadDiagnostics = ref<Record<string, unknown>[]>([]);
+
+// CRS 推定パネル（推定・比較・残差はすべて揮発の表示状態。文書へ書き込むのは adoptCrsEstimation だけ）
+const crsPanelVisible = ref(false);
+const crsPanelEstimating = ref(false);
+const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
+// changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
+const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode } | null>(null);
+const planAAdoptedLayerId = ref<string | null>(null);
+const planAFingerprint = ref<string | null>(null);
+const planAEditNotice = ref(false);
+const crsResidualState = ref<{ rows: ResidualRow[]; scaleMode: ResidualScaleMode }>({ rows: [], scaleMode: '1x' });
+let crsResidualSource: VectorSource | null = null;
+let crsPreviewSource: VectorSource | null = null;
+let crsPreviewLayer: any = null;
+let mercPreviewOverlayLayer: any = null;
+let lastAppliedRasterSpec: CrsRasterPreviewSpec | null = null;
+let crsPreviewRasterToken = 0;
+
+// 推定の入力は WGS84 [lon, lat]（§1(b)）。層の座標のまま渡さない。
+const crsGcpsForEstimate = computed(() => estimateGcpsFromLayer(gcps.value, activeLayerCrs.value));
+const crsCurrentSetup = computed(() =>
+    layerTransformIntents.value[layerIds.value[currentEditingLayer.value]]?.setup ?? 'legacyV2');
+// 試し表示の層以外の、推奨に使ってよい三角網（採用の差し込みと同じ規則）。層ごとに、取れれば三角網・取れなければ undefined。
+// 清書や三角網の完成は編集の世代を進めないので、世代とは別の印としてパネルへ渡す（MaplatEditor#335・設計書 §5.3 4.）
+const crsOtherLayers = computed(() => {
+    const model = layerTransformState.value;
+    const editingId = layerIds.value[currentEditingLayer.value];
+    return model.layers.value
+        .filter((layer) => layer.layerId !== editingId)
+        .map((layer) => ({
+            layer: layer as TransformLayer,
+            tin: tinForViewpointRecommendation(model.getTinState(layer.layerId), incrementalOrigins.has(layer.layerId)),
+        }));
+});
+const crsOtherLayersMark = computed(() => crsOtherLayers.value.map(({ tin }) => tin));
+// ほかの層の今の構成での推奨。パネルが、印か世代が変わったときだけ呼ぶ（編集のたびには走らせない）
+function crsOtherLayerModes(): ViewpointMode[] {
+    return crsOtherLayers.value.map(({ layer, tin }) => recommendedViewpointModeFor(layer, tin));
+}
+const crsLayerGeometry = computed(() => {
+    const layer = layerDocumentAt(currentEditingLayer.value);
+    return currentEditingLayer.value === 0
+        ? { width: Number(layer?.width) || 0, height: Number(layer?.height) || 0, bounds: undefined }
+        : { width: 0, height: 0, bounds: layer?.bounds as number[][] | undefined };
+});
+const estimateCrsDisabled = computed(() => !crsPanelEstimating.value
+    && (gcps.value.length < 3 || !crsGcpsForEstimate.value || !gcpsEditReady.value || alignPhase.value !== 'P0'
+        || documentEditsBlocked.value || adoptionInProgress.value));
+
+async function onEstimateCrsClick() {
+    if (crsPanelEstimating.value) {
+        await crsPanelRef.value?.cancelEstimate();
+        return;
+    }
+    crsPanelVisible.value = true;
+    await nextTick();
+    await crsPanelRef.value?.runEstimate();
+}
+
+function closeCrsPanel() {
+    crsPanelVisible.value = false;
+    crsPanelEstimating.value = false;
+    clearCrsOverlays();
+    void nextTick(() => illstMap?.updateSize?.());
+}
+
+function layerEditFingerprint(layerId: string): string {
+    const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
+    return JSON.stringify({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
+}
+
+// Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
+watch(editGeneration, () => {
+    const layerId = planAAdoptedLayerId.value;
+    if (!layerId) {
+        planAEditNotice.value = false;
+        return;
+    }
+    const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
+    if (!layer || layer.intent.setup !== 'A') {
+        planAEditNotice.value = false;
+        return;
+    }
+    planAEditNotice.value = planAFingerprint.value !== null
+        && layerEditFingerprint(layerId) !== planAFingerprint.value;
+});
+
+const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
+    const items: DiagnosticItem[] = [];
+    if (crsAdoptedNotice.value) {
+        items.push({
+            key: 'crs-adopted',
+            severity: 'success',
+            message: t('mapedit.crs_adopted_notice', {
+                crs: crsAdoptedNotice.value.crs,
+                setup: t(crsAdoptedNotice.value.setupKey),
+            }),
+        });
+        const changed = crsAdoptedNotice.value.changedViewpointMode;
+        if (changed) {
+            items.push({
+                key: 'crs-adopted-viewpoint',
+                severity: 'success',
+                message: t('mapedit.crs_adopted_viewpoint_mode', {
+                    mode: t(changed === 'constant' ? 'mapedit.viewpoint_mode_constant' : 'mapedit.viewpoint_mode_grid'),
+                }),
+            });
+        }
+    }
+    const diagnostic = crsAdoptionDiagnostic.value;
+    if (diagnostic) {
+        const code = String(diagnostic.code ?? '');
+        if (code === 'setup_fallback') {
+            items.push({ key: 'crs-fallback', severity: 'warning', message: t('mapedit.crs_setup_fallback_notice') });
+        } else if (code === 'core_incompatible' || code === 'unsupported_axis') {
+            items.push({ key: 'crs-core', severity: 'danger', message: t('mapedit.crs_core_incompatible') });
+        } else {
+            items.push({ key: 'crs-reproject', severity: 'danger', message: t('mapedit.crs_reproject_error') });
+        }
+    }
+    for (const entry of layerLoadDiagnostics.value) {
+        if (entry?.code === 'yaxis_mismatch') {
+            items.push({
+                key: `crs-yaxis-${String(entry.layerId ?? '')}`,
+                severity: 'warning',
+                message: t('mapedit.crs_yaxis_mismatch_rebuild'),
+            });
+        }
+    }
+    if (planAEditNotice.value) {
+        items.push({ key: 'crs-gcp-edited', severity: 'info', message: t('mapedit.crs_gcp_edited_after_adopt') });
+    }
+    return items;
+});
+
+function drawCrsResiduals() {
+    if (!crsResidualSource || !mercMap) return;
+    crsResidualSource.clear();
+    const resolution = Number(mercMap.getView?.()?.getResolution?.()) || 1;
+    const arrows = residualArrows(crsResidualState.value.rows, crsResidualState.value.scaleMode, resolution);
+    for (const arrow of arrows) {
+        const line = new Feature({
+            geometry: new LineString([arrow.from, arrow.to]),
+        });
+        line.setStyle(new Style({
+            stroke: new Stroke({ color: '#d63384', width: 2 }),
+        }));
+        crsResidualSource.addFeature(line);
+        const dx = arrow.to[0] - arrow.from[0];
+        const dy = arrow.to[1] - arrow.from[1];
+        const head = new Feature({ geometry: new Point(arrow.to) });
+        head.setStyle(new Style({
+            image: new RegularShape({
+                points: 3,
+                radius: 6,
+                fill: new Fill({ color: '#d63384' }),
+                rotation: Math.atan2(dy, dx) + Math.PI / 2,
+            }),
+            text: new Text({
+                text: t('mapedit.crs_residual_label', {
+                    index: arrow.index,
+                    meters: arrow.distanceMeters.toFixed(1),
+                }),
+                font: labelFontStyle,
+                offsetY: -12,
+                fill: new Fill({ color: '#d63384' }),
+                stroke: new Stroke({ color: '#ffffff', width: 3 }),
+            }),
+        }));
+        crsResidualSource.addFeature(head);
+    }
+}
+
+function onCrsResiduals(payload: { rows: ResidualRow[]; scaleMode: ResidualScaleMode }) {
+    crsResidualState.value = payload;
+    drawCrsResiduals();
+}
+
+async function applyCrsPreviewRaster(spec: CrsRasterPreviewSpec, token: number) {
+    if (!mercPreviewOverlayLayer || isUnmounted) return;
+    const width = Number(mapData.value.width) || 0;
+    const height = Number(mapData.value.height) || 0;
+    const delivery = deliveryForSource(mapData.value);
+    const url = delivery ? undefined : displayTileUrl(mapData.value.url_);
+    if (width <= 0 || height <= 0 || (!delivery && !url)) {
+        if (token === crsPreviewRasterToken) mercPreviewOverlayLayer?.setSource?.(null);
+        return;
+    }
+    try {
+        const thumbnail = await resolveSourceThumbnail(mapUid.value || mapID.value);
+        if (isUnmounted || token !== crsPreviewRasterToken || !mercPreviewOverlayLayer) return;
+        const result = await createCrsPreviewRasterSource({
+            spec,
+            width,
+            height,
+            url,
+            delivery,
+            imageExtension: resolveImageExtension(mapData.value),
+            attr: mapData.value.attr,
+            thumbnail,
+        });
+        if (isUnmounted || token !== crsPreviewRasterToken || !mercPreviewOverlayLayer) return;
+        mercPreviewOverlayLayer.setExtent(result?.extent);
+        mercPreviewOverlayLayer.setSource(result?.source ?? null);
+    } catch (error) {
+        if (token !== crsPreviewRasterToken) return;
+        console.warn('[MapEdit] CRS ラスター比較プレビューの生成に失敗しました', error);
+        mercPreviewOverlayLayer?.setSource?.(null);
+    }
+}
+
+function onCrsPreview(payload: CrsPreviewEventPayload) {
+    if (!crsPreviewSource || !crsPreviewLayer) return;
+    crsPreviewSource.clear();
+    crsPreviewLayer.setOpacity(payload.opacity);
+    mercPreviewOverlayLayer?.setOpacity?.(payload.opacity);
+    if (payload.mode === 'original' || !payload.rasterSpec) {
+        crsPreviewRasterToken += 1;
+        lastAppliedRasterSpec = null;
+        mercPreviewOverlayLayer?.setSource?.(null);
+    } else if (payload.rasterSpec !== lastAppliedRasterSpec) {
+        const token = ++crsPreviewRasterToken;
+        lastAppliedRasterSpec = payload.rasterSpec;
+        void applyCrsPreviewRaster(payload.rasterSpec, token);
+    }
+    if (!payload.geojson) return;
+    try {
+        const features = new GeoJSON().readFeatures(payload.geojson, { dataProjection: 'EPSG:3857' });
+        features.forEach((feature: Feature) => {
+            feature.setStyle(new Style({
+                fill: new Fill({ color: 'rgba(13, 110, 253, 0.25)' }),
+                stroke: new Stroke({ color: '#0d6efd', width: 2 }),
+            }));
+            crsPreviewSource?.addFeature(feature);
+        });
+    } catch (error) {
+        console.warn('[MapEdit] CRS 比較プレビューの描画に失敗しました', error);
+    }
+}
+
+function onCrsPanResidual(merc: number[]) {
+    mercMap?.getView?.()?.setCenter?.(merc);
+}
+
+function clearCrsOverlays() {
+    crsPreviewRasterToken += 1;
+    lastAppliedRasterSpec = null;
+    crsResidualSource?.clear();
+    crsPreviewSource?.clear();
+    crsPreviewLayer?.setOpacity(0.7);
+    mercPreviewOverlayLayer?.setSource?.(null);
+    mercPreviewOverlayLayer?.setOpacity?.(0.7);
+}
+
+watch([
+    tinObject,
+    () => tinObjects.value[0],
+    () => layerTransformState.value.layers.value[currentEditingLayer.value],
+], () => {
+    if (historyRestoring.value || !illstSource) return;
+    tinResultUpdate();
+    gcpsToMarkers();
+}, { flush: 'post' });
+
+function reflectActiveLayer(): void {
+    const layer = layerTransformState.value.layers.value[currentEditingLayer.value];
+    gcps.value = cloneDeep([...(layer?.gcps ?? [])]);
+    edges.value = cloneDeep([...(layer?.edges ?? [])]);
+}
+
+function selectTinBuildOption<K extends 'strictMode' | 'vertexMode'>(
+    key: K, value: TransformLayer['buildOptions'][K], event?: Event,
+) {
+    const applied = !documentEditsBlocked.value
+        && layerTransformState.value.editLayers(layerTransformState.value.layers.value.map(({ layerId, buildOptions }) => ({
+            layerId, edit: { buildOptions: { ...buildOptions, [key]: value } },
+        })));
+    // `:checked` は文書の値が変わらないと描き直されない。拒否されたときは、ブラウザが切り替えた見た目を文書の値へ戻す。
+    const input = event?.target;
+    if (!applied && input instanceof HTMLInputElement && input.name) {
+        const current = layerTransformState.value.layers.value[0]?.buildOptions[key];
+        for (const radio of document.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+            if (radio.name === input.name) radio.checked = radio.value === current;
+        }
+    }
+}
+
+const selectEditingLayer = computed({
+    get: () => currentEditingLayer.value,
+    set: (index: number) => {
+        if (!documentEditsBlocked.value && layerIds.value[index]) currentEditingLayer.value = index;
+    },
+});
+
+function applyIntentToDocument(document: any, intent: LayerTransformIntent): void {
+    delete document.compiled;
+    if (intent.setup === 'legacyV2') {
+        delete document.crs;
+        delete document.tinEnabled;
+        delete document.worldFile;
+        delete document.outerTransform;
+        return;
+    }
+    document.crs = cloneDeep(intent.crs);
+    if (intent.setup === 'A') {
+        document.tinEnabled = false;
+        document.worldFile = cloneDeep(intent.worldFile);
+    } else {
+        delete document.tinEnabled;
+        delete document.worldFile;
+        delete document.outerTransform;
+    }
+}
+
+function applyLayerSnapshotToDocuments(snapshot: LayerTransformSnapshot): void {
+    const [main, ...sublayers] = snapshot;
+    const previous = new Map(sub_maps.value.map((document, index) => [documentLayerIds[index + 1], document]));
+    applyIntentToDocument(mapData.value, main.intent);
+    mapData.value.gcps = cloneDeep(main.gcps);
+    mapData.value.edges = cloneDeep(main.edges);
+    mapData.value.strictMode = main.buildOptions.strictMode;
+    mapData.value.vertexMode = main.buildOptions.vertexMode;
+    // 補完点の地図ごとの切り替え（MaplatEditor#321）は、false のときだけ地図 JSON の最上位に書く
+    if (main.buildOptions.supplementPairs === false) mapData.value.supplementPairs = false;
+    else delete mapData.value.supplementPairs;
+    // 地図最上位の向きは、主図の crs から導いた値（crs の無い旧 V2 は保存されていた値）で書く。
+    if (mapData.value.yaxisMode !== undefined) mapData.value.yaxisMode = layerYaxisMode(main);
+    sub_maps.value = sublayers.map((layer) => {
+        const document = previous.get(layer.layerId) ?? {};
+        applyIntentToDocument(document, layer.intent);
+        document.gcps = cloneDeep(layer.gcps);
+        document.edges = cloneDeep(layer.edges);
+        if (layer.bounds !== undefined) document.bounds = cloneDeep(layer.bounds);
+        if (layer.importance !== undefined) document.importance = layer.importance;
+        if (layer.priority !== undefined) document.priority = layer.priority;
+        return document;
+    });
+    documentLayerIds = snapshot.map(({ layerId }) => layerId);
+    mapData.value.sub_maps = sub_maps.value;
+    if (currentEditingLayer.value >= snapshot.length) currentEditingLayer.value = 0;
+    reflectActiveLayer();
+}
+
+// 三角網の差分更新（設定 incrementalEdits。試験段階で既定は切）。切れていれば、保存される三角網は今までと同じ。
+async function readIncrementalEditsSetting(): Promise<boolean> {
+    const settings = (window as any).settings;
+    if (!settings?.get) return false;
+    try {
+        return normalizeIncrementalEdits(await settings.get('incrementalEdits'));
+    } catch {
+        return false;
+    }
+}
+
+// 局所更新の差分が届いたら、描いてある三角形を差分で描き直す（compiled の書き出しと三角網の再構築を待たない）。
+function watchLayerDisplay(layerId: string) {
+    if (displaySubscriptions.has(layerId)) return;
+    displaySubscriptions.set(layerId, editorComputeBackend.onDisplayChange(layerId, (change) => {
+        if (change.kind !== 'patch' || layerIds.value[currentEditingLayer.value] !== layerId) return;
+        const mesh = editorComputeBackend.displayMesh(layerId);
+        if (mesh && meshRenderer.isOneBehind(mesh)) meshRenderer.applyChange(mesh, change.change);
+        // 補完点が差分（movedVertices）で動いたときも印を作り直す（未保存の変更には数えない）
+        updateSupplementDisplay();
+    }));
+}
+
+// 編集が止まって一定時間（INCREMENTAL_FINALIZE_IDLE_MS）後に、局所更新で済ませた層を清書する。編集のたびに延ばす。
+const incrementalFinalizeIdle = createIdleRunner(() => {
+    if (!isUnmounted) void layerTransformState.value.finalizeAll();
+}, INCREMENTAL_FINALIZE_IDLE_MS);
+function scheduleIncrementalFinalize() {
+    if (incrementalOrigins.size === 0 || isUnmounted) incrementalFinalizeIdle.cancel();
+    else incrementalFinalizeIdle.schedule();
+}
+watch([tinStates, editGeneration], scheduleIncrementalFinalize);
+
+async function buildTinForLayerRequest(request: LayerTinRequest): ReturnType<typeof buildEditorLayerTin> {
+    const incrementalEdits = await incrementalEditsSetting;
+    if (incrementalEdits) watchLayerDisplay(request.layerId);
+    return buildEditorLayerTin(request, layerIds.value.indexOf(request.layerId),
+        (input, isCurrent) => editorComputeBackend.updateTin(input, isCurrent), {
+            incrementalEdits,
+            refresh: (input, isCurrent, seed) => editorComputeBackend.refreshTin(input, isCurrent, seed),
+            restoreSeed: (layerId) => {
+                const seed = restoreSeeds.get(layerId);
+                // 外すのは consume（restore を試した結果で種を使い切ったとき。失効した依頼では、次の編集でもう一度使える）
+                return seed && { compiled: seed.tin.getCompiled(), layer: seed.layer, consume: () => restoreSeeds.delete(layerId) };
+            },
+            releaseCandidate: (layerKey) => { void editorComputeBackend.disposeLayer(layerKey); },
+            onBuilt: (layerId, origin) => {
+                if (origin === 'incremental') incrementalOrigins.add(layerId); else incrementalOrigins.delete(layerId);
+                specialMeshLayers.observeBuilt(layerId, origin);
+                // 全部組み直した結果で特例が外れ、見ている特例の層が無くなったら、特例の保存の知らせも消す
+                if (origin === 'rebuild' && specialMeshLayers.size === 0) clearOperationNotice('mesh-origin');
+            },
+        });
+}
+
+async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
+    if (documentEditsBlocked.value || saving.value || preparingSave.value || exporting.value || modalVisible.value) return { status: 'rejected' as const };
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    clearOperationNotice('crs-adoption');
+    crsAdoptionDiagnostic.value = null;
+    crsAdoptedNotice.value = null;
+    commitPendingBeforeNavigate();
+    const targetLayerId = layerIds.value[currentEditingLayer.value];
+    const viewpointModeBefore = viewpointModeSelected.value;
+    const outcome = await layerTransformState.value.startAdoption(targetLayerId, selection);
+    if (outcome.status === 'failed') {
+        notifyOperation({ origin: 'crs-adoption', type: 'error', message: t('dataio.error_occurs') });
+        crsAdoptionDiagnostic.value = {
+            code: outcome.error instanceof CrsReprojectionError
+                ? outcome.error.code
+                : (outcome.error instanceof Error && (outcome.error.message === 'core_incompatible' || outcome.error.message === 'unsupported_axis')
+                    ? outcome.error.message
+                    : 'adoption_failed'),
+            cause: outcome.error,
+        };
+        return outcome;
+    }
+    if (outcome.status === 'adopted') {
+        crsAdoptedNotice.value = {
+            crs: `${selection.selected.authority}:${selection.selected.code}`,
+            setupKey: setupLabelKey(selection.setup),
+            ...(viewpointModeSelected.value !== viewpointModeBefore
+                ? { changedViewpointMode: viewpointModeSelected.value } : {}),
+        };
+        if (selection.setup === 'A') {
+            planAAdoptedLayerId.value = targetLayerId;
+            planAFingerprint.value = layerEditFingerprint(targetLayerId);
+        } else {
+            planAAdoptedLayerId.value = null;
+            planAFingerprint.value = null;
+        }
+        planAEditNotice.value = false;
+        const volatile = layerTransformState.value.getTinState(targetLayerId);
+        const diagnostics = volatile && 'diagnostics' in volatile ? volatile.diagnostics : undefined;
+        if (diagnostics?.requestedOuterTransform === 'worldFile' && diagnostics?.outerTransform === 'extrapolate') {
+            crsAdoptionDiagnostic.value = {
+                code: 'setup_fallback', requestedOuterTransform: 'worldFile',
+                outerTransform: 'extrapolate', fallbackReason: diagnostics.fallbackReason,
+            };
+        }
+    }
+    return outcome;
+}
 
 const markHistorySaved = () => {
     // 直接確定。保留 origin は破棄せず引き継ぐ
@@ -938,6 +1581,7 @@ const warnIfDraftTilesLost = async (viaConflictApply: boolean) => {
 
 // conflict 分岐の適用は復元時ガードを viaConflictApply=true で通す
 const applyConflictDraft = async () => {
+    if (documentEditsBlocked.value) return;
     await draftLifecycle.resolveConflict('apply');
     void warnIfDraftTilesLost(true);
 };
@@ -987,7 +1631,7 @@ class Drag extends Pointer {
     }
 
     handleDownEvent(evt: MapBrowserEvent<any>) {
-        if (evt.originalEvent.button === 2) return false;
+        if (documentEditsBlocked.value || evt.originalEvent.button === 2) return false;
         const map = evt.map;
         const this_ = this;
         let feature = map.forEachFeatureAtPixel(evt.pixel, (f) => f as Feature, {
@@ -1016,7 +1660,7 @@ class Drag extends Pointer {
     }
 
     handleDragEvent(evt: MapBrowserEvent<any>) {
-        if (evt.originalEvent.button === 2 || !this.coordinate_ || !this.feature_) return;
+        if (documentEditsBlocked.value || evt.originalEvent.button === 2 || !this.coordinate_ || !this.feature_) return;
 
         const deltaX = evt.coordinate[0] - this.coordinate_[0];
         const deltaY = evt.coordinate[1] - this.coordinate_[1];
@@ -1058,7 +1702,7 @@ class Drag extends Pointer {
     }
 
     handleUpEvent(evt: MapBrowserEvent<any>) {
-        if (evt.originalEvent.button === 2 || !this.feature_) return false;
+        if (documentEditsBlocked.value || evt.originalEvent.button === 2 || !this.feature_) return false;
         const map = evt.map;
         const isIllst = map === illstMap;
         const feature = this.feature_;
@@ -1068,6 +1712,11 @@ class Drag extends Pointer {
         
         let xy = geom.getCoordinates();
         xy = isIllst && illstSource ? arrayRoundTo(illstSource.sysCoord2Xy(xy as number[]) as number[], 2) : arrayRoundTo(xy as number[], 6);
+        if (!isIllst) {
+            const native = mercatorToCrs(xy, activeLayerCrs.value);
+            if (native === false) return false;
+            xy = native;
+        }
 
         const gcpIndex = feature.get('gcpIndex');
         if (gcpIndex !== 'new') {
@@ -1282,6 +1931,9 @@ const saveState = computed<EditorSaveState>(() => {
 if (typeof window !== 'undefined' && (window as any).isE2E) {
     (window as any).testDebug = {
         mapData,
+        sub_maps,
+        tinObjects,
+        isDirty,
         homePosition,
         mercZoom,
         gcps,
@@ -1295,12 +1947,25 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         // 到達不能。実関数を直接駆動して検証するための公開口（実経路そのものを呼ぶ）
         addMarkerOnEdge: (arg: any, map: any) => addMarkerOnEdge(arg, map),
         currentEditingLayer,
+        layerIds,
+        layerTransformIntents,
+        layerBuildOptions,
+        editGeneration,
+        adoptionInProgress,
+        tinDiagnostics,
+        crsAdoptionDiagnostic,
+        layerLoadDiagnostics,
+        adoptCrsEstimation,
+        showHomePosition: () => showHomePosition(),
+        createCrsPreviewRasterSource,
+        saveMapAfterConfirm: () => saveMapAfterConfirm(),
         baseMapFilterRegion,
         estimateHomeFromGcps,
         // タイルソース診断（a）
         tileSourceDebug: () => ({ exchangeCount: illstSourceExchangeCount, key: illstSourceKey }),
         // --- 履歴診断 ---
         // UndoStack の pointer/history は private のため、公開 API snapshot() から導出する
+        historySnapshot: () => historyStack.value?.snapshot() ?? null,
         historyDebug: () => {
             const snap = historyStack.value?.snapshot();
             return snap
@@ -1366,12 +2031,12 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
 }
 
 watch(
-    [mapData, sub_maps, gcps, edges, homePosition, mercZoom, strictMode, vertexMode, currentEditingLayer],
+    [mapData, sub_maps, gcps, edges, homePosition, mercZoom, strictMode, vertexMode, currentEditingLayer, layerIds, layerTransformIntents, layerBuildOptions],
     scheduleHistorySnapshot,
     { deep: true }
 );
 watch(
-    [mapData, sub_maps, gcps, edges, homePosition, mercZoom, strictMode, vertexMode, currentEditingLayer],
+    [mapData, sub_maps, gcps, edges, homePosition, mercZoom, strictMode, vertexMode, currentEditingLayer, layerIds, layerTransformIntents, layerBuildOptions],
     () => nextTick(() => draftLifecycle.schedule(isDirty.value)),
     { deep: true, flush: 'post' }
 );
@@ -1397,7 +2062,7 @@ const poiRefEditor = ref<InstanceType<typeof PoiReferenceEditor> | null>(null);
 // 保存形の決定は AppEdit と完全に同一なので、書き込み側の関所 writeDocumentPois
 // へ寄せた (恒久指示: 同一扱い処理は共通実装へ徹底)。
 function onPoisChange(next: unknown[]) {
-    if (!poisGuard.acceptsWrite()) return;
+    if (documentEditsBlocked.value || !poisGuard.acceptsWrite()) return;
     writeDocumentPois(mapData.value, next, mapData.value.pois);
 }
 
@@ -1410,23 +2075,27 @@ const commitPendingBeforeNavigate = () => {
     commitHistorySnapshot();
 };
 
-const performUndo = async () => {
-    if (!historyStack.value) return;
+const restoreHistoryNavigation = async (direction: 'undo' | 'redo') => {
+    if (documentEditsBlocked.value || !historyStack.value) return;
     commitPendingBeforeNavigate();
-    if (!historyStack.value.canUndo()) return;
-    historyStack.value.undo();
-    await restoreHistoryState(historyStack.value.current());
+    navigationRestoreState = undefined;
+    const restored = await withoutHistoryAsync('W1', () => {
+        const result = layerTransformState.value[direction]();
+        if (!result.restored || !navigationRestoreState) return false;
+        restoreHistoryDocuments(navigationRestoreState);
+        return true;
+    });
+    if (restored) await syncRestoredTiles();
 };
 
-const performRedo = async () => {
-    if (!historyStack.value) return;
-    commitPendingBeforeNavigate();
-    if (!historyStack.value.canRedo()) return;
-    historyStack.value.redo();
-    await restoreHistoryState(historyStack.value.current());
-};
+const performUndo = () => restoreHistoryNavigation('undo');
+const performRedo = () => restoreHistoryNavigation('redo');
 
 const onHistoryKeydown = (event: KeyboardEvent) => {
+    if (documentEditsBlocked.value) {
+        if (event.metaKey || event.ctrlKey || event.key === 'Tab') event.preventDefault();
+        return;
+    }
     if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
@@ -1452,6 +2121,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
 let removeMainProcessListener: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
+    if (documentEditsBlocked.value) return;
     if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
@@ -1610,6 +2280,7 @@ const wmtsDirty = computed(() => mapData.value.wmtsHash !== mainLayerHash.value)
 // 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
 const wmtsEditReady = computed(() => {
     const tin = tinObjects.value[0];
+    if (mapData.value.tinEnabled === false || mapData.value.worldFile) return false;
     return !!(mainLayerHash.value && wmtsDirty.value &&
               tin && typeof tin === 'object' && tin.strict_status === 'strict');
 });
@@ -1753,6 +2424,14 @@ let illstJsonSource: VectorSource | null = null;
 let illstBoundsSource: VectorSource | null = null;
 let mercJsonSource: VectorSource | null = null;
 let mercBoundsSource: VectorSource | null = null;
+// 補完点の印の VectorSource（MaplatEditor#321）。GCP の marker 層と分け、選択・ドラッグ・削除の対象にしない
+let illstSupplementSource: VectorSource | null = null;
+let mercSupplementSource: VectorSource | null = null;
+// 三角網の表示部品（外挿四辺形・補助頂点・内分点）の VectorSource（MaplatEditor#321）。同じく選択・ドラッグの対象外
+let illstTinDecorSource: VectorSource | null = null;
+let mercTinDecorSource: VectorSource | null = null;
+// 補完点のツールチップを消す viewport の pointerleave リスナーの後始末（ol@10 は Map の 'pointerleave' を流さない）
+let supplementLeaveCleanups: Array<() => void> = [];
 
 const labelFontStyle = "Normal 12px Arial";
 
@@ -1774,6 +2453,34 @@ const edgesClear = () => {
     }
 };
 
+function worldFileSurfaceAt(index: number): WorldFileSurface | null {
+    const layer = layerDocumentAt(index);
+    if (layer?.tinEnabled !== false || !layer.crs || !layer.worldFile) return null;
+    try {
+        const crs: CrsObject = layer.crs;
+        return new WorldFileSurface({
+            crs, worldFile: layer.worldFile, projectionEngine: projectionEngineForCrs(crs),
+            ...(index === 0
+                ? { wh: [Number(layer.width) || 0, Number(layer.height) || 0] }
+                : { bounds: layer.bounds }),
+        });
+    } catch {
+        return null;
+    }
+}
+
+function layerCoordTargetAt(index: number): LayerCoordTarget {
+    return { surface: worldFileSurfaceAt(index), tin: tinObjects.value[index], crs: layerDocumentAt(index)?.crs };
+}
+
+function transformMercatorToXy(mercator: number[], index: number): number[] | false {
+    return transformMercatorToXyIn(mercator, layerCoordTargetAt(index));
+}
+
+function transformXyToMercator(xy: number[], index: number): number[] | false {
+    return transformXyToMercatorIn(xy, layerCoordTargetAt(index));
+}
+
 const gcpsToMarkers = () => {
     edgesClear();
 
@@ -1784,7 +2491,7 @@ const gcpsToMarkers = () => {
     if (illstSourceMarker) illstSourceMarker.clear();
     if (mercSourceMarker) mercSourceMarker.clear();
 
-    const addMarkerToMap = (pt1: number[], pt2: number[], index: number | string, _isCurrentEditing: boolean) => {
+    const addMarkerToMap = (pt1: number[] | undefined, pt2: number[] | undefined, index: number | string, _isCurrentEditing: boolean) => {
         const _isEditing = typeof index === 'number' && currentEditingLayer.value !== 0 && currentEditingLayer.value !== (gcps.value[index] ? gcps.value[index][2] : 0);
         if (_isEditing) { /* console.log("Currently editing this layer"); */ }
         
@@ -1827,24 +2534,23 @@ ${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fil
 
     // 既存の全 GCP をマーカーとして追加
     gcps.value.forEach((gcp, index) => {
-        addMarkerToMap(gcp[0], gcp[1], index, currentEditingLayer.value === gcp[2]);
+        const mercator = crsToMercator(gcp[1], activeLayerCrs.value);
+        addMarkerToMap(gcp[0], mercator === false ? undefined : mercator, index, currentEditingLayer.value === gcp[2]);
     });
 
     // 未確定 GCP（新規追加中）があれば追加
     if (newGcp.value) {
-        addMarkerToMap(newGcp.value[0], newGcp.value[1], 'new', true);
+        const native = newGcp.value[1];
+        const mercator = native ? crsToMercator(native, activeLayerCrs.value) : undefined;
+        addMarkerToMap(newGcp.value[0], mercator === false ? undefined : mercator, 'new', true);
     }
     
     // ホームポジションマーカーを追加
     // 旧実装 homeToMarkers() に準拠: mercMap は常に表示、illstMap は TIN が valid な場合のみ逆変換で表示
     if (homePosition.value) {
         const merc = transform(homePosition.value, 'EPSG:4326', 'EPSG:3857');
-        let illstXy: number[] | undefined;
-        if ((errorStatus.value === 'strict' || errorStatus.value === 'loose') &&
-            tinObjects.value[0] && typeof tinObjects.value[0] !== 'string') {
-            // merc→illst 逆変換（第2引数 true = backward transform）
-            illstXy = tinObjects.value[0].transform(merc, true);
-        }
+        const transformed = transformMercatorToXy(merc, 0);
+        const illstXy = transformed === false ? undefined : transformed;
         addMarkerToMap(illstXy as any, merc, 'home', false);
     }
 
@@ -1859,11 +2565,11 @@ ${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fil
         // ui-map-overlay-proposal §5-7: 対応線（編集中の図形）に縁取りを付ける
         const style = haloLineStyles('red', 2);
 
-        const mercCoords = [gcp1[1]];
-        edge[1].forEach((node: any) => mercCoords.push(node));
-        mercCoords.push(gcp2[1]);
+        const nativeCoords = [gcp1[1], ...edge[1], gcp2[1]];
+        const mercCoords = nativeCoords.map((node: number[]) => crsToMercator(node, activeLayerCrs.value));
+        if (mercCoords.some((coord: number[] | false) => coord === false)) return;
         const mercLine = {
-            geometry: new LineString(mercCoords),
+            geometry: new LineString(mercCoords as number[][]),
             startEnd: edge[2]
         };
 
@@ -1882,94 +2588,72 @@ ${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fil
 
 // 旧実装 map.js L.413-415: errorStatus が strict/loose かつ homePosition が未設定の場合のみ
 const enableSetHomeIllst = computed(() =>
-    (errorStatus.value === 'strict' || errorStatus.value === 'loose') && !homePosition.value
+    !homePosition.value && (mapData.value.tinEnabled === false
+        ? worldFileSurfaceAt(0) !== null
+        : errorStatus.value === 'strict' || errorStatus.value === 'loose')
 );
 
 // 旧実装 map.js L.416-418: homePosition が未設定の場合のみ
 const enableSetHomeMerc = computed(() => !homePosition.value);
 
-// 旧実装 mapedit.js L.124-160: 地図座標5地点情報から地図サイズ情報（中心座標、ズーム、回転）を得る
-function xys2Size(xys: number[][], size: number[]): [number[], number, number] {
-    const center = xys[0];
-    const nesw = xys.slice(1, 5);
-    const neswDelta = nesw.map((val) => [val[0] - center[0], val[1] - center[1]]);
-    const normal = [[0.0, 1.0], [1.0, 0.0], [0.0, -1.0], [-1.0, 0.0]];
-    let abss = 0, cosx = 0, sinx = 0;
-    for (let i = 0; i < 4; i++) {
-        const delta = neswDelta[i];
-        const norm = normal[i];
-        const abs = Math.sqrt(Math.pow(delta[0], 2) + Math.pow(delta[1], 2));
-        abss += abs;
-        const outer = delta[0] * norm[1] - delta[1] * norm[0];
-        const inner = Math.acos((delta[0] * norm[0] + delta[1] * norm[1]) / abs);
-        const theta = outer > 0.0 ? -1.0 * inner : inner;
-        cosx += Math.cos(theta);
-        sinx += Math.sin(theta);
-    }
-    const scale = abss / 4.0;
-    const omega = Math.atan2(sinx, cosx);
-    const radius = Math.floor(Math.min(size[0], size[1]) / 4);
-    const zoom = Math.log((radius * MERC_MAX) / 128 / scale) / Math.log(2);
-    return [center, zoom, omega];
+// ---- ホーム位置（視点の変換。MaplatEditor#335） ----
+// 層 0（主図）を指定した MaplatTransform の視点の変換で求める。作り置きは、編集の世代・清書の済み・視点の変換モード・
+// 主図の三角網がすべて同じ間だけ使い回す（編集のたびには作らない）。
+const homeViewpointTransforms = createViewpointTransformCache();
+
+/** 主図の三角網が、いま保存してよい形でそろっているか（作り直しの途中・清書の前ではないか）。 */
+function homeTinSettled(): boolean {
+    return layerTransformState.value.getTinState('main')?.status !== 'stale' && !incrementalOrigins.has('main');
 }
 
-// 旧実装 mapedit.js L.355-364: 座標行列を theta ラジアン回転する
-function rotateMatrix(xys: number[][], theta: number): number[][] {
-    return xys.map(([x, y]) => [
-        x * Math.cos(theta) - y * Math.sin(theta),
-        x * Math.sin(theta) + y * Math.cos(theta)
-    ]);
+/** 主図の三角網の作り直しと清書を待つ。待つ間に地図を開き直したら false。 */
+async function settleHomeTin(): Promise<boolean> {
+    const model = layerTransformState.value;
+    // 作り直しの途中なら、その依頼の完了を待つ（同じ世代の依頼は 1 つにまとまる）
+    if (model.getTinState('main')?.status === 'stale') await model.requestTin('main');
+    if (incrementalOrigins.has('main')) await model.finalizeLayer('main');
+    return !isUnmounted && layerTransformState.value === model && homeTinSettled();
 }
 
-// 旧実装 mapedit.js L.162-165: zoom レベルに対応するメルカトル半径を返す
-function getRadius(size: number[], zoom: number): number {
-    const radius = Math.floor(Math.min(size[0], size[1]) / 4);
-    return (radius * MERC_MAX) / 128 / Math.pow(2, zoom);
-}
-
-// 旧実装 mapedit.js L.167-177: メルカトル中心・zoom・回転から5地点座標配列を返す
-// 戻り値: [center, N, E, S, W, [mapWidth, mapHeight]]
-function size2Xys(center: number[], zoom: number, rotate: number): number[][] {
-    const size = mercMap.getSize() as number[];
-    const radius = getRadius(size, zoom);
-    const crossDelta = rotateMatrix(MERC_CROSSMATRIX, rotate);
-    const cross = crossDelta.map(([dx, dy]) => [
-        dx * radius + center[0],
-        dy * radius + center[1]
-    ]);
-    cross.push(size);
-    return cross;
+function homeViewpointTransform() {
+    const model = layerTransformState.value;
+    const state = model.getTinState('main');
+    if (state?.status !== 'ready' || !homeTinSettled()) return undefined;
+    const viewpointMode = viewpointModeSelected.value;
+    const maxxy = Number(illstSource?._maxxy) || undefined;
+    return homeViewpointTransforms.get({
+        model, editGeneration: model.editGeneration.value,
+        finalized: layerIds.value.map((layerId) => !incrementalOrigins.has(layerId)),
+        viewpointMode, tin: state.tin, maxxy,
+    }, () => createHomeViewpointTransform(model.capture()[0], state.tin, viewpointMode, maxxy));
 }
 
 // 旧実装 mapedit.js L.366-392: ホームポジションの位置へ両地図のビューを移動する
-const showHomePosition = () => {
+const showHomePosition = async () => {
     if (!homePosition.value || !mercMap) return;
     const mercView = mercMap.getView();
     const merc = transform(homePosition.value, 'EPSG:4326', 'EPSG:3857');
+    const zoom = mercZoom.value ?? 14;
     mercView.setCenter(merc);
-    mercView.setZoom(mercZoom.value ?? 14);
+    mercView.setZoom(zoom);
 
-    if ((errorStatus.value === 'strict' || errorStatus.value === 'loose') &&
-        tinObjects.value[0] && typeof tinObjects.value[0] !== 'string' && illstSource && illstMap) {
-        // mercMap の5地点を illstMap 座標に逆変換して illstMap のビューを合わせる
-        const mercSize = size2Xys(merc, mercZoom.value ?? 14, 0);
-        const wh = mercSize[5];
-        const mercPoints = mercSize.slice(0, 5);
-        const illstSize = mercPoints.map((coord) => {
-            const xy = tinObjects.value[0].transform(coord, true);
-            return illstSource.xy2SysCoord(xy);
-        });
-        const centerZoom = xys2Size(illstSize, wh);
+    if ((worldFileSurfaceAt(0) || errorStatus.value === 'strict' || errorStatus.value === 'loose') && illstSource && illstMap) {
+        if (!homeTinSettled() && !await settleHomeTin()) return;
+        const map = homeViewpointTransform();
+        if (!map) return;
+        const view = imageViewFromHome(map, { center: merc, zoom }, mercMap.getSize());
+        if (!view) return;
         const illstView = illstMap.getView();
-        illstView.setCenter(centerZoom[0]);
-        illstView.setZoom(centerZoom[1]);
+        illstView.setCenter(view.center);
+        illstView.setZoom(view.zoom);
         illstView.setRotation(0);
-        mercView.setRotation(-centerZoom[2]);
+        mercView.setRotation(-view.rotation);
     }
 };
 
 // 旧実装 mapedit.js L.349-353: ホームポジションを削除する
 const removeHomePosition = () => {
+    if (documentEditsBlocked.value) return;
     homePosition.value = undefined;
     mercZoom.value = undefined;
     mapData.value.homePosition = undefined;
@@ -1978,30 +2662,31 @@ const removeHomePosition = () => {
 };
 
 // 旧実装 mapedit.js L.1423-1441: イラストマップの現在表示領域をホームポジションとして設定
-const setHomeIllst = () => {
-    if (!illstMap || !illstSource || !tinObjects.value[0] || typeof tinObjects.value[0] === 'string') return;
-    const view = illstMap.getView();
-    const illstCenter = view.getCenter();
-    const illstZoom = view.getZoom();
+const setHomeIllst = async () => {
+    if (documentEditsBlocked.value) return;
+    if (!illstMap || !illstSource || (!worldFileSurfaceAt(0) && (!tinObjects.value[0] || typeof tinObjects.value[0] === 'string'))) return;
+    // 押したときの表示を使う（三角網を待つ間に画面を動かしても変えない）
+    const illstView = illstMap.getView();
+    const view = { center: illstView.getCenter() as number[], zoom: illstView.getZoom() as number };
+    const size = illstMap.getSize() as number[] | undefined;
+    if (!homeTinSettled()) {
+        if (!await settleHomeTin() || documentEditsBlocked.value) return;
+    }
+    const map = homeViewpointTransform();
+    if (!map) return;
+    const home = homeFromImageView(map, view, size);
+    if (!home) return;
 
-    // illstSource.viewpoint2SysCoords([center, zoom, rotate]) → [5地点の座標配列, [width, height]]
-    const [illstSize, wh] = illstSource.viewpoint2SysCoords([illstCenter, illstZoom, 0]);
-
-    const mercSize = illstSize.map((coords: number[]) => {
-        const xy = illstSource.sysCoord2Xy(coords);
-        return tinObjects.value[0].transform(xy, false);
-    });
-
-    const sizeArray = xys2Size(mercSize, wh);
-    const longlat = transform(sizeArray[0], 'EPSG:3857', 'EPSG:4326');
+    const longlat = transform(home.center, 'EPSG:3857', 'EPSG:4326');
     homePosition.value = longlat;
     mapData.value.homePosition = cloneDeep(longlat);
-    mercZoom.value = sizeArray[1];
-    mapData.value.mercZoom = sizeArray[1];
+    mercZoom.value = home.zoom;
+    mapData.value.mercZoom = home.zoom;
     gcpsToMarkers();
 };
 
 const setHomeMerc = () => {
+    if (documentEditsBlocked.value) return;
     const view = mercMap.getView();
     const longlat = transform(view.getCenter(), 'EPSG:3857', 'EPSG:4326');
     const zoom = view.getZoom();
@@ -2018,13 +2703,14 @@ const setHomeMerc = () => {
 
 // GCP 重心と bbox fit zoom を homePosition / mercZoom に一発設定する推定アクション
 function estimateHomeFromGcps() {
+    if (documentEditsBlocked.value) return;
     if (!gcps.value || gcps.value.length === 0) return;
     const points: [number, number][] = [];
     for (const gcp of gcps.value) {
-        const merc = gcp?.[1];
-        if (Array.isArray(merc) && typeof merc[0] === 'number' && typeof merc[1] === 'number') {
-            const [lng, lat] = transform([merc[0], merc[1]], 'EPSG:3857', 'EPSG:4326');
-            points.push([lng, lat]);
+        const native = gcp?.[1];
+        if (Array.isArray(native) && typeof native[0] === 'number' && typeof native[1] === 'number') {
+            const lonLat = crsToLonLat(native, activeLayerCrs.value);
+            if (lonLat !== false) points.push(lonLat);
         }
     }
     const result = computeBboxAndCentroid(points);
@@ -2039,21 +2725,13 @@ function estimateHomeFromGcps() {
 }
 
 const syncLayerData = () => {
-    const layer = currentEditingLayer.value;
-    if (layer === 0) {
-        mapData.value.gcps = cloneDeep(gcps.value);
-        mapData.value.edges = cloneDeep(edges.value);
-    } else {
-        const subMap = sub_maps.value[layer - 1];
-        if (subMap) {
-            subMap.gcps = cloneDeep(gcps.value);
-            subMap.edges = cloneDeep(edges.value);
-        }
-    }
+    if (documentEditsBlocked.value) return;
+    const layerId = layerIds.value[currentEditingLayer.value];
+    if (layerId) layerTransformState.value.editLayer(layerId, { gcps: gcps.value, edges: edges.value });
 };
 
-
 const addNewMarker = (arg: any, map: any) => {
+  if (documentEditsBlocked.value) return;
   const number = gcps.value.length + 1;
   const coord = arg.coordinate;
   const isIllst = map === illstMap;
@@ -2068,7 +2746,12 @@ const addNewMarker = (arg: any, map: any) => {
     }
   }
 
-  const xy = isIllst ? arrayRoundTo(illstSource.sysCoord2Xy(coord), 2) : arrayRoundTo(coord, 6);
+  let xy = isIllst ? arrayRoundTo(illstSource.sysCoord2Xy(coord), 2) : arrayRoundTo(coord, 6);
+  if (!isIllst) {
+    const native = mercatorToCrs(xy, activeLayerCrs.value);
+    if (native === false) return;
+    xy = native;
+  }
 
   if (!newGcp.value) {
     const labelWidth = getTextWidth( number, labelFontStyle ) + 10;
@@ -2131,13 +2814,16 @@ const pairingMarker = (arg: any) => {
     if (!gcp || !illstMap || !mercMap || !illstSource) return;
     const illstView = illstMap.getView();
     const mercView = mercMap.getView();
+    const mercator = crsToMercator(gcp[1], activeLayerCrs.value);
+    if (mercator === false) return;
     illstView.setCenter(illstSource.xy2SysCoord(gcp[0]));
-    mercView.setCenter(gcp[1]);
+    mercView.setCenter(mercator);
     illstView.setZoom(illstSource.maxZoom - 1);
     mercView.setZoom(17);
 };
 
 const removeMarker = (arg: any) => {
+  if (documentEditsBlocked.value) return;
   const marker = arg.data.marker;
   const gcpIndex = marker.get('gcpIndex');
   if (gcpIndex === 'new') {
@@ -2165,6 +2851,7 @@ const removeMarker = (arg: any) => {
 };
 
 const edgeStartMarker = (arg: any) => {
+    if (documentEditsBlocked.value) return;
     const marker = arg.data.marker;
     const gcpIndex = marker.get('gcpIndex');
     if (gcpIndex !== 'new') {
@@ -2174,6 +2861,7 @@ const edgeStartMarker = (arg: any) => {
 };
 
 const edgeEndMarker = (arg: any) => {
+    if (documentEditsBlocked.value) return;
     const marker = arg.data.marker;
     const gcpIndex = Number(marker.get('gcpIndex'));
     if (newlyAddEdge.value !== undefined) {
@@ -2192,6 +2880,7 @@ const edgeEndMarker = (arg: any) => {
 };
 
 const removeEdge = (arg: any) => {
+    if (documentEditsBlocked.value) return;
     const startEnd = arg.data.startEnd;
     if (!startEnd) return;
     const idx = edges.value.findIndex(e => e[2][0] === startEnd[0] && e[2][1] === startEnd[1]);
@@ -2210,12 +2899,18 @@ const removeEdge = (arg: any) => {
 const edgeOperationError = ref<string | null>(null);
 
 const addMarkerOnEdge = (arg: any, map: any) => {
+    if (documentEditsBlocked.value) return;
     edgeOperationError.value = null;
     const edgeGeom = arg.data.edge;
     const isIllst = map === illstMap;
     const coord = edgeGeom.getGeometry().getClosestPoint(arg.coordinate);
     // 座標丸めは旧版と同じ式（illst: 小数2桁 / mercator: 小数6桁）
-    const xy = isIllst ? arrayRoundTo(illstSource.sysCoord2Xy(coord), 2) : arrayRoundTo(coord, 6);
+    let xy = isIllst ? arrayRoundTo(illstSource.sysCoord2Xy(coord), 2) : arrayRoundTo(coord, 6);
+    if (!isIllst) {
+        const native = mercatorToCrs(xy, activeLayerCrs.value);
+        if (native === false) return;
+        xy = native;
+    }
     const startEnd = edgeGeom.get('startEnd');
     const edgeIndex = edges.value.findIndex(e => e[2][0] === startEnd[0] && e[2][1] === startEnd[1]);
     if (edgeIndex < 0) {
@@ -2391,17 +3086,58 @@ const extractCompiledTins = (data: any): any[] | null => {
     if (data && 'compiledTins' in data) delete data.compiledTins;
     return tins;
 };
-// compiled を持つレイヤーへ Tin を種付けする(再計算は compiled が無いレイヤーだけで良い)。
-// 文字列(tooLessGcps/compiledRequired)は未計算のまま残し、load 側の再計算に委ねる
-const seedTinObjects = (tins: any[] | null): void => {
-    if (!tins) return;
-    tins.forEach((entry, i) => {
-        if (i >= tinObjects.value.length || !entry || typeof entry === 'string') return;
-        const tin = new Tin(TIN_V2_OPTIONS);
-        tin.setCompiled(entry);
-        tinObjects.value[i] = tin;
+const layerDocumentAt = (index: number) =>
+    index === 0 ? mapData.value : sub_maps.value[index - 1];
+
+function seedTinObjects(snapshot: LayerTransformSnapshot, tins: any[] | null = null): MapEditTinSeed {
+    const seeds = new Map<string, { tin: MapEditTin }>();
+    snapshot.forEach((layer, index) => {
+        if (layer.intent.setup === 'A') {
+            seeds.set(layer.layerId, { tin: 'worldFile' });
+            return;
+        }
+        const compiled = tins?.[index] ?? layerDocumentAt(index)?.compiled;
+        if (!compiled || typeof compiled !== 'object') return;
+        // crs から導いた向きと食い違う compiled は鏡像になるので種にせず、診断を残して作り直す（設計書 §4.6）。
+        const mismatch = compiledYaxisMismatch(layer, compiled);
+        if (mismatch) {
+            layerLoadDiagnostics.value = [...layerLoadDiagnostics.value,
+                { code: 'yaxis_mismatch', layerId: layer.layerId, ...mismatch }];
+            console.warn(`[MapEdit] compiled の yaxisMode(${mismatch.stored}) が crs から導いた値(${mismatch.derived})と食い違うため作り直します:`, layer.layerId);
+            return;
+        }
+        seeds.set(layer.layerId, { tin: seedCompiledTin(layer, compiled) });
     });
-};
+    return seeds;
+}
+
+function initializeLayerTransformState(tins: any[] | null) {
+    layerLoadDiagnostics.value = [];
+    // 地図の入れ替えで前回の採用済み通知・診断を残さない
+    crsAdoptedNotice.value = null;
+    crsAdoptionDiagnostic.value = null;
+    sub_maps.value = cloneDeep(mapData.value.sub_maps ?? []);
+    currentEditingLayer.value = 0;
+    homePosition.value = mapData.value.homePosition;
+    mercZoom.value = mapData.value.mercZoom;
+    const snapshot = [mapData.value, ...sub_maps.value].map((document, index) =>
+        transformLayerFromDocument(index === 0 ? 'main' : `sub:${crypto.randomUUID()}`, document, tins?.[index], mapData.value));
+    const next = createLayerTransformState(snapshot, seedTinObjects(snapshot, tins));
+    // 保存した三角網（compiled）から網を戻せるように覚える。特例の保存（meshOrigin）の地図は、これが無いと、
+    // 編集のたびに全部組み直して strict でなくなる。印のある地図には、そのことを知らせる（§9.5 (d)）
+    let specialSave = false;
+    for (const layer of snapshot) {
+        const seed = next.getTinState(layer.layerId)?.tin;
+        if (typeof seed !== 'object' || seed === null) continue;
+        restoreSeeds.set(layer.layerId, { tin: seed, layer });
+        if (seed.meshOrigin === 'incremental') specialSave = specialMeshLayers.mark(layer.layerId) || specialSave;
+    }
+    if (specialSave) noticeSpecialMesh();
+    layerTransformState.value.dispose();
+    layerTransformState.value = next;
+    documentLayerIds = snapshot.map(({ layerId }) => layerId);
+    applyLayerSnapshotToDocuments(snapshot);
+}
 
 // 開き直しで地図の源に渡す delivery を決める。URL の文字列の検査を通らないものは
 // 「配れない」として渡さない（renderer は取得しない）。
@@ -2615,20 +3351,7 @@ onMounted(async () => {
     if (isUnmounted) return;
 
     // W4: mount 時の初期状態構築。起点にユーザ操作が無い（S3）
-    withoutHistory('W4', () => {
-        sub_maps.value = cloneDeep(mapData.value.sub_maps || []);
-        gcps.value = cloneDeep(mapData.value.gcps || []);
-        edges.value = cloneDeep(mapData.value.edges || []);
-        homePosition.value = mapData.value.homePosition;
-        mercZoom.value = mapData.value.mercZoom;
-        // 旧実装の defaultMap に合わせ、デフォルトは 'strict'（'auto' ではない）
-        strictMode.value = mapData.value.strictMode || 'strict';
-        vertexMode.value = mapData.value.vertexMode || 'plain';
-    });
-    // tinObjects: メインレイヤー + サブマップ分 の undefined で初期化（旧実装: vueMap.tinObjects = [...]）
-    tinObjects.value = Array(1 + sub_maps.value.length).fill(undefined);
-    // compiled を持つレイヤーは種付けし再計算を省く(未訪問レイヤーの素体化も防ぐ)
-    seedTinObjects(requestCompiledTins);
+    withoutHistory('W4', () => initializeLayerTransformState(requestCompiledTins));
     initializeHistoryStack();
     // 複製内容はどこにも永続化されていないため dirty 扱いにする
     // (即保存可能・放棄時は hot-exit で下書き化され、slug 予約が draft に紐付いて可視化される)
@@ -2696,6 +3419,12 @@ onBeforeUnmount(() => {
     // Map/OpenLayers runtime is module-scoped. Clear it before a subsequent
     // MapEdit mount applies a draft, otherwise restoreHistoryState() can draw
     // through a detached source left by the previous screen.
+    crsPreviewRasterToken += 1;
+    lastAppliedRasterSpec = null;
+    mercPreviewOverlayLayer?.setSource?.(null);
+    mercPreviewOverlayLayer = null;
+    for (const cleanup of supplementLeaveCleanups) cleanup();
+    supplementLeaveCleanups = [];
     illstMap?.setTarget(undefined);
     mercMap?.setTarget(undefined);
     illstSource = null;
@@ -2703,6 +3432,10 @@ onBeforeUnmount(() => {
     mercMap = null;
     illstCheckSource = null;
     mercCheckSource = null;
+    incrementalFinalizeIdle.cancel();
+    for (const unsubscribe of displaySubscriptions.values()) unsubscribe();
+    displaySubscriptions.clear();
+    layerTransformState.value.dispose();
     editorComputeBackend.dispose();
 });
 
@@ -2716,6 +3449,7 @@ const edgeModifyStart = (evt: any) => {
 };
 
 const edgeModifyEnd = (evt: any) => {
+    if (documentEditsBlocked.value) return;
     const isIllust = evt.target.getMap() === illstMap;
     let feature: any = null;
     evt.features.forEach((f: any, i: number) => {
@@ -2736,7 +3470,9 @@ const edgeModifyEnd = (evt: any) => {
     if (isIllust) {
         edge[0] = rawPoints.map((pt: number[]) => arrayRoundTo(illstSource.sysCoord2Xy(pt), 2));
     } else {
-        edge[1] = rawPoints.map((pt: number[]) => arrayRoundTo(pt, 6));
+        const converted = rawPoints.map((pt: number[]) => mercatorToCrs(arrayRoundTo(pt, 6), activeLayerCrs.value));
+        if (converted.some((point: number[] | false) => point === false)) return;
+        edge[1] = converted;
     }
     
     edges.value.splice(edgeIndex, 1, edge);
@@ -2744,7 +3480,7 @@ const edgeModifyEnd = (evt: any) => {
 };
 
 const edgeModifyCondition = (e: any) => {
-    if (e.originalEvent.button === 2) return false;
+    if (documentEditsBlocked.value || e.originalEvent.button === 2) return false;
     const map = e.map;
     const f = map.getFeaturesAtPixel(e.pixel, {
         layerFilter(layer: any) {
@@ -2807,10 +3543,37 @@ const checkClear = () => {
     mercCheckSource?.clear();
 };
 
+// 三角網の差分更新（設定 incrementalEdits）が入っているとき、編集中の層の表示用の網（三角形が 1 つ以上あるもの）。
+// あれば、三角形はこれで描く（compiled を GeoJSON に直して全部描き直さない）。
+const incrementalDisplayMesh = () => {
+    const layerId = layerIds.value[currentEditingLayer.value];
+    const mesh = layerId === undefined ? undefined : editorComputeBackend.displayMesh(layerId);
+    return mesh && mesh.triangleCount > 0 ? mesh : undefined;
+};
+
+// 描いてある三角形（meshRenderer が出し入れしたもの）は残し、それ以外の図形（交差の点など）だけを外す。
+const clearExceptMeshTriangles = () => {
+    for (const source of [illstJsonSource, mercJsonSource]) {
+        if (!source) continue;
+        for (const feature of source.getFeatures()) if (!meshRenderer.owns(feature)) source.removeFeature(feature);
+    }
+};
+
 const tinResultUpdate = () => {
     if (!illstMap || !mercMap || !illstSource) return;
 
-    jsonClear();
+    // 補完点の印と一覧（MaplatEditor#321）。三角網の結果のたびに作り直す
+    updateSupplementDisplay();
+
+    const displayMesh = incrementalDisplayMesh();
+    // 描いてある三角形が今の網と同じなら、描き直さない（差分で描き直し済み）
+    const keepTriangles = !!displayMesh && meshRenderer.isCurrentFor(displayMesh);
+    if (keepTriangles) {
+        clearExceptMeshTriangles();
+    } else {
+        jsonClear();
+        meshRenderer.forget();
+    }
     boundsClear();
     checkClear();
     errorNumber.value = null;
@@ -2838,113 +3601,280 @@ const tinResultUpdate = () => {
     }
 
     const tin = tinObject.value;
-    if (!tin || typeof tin === 'string') return;
+    if (!tin) return;
+    if (tin === 'worldFile') {
+        const surface = worldFileSurfaceAt(currentEditingLayer.value);
+        if (!surface) return;
+        const corners = bboxPoints
+            .map((xy) => surface.transform(xy, false));
+        if (corners.some((coord) => coord === false)) return;
+        const outline = jsonReader.readFeatures({
+            type: 'Feature', geometry: { type: 'Polygon', coordinates: [corners] }, properties: {},
+        }, { dataProjection: 'EPSG:3857' });
+        outline.forEach((feature) => feature.setStyle(tinStyle(feature)));
+        mercJsonSource?.addFeatures(outline);
+        return;
+    }
+    if (typeof tin === 'string') return;
 
     // 両地図にTINメッシュを描画
     // tins は Tin インスタンスの直接プロパティ（getCompiled() の中ではない）
     // 旧実装: tinObject.tins.forw / tinObject.tins.bakw
     try {
-        const forTin = tin.tins?.forw;
-        const bakTin = tin.tins?.bakw;
-        if (forTin) {
-            const forFeatures = jsonReader.readFeatures(forTin, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
-            forFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
-            if (illstJsonSource) illstJsonSource.addFeatures(forFeatures);
-        }
-        if (bakTin) {
-            const bakFeatures = jsonReader.readFeatures(bakTin, { dataProjection: 'EPSG:3857' });
-            bakFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
-            if (mercJsonSource) mercJsonSource.addFeatures(bakFeatures);
+        const yaxisMode = tin.yaxisMode;
+        const crs = activeLayerCrs.value;
+        if (displayMesh) {
+            // 三角網の差分更新: 表示用の網から描く
+            if (!keepTriangles) meshRenderer.renderAll(displayMesh);
+        } else {
+            const forTin = tin.tins?.forw;
+            const bakTin = compiledGeoJsonToMercator(tin.tins?.bakw, yaxisMode, crs);
+            if (forTin) {
+                const forFeatures = jsonReader.readFeatures(forTin, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
+                forFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
+                if (illstJsonSource) illstJsonSource.addFeatures(forFeatures);
+            }
+            if (bakTin) {
+                const bakFeatures = jsonReader.readFeatures(bakTin, { dataProjection: 'EPSG:3857' });
+                bakFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
+                if (mercJsonSource) mercJsonSource.addFeatures(bakFeatures);
+            }
         }
         // A-2: kinks（交差エラー点）の表示 - strict_errorの場合のみ
         // 旧実装 mapedit.js L.706-709 に準拠
         if (tin.strict_status === 'strict_error' && tin.kinks?.bakw) {
-            const kinkFeatures = jsonReader.readFeatures(tin.kinks.bakw, { dataProjection: 'EPSG:3857' });
-            kinkFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
-            if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
+            const mercatorKinks = compiledGeoJsonToMercator(tin.kinks.bakw, yaxisMode, crs);
+            if (mercatorKinks !== false) {
+                const kinkFeatures = jsonReader.readFeatures(mercatorKinks, { dataProjection: 'EPSG:3857' });
+                kinkFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
+                if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
+            }
         }
     } catch (e) {
         console.error('[tinResultUpdate] Failed to render TIN:', e);
     }
 };
 
-// 進行中の TIN 計算を保存が待てるように件数を追跡する。
-// 複製直後は dirty で即保存できるため、worker 計算完了前に tins を収集すると
-// compiled が失われ store が gcps 素体へ劣化する(store2HistMap の compiledRequired 警告)。
-let tinComputeActive = 0;
-const tinComputeWaiters: Array<() => void> = [];
-const waitForTinComputeIdle = (): Promise<void> =>
-    tinComputeActive === 0 ? Promise.resolve() : new Promise((resolve) => { tinComputeWaiters.push(resolve); });
+// ---- 補完点（supplementPairs。MaplatEditor#321） ----
+// 補完点は Tin が作るもので、対応点の表（gcps）には入れない。位置や数が変わっても文書を変えないので、
+// 履歴・下書き・isDirty には数えない。文書へ書き込むのは格上げ（promoteSupplement）だけ。
+const supplementPoints = ref<SupplementPointView[]>([]);
+const supplementTip = ref<{ side: 'illst' | 'merc'; text: string; x: number; y: number } | null>(null);
 
-// opts.force: 保存前ゲート用。タイル読込(illstSource)前でも TIN 計算自体は gcps/bounds だけで可能
-const updateTin = async (opts?: { force?: boolean }) => {
-    if (!illstSource && !opts?.force) return;
-    const gcpList = gcps.value;
-    if (!gcpList || gcpList.length < 3) {
-        tinObject.value = 'tooLessGcps';
-        tinResultUpdate();
-        return;
+/** 三角網の表示の凡例を出すか（三角網を持つ層を編集中のとき） */
+const tinLegendVisible = computed(() => {
+    const tin = tinObject.value;
+    return !!tin && typeof tin === 'object';
+});
+
+/** 補完点の印。対応点（吹き出しラベル）と違う形と色（菱形・ティール）で、選択・ドラッグ・削除はできない */
+const supplementMarkerStyle = new Style({
+    image: new RegularShape({
+        points: 4,
+        radius: 8,
+        // angle は付けない（RegularShape の既定が菱形。付けると四角になる。凡例の菱形とそろえる）
+        fill: new Fill({ color: '#0f9b8e' }),
+        stroke: new Stroke({ color: '#ffffff', width: 2 }),
+    }),
+});
+
+// 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色は凡例と同じ #3454d1
+const tinDecorColor = '#3454d1';
+const tinQuadrilateralStyle = new Style({
+    stroke: new Stroke({ color: tinDecorColor, width: 2 }),
+});
+const tinAuxiliaryVertexStyle = new Style({
+    image: new RegularShape({
+        points: 4,
+        radius: 5,
+        angle: Math.PI / 4,
+        fill: new Fill({ color: tinDecorColor }),
+        stroke: new Stroke({ color: '#ffffff', width: 1 }),
+    }),
+});
+const tinProportionalPointStyle = new Style({
+    image: new RegularShape({
+        points: 16,
+        radius: 5,
+        fill: new Fill({ color: '#ffffff' }),
+        stroke: new Stroke({ color: tinDecorColor, width: 2 }),
+    }),
+});
+
+/**
+ * 補完点と表示部品を読む（MaplatEditor#321）。Plan A（ワールドファイルだけ）・エラーの層では空。
+ * 局所更新が入っているときは表示用の網（VertexRef）から、切のときは compiled から取る。
+ */
+function readSupplementDisplay(): SupplementDisplay {
+    return supplementDisplayOf(tinObject.value, incrementalDisplayMesh());
+}
+
+/** 補完点の理由（どの凸包の辺に、どの対応点のために置かれたか）。kind で文言を選ぶ。 */
+const SUPPLEMENT_REASON_KEYS: Record<string, { withAnchor: string; withoutAnchor: string }> = {
+    hullEdge: {
+        withAnchor: 'mapedit.tin_supplement_reason_hull_edge',
+        withoutAnchor: 'mapedit.tin_supplement_reason_hull_edge_no_anchor',
+    },
+};
+
+function supplementReasonText(view: SupplementPointView): string {
+    const edge = `${supplementVertexText(view.edge[0])} – ${supplementVertexText(view.edge[1])}`;
+    const anchor = view.anchor ? supplementVertexText(view.anchor) : undefined;
+    // kind は足した理由（compiled の supplementPairs）。今は "hullEdge"（凸包の辺）だけなので、未知の kind も同じ文言にする
+    const keys = SUPPLEMENT_REASON_KEYS[view.kind] ?? SUPPLEMENT_REASON_KEYS.hullEdge;
+    return anchor !== undefined
+        ? t(keys.withAnchor, { edge, anchor })
+        : t(keys.withoutAnchor, { edge });
+}
+
+const supplementPointDescription = (view: SupplementPointView): string =>
+    `${t('mapedit.tin_supplement_point')}: ${supplementReasonText(view)}`;
+
+/** 補完点の印・一覧と、三角網の表示部品を作り直す（三角網の結果のたび。変化は未保存に数えない）。 */
+function updateSupplementDisplay() {
+    const display = readSupplementDisplay();
+    supplementPoints.value = display.points;
+    supplementTip.value = null;
+    if (!illstMap || !mercMap || !illstSource) return;
+    illstSupplementSource?.clear();
+    mercSupplementSource?.clear();
+    illstTinDecorSource?.clear();
+    mercTinDecorSource?.clear();
+    const tin = tinObject.value;
+    const yaxisMode = tin && typeof tin === 'object' ? tin.yaxisMode : undefined;
+
+    // 三角網の表示部品（外挿四辺形の線・補助頂点の四角・内分点の白抜きの丸）。Plan A の層では空
+    const addDecor = (side: 'forw' | 'bakw', style: Style) => (position: number[]) => {
+        const mapped = side === 'forw'
+            ? illstSource.xy2SysCoord(position) as number[] | false
+            : compiledPointToMercator(position, yaxisMode, activeLayerCrs.value);
+        if (mapped === false || !mapped) return;
+        const feature = new OlFeature({ geometry: new Point(mapped) });
+        feature.setStyle(style);
+        (side === 'forw' ? illstTinDecorSource : mercTinDecorSource)?.addFeature(feature);
+    };
+    for (const point of display.decor.auxiliaryVertices) {
+        addDecor('forw', tinAuxiliaryVertexStyle)(point.forw);
+        addDecor('bakw', tinAuxiliaryVertexStyle)(point.bakw);
     }
-    // bounds / wh を IPC に渡すための変換（オリジナルの backend/mapedit.js と同じ引数）
-    const index = currentEditingLayer.value;
-    const width = Number(mapData.value.width) || 0;
-    const height = Number(mapData.value.height) || 0;
-    const wh = index === 0 ? [width, height] : null;
-    
-    let subMapBounds = index !== 0 ? sub_maps.value[index - 1]?.bounds : null;
-    // サブマップにboundsがない場合はメインマップのboundsまたはデフォルト矩形を使用
-    if (index !== 0 && !subMapBounds) {
-        subMapBounds = mapData.value.bounds || [[0, 0], [width, 0], [width, height], [0, height]];
+    for (const point of display.decor.proportionalPoints) {
+        addDecor('forw', tinProportionalPointStyle)(point.forw);
+        addDecor('bakw', tinProportionalPointStyle)(point.bakw);
     }
-
-    const bounds = index !== 0 ? subMapBounds : wh; // index=0 は [width, height] を bounds 代わりに使用
-
-    console.log(`[updateTin] index: ${index}, wh: ${JSON.stringify(wh)}, bounds: ${JSON.stringify(bounds)}`);
-
-    if (!bounds && !wh) {
-        console.error('[updateTin] Both wh and bounds are missing for index:', index);
-        return;
-    }
-    tinComputeActive++;
-    try {
-        // Vue の Proxy は IPC の Structured Clone に対応しないため、JSON でプレーンオブジェクトに変換する
-        const plainGcps = JSON.parse(JSON.stringify(gcpList.map((g: any[]) => [g[0], g[1]])));
-        const plainEdges = JSON.parse(JSON.stringify(edges.value));
-        const plainBounds = bounds ? JSON.parse(JSON.stringify(bounds)) : null;
-        const [, compiled] = await editorComputeBackend.updateTin({
-            gcps: plainGcps,
-            edges: plainEdges,
-            index,
-            bounds: plainBounds,
-            strict: strictMode.value,
-            vertex: vertexMode.value
-        });
-        if (typeof compiled === 'string') {
-            // エラー文字列が返ってきた場合
-            tinObject.value = compiled;
-        } else {
-            // コンパイル済みデータをフロントで Tin に復元して tins プロパティを使えるようにする
-            const tin = new Tin(TIN_V2_OPTIONS);
-            tin.setCompiled(compiled);
-            tinObject.value = tin;
+    const quad = display.decor.quadrilateral;
+    if (quad) {
+        for (const side of ['forw', 'bakw'] as const) {
+            const mapped: Array<number[] | false> = (side === 'forw' ? quad.forw : quad.bakw)
+                .map((position) => side === 'forw'
+                    ? (illstSource.xy2SysCoord(position) as number[] | false)
+                    : compiledPointToMercator(position, yaxisMode, activeLayerCrs.value));
+            if (mapped.some((position) => !Array.isArray(position) || position.length < 2)) continue;
+            const feature = new OlFeature({ geometry: new LineString(mapped as number[][]) });
+            feature.setStyle(tinQuadrilateralStyle);
+            (side === 'forw' ? illstTinDecorSource : mercTinDecorSource)?.addFeature(feature);
         }
-    } catch (err: any) {
-        // unmount による worker dispose は画面遷移中の正常な取消。状態を汚さず終了する(人間検証R5)
-        if (String(err?.message ?? err).includes('worker was disposed')) return;
-        console.error('[updateTin] IPC error:', err);
-        tinObject.value = 'unknownError';
-    } finally {
-        tinComputeActive--;
-        if (tinComputeActive === 0) tinComputeWaiters.splice(0).forEach((resolve) => resolve());
     }
-    tinResultUpdate();
-    // 人間検証で見つかった件: Undo/Redo 等で TIN 再計算後に illst 側 home マーカーが再描画されるよう、
-    // homePosition がある場合は gcpsToMarkers() をもう一度呼び出す。
-    // illstSource 未ロード時(保存時force計算等)は edges 描画で落ちるためガードする。
-    if (homePosition.value && illstSource) gcpsToMarkers();
+
+    for (const view of display.points) {
+        const forw = illstSource.xy2SysCoord(view.forw) as number[] | false;
+        if (forw) {
+            const feature = new OlFeature({ geometry: new Point(forw) });
+            feature.set('supplementKey', view.key);
+            feature.setStyle(supplementMarkerStyle);
+            illstSupplementSource?.addFeature(feature);
+        }
+        const bakw = compiledPointToMercator(view.bakw, yaxisMode, activeLayerCrs.value);
+        if (bakw !== false) {
+            const feature = new OlFeature({ geometry: new Point(bakw) });
+            feature.set('supplementKey', view.key);
+            feature.setStyle(supplementMarkerStyle);
+            mercSupplementSource?.addFeature(feature);
+        }
+    }
+}
+
+/** ポインタを合わせると、どの凸包の辺に、どの対応点のために置かれたかを出す */
+function supplementPointerMove(side: 'illst' | 'merc', evt: any) {
+    const map = side === 'illst' ? illstMap : mercMap;
+    if (!map) return;
+    const feature = map.forEachFeatureAtPixel(evt.pixel, (f: any) => f, {
+        layerFilter: (layer: any) => layer.get('name') === 'supplement',
+        hitTolerance: 6,
+    });
+    const view = feature ? supplementPoints.value.find((p) => p.key === feature.get('supplementKey')) : undefined;
+    supplementTip.value = view
+        ? { side, text: supplementPointDescription(view), x: evt.pixel[0], y: evt.pixel[1] }
+        : null;
+}
+
+/** ポインタが地図から出たらツールチップを消す（ol@10 は Map の 'pointerleave' を流さないので viewport で受ける。解除は unmount で） */
+function watchSupplementLeave(map: any) {
+    const viewport = typeof map?.getViewport === 'function' ? map.getViewport() : undefined;
+    if (!viewport?.addEventListener) return;
+    const onLeave = () => { supplementTip.value = null; };
+    viewport.addEventListener('pointerleave', onLeave);
+    supplementLeaveCleanups.push(() => viewport.removeEventListener('pointerleave', onLeave));
+}
+
+/** 格上げ（補完点を対応点にする）。[紙, 地理] が gcps に入り、以後は人間の対応点（履歴は 1 件・Undo 1 回）。 */
+const promoteSupplement = (view: SupplementPointView) => {
+    if (documentEditsBlocked.value) return;
+    const tin = tinObject.value;
+    const yaxisMode = tin && typeof tin === 'object' ? tin.yaxisMode : undefined;
+    gcps.value.push(supplementPointToGcp(view, currentEditingLayer.value, yaxisMode));
+    editingID.value = String(gcps.value.length);
+    gcpsToMarkers();
+    syncLayerData();
+};
+
+/** 補完点の地図ごとの切り替え（map JSON 最上位の `supplementPairs: false`）。全層に同じ値を置く。 */
+const supplementPairsEnabled = computed(() => layerTransformState.value.layers.value[0].buildOptions.supplementPairs !== false);
+
+function selectSupplementPairs(enabled: boolean, event?: Event) {
+    const applied = !documentEditsBlocked.value
+        && layerTransformState.value.editLayers(layerTransformState.value.layers.value.map(({ layerId, buildOptions }) => ({
+            layerId, edit: { buildOptions: { ...buildOptions, supplementPairs: enabled } },
+        })));
+    // `:checked` は文書の値が変わらないと描き直されない。拒否されたときは、ブラウザが切り替えた見た目を戻す。
+    const input = event?.target;
+    if (!applied && input instanceof HTMLInputElement) input.checked = !enabled;
+}
+
+/**
+ * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
+ * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
+ */
+const viewpointModeSelected = computed(() => effectiveViewpointMode(mapData.value.viewpointMode));
+
+function selectViewpointMode(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    if (documentEditsBlocked.value || !isViewpointMode(select.value)) {
+        // 反映しないときは、ブラウザが切り替えた見た目を文書の値へ戻す。
+        select.value = viewpointModeSelected.value;
+        return;
+    }
+    writeViewpointModeSelection(mapData.value, originalMapData.value, select.value);
+}
+
+// 対象の層 ID はモデルが固定し、成功・失敗の両方で世代と現存性を照合する。
+// updateTin は文書の編集ではない。読み込み直後（W2 の履歴の抑止中）にも計算を依頼する必要があるので、
+// 履歴の復元の抑止は見ない。採用中・保存中は requestTin も自分で断る。
+const updateTin = async (): Promise<boolean> => {
+    if (adoptionInProgress.value || saveWriting.value || !illstSource) return false;
+    const targetLayerId = layerIds.value[currentEditingLayer.value];
+    if (!targetLayerId) return false;
+    const model = layerTransformState.value;
+    // 想定外の生成エラー（unknownError）は、次の機会に依頼し直す。
+    if (!shouldRebuildTin(model.getTinState(targetLayerId))) {
+        tinResultUpdate();
+        return true;
+    }
+    return await model.requestTin(targetLayerId);
 };
 
 const boundsModifyEnd = (evt: any) => {
+    // 枠は掴んだ形のまま画面に残るので、反映しない（主図・拒否・変化なし）ときは文書の形で描き直す。
+    if (documentEditsBlocked.value) { tinResultUpdate(); return; }
     const feature = evt.features.getArray()[0];
     if (!feature || !illstSource) return;
     const geom = feature.getGeometry();
@@ -2958,21 +3888,17 @@ const boundsModifyEnd = (evt: any) => {
         return arrayRoundTo(illstSource.sysCoord2Xy(c) as number[], 2);
     });
 
-    const index = currentEditingLayer.value;
-    if (index === 0) {
-        mapData.value.bounds = imageCoords;
-    } else {
-        sub_maps.value[index - 1].bounds = imageCoords;
+    const layerId = layerIds.value[currentEditingLayer.value];
+    // 再計算が走る編集では、結果の到着で枠も描き直される。反映されないときは自分で戻す。
+    if (!layerId || layerId === 'main' || !layerTransformState.value.editLayer(layerId, { bounds: imageCoords })) {
+        tinResultUpdate();
     }
-    
-    // 有効領域が変更されたのでTINを再計算
-    updateTin();
 };
 
 // A-1: 座標変換テスト（クリックした地点を相手地図に対応点で表示）
 // 旧実装 mapedit.js onClick (L.581-649) に準拠
 const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
-    if (evt.originalEvent.altKey) return;
+    if (documentEditsBlocked.value || evt.originalEvent.altKey) return;
     if (!illstMap || !mercMap || !illstSource) return;
     // 試しのクリックごとに、前の試しのクリックの通知だけを消す（失敗の赤が次の成功の後まで残らないように。
     // 下書きの復元や保存の通知は消さない）
@@ -2987,7 +3913,7 @@ const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
     mercCheckSource?.clear();
 
     const tin = tinObject.value;
-    if (typeof tin === 'string' || !tin) {
+    if (tin !== 'worldFile' && (typeof tin === 'string' || !tin)) {
         // TIN エラー状態（文字列が返された場合）
         const msg =
             tin === 'tooLessGcps' ? t('mapedit.testerror_too_short') :
@@ -2998,7 +3924,7 @@ const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
         notifyOperation({ origin: 'map-test', type: 'error', message: msg });
         return;
     }
-    if (tin.strict_status === 'strict_error' && !isIllst) {
+    if (tin !== 'worldFile' && tin.strict_status === 'strict_error' && !isIllst) {
         notifyOperation({ origin: 'map-test',
             type: 'error', message: t('mapedit.testerror_valid_error')
         });
@@ -3010,8 +3936,10 @@ const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
         ? illstSource.sysCoord2Xy(srcMarkerLoc)
         : srcMarkerLoc;
 
-    // isIllst=true → 順変換（illst→merc）、false → 逆変換（merc→illst）
-    const distXy = tin.transform(srcXy, !isIllst);
+    // Plan A は WorldFileSurface、B/C は Tin と層の CRS を通す。
+    const distXy = isIllst
+        ? transformXyToMercator(srcXy, currentEditingLayer.value)
+        : transformMercatorToXy(srcXy, currentEditingLayer.value);
 
     if (!distXy) {
         notifyOperation({ origin: 'map-test',
@@ -3093,16 +4021,32 @@ const initMaps = async () => {
         source: illstEdgesVSrc
     });
     illstEdgesLayer.set('name', 'edges');
+    // 補完点の印（MaplatEditor#321）。GCP の marker 層と分け、Drag・右クリック・選択の対象にしない
+    const illstSupplementVSrc = new VectorSource({ wrapX: false });
+    illstSupplementSource = illstSupplementVSrc;
+    const illstSupplementLayer = new VectorLayer({ source: illstSupplementVSrc });
+    illstSupplementLayer.set('name', 'supplement');
+    // 三角網の表示部品（MaplatEditor#321）。同じく選択・ドラッグの対象にしない
+    const illstTinDecorVSrc = new VectorSource({ wrapX: false });
+    illstTinDecorSource = illstTinDecorVSrc;
+    const illstTinDecorLayer = new VectorLayer({ source: illstTinDecorVSrc });
+    illstTinDecorLayer.set('name', 'tinDecor');
     const illstOverlay = illstMap.getLayer('overlay');
     if (illstOverlay && illstOverlay.getLayers) {
         illstOverlay.getLayers().push(illstBoundsLayer);
         illstOverlay.getLayers().push(illstJsonLayer);
         illstOverlay.getLayers().push(illstEdgesLayer);
+        illstOverlay.getLayers().push(illstTinDecorLayer);
+        illstOverlay.getLayers().push(illstSupplementLayer);
     }
     // check レイヤーはトップレベルに追加（overlay グループではない）
     illstMap.getLayers().push(illstCheckLayer);
     // クリックイベント: 座標変換テスト
     illstMap.on('click', onMapClick);
+    // 補完点を指すと理由を出す（MaplatEditor#321）。地図から外れたら・地図が動いたら消す
+    illstMap.on('pointermove', (evt: any) => supplementPointerMove('illst', evt));
+    watchSupplementLeave(illstMap);
+    illstMap.on('movestart', () => { supplementTip.value = null; });
 
     const illstEdgeModify = new Modify({
         source: illstEdgesVSrc as VectorSource,
@@ -3171,14 +4115,30 @@ const initMaps = async () => {
         source: mercEdgesVSrc
     });
     mercEdgesLayer.set('name', 'edges');
+    // 補完点の印（MaplatEditor#321）。GCP の marker 層と分け、Drag・右クリック・選択の対象にしない
+    const mercSupplementVSrc = new VectorSource({ wrapX: false });
+    mercSupplementSource = mercSupplementVSrc;
+    const mercSupplementLayer = new VectorLayer({ source: mercSupplementVSrc });
+    mercSupplementLayer.set('name', 'supplement');
+    // 三角網の表示部品（MaplatEditor#321）。同じく選択・ドラッグの対象にしない
+    const mercTinDecorVSrc = new VectorSource({ wrapX: false });
+    mercTinDecorSource = mercTinDecorVSrc;
+    const mercTinDecorLayer = new VectorLayer({ source: mercTinDecorVSrc });
+    mercTinDecorLayer.set('name', 'tinDecor');
     const mercOverlay = mercMap.getLayer('overlay');
     if (mercOverlay && mercOverlay.getLayers) {
         mercOverlay.getLayers().push(mercBoundsLayer);
         mercOverlay.getLayers().push(mercJsonLayer);
         mercOverlay.getLayers().push(mercEdgesLayer);
+        mercOverlay.getLayers().push(mercTinDecorLayer);
+        mercOverlay.getLayers().push(mercSupplementLayer);
     }
     // checkレイヤーはトップレベルに追加
     mercMap.getLayers().push(mercCheckLayer);
+    // 補完点を指すと理由を出す（MaplatEditor#321）。地図から外れたら・地図が動いたら消す
+    mercMap.on('pointermove', (evt: any) => supplementPointerMove('merc', evt));
+    watchSupplementLeave(mercMap);
+    mercMap.on('movestart', () => { supplementTip.value = null; });
     // C-8: 位置合わせマーカー専用レイヤ（check レイヤと同じくトップレベル）。
     // createContextMenu の layerFilter は marker/edges のみを拾う ∴ このレイヤ上の
     // マーカーを右クリックしても GCP 分岐へ落ちない
@@ -3186,9 +4146,24 @@ const initMaps = async () => {
     const mercAlignLayer = new VectorLayer({ source: mercAlignVSrc });
     mercAlignLayer.set('name', 'basemapAlign');
     mercMap.getLayers().push(mercAlignLayer);
+    // CRS 推定の残差矢印とベクタ比較プレビューの専用レイヤ（表示のみ。文書は変えない）
+    const mercResidualVSrc = new VectorSource({ wrapX: false });
+    crsResidualSource = mercResidualVSrc;
+    const mercResidualLayer = new VectorLayer({ source: mercResidualVSrc });
+    mercResidualLayer.set('name', 'crsResidual');
+    mercMap.getLayers().push(mercResidualLayer);
+    mercPreviewOverlayLayer = new Tile({ opacity: 0.7 });
+    mercPreviewOverlayLayer.set('name', 'crsPreviewRaster');
+    mercMap.getLayers().insertAt(1, mercPreviewOverlayLayer);
+    const mercPreviewVSrc = new VectorSource({ wrapX: false });
+    crsPreviewSource = mercPreviewVSrc;
+    crsPreviewLayer = new VectorLayer({ source: mercPreviewVSrc, opacity: 0.7 });
+    crsPreviewLayer.set('name', 'crsPreviewVector');
+    mercMap.getLayers().push(crsPreviewLayer);
     // クリックイベント: 座標変換テスト
     mercMap.on('click', onMapClick);
-    
+    // 残差矢印の自動拡大は表示解像度で決めるので、拡縮で描き直す
+    mercMap.getView().on('change:resolution', drawCrsResiduals);
     const mercEdgeModify = new Modify({
         source: mercEdgesVSrc as VectorSource,
         condition: edgeModifyCondition,
@@ -3423,17 +4398,15 @@ const loadMapTiles = async () => {
         // setTimeout(...,100) 起動 + タイル source 待ちで着地時刻が不定なため、
         // 抑止しないと undo と redo の間に割り込んで redo 枝を破棄しうる（本不具合の主火種）
         withoutHistory('W2', () => {
-            if (mapData.value.gcps) gcps.value = mapData.value.gcps;
-            if (mapData.value.edges) edges.value = mapData.value.edges;
+            reflectActiveLayer();
             if (mapData.value.homePosition) homePosition.value = mapData.value.homePosition;
             if (mapData.value.mercZoom) mercZoom.value = mapData.value.mercZoom;
-            if (mapData.value.strictMode) strictMode.value = mapData.value.strictMode;
-            if (mapData.value.vertexMode) vertexMode.value = mapData.value.vertexMode;
         });
 
         // mercMapのビューをGCPのバウンディングボックスに合わせて設定（旧実装 reflectIllstMap に準拠）
         // gcp[1] は既に EPSG:3857 座標（mercMap のクリックで記録）
-        const gcpList = gcps.value;
+        const gcpList = gcps.value.map((gcp) => [gcp[0], crsToMercator(gcp[1], activeLayerCrs.value)])
+            .filter((gcp) => gcp[1] !== false);
         if (gcpList && gcpList.length > 0) {
             let center: number[], zoom: number;
             if (gcpList.length === 1) {
@@ -3463,7 +4436,7 @@ const loadMapTiles = async () => {
             mercMap.getView().setZoom(zoom);
         } else if (homePosition.value) {
             // GCPがない場合はhomePosition（EPSG:3857）を使用
-            mercMap.getView().setCenter(homePosition.value);
+            mercMap.getView().setCenter(transform(homePosition.value, 'EPSG:4326', 'EPSG:3857'));
             if (mercZoom.value) mercMap.getView().setZoom(mercZoom.value);
         }
 
@@ -3478,18 +4451,6 @@ const loadMapTiles = async () => {
         console.error('[loadMapTiles] mapSourceFactory でタイル読み込み失敗:', e);
     }
 };
-
-// 旧実装 vueMap ウォッチャー相当: gcps/edges/strictMode/vertexMode 変更時に updateTin() を呼び出す
-watch(gcps, () => { if (illstSource) updateTin(); }, { deep: true });
-watch(edges, () => { if (illstSource) updateTin(); }, { deep: true });
-watch(strictMode, (newVal) => { 
-    mapData.value.strictMode = newVal;
-    if (illstSource) updateTin(); 
-});
-watch(vertexMode, (newVal) => { 
-    mapData.value.vertexMode = newVal;
-    if (illstSource) updateTin(); 
-});
 
 // auto 状態の有効範囲を地域指定モーダルにガイド表示するための bbox（+5% buffer 済み）
 const baseMapRegionFallbackBbox = computed(() => {
@@ -4162,43 +5123,44 @@ const modalHide = () => {
  * 3. window.mapupload.showMapSelectDialog(t('mapupload.map_image'))
  * 4. 結果受信後: mapData更新 → loadMapTiles() → gcpsToMarkers() → updateTin()
  */
-const applyMapImageResult = async (result: any): Promise<void> => {
-    if (result.delivery) {
-        mapData.value.delivery = result.delivery;
-        mapData.value.width = result.width;
-        mapData.value.height = result.height;
+const applyMapImageResult = async (arg: any): Promise<void> => {
+    if (arg.delivery) {
+        mapData.value.delivery = arg.delivery;
+        mapData.value.width = arg.width;
+        mapData.value.height = arg.height;
         delete mapData.value.url_;
         // delivery は地図画像の配信先そのものを表すため、手入力タイル URL は残さない。
         delete mapData.value.url;
         delete mapData.value.imageExtension;
-        if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+        if (Array.isArray(arg.warnings) && arg.warnings.length > 0) {
             notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     } else {
-        mapData.value.width = result.width;
-        mapData.value.height = result.height;
-        mapData.value.url_ = result.url;
+        mapData.value.width = arg.width;
+        mapData.value.height = arg.height;
+        mapData.value.url_ = arg.url;
         // jpg は地図の既定拡張子なので保存時の値を省略する（従来どおり）。
-        if (result.imageExtension === 'jpg') {
+        if (arg.imageExtension === 'jpg') {
             mapData.value.imageExtension = undefined;
         } else {
-            mapData.value.imageExtension = result.imageExtension;
+            mapData.value.imageExtension = arg.imageExtension;
         }
         delete mapData.value.delivery;
-        if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+        if (Array.isArray(arg.warnings) && arg.warnings.length > 0) {
             notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     }
     // await を跨いで着地した編集を履歴に確定してから、地図の源と対応点を作り直す。
     // U17: await を跨いで着地した編集。直後に W2 を内包する loadMapTiles() へ入るため、
     // ここで明示確定しないと履歴に残らない。
-    commitHistorySnapshot();
+    if (!layerTransformState.value.editLayer('main', { bounds: [arg.width, arg.height] })) commitHistorySnapshot();
     await loadMapTiles();
     gcpsToMarkers();
     updateTin();
 };
 
 const runLocalUpload = async (): Promise<void> => {
+    if (isUnmounted || documentEditsBlocked.value) return;
     modalShow('mapedit.image_uploading');
     const unsubscribe = window.mapedit.onProgress((progress) => {
         modalProgress(progress.text, progress.percent, progress.progress);
@@ -4228,11 +5190,15 @@ const runLocalUpload = async (): Promise<void> => {
                     megapixels: Math.round(arg.megapixels),
                 }),
             });
-            if (confirmLong.response === 1) {
+            if (confirmLong.response === 1 || isUnmounted || documentEditsBlocked.value) {
                 modalHide();
                 return;
             }
             arg = await invokeUpload(true);
+        }
+        if (isUnmounted || documentEditsBlocked.value) {
+            modalHide();
+            return;
         }
 
         if (arg.err) {
@@ -4280,6 +5246,7 @@ const runLocalUpload = async (): Promise<void> => {
 };
 
 const applyExternalPick = async (id: string): Promise<void> => {
+    if (isUnmounted || documentEditsBlocked.value) return;
     const source = readExternalSource();
     if (!source) return;
     externalSource.value = source;
@@ -4287,6 +5254,10 @@ const applyExternalPick = async (id: string): Promise<void> => {
     let mapWriteStarted = false;
     try {
         const result = await source.pick(id, mapUid.value || newMapUid);
+        if (isUnmounted || documentEditsBlocked.value) {
+            modalHide();
+            return;
+        }
         if ('err' in result) {
             if (typeof result.err === 'string' && result.err.trim()) {
                 modalHide();
@@ -4314,6 +5285,7 @@ const applyExternalPick = async (id: string): Promise<void> => {
 };
 
 const mapUpload = async () => {
+    if (documentEditsBlocked.value) return;
     refreshExternalSource();
     // 配信先がある地図は、外部画像を選べるホストに限って差し替えを許す。
     if (mapUploadBlocked.value) return;
@@ -4325,7 +5297,7 @@ const mapUpload = async () => {
             cancelId: 1,
             message: t('mapedit.confirm_override_image')
         });
-        if (confirm.response === 1) return;
+        if (confirm.response === 1 || isUnmounted || documentEditsBlocked.value) return;
     }
     if (externalSource.value) {
         mapImagePickerVisible.value = true;
@@ -4349,20 +5321,17 @@ let mapSaveSucceeded = false;
 // Busy カバー対象にする。saving(useRevisionedAssetSave) は performSave 中しか立たないため
 const preparingSave = ref(false);
 const saveMap = async (): Promise<boolean> => {
-    if (preparingSave.value || saving.value || saveError.value) return false; // 判定は通常保存と保存してエクスポートで共有
-    mapSaveSucceeded = false;
-    saveOperationError.value = null;
-    // 1. 保存確認ダイアログ（旧実装: t('mapedit.confirm_save')）
-    const confirmResult = await (window as any).dialog.showMessageBox({
-        type: 'info',
-        buttons: ['OK', 'Cancel'],
-        cancelId: 1,
-        message: t('mapedit.confirm_save')
-    });
-    if (confirmResult.response === 1) return false; // キャンセル
-
+    if (documentEditsBlocked.value || preparingSave.value || saving.value || saveError.value) return false; // 判定は通常保存と保存してエクスポートで共有
     preparingSave.value = true;
     try {
+        saveOperationError.value = null;
+        const confirmResult = await (window as any).dialog.showMessageBox({
+            type: 'info',
+            buttons: ['OK', 'Cancel'],
+            cancelId: 1,
+            message: t('mapedit.confirm_save')
+        });
+        if (confirmResult.response === 1) return false;
         return await saveMapAfterConfirm();
     } finally {
         preparingSave.value = false;
@@ -4370,50 +5339,40 @@ const saveMap = async (): Promise<boolean> => {
 };
 
 const saveMapAfterConfirm = async (): Promise<boolean> => {
-    // 2. 保存直前の予約再確認(confirmForSave)。他者予約なら保存中断
-    const slugOk = await slugField.value?.confirmForSave() ?? true;
-    if (!slugOk) {
-        // 予約 conflict は operation 診断で保存中断
-        saveOperationError.value = t('mapedit.error_duplicate_id');
-        return false;
-    }
-
-    // 複製直後は dirty 即保存が可能なため、TIN 計算完了前に保存すると
-    // compiled が失われ store が gcps 素体へ劣化する。未計算なら現在レイヤーの計算を起動し、
-    // 進行中の計算の完了を待ってから tins を収集する。
-    if (tinObject.value == null && (gcps.value?.length ?? 0) >= 3) {
-        await updateTin({ force: true });
-    }
-    await waitForTinComputeIdle();
-
-    // 保存する値を作成（mapDataのコピー）
-    const saveValue = cloneDeep(mapData.value);
-
-    // uid正準の宛先: 既存地図は uid 宛の upsert(改名も同一 uid の slug 付け替え)、
-    // 新規は create。copyFromUid 保存経路は温存(導線は T10 複製で再利用)
-    const sendUid: string | undefined = mapUid.value ?? undefined;
-    // duplicateFrom で複製した場合、copyFromUid に元地図 UID を設定
-    const copyFromUid: string | undefined = copyFromUidSource.value || undefined;
-
-    // 3. tins 収集（旧実装: vueMap.tinObjects.map(tin => tin.getCompiled())）
-    const tins = tinObjects.value.map((tin: any) => {
-        if (!tin || typeof tin === 'string') return tin || 'tooLessGcps';
-        return tin.getCompiled();
+    if (documentEditsBlocked.value) return false;
+    const model = layerTransformState.value;
+    const result = await model.save(async ({ layers, tins: latestTins }) => {
+        // 保存直前の予約再確認も採用と保存を排他するモデルの内側で行う。
+        const slugOk = await slugField.value?.confirmForSave() ?? true;
+        if (!slugOk) {
+            saveOperationError.value = t('mapedit.error_duplicate_id');
+            return false;
+        }
+        const saveValue = cloneDeep(mapData.value);
+        saveValue.strictMode = layers[0].buildOptions.strictMode;
+        saveValue.vertexMode = layers[0].buildOptions.vertexMode;
+        const sendUid: string | undefined = mapUid.value ?? undefined;
+        const copyFromUid: string | undefined = copyFromUidSource.value || undefined;
+        // 永続化するのは意図ではなく実結果。B から C へ降格していれば C の compiled を書く。
+        const tins = latestTins.map((tin) => typeof tin === 'string' ? tin : tin.getCompiled());
+        pendingSave = { saveValue, tins, sendUid, copyFromUid };
+        mapSaveSucceeded = false;
+        try {
+            if (sendUid) await performSave();
+            else await performSave({ expectedRevision: undefined });
+            return mapSaveSucceeded;
+        } catch (error) {
+            console.error('[saveMap]', error);
+            saveOperationError.value = t('mapedit.error_saving');
+            return false;
+        } finally {
+            pendingSave = null;
+        }
     });
-
-    // 4. 送信内容を send クロージャへ渡し、共通保存フロー (useRevisionedAssetSave) を実行。
-    // pendingSave は意図的に clear しない: send/applySuccess は「最後に saveMap が確定した
-    // 送信内容」を参照し続ける必要がある (途中で null に戻すと保存フロー中の参照が壊れる。
-    // AppEdit も clear していないのと対称)
-    pendingSave = { saveValue, tins, sendUid, copyFromUid };
-    if (sendUid) {
-        await performSave(); // expectedRevision は handle.revision
-    } else {
-        // 新規作成・copy 保存は revision チェック対象外
-        // (旧実装: sendUid ? revision.value : undefined)
-        await performSave({ expectedRevision: undefined });
+    if (!result.ok && (result.reason === 'generationChanged' || result.reason === 'buildFailed')) {
+        saveOperationError.value = t('mapedit.error_saving');
     }
-    return mapSaveSucceeded;
+    return result.ok;
 };
 
 /**
@@ -4424,7 +5383,7 @@ const reloadFromStore = async (): Promise<boolean> => {
     if (!mapUid.value) return false;
     try {
         const data = await (window as any).mapedit.request(mapUid.value);
-        if (!data) return false;
+        if (!data || isUnmounted) return false;
         const reloadCompiledTins = extractCompiledTins(data);
         // 開くとき（onMounted）と同じく、配れない配信先は地図の源に渡さない
         const delivery = deliveryForSource(data);
@@ -4437,16 +5396,7 @@ const reloadFromStore = async (): Promise<boolean> => {
         mapID.value = data.mapID;
         setMapDocument(data);
         originalMapData.value = cloneDeep(mapData.value);
-        sub_maps.value = cloneDeep(data.sub_maps || []);
-        currentEditingLayer.value = 0;
-        gcps.value = cloneDeep(data.gcps || []);
-        edges.value = cloneDeep(data.edges || []);
-        homePosition.value = data.homePosition;
-        mercZoom.value = data.mercZoom;
-        strictMode.value = data.strictMode || 'strict';
-        vertexMode.value = data.vertexMode || 'plain';
-        tinObjects.value = Array(1 + sub_maps.value.length).fill(undefined);
-        seedTinObjects(reloadCompiledTins);
+        withoutHistory('W4', () => initializeLayerTransformState(reloadCompiledTins));
         editingID.value = '';
         newGcp.value = undefined;
         newlyAddEdge.value = undefined;
@@ -4476,7 +5426,7 @@ const runMapAction = async (name: string) => {
 };
 
 const discardRestoredDraft = async () => {
-    if (!draftLifecycle.draftRestored.value) return;
+    if (documentEditsBlocked.value || !draftLifecycle.draftRestored.value) return;
     // 新規(未保存)地図の下書き: 破棄=完全削除でセーブポイントが存在しないため、
     // 削除後は編集対象が無くなり一覧へ戻る(hot-exit flush を通すと下書きが
     // 再保存されるため、flush せず直接遷移する。AppEdit と同型)
@@ -4523,32 +5473,43 @@ const viewError = () => {
         errorNumber.value = (errorNumber.value + 1) % kinks.length;
     }
     const errorPoint = kinks[errorNumber.value].geometry.coordinates;
+    const converted = compiledGeoJsonToMercator({
+        type: 'Feature', geometry: { type: 'Point', coordinates: errorPoint }, properties: {},
+    }, tin.yaxisMode, activeLayerCrs.value);
+    if (converted === false) return;
     const view = mercMap.getView();
-    view.setCenter(errorPoint);
+    view.setCenter(converted.geometry.coordinates);
     view.setZoom(17);
 };
 
 // --- サブマップ操作メソッド ---
 const addSubMap = () => {
+    if (documentEditsBlocked.value) return;
     const width = Number(mapData.value.width) || 0;
     const height = Number(mapData.value.height) || 0;
-    sub_maps.value.push({
-        gcps: [],
-        edges: [],
-        priority: sub_maps.value.length + 1,
-        importance: sub_maps.value.length + 1,
-        bounds: [[0, 0], [width, 0], [width, height], [0, height]]
-    });
-    // 旧実装: this.tinObjects.push('') 相当
-    tinObjects.value.push(undefined);
-    // watcher 経由で mapData.value.sub_maps をリアクティブに更新させる
-    currentEditingLayer.value = sub_maps.value.length;
-    normalizeImportance(importanceSortedSubMaps.value);
-    normalizePriority(prioritySortedSubMaps.value);
+    const document = {
+        gcps: [], edges: [], priority: sub_maps.value.length + 1, importance: sub_maps.value.length + 1,
+        bounds: [[0, 0], [width, 0], [width, height], [0, height]],
+    };
+    const candidates = [...sub_maps.value.map(cloneDeep), document];
+    normalizeImportance([...candidates, 0 as any].sort((a, b) => ((a === 0 ? 0 : a.importance) < (b === 0 ? 0 : b.importance) ? 1 : -1)));
+    normalizePriority([...candidates].sort((a, b) => a.priority < b.priority ? 1 : -1));
+    const ranks = candidates.slice(0, -1).map((entry, index) => ({
+        layerId: layerIds.value[index + 1], importance: entry.importance, priority: entry.priority,
+    }));
+    const selected = currentEditingLayer.value;
+    currentEditingLayer.value = sub_maps.value.length + 1;
+    const layerId = layerTransformState.value.addLayer({
+        gcps: [], edges: [], bounds: document.bounds, importance: document.importance, priority: document.priority,
+        buildOptions: { strictMode: strictMode.value, vertexMode: vertexMode.value, supplementPairs: supplementPairsEnabled.value },
+    }, ranks);
+    if (!layerId) currentEditingLayer.value = selected;
 };
 
 const removeSubMap = async () => {
-    if (currentEditingLayer.value === 0) return;
+    if (documentEditsBlocked.value || currentEditingLayer.value === 0) return;
+    const model = layerTransformState.value;
+    const removedId = layerIds.value[currentEditingLayer.value];
     
     // 旧実装 mapedit.js L.1701-1710 に準拠: t('mapedit.confirm_layer_delete') を使用
     const confirmResult = await (window as any).dialog.showMessageBox({
@@ -4557,50 +5518,64 @@ const removeSubMap = async () => {
         cancelId: 1,
         message: t('mapedit.confirm_layer_delete')
     });
-    if (confirmResult.response === 1) return;
+    if (documentEditsBlocked.value || isUnmounted || model !== layerTransformState.value || confirmResult.response === 1) return;
+    const index = layerIds.value.indexOf(removedId) - 1;
+    if (index < 0) return;
 
-    const index = currentEditingLayer.value - 1;
+    const remaining = sub_maps.value.filter((_, subIndex) => subIndex !== index).map(cloneDeep);
+    normalizeImportance([...remaining, 0 as any].sort((a, b) => ((a === 0 ? 0 : a.importance) < (b === 0 ? 0 : b.importance) ? 1 : -1)));
+    normalizePriority([...remaining].sort((a, b) => a.priority < b.priority ? 1 : -1));
+    const remainingIds = layerIds.value.slice(1).filter((id) => id !== removedId);
+    const ranks = remaining.map((entry, subIndex) => ({
+        layerId: remainingIds[subIndex], importance: entry.importance, priority: entry.priority,
+    }));
     currentEditingLayer.value = 0;
-    sub_maps.value.splice(index, 1);
-    // 旧実装: this.tinObjects.splice(index+1, 1) 相当（サブマップはインデックス1以降）
-    tinObjects.value.splice(index + 1, 1);
+    layerTransformState.value.removeLayer(removedId, ranks);
+};
 
-    normalizeImportance(importanceSortedSubMaps.value);
-    normalizePriority(prioritySortedSubMaps.value);
+const syncLayerRanks = (order: any[], key: 'importance' | 'priority') => {
+    const normalized = order.map((entry) => entry === 0 ? 0 : { ...entry });
+    if (key === 'importance') normalizeImportance(normalized);
+    else normalizePriority(normalized);
+    layerTransformState.value.changeLayerRanks(order.flatMap((layer, index) => {
+        if (layer === 0) return [];
+        const layerId = layerIds.value[sub_maps.value.indexOf(layer) + 1];
+        return [{ layerId, [key]: normalized[index][key] }];
+    }));
 };
 
 const upImportance = () => {
-    if (!canUpImportance.value) return;
+    if (documentEditsBlocked.value || !canUpImportance.value) return;
     const arr = [...importanceSortedSubMaps.value];
     const target = currentEditingLayer.value === 0 ? 0 : sub_maps.value[currentEditingLayer.value - 1];
     const index = arr.indexOf(target);
     arr.splice(index - 1, 2, arr[index], arr[index - 1]);
-    normalizeImportance(arr);
+    syncLayerRanks(arr, 'importance');
 };
 
 const downImportance = () => {
-    if (!canDownImportance.value) return;
+    if (documentEditsBlocked.value || !canDownImportance.value) return;
     const arr = [...importanceSortedSubMaps.value];
     const target = currentEditingLayer.value === 0 ? 0 : sub_maps.value[currentEditingLayer.value - 1];
     const index = arr.indexOf(target);
     arr.splice(index, 2, arr[index + 1], arr[index]);
-    normalizeImportance(arr);
+    syncLayerRanks(arr, 'importance');
 };
 
 const upPriority = () => {
-    if (!canUpPriority.value) return;
+    if (documentEditsBlocked.value || !canUpPriority.value) return;
     const arr = [...prioritySortedSubMaps.value];
     const index = arr.indexOf(sub_maps.value[currentEditingLayer.value - 1]);
     arr.splice(index - 1, 2, arr[index], arr[index - 1]);
-    normalizePriority(arr);
+    syncLayerRanks(arr, 'priority');
 };
 
 const downPriority = () => {
-    if (!canDownPriority.value) return;
+    if (documentEditsBlocked.value || !canDownPriority.value) return;
     const arr = [...prioritySortedSubMaps.value];
     const index = arr.indexOf(sub_maps.value[currentEditingLayer.value - 1]);
     arr.splice(index, 2, arr[index + 1], arr[index]);
-    normalizePriority(arr);
+    syncLayerRanks(arr, 'priority');
 };
 // 旧実装 map.js L.460-468: QGIS GeoReferencer のデフォルト設定を適用
 // 休眠パネル専用（削除禁止・あとで再編予定）
@@ -4619,20 +5594,15 @@ const csvQgisSetting = () => {
 // 休眠パネル専用（削除禁止・あとで再編予定）
 // CSV/インポートで GCP を一括設定する
 const updateWholeGcps = (newGcps: any[]) => {
-    if (currentEditingLayer.value === 0) {
-        gcps.value = cloneDeep(newGcps);
-        mapData.value.gcps = newGcps;
-        edges.value = [];
-        mapData.value.edges = [];
-    } else if (sub_maps.value.length > 0) {
-        sub_maps.value[currentEditingLayer.value - 1].gcps = cloneDeep(newGcps);
-        sub_maps.value[currentEditingLayer.value - 1].edges = [];
-    }
+    if (documentEditsBlocked.value) return;
+    const layerId = layerIds.value[currentEditingLayer.value];
+    if (layerId) layerTransformState.value.editLayer(layerId, { gcps: newGcps, edges: [] });
 };
 
 // 旧実装: vueMap.$on('importMap') 相当
 // 有効条件: !dirty && status === 'New'
 const importMap = async () => {
+    if (documentEditsBlocked.value) return;
     // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように。ui-grammar §5.3）
     clearOperationNotice();
     modalShow('mapedit.image_uploading');
@@ -4641,6 +5611,10 @@ const importMap = async () => {
     });
     try {
         const arg = await (window as any).dataupload.showDataSelectDialog();
+        if (isUnmounted || documentEditsBlocked.value) {
+            modalHide();
+            return;
+        }
 
         if (arg.err) {
             if (arg.err === 'Canceled') {
@@ -4684,24 +5658,8 @@ const importMap = async () => {
             mapID.value = histMap.mapID;
             setMapDocument(histMap);
             originalMapData.value = cloneDeep(mapData.value);
-            sub_maps.value = cloneDeep(histMap.sub_maps || []);
-            gcps.value = cloneDeep(histMap.gcps || []);
-            edges.value = cloneDeep(histMap.edges || []);
-            homePosition.value = histMap.homePosition;
-            mercZoom.value = histMap.mercZoom;
-            strictMode.value = histMap.strictMode || 'strict';
-            vertexMode.value = histMap.vertexMode || 'plain';
-            // TIN インスタンスを生成（旧実装: vueMap.tinObjects = tins.map(...)）
-            if (compiledTins && compiledTins.length > 0) {
-                tinObjects.value = compiledTins.map((compiled: any) => {
-                    if (typeof compiled === 'string') return compiled;
-                    const tin = new Tin(TIN_V2_OPTIONS);
-                    tin.setCompiled(compiled);
-                    return tin;
-                });
-            } else {
-                tinObjects.value = Array(1 + sub_maps.value.length).fill(undefined);
-            }
+            await withoutHistoryAsync('W4', () => initializeLayerTransformState(compiledTins));
+            resetHistoryBase();
             // タイル・マーカー反映
             if (histMap.url_) await loadMapTiles();
             gcpsToMarkers();
@@ -4858,6 +5816,8 @@ const mercDefaultSlug = computed(() => `${mapData.value.mapID}-merc`);
 const MERC_SLUG_SUFFIX = '-merc';
 
 async function generateMercTileSet(target: MercGenerationTarget): Promise<void> {
+    // 局所更新で済ませた三角網は、タイルを作る前に清書する（保存と同じく、全部組み直した三角網から作る）
+    await layerTransformState.value.finalizeAll();
     if (!tinObjects.value[0] || typeof tinObjects.value[0] === 'string') return;
     // wmtsEditReady（呼び出し前提）が mainLayerHash の真値を要求するため実質到達しないが、
     // window.wmtsGen.generate() の hash 引数が string 必須のため型を絞る
@@ -4877,6 +5837,7 @@ async function generateMercTileSet(target: MercGenerationTarget): Promise<void> 
             mapData.value.imageExtension || 'jpg',
             mainLayerHash.value,
             target.uid,
+            mapData.value.crs,
         );
         if (arg.err || !arg.tileJson) {
             console.error('[generateMercTileSet]', arg.err);
@@ -5028,6 +5989,12 @@ async function onMercCreateNew(payload: { uid: string; slug: string; title: stri
 // 旧実装: vueMap.$on('uploadCsv') 相当
 // 休眠パネル専用（削除禁止・あとで再編予定）
 const uploadCsv = async () => {
+    if (documentEditsBlocked.value) return;
+    const model = layerTransformState.value;
+    const generation = model.editGeneration.value;
+    const layerId = layerIds.value[currentEditingLayer.value];
+    const stillCurrent = () => !documentEditsBlocked.value && !isUnmounted && model === layerTransformState.value &&
+        generation === model.editGeneration.value && layerId === layerIds.value[currentEditingLayer.value];
     // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように。ui-grammar §5.3）
     clearOperationNotice();
     if (gcps.value.length > 0) {
@@ -5039,11 +6006,15 @@ const uploadCsv = async () => {
         });
         if (confirm.response === 1) return;
     }
+    if (!stillCurrent()) return;
     // 旧実装: window.mapedit.uploadCsv(t('dataio.csv_file'), vueMap.csvUploadUiValue, [layer, bounds, strict, vertex])
     const arg = await (window as any).mapedit.uploadCsv(
         t('dataio.csv_file'),
-        JSON.parse(JSON.stringify(csvUploadUiValue.value))
+        JSON.parse(JSON.stringify(csvUploadUiValue.value)),
+        // 設定とは別の引数で渡す（層の CRS は取り込む値の変換先であって、CSV の設定ではない）
+        cloneDeep(activeLayerCrs.value),
     );
+    if (!stillCurrent()) return;
     if (arg.err) {
         const message = arg.err === 'Canceled'
             ? t('mapedit.imexport_canceled')
@@ -5057,11 +6028,11 @@ const uploadCsv = async () => {
     if (arg.gcps) {
         updateWholeGcps(arg.gcps);
         gcpsToMarkers();
-        updateTin();
     }
 };
 
 const goBack = async () => {
+    if (documentEditsBlocked.value) return;
     await draftLifecycle.flush();
     // 一覧への遷移は navigateBackToList（router.push 一本）に統一する
     // （preview iframe 内の Maplat viewer が joint session history を汚染するため）。
@@ -5157,8 +6128,8 @@ const goBack = async () => {
         <div v-if="mapExportOptionsVisible" class="modal-backdrop show"></div>
         <!-- 保存準備区間(予約再確認・TIN計算待ち)もカバーする -->
         <EditorBusyOverlay
-            :visible="saving || preparingSave || exporting"
-            :label="saving || preparingSave ? t('editor_ui.save_state.saving') : t('editor_ui.busy_exporting')"
+            :visible="saveWriting || saving || preparingSave || exporting || adoptionInProgress"
+            :label="adoptionInProgress ? t('applist.status.processing') : saving || preparingSave || saveWriting ? t('editor_ui.save_state.saving') : t('editor_ui.busy_exporting')"
         />
 
         <EditorActionHeader
@@ -5170,7 +6141,7 @@ const goBack = async () => {
             :can-redo="canRedo"
             :save-disabled="!!saveError || !isDirty"
             :saving="saving"
-            :actions-disabled="exporting"
+            :actions-disabled="exporting || documentEditsBlocked"
             :discard-draft-visible="saveState === 'draft-restored'"
             @back="goBack"
             @update:active-lang="currentLang = $event"
@@ -5527,7 +6498,7 @@ const goBack = async () => {
                                 <div class="row g-2 align-items-end">
                                     <div class="col-md-4">
                                         <label class="small fw-bold mb-0">{{ t("mapedit.map_layer_select") }}</label>
-                                        <select class="form-select form-select-sm" v-model.number="currentEditingLayer">
+                                        <select class="form-select form-select-sm" v-model.number="selectEditingLayer">
                                             <option :value="0">{{ t("mapedit.map_mainlayer") }}</option>
                                             <option v-for="(_, index) in sub_maps" :key="index + 1" :value="index+1">{{ t("mapedit.map_sublayer") }}{{index+1}}</option>
                                         </select>
@@ -5609,25 +6580,88 @@ const goBack = async () => {
                                      </div>
                                  </div>
                              </div>
+
+                             <!-- CRS 推定（J6-T5a）。押下条件は GCP 3 点以上・画像読込済み・通常相・編集中でないこと -->
+                             <div class="row g-2 align-items-center mt-1">
+                                 <div class="col-auto d-flex align-items-center gap-2">
+                                     <button class="btn btn-sm btn-primary" data-testid="map-edit-estimate-crs"
+                                         :disabled="estimateCrsDisabled" @click="onEstimateCrsClick">
+                                         {{ crsPanelEstimating ? t('mapedit.crs_cancel_estimate_button') : t('mapedit.crs_estimate_button') }}
+                                     </button>
+                                     <ContextHelp v-if="gcps.length < 3" data-testid="map-edit-estimate-crs-help"
+                                         :text="t('mapedit.crs_estimate_disabled_help')"
+                                         :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_estimate_button') })" />
+                                 </div>
+                             </div>
                         </div>
                      </div>
                 </div>
 
+                <!-- T4 の構造化診断と採用結果・案内（CRS・y 軸・B→C 切替・自動再計算禁止） -->
+                <DiagnosticFeedback v-if="crsDiagnosticItems.length" scope="operation" :items="crsDiagnosticItems"
+                    data-testid="map-crs-diagnostics" />
+
                 <!-- Maps Container -->
                 <div class="row g-2 flex-grow-1 border-bottom px-2">
-                    <!-- Left: Illustrated Map (Source) -->
+                    <!-- Left: Illustrated Map (Source) / CRS 推定パネル -->
                     <div class="col-6 h-100 position-relative px-1">
-                        <div id="illstMap" class="w-100 h-100"></div>
-                        <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
-                        <div class="map-overlay-tools" data-testid="map-overlay-tools-illst">
-                            <div class="map-overlay-tools__row">
-                                <button class="btn map-tool" data-testid="map-edit-estimate-home" :disabled="gcps.length === 0" @click="estimateHomeFromGcps" :title="t('common.estimate')" :aria-label="t('common.estimate')">
-                                    <i class="bi bi-magic"></i>
-                                </button>
-                                <button class="btn map-tool" data-testid="map-edit-set-home-illst" :disabled="!enableSetHomeIllst" @click="setHomeIllst" :title="t('mapedit.control_set_home')" :aria-label="t('mapedit.control_set_home')">
-                                    <i class="bi bi-house"></i>
-                                </button>
+                        <CrsEstimationPanel
+                            v-if="crsPanelVisible"
+                            ref="crsPanelRef"
+                            :gcps="crsGcpsForEstimate ?? []"
+                            :edges="edges"
+                            :crs="activeLayerCrs"
+                            :vertex-mode="vertexMode"
+                            :strict-mode="strictMode"
+                            :edit-generation="editGeneration"
+                            :layer-index="currentEditingLayer"
+                            :width="crsLayerGeometry.width"
+                            :height="crsLayerGeometry.height"
+                            :bounds="crsLayerGeometry.bounds"
+                            :current-setup="crsCurrentSetup"
+                            :compute-other-layer-modes="crsOtherLayerModes"
+                            :other-layers-mark="crsOtherLayersMark"
+                            :supplement-pairs="supplementPairsEnabled"
+                            @close="closeCrsPanel"
+                            @estimating="crsPanelEstimating = $event"
+                            @adopt="adoptCrsEstimation"
+                            @residuals="onCrsResiduals"
+                            @preview="onCrsPreview"
+                            @pan-residual="onCrsPanResidual"
+                        />
+                        <!-- #illstMap は v-show で保持し、OpenLayers のインスタンスを壊さない -->
+                        <div v-show="!crsPanelVisible" class="w-100 h-100">
+                            <div id="illstMap" class="w-100 h-100"></div>
+                            <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
+                            <div class="map-overlay-tools" data-testid="map-overlay-tools-illst">
+                                <div class="map-overlay-tools__row">
+                                    <button class="btn map-tool" data-testid="map-edit-estimate-home" :disabled="gcps.length === 0" @click="estimateHomeFromGcps" :title="t('common.estimate')" :aria-label="t('common.estimate')">
+                                        <i class="bi bi-magic"></i>
+                                    </button>
+                                    <button class="btn map-tool" data-testid="map-edit-set-home-illst" :disabled="!enableSetHomeIllst" @click="setHomeIllst" :title="t('mapedit.control_set_home')" :aria-label="t('mapedit.control_set_home')">
+                                        <i class="bi bi-house"></i>
+                                    </button>
+                                </div>
                             </div>
+                            <!-- 三角網の表示の凡例（MaplatEditor#321。ui-map-overlay-proposal §5-6: 左下・色の見本と名前） -->
+                            <div v-if="tinLegendVisible" class="map-overlay-legend" data-testid="map-tin-legend-illst">
+                                <div class="map-overlay-legend__title">{{ t("mapedit.tin_legend_title") }}</div>
+                                <div class="map-overlay-legend__item">
+                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--supplement"></span>{{ t("mapedit.tin_supplement_point") }}
+                                </div>
+                                <div class="map-overlay-legend__item">
+                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--auxiliary"></span>{{ t("mapedit.tin_auxiliary_vertex") }}
+                                </div>
+                                <div class="map-overlay-legend__item">
+                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--quadrilateral"></span>{{ t("mapedit.tin_extrapolation_quadrilateral") }}
+                                </div>
+                                <div class="map-overlay-legend__item">
+                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--proportional"></span>{{ t("mapedit.tin_proportional_point") }}
+                                </div>
+                            </div>
+                            <!-- 補完点を指したときの理由（MaplatEditor#321） -->
+                            <div v-if="supplementTip?.side === 'illst'" class="map-overlay-tip" data-testid="map-supplement-tip-illst"
+                                 :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
                         </div>
                     </div>
 
@@ -5645,6 +6679,42 @@ const goBack = async () => {
                                 </button>
                             </div>
                         </div>
+                        <!-- 三角網の表示の凡例（MaplatEditor#321） -->
+                        <div v-if="tinLegendVisible" class="map-overlay-legend" data-testid="map-tin-legend-merc">
+                            <div class="map-overlay-legend__title">{{ t("mapedit.tin_legend_title") }}</div>
+                            <div class="map-overlay-legend__item">
+                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--supplement"></span>{{ t("mapedit.tin_supplement_point") }}
+                            </div>
+                            <div class="map-overlay-legend__item">
+                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--auxiliary"></span>{{ t("mapedit.tin_auxiliary_vertex") }}
+                            </div>
+                            <div class="map-overlay-legend__item">
+                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--quadrilateral"></span>{{ t("mapedit.tin_extrapolation_quadrilateral") }}
+                            </div>
+                            <div class="map-overlay-legend__item">
+                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--proportional"></span>{{ t("mapedit.tin_proportional_point") }}
+                            </div>
+                        </div>
+                        <!-- 補完点を指したときの理由（MaplatEditor#321） -->
+                        <div v-if="supplementTip?.side === 'merc'" class="map-overlay-tip" data-testid="map-supplement-tip-merc"
+                             :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
+                    </div>
+                </div>
+
+                <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ -->
+                <div v-if="supplementPoints.length" class="bg-white border-top p-2" data-testid="map-supplement-list">
+                    <div class="container-fluid">
+                        <div class="small fw-bold mb-1">{{ t("mapedit.tin_supplement_list_title") }}</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <div v-for="view in supplementPoints" :key="view.key"
+                                 class="d-flex align-items-center gap-2 border rounded px-2 py-1 small">
+                                <span data-testid="map-supplement-info">{{ supplementPointDescription(view) }}</span>
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-supplement-promote"
+                                        :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
+                                    {{ t("mapedit.tin_supplement_promote") }}
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -5658,11 +6728,11 @@ const goBack = async () => {
                                     <span class="fw-bold mb-1">{{ t("mapedit.map_outline") }}</span>
                                     <div>
                                         <div class="form-check form-check-inline m-0 me-2">
-                                            <input class="form-check-input" type="radio" name="outlineMode" id="outlinePlain" value="plain" v-model="vertexMode">
+                                            <input class="form-check-input" type="radio" name="outlineMode" id="outlinePlain" value="plain" :checked="vertexMode === 'plain'" @click="selectTinBuildOption('vertexMode', 'plain', $event)">
                                             <label class="form-check-label" for="outlinePlain">{{ t("mapedit.map_outline_plain") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="outlineMode" id="outlineBirdeye" value="birdeye" v-model="vertexMode">
+                                            <input class="form-check-input" type="radio" name="outlineMode" id="outlineBirdeye" value="birdeye" :checked="vertexMode === 'birdeye'" @click="selectTinBuildOption('vertexMode', 'birdeye', $event)">
                                             <label class="form-check-label" for="outlineBirdeye">{{ t("mapedit.map_outline_birdeye") }}</label>
                                         </div>
                                     </div>
@@ -5675,25 +6745,48 @@ const goBack = async () => {
                                     <span class="fw-bold mb-1">{{ t("mapedit.map_error") }}</span>
                                     <div>
                                         <div class="form-check form-check-inline m-0 me-2">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" v-model="strictMode">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
                                             <label class="form-check-label" for="errStrict">{{ t("mapedit.map_error_valid") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" v-model="strictMode">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
                                             <label class="form-check-label" for="errAuto">{{ t("mapedit.map_error_auto") }}</label>
                                         </div>
                                     </div>
                                  </div>
                              </div>
 
-                             <!-- Column 3: Error Status (footer 素表示から DF section バナーへ。
+                             <!-- Column 3: 地図全体の項目。視点の変換モード（MaplatEditor#335。map JSON 最上位の
+                                  viewpointMode。推定を経ない地図でも選べる）と、補完点の地図ごとの切り替え
+                                  （MaplatEditor#321。map JSON 最上位の supplementPairs: false。全層に同じ値） -->
+                             <div class="col-md-2">
+                                 <div class="d-flex flex-column mb-1">
+                                     <span class="d-flex align-items-center gap-1 mb-1">
+                                         <label class="fw-bold" for="viewpointModeSelect">{{ t("mapedit.viewpoint_mode_label") }}</label>
+                                         <ContextHelp :text="t('mapedit.viewpoint_mode_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.viewpoint_mode_label') })" />
+                                     </span>
+                                     <select class="form-select form-select-sm" id="viewpointModeSelect" data-testid="map-viewpoint-mode"
+                                             :value="viewpointModeSelected" :disabled="documentEditsBlocked" @change="selectViewpointMode($event)">
+                                         <option value="grid">{{ t("mapedit.viewpoint_mode_grid") }}</option>
+                                         <option value="constant">{{ t("mapedit.viewpoint_mode_constant") }}</option>
+                                     </select>
+                                 </div>
+                                 <div class="form-check form-check-inline m-0">
+                                     <input class="form-check-input" type="checkbox" id="supplementPairsToggle" data-testid="map-supplement-toggle"
+                                            :checked="supplementPairsEnabled" :disabled="documentEditsBlocked"
+                                            @change="selectSupplementPairs(($event.target as HTMLInputElement).checked, $event)">
+                                     <label class="form-check-label" for="supplementPairsToggle">{{ t("mapedit.tin_supplement_toggle") }}</label>
+                                 </div>
+                             </div>
+
+                             <!-- Column 4: Error Status (footer 素表示から DF section バナーへ。
                                   「エラーなし」(strict) は非表示) -->
-                             <div class="col-md-3">
+                             <div class="col-md-2">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
                              </div>
 
-                             <!-- Column 4: View Error Button -->
-                             <div class="col-md-3 text-end">
+                             <!-- Column 5: View Error Button -->
+                             <div class="col-md-2 text-end">
                                  <button class="btn btn-sm btn-outline-danger" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>

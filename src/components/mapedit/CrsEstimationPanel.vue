@@ -1,0 +1,853 @@
+<template>
+  <div class="crs-estimation-panel d-flex flex-column h-100 bg-white" data-testid="crs-estimation-panel">
+    <div class="d-flex align-items-center gap-2 p-2 border-bottom">
+      <strong class="me-auto">{{ t('mapedit.crs_panel_heading') }}</strong>
+      <button
+        type="button"
+        class="btn-close"
+        data-testid="crs-panel-close"
+        :aria-label="t('common.close')"
+        @click="emit('close')"
+      ></button>
+    </div>
+
+    <div class="flex-grow-1 overflow-auto p-2 d-flex flex-column gap-2">
+      <div class="d-flex align-items-center gap-2">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary"
+          data-testid="crs-reestimate-button"
+          :disabled="estimating"
+          @click="runEstimate()"
+        >
+          {{ t('mapedit.crs_reestimate_button') }}
+        </button>
+        <label class="small d-flex align-items-center gap-1">
+          <input
+            v-model="onshoreOnly"
+            type="checkbox"
+            class="form-check-input"
+            data-testid="crs-onshore-only"
+          />
+          {{ t('mapedit.crs_onshore_only') }}
+        </label>
+        <ContextHelp
+          :text="t('mapedit.crs_onshore_only_help')"
+          :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_onshore_only') })"
+        />
+      </div>
+
+      <!-- 推定の警告・失敗は DiagnosticFeedback（文言の t() は script 側の計算に置く） -->
+      <DiagnosticFeedback
+        v-if="warningItems.length"
+        scope="section"
+        :items="warningItems"
+        data-testid="crs-panel-warnings"
+      />
+      <DiagnosticFeedback
+        v-if="failureItems.length"
+        scope="operation"
+        :items="failureItems"
+        data-testid="crs-panel-failure"
+      />
+
+      <template v-if="summary">
+        <div class="small d-flex flex-wrap gap-2" data-testid="crs-panel-pipeline">
+          <span>{{ t('mapedit.crs_pipeline_summary', {
+            candidates: summary.candidateCount,
+            transformable: summary.transformableCount,
+            fitted: summary.fittedCount,
+          }) }}</span>
+          <span>{{ t('mapedit.crs_result_crs', { crs: summary.crsLabel }) }}</span>
+          <span v-if="summary.unitName">{{ t('mapedit.crs_result_unit', { unit: summary.unitName }) }}</span>
+          <span>{{ summary.yScaleSign === -1 ? t('mapedit.crs_result_yaxis_down') : t('mapedit.crs_result_yaxis_up') }}</span>
+          <span>{{ t('mapedit.crs_result_current_setup', { setup: t(summary.currentSetupKey) }) }}</span>
+        </div>
+
+        <div data-testid="crs-panel-comparison">
+          <span class="small fw-bold me-2">{{ t('mapedit.crs_compare_heading') }}</span>
+          <span class="small">{{ comparisonMessage }}</span>
+        </div>
+
+        <div>
+          <div class="small fw-bold">{{ t('mapedit.crs_candidates_heading') }}</div>
+          <div v-if="comparedNotice" class="small d-flex flex-wrap gap-2" data-testid="crs-panel-compared-candidate">
+            <span>{{ t('mapedit.crs_best_candidate', { crs: comparedNotice.bestCrs }) }}</span>
+            <span class="fw-bold">{{ t('mapedit.crs_compared_candidate', { crs: comparedNotice.comparedCrs }) }}</span>
+          </div>
+          <table class="table table-sm small" data-testid="crs-panel-candidates">
+            <thead>
+              <tr>
+                <th>{{ t('mapedit.crs_col_rank') }}</th>
+                <th>{{ t('mapedit.crs_col_id') }}</th>
+                <th>{{ t('mapedit.crs_col_name') }}</th>
+                <th>
+                  {{ t('mapedit.crs_col_score') }}
+                  <ContextHelp
+                    :text="t('mapedit.crs_col_score_help')"
+                    :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_score') })"
+                  />
+                </th>
+                <th>
+                  {{ t('mapedit.crs_col_rms') }}
+                  <ContextHelp
+                    :text="t('mapedit.crs_col_rms_help')"
+                    :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_rms') })"
+                  />
+                </th>
+                <th>
+                  {{ t('mapedit.crs_col_diff') }}
+                  <ContextHelp
+                    :text="t('mapedit.crs_col_diff_help')"
+                    :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_diff') })"
+                  />
+                </th>
+                <th>{{ t('mapedit.crs_col_unit') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in candidateTable"
+                :key="row.id"
+                :data-testid="`crs-panel-candidate-row-${row.id}`"
+                :class="{ 'table-primary': row.id === selectedId }"
+                role="button"
+                @click="selectCandidate(row.id)"
+              >
+                <td>{{ row.rank }}</td>
+                <td>{{ row.id }}</td>
+                <td>{{ row.name }}</td>
+                <td>{{ row.score === null ? '—' : row.score.toFixed(6) }}</td>
+                <td>{{ row.rmsMeters.toFixed(2) }}</td>
+                <td>{{ row.diff3857Percent === null ? '—' : `${row.diff3857Percent.toFixed(1)}%` }}</td>
+                <td>{{ row.unitName }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 推奨（§4.8「推奨のまま採用」は比較切替なしでも押せる） -->
+        <div class="d-flex flex-column gap-2" data-testid="crs-panel-recommendation">
+          <div v-if="!stale" class="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-testid="crs-adopt-recommended"
+              :disabled="!recommendedPlan"
+              @click="recommendedPlan && emit('adopt', recommendedPlan.selection)"
+            >
+              {{ t('mapedit.crs_adopt_recommended_button') }}
+            </button>
+            <ContextHelp
+              v-if="recommendedPlan && recommendedPlan.borderlineSetupLabelKey"
+              :text="t('mapedit.crs_adopt_recommended_borderline_note', { setup: t(recommendedPlan.borderlineSetupLabelKey) })"
+              :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_adopt_recommended_button') })"
+            />
+            <ContextHelp
+              v-if="!recommendedPlan && recommendedDisabledReason"
+              :text="recommendedDisabledHelp"
+              :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_recommended_button') })"
+            />
+            <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
+              {{ t('mapedit.crs_adopt_recommended_target', {
+                crs: recommendedTarget.crsLabel,
+                setup: t(recommendedTarget.setupLabelKey),
+              }) }}
+            </span>
+          </div>
+
+          <div v-if="recommendedRecommendationText" class="small" data-testid="crs-recommended-viewpoint-recommendation">
+            <div>{{ recommendedRecommendationText.headline }}</div>
+            <div v-if="recommendedRecommendationText.note">{{ recommendedRecommendationText.note }}</div>
+            <div v-if="!recommendedRecommendationText.calculating" class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
+          </div>
+
+          <DiagnosticFeedback
+            v-if="advice && advice.reason === 'unavailable'"
+            scope="section"
+            :items="setupUnavailableItems"
+            data-testid="crs-panel-setup-unavailable"
+          />
+
+          <div class="d-flex flex-wrap gap-2">
+            <button
+              v-for="card in setupCards"
+              :key="card.key"
+              type="button"
+              class="btn"
+              :class="selectedSetup === card.key ? 'btn-primary' : 'btn-outline-secondary'"
+              :data-testid="`crs-setup-card-${card.key}`"
+              :disabled="card.disabled"
+              @click="chooseSetup(card.key)"
+            >
+              {{ t(setupLabelKey(card.key)) }}
+              <span v-if="card.recommended" class="badge text-bg-success" data-testid="crs-setup-recommended">
+                {{ t('mapedit.crs_setup_recommended_badge') }}
+              </span>
+            </button>
+          </div>
+          <ContextHelp
+            v-if="advice && advice.reason === 'borderline' && advice.score !== null"
+            :text="t('mapedit.crs_setup_borderline_note', { score: advice.score.toFixed(6) })"
+            :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_setup_borderline_note') })"
+          />
+          <ContextHelp
+            v-if="advice && advice.reason === 'birdeye'"
+            :text="birdeyeHelp"
+            :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_setup_recommended_badge') })"
+          />
+
+          <div class="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-testid="crs-adopt-button"
+              :disabled="adoptDisabled || !manual"
+              @click="manual && emit('adopt', manual)"
+            >
+              {{ t('mapedit.crs_adopt_button') }}
+            </button>
+            <ContextHelp
+              v-if="adoptDisabledReasonKey"
+              :text="t(adoptDisabledReasonKey)"
+              :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })"
+            />
+          </div>
+          <div v-if="manualRecommendationText" class="small" data-testid="crs-manual-viewpoint-recommendation">
+            <div>{{ manualRecommendationText.headline }}</div>
+            <div v-if="manualRecommendationText.note">{{ manualRecommendationText.note }}</div>
+            <div v-if="!manualRecommendationText.calculating" class="text-muted">{{ t('mapedit.crs_viewpoint_recommend_overwrite') }}</div>
+          </div>
+        </div>
+      </template>
+
+      <!-- 見た目の比較（ベクタ＋ワープ済みラスター重ね合わせ） -->
+      <div class="d-flex flex-column gap-2" data-testid="crs-panel-preview">
+        <div class="small fw-bold">{{ t('mapedit.crs_preview_heading') }}</div>
+        <div class="btn-group btn-group-sm" role="group">
+          <button
+            v-for="mode in previewModes"
+            :key="mode"
+            type="button"
+            class="btn"
+            :class="previewMode === mode ? 'btn-primary' : 'btn-outline-secondary'"
+            :data-testid="`crs-preview-mode-${mode}`"
+            @click="previewMode = mode"
+          >
+            {{ t(previewModeLabelKey(mode)) }}
+          </button>
+        </div>
+        <label class="small d-flex align-items-center gap-2">
+          {{ t('mapedit.crs_preview_opacity') }}
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            :value="Math.round(previewOpacity * 100)"
+            data-testid="crs-preview-opacity"
+            @input="onOpacityInput"
+          />
+        </label>
+        <DiagnosticFeedback
+          v-if="previewFallbackNotice"
+          scope="section"
+          :items="previewFallbackItems"
+          data-testid="crs-panel-preview-fallback"
+        />
+      </div>
+
+      <!-- 残差（矢印・表） -->
+      <div class="d-flex flex-column gap-2" data-testid="crs-panel-residuals">
+        <div class="d-flex align-items-center gap-2">
+          <span class="small fw-bold me-auto">
+            {{ t('mapedit.crs_residuals_heading') }}
+            <ContextHelp
+              :text="t('mapedit.crs_residuals_help')"
+              :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_residuals_heading') })"
+            />
+          </span>
+          <label class="small d-flex align-items-center gap-1">
+            {{ t('mapedit.crs_residual_scale') }}
+            <select v-model="residualScale" class="form-select form-select-sm w-auto" data-testid="crs-residual-scale">
+              <option value="1x">{{ t('mapedit.crs_residual_scale_1x') }}</option>
+              <option value="5x">{{ t('mapedit.crs_residual_scale_5x') }}</option>
+              <option value="auto">{{ t('mapedit.crs_residual_scale_auto') }}</option>
+            </select>
+          </label>
+          <ContextHelp
+            :text="t('mapedit.crs_residual_scale_help')"
+            :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_residual_scale') })"
+          />
+        </div>
+        <table class="table table-sm small" data-testid="crs-panel-residual-table">
+          <thead>
+            <tr>
+              <th>{{ t('mapedit.crs_residual_table_gcp') }}</th>
+              <th>{{ t('mapedit.crs_residual_table_distance') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in residualTable"
+              :key="row.index"
+              :data-testid="`crs-panel-residual-row-${row.index}`"
+              role="button"
+              @click="emit('pan-residual', row.measuredMerc)"
+            >
+              <td>{{ row.index }}</td>
+              <td>{{ row.distanceMeters.toFixed(1) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { useTranslation } from 'i18next-vue';
+import type { Compiled, CrsObject, EdgeSet, WorldFile } from '@maplat/transform';
+import type { CrsPreviewEventPayload, CrsRasterPreviewSpec } from '../../utils/crsRasterOverlay';
+import type { GcpPair } from '@c4h/teiresias';
+import ContextHelp from '../editor-ui/ContextHelp.vue';
+import DiagnosticFeedback from '../editor-ui/DiagnosticFeedback.vue';
+import type { DiagnosticItem } from '../editor-ui/editorUiTypes';
+import type { CrsAdoptionSelection } from '../../utils/crsAdoption';
+import type { CrsEstimationAPI, CrsEstimationResponse, SelectedCrsCandidate } from '../../types/crsEstimation';
+import { editorComputeBackend } from '../../services/editorComputeBackend';
+import type { ViewpointMode } from '../../utils/viewpointMode';
+import {
+  panelViewpointRecommendation, viewpointRecommendationView, type ViewpointRecommendation,
+} from '../../utils/viewpointRecommendation';
+import {
+  buildPreviewTin, createKeyMemo, createLatestGuard, otherLayersMarkKey, recommendationForPreviewTin, recommendationKey,
+  trimRecommendationCache,
+  viewpointRecommendationForCandidate, type PreviewLayerContext,
+} from '../../utils/crsPreviewTin';
+import {
+  adoptRecommendedPlan,
+  base3857CandidateId,
+  buildPipelineSummary,
+  candidateRows,
+  compare3857,
+  comparedCandidateNotice,
+  estimationResultFor,
+  isEstimationStale,
+  manualSelection,
+  previewCornerPolygonMercator,
+  previewMeshMercator,
+  recommendedAdoptionTarget,
+  residualRows,
+  resolveBase3857Selected,
+  setupAdvice,
+  setupLabelKey,
+  usableEstimation,
+  warningMessageKeys,
+  type AdoptRecommendedDisabledReason,
+  type AdoptRecommendedVerdict,
+  type PreviewMode,
+  type ResidualRow,
+  type ResidualScaleMode,
+  type TransformSetupKey,
+} from '../../utils/crsEstimationPanel';
+
+const props = defineProps<{
+  gcps: GcpPair[];
+  edges: EdgeSet[];
+  crs?: CrsObject;
+  vertexMode: 'plain' | 'birdeye';
+  strictMode: 'strict' | 'auto' | 'loose';
+  editGeneration: number;
+  layerIndex: number;
+  width: number;
+  height: number;
+  bounds?: number[][];
+  currentSetup: string;
+  /** ほかの層の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。推奨を計算するときだけ呼ぶ。MaplatEditor#335） */
+  computeOtherLayerModes: () => ViewpointMode[];
+  /** ほかの層の「推奨に使ってよい三角網」の並び。清書・三角網の完成で変わる（編集の世代は進まない）。MaplatEditor#335 */
+  otherLayersMark: readonly unknown[];
+  /** 補完点の地図ごとの切り替え（採用の側の層の buildOptions.supplementPairs と同じ値） */
+  supplementPairs: boolean;
+}>();
+
+const emit = defineEmits<{
+  close: [];
+  estimating: [boolean];
+  adopt: [CrsAdoptionSelection];
+  residuals: [payload: { rows: ResidualRow[]; scaleMode: ResidualScaleMode }];
+  preview: [payload: CrsPreviewEventPayload];
+  'pan-residual': [merc: number[]];
+}>();
+
+const { t } = useTranslation();
+const crsApi: CrsEstimationAPI | undefined = typeof window !== 'undefined' ? window.crs : undefined;
+
+const estimating = ref(false);
+/** 推定セッション単位（`runEstimate` / `cancelEstimate` で更新）。古い応答の棄却に使う。 */
+const estimateSessionToken = ref(0);
+/** `estimating` / `emit('estimating', …)` の解放判定用。進行中操作の解放が新操作を巻き込まない。 */
+const uiBusyToken = ref(0);
+/** 進行中のワーカーリクエスト。次を始める前に cancel して `active` の終了を待つ。 */
+let inFlightRequest: Promise<unknown> | null = null;
+/** 推定開始時点の GCP（推定後に編集されても、同じ推定の残差・再推定と混ぜない）。 */
+const estimatedGcps = ref<GcpPair[] | null>(null);
+const estimatedOnshoreOnly = ref<boolean | null>(null);
+const response = ref<CrsEstimationResponse | null>(null);
+const resultGeneration = ref<number | null>(null);
+const onshoreOnly = ref(true);
+const selectedCandidate = ref<SelectedCrsCandidate | null>(null);
+const candidateCache = new Map<string, SelectedCrsCandidate>();
+const base3857Selected = ref<SelectedCrsCandidate | null>(null);
+const previewMode = ref<PreviewMode>('original');
+const previewOpacity = ref(0.7);
+const previewFallbackNotice = ref(false);
+const residualScale = ref<ResidualScaleMode>('1x');
+const selectedSetup = ref<TransformSetupKey>('A');
+const previewModes: PreviewMode[] = ['original', 'A', 'B', 'C'];
+
+const usable = computed(() => usableEstimation(response.value));
+const summary = computed(() => (usable.value ? buildPipelineSummary(usable.value, props.currentSetup) : null));
+const failureItems = computed<DiagnosticItem[]>(() => {
+  if (!response.value || response.value.status !== 'failed') return [];
+  return [{ key: 'crs-failed', severity: 'danger', message: failureMessage.value }];
+});
+const failureMessage = computed(() => t('mapedit.crs_estimate_failed'));
+const warningItems = computed<DiagnosticItem[]>(() => {
+  if (!usable.value) return [];
+  return warningMessageKeys(usable.value, props.gcps.length)
+    .map((key) => ({ key, severity: 'warning' as const, message: t(key) }));
+});
+const setupUnavailableItems = computed<DiagnosticItem[]>(() => [
+  { key: 'crs-setup-unavailable', severity: 'warning', message: t('mapedit.crs_setup_unavailable') },
+]);
+const previewFallbackItems = computed<DiagnosticItem[]>(() => [
+  { key: 'crs-preview-fallback', severity: 'warning', message: t('mapedit.crs_preview_fallback_notice') },
+]);
+const birdeyeHelp = computed(() => t('mapedit.crs_birdeye_note'));
+const comparisonMessage = computed(() => {
+  if (!usable.value) return t('mapedit.crs_compare_unavailable');
+  const best = usable.value.selected!;
+  const state = compare3857(usable.value.base3857Score, best);
+  if (state.kind === 'switch') {
+    return t('mapedit.crs_switch_recommended', { crs: state.crsLabel, percent: state.percent.toFixed(1) });
+  }
+  if (state.kind === 'keep') {
+    return t('mapedit.crs_keep_3857_recommended', { percent: state.percent.toFixed(1) });
+  }
+  return t('mapedit.crs_compare_unavailable');
+});
+const candidateTable = computed(() => (usable.value
+  ? candidateRows(usable.value.ranked, usable.value.base3857Score)
+  : []));
+const selectedId = computed(() => selectedCandidate.value?.id ?? usable.value?.selected?.id ?? null);
+
+const advice = computed(() => {
+  const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
+  if (!candidate) return null;
+  return setupAdvice(estimationResultFor(candidate), props.vertexMode);
+});
+const setupCards = computed(() => advice.value?.cards ?? []);
+const stale = computed(() => isEstimationStale(resultGeneration.value, props.editGeneration));
+
+const manual = computed<CrsAdoptionSelection | null>(() => {
+  const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
+  return candidate ? manualSelection(candidate, selectedSetup.value) : null;
+});
+const adoptDisabled = computed(() => {
+  if (!manual.value) return true;
+  if (!manual.value.selected.coreCompatible) return true;
+  return advice.value?.cards.find((card) => card.key === selectedSetup.value)?.disabled ?? false;
+});
+const adoptDisabledReasonKey = computed(() => {
+  if (manual.value && !manual.value.selected.coreCompatible) return 'mapedit.crs_core_incompatible';
+  return null;
+});
+
+// 「推奨のまま採用」の判定は 1 つにまとめ、plan と disabled が同じ base3857Selected の
+// フォールバック（全体推定の selected が 3857 のときはそれ）を参照する。
+const recommendedVerdict = computed<AdoptRecommendedVerdict | null>(() => {
+  if (stale.value || !usable.value) return null;
+  return adoptRecommendedPlan({
+    response: response.value,
+    base3857Selected: resolveBase3857Selected(usable.value, base3857Selected.value),
+    vertexMode: props.vertexMode,
+  });
+});
+const recommendedPlan = computed(() => recommendedVerdict.value?.plan ?? null);
+const recommendedTarget = computed(() => (recommendedPlan.value
+  ? recommendedAdoptionTarget(recommendedPlan.value)
+  : null));
+// 視点の変換モードの推奨（MaplatEditor#335・設計書 §5.3）。採用ボタンの対象（選んだ候補×形、推奨のまま採用の選択）ごとに、
+// 見た目の比較の切り替えとは別に求める。2 つの対象が同じなら、計算も表示も 1 つ。
+// 覚えるのはこの層の推奨（null は三角網を作れなかった）だけ。ほかの層の推奨は、印（otherLayersMark）と世代が変わったときだけ求め直す
+const recommendationCache = reactive(new Map<string, ViewpointRecommendation | null>());
+const recommendationPending = reactive(new Set<string>());
+/** 推定の結果を反映するたびに進める。同じ候補 id でも中身が違う前の推定の推奨を、鍵から外す */
+const responseEpoch = ref(0);
+const othersMemo = createKeyMemo<ViewpointMode[]>();
+function otherModes(): ViewpointMode[] {
+  return othersMemo.get(`${props.editGeneration}|${otherLayersMarkKey(props.otherLayersMark)}`, props.computeOtherLayerModes);
+}
+
+function previewContext(): PreviewLayerContext {
+  return {
+    layerIndex: props.layerIndex, width: props.width, height: props.height, bounds: props.bounds,
+    edges: props.edges, crs: props.crs, strictMode: props.strictMode, vertexMode: props.vertexMode,
+    supplementPairs: props.supplementPairs,
+  };
+}
+function recommendationKeyFor(candidate: SelectedCrsCandidate, setup: TransformSetupKey): string {
+  return recommendationKey(candidate, setup, {
+    editGeneration: props.editGeneration, strictMode: props.strictMode, vertexMode: props.vertexMode,
+    supplementPairs: props.supplementPairs, layerIndex: props.layerIndex, edges: props.edges,
+    estimateSession: responseEpoch.value,
+  });
+}
+function storeRecommendation(key: string, own: ViewpointRecommendation | undefined) {
+  // 結果が古い間・推定中は、覚え書きに書かない（推定のやり直しの前の結果を新しい鍵に入れない）
+  if (stale.value || estimating.value) return;
+  recommendationCache.set(key, own ?? null);
+  trimRecommendationCache(recommendationCache, new Set(recommendationTargets.value.map(
+    (target) => recommendationKeyFor(target.candidate, target.setup))), 32);
+}
+async function ensureRecommendation(candidate: SelectedCrsCandidate, setup: TransformSetupKey) {
+  const key = recommendationKeyFor(candidate, setup);
+  if (recommendationCache.has(key) || recommendationPending.has(key)) return;
+  recommendationPending.add(key);
+  try {
+    storeRecommendation(key, await viewpointRecommendationForCandidate(
+      setup, candidate, previewContext(), (request, isCurrent) => editorComputeBackend.updateTin(request, isCurrent)));
+  } catch {
+    storeRecommendation(key, undefined);
+  } finally {
+    recommendationPending.delete(key);
+  }
+}
+const recommendationTargets = computed(() => {
+  if (stale.value) return [];
+  const targets: { candidate: SelectedCrsCandidate; setup: TransformSetupKey }[] = [];
+  if (manual.value && !adoptDisabled.value) targets.push({ candidate: manual.value.selected, setup: manual.value.setup });
+  const plan = recommendedPlan.value;
+  if (plan) targets.push({ candidate: plan.selection.selected, setup: plan.selection.setup });
+  return targets;
+});
+watch([recommendationTargets, estimating, () => props.editGeneration, () => props.strictMode, () => props.vertexMode,
+  () => props.supplementPairs, () => props.edges],
+  () => {
+    if (estimating.value) return;
+    for (const target of recommendationTargets.value) void ensureRecommendation(target.candidate, target.setup);
+  },
+  { immediate: true, deep: true });
+
+function recommendationTextFor(target: { candidate: SelectedCrsCandidate; setup: TransformSetupKey } | null) {
+  if (!target || stale.value || estimating.value) return null;
+  const key = recommendationKeyFor(target.candidate, target.setup);
+  if (!recommendationCache.has(key)) {
+    return recommendationPending.has(key)
+      ? { headline: t('mapedit.crs_viewpoint_recommend_calculating'), note: null, calculating: true }
+      : null;
+  }
+  const rec = panelViewpointRecommendation(recommendationCache.get(key) ?? undefined, otherModes());
+  if (!rec) return null;
+  const view = viewpointRecommendationView(rec);
+  const names = { mode: t(view.modeKey), constantMode: t('mapedit.viewpoint_mode_constant'), gridMode: t('mapedit.viewpoint_mode_grid') };
+  return {
+    headline: view.detail
+      ? t('mapedit.crs_viewpoint_recommend', { ...names, ...view.detail })
+      : t('mapedit.crs_viewpoint_recommend_no_stats', names),
+    note: view.noteKey ? t(view.noteKey, names) : null,
+    calculating: false,
+  };
+}
+const sameRecommendationTarget = computed(() => {
+  const plan = recommendedPlan.value;
+  return !!plan && !!manual.value && plan.selection.setup === manual.value.setup
+    && plan.selection.selected.id === manual.value.selected.id;
+});
+const recommendedRecommendationText = computed(() => recommendationTextFor(
+  recommendedPlan.value ? { candidate: recommendedPlan.value.selection.selected, setup: recommendedPlan.value.selection.setup } : null));
+const manualRecommendationText = computed(() => (sameRecommendationTarget.value || !manual.value || adoptDisabled.value
+  ? null
+  : recommendationTextFor({ candidate: manual.value.selected, setup: manual.value.setup })));
+
+const comparedNotice = computed(() => (usable.value
+  ? comparedCandidateNotice(usable.value.selected, selectedCandidate.value)
+  : null));
+const recommendedDisabledReason = computed<AdoptRecommendedDisabledReason | null>(
+  () => recommendedVerdict.value?.disabled ?? null);
+const recommendedDisabledHelp = computed(() => {
+  switch (recommendedDisabledReason.value) {
+    case 'no-base-score': return t('mapedit.crs_compare_unavailable');
+    case 'core-incompatible': return t('mapedit.crs_core_incompatible');
+    case 'unavailable': return t('mapedit.crs_setup_unavailable');
+    default: return t('mapedit.crs_estimate_failed');
+  }
+});
+
+const residualTable = computed<ResidualRow[]>(() => {
+  const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
+  if (!candidate) return [];
+  // 同一推定の gcpsNew（画素・実測の組）だけで残差を出す（推定後に編集した GCP と混ぜない）
+  return residualRows(candidate, candidate.gcpsNew);
+});
+
+function previewModeLabelKey(mode: PreviewMode): string {
+  if (mode === 'original') return 'mapedit.crs_compare_original';
+  return setupLabelKey(mode);
+}
+
+function onOpacityInput(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value);
+  if (Number.isFinite(value)) previewOpacity.value = value / 100;
+}
+
+function beginBusy(): number {
+  uiBusyToken.value += 1;
+  estimating.value = true;
+  emit('estimating', true);
+  return uiBusyToken.value;
+}
+
+function endBusy(token: number) {
+  if (token !== uiBusyToken.value) return;
+  estimating.value = false;
+  emit('estimating', false);
+}
+
+function trackRequest<T>(request: Promise<T>): Promise<T> {
+  inFlightRequest = request;
+  const clear = () => { if (inFlightRequest === request) inFlightRequest = null; };
+  request.then(clear, clear);
+  return request;
+}
+
+/** 進行中リクエストがあれば cancel し、ワーカーの `active` 終了（応答の到着）を待ってから次を始める。 */
+async function settleInFlight() {
+  if (!inFlightRequest) return;
+  await crsApi?.cancel();
+  await inFlightRequest.catch(() => {});
+}
+
+async function runEstimate() {
+  if (!crsApi) return;
+  await settleInFlight();
+  estimateSessionToken.value += 1;
+  const session = estimateSessionToken.value;
+  const busy = beginBusy();
+  // 推定開始時点の入力を凍結する（推定後の GCP 編集を同じ推定の残差・再推定に混ぜない）
+  const gcpsSnapshot = structuredClone(props.gcps);
+  const onshoreSnapshot = onshoreOnly.value;
+  estimatedGcps.value = gcpsSnapshot;
+  estimatedOnshoreOnly.value = onshoreSnapshot;
+  try {
+    const result = await trackRequest(crsApi.estimate({ gcps: gcpsSnapshot, onshoreOnly: onshoreSnapshot }));
+    if (session !== estimateSessionToken.value || result.status === 'canceled') return;
+    applyResponse(result);
+    const usableResult = usableEstimation(result);
+    if (usableResult && base3857CandidateId(usableResult)) {
+      // 同じ推定セッション内で直列に済ませる（`watch` からの別発火と競合させない）
+      await ensureBase3857Selected(session);
+    }
+  } finally {
+    endBusy(busy);
+  }
+}
+
+async function cancelEstimate() {
+  if (!crsApi || !estimating.value) return;
+  estimateSessionToken.value += 1;
+  uiBusyToken.value += 1;
+  estimating.value = false;
+  emit('estimating', false);
+  await crsApi.cancel();
+}
+
+function applyResponse(result: CrsEstimationResponse) {
+  response.value = result;
+  resultGeneration.value = props.editGeneration;
+  responseEpoch.value += 1;
+  recommendationCache.clear();
+  candidateCache.clear();
+  base3857Selected.value = null;
+  const usableResult = usableEstimation(result);
+  selectedCandidate.value = usableResult?.selected ?? null;
+  if (usableResult?.selected) {
+    candidateCache.set(usableResult.selected.id, usableResult.selected);
+    const cards = setupAdvice(estimationResultFor(usableResult.selected), props.vertexMode)?.cards ?? [];
+    selectedSetup.value = cards.find((card) => card.recommended)?.key ?? 'A';
+  }
+}
+
+/** 候補行の選択（単体再推定。同一入力はキャッシュし、推定開始時点の GCP で再推定する）。 */
+async function selectCandidate(candidateId: string) {
+  if (!crsApi || !usable.value || !estimatedGcps.value) return;
+  const cached = candidateCache.get(candidateId);
+  if (cached) {
+    selectedCandidate.value = cached;
+    return;
+  }
+  await settleInFlight();
+  const session = estimateSessionToken.value;
+  const busy = beginBusy();
+  try {
+    const result = await trackRequest(crsApi.estimateCandidate({
+      gcps: estimatedGcps.value, onshoreOnly: estimatedOnshoreOnly.value ?? undefined, candidateId,
+    }));
+    if (session !== estimateSessionToken.value || result.status === 'canceled') return;
+    const single = usableEstimation(result);
+    if (single?.selected) {
+      candidateCache.set(candidateId, single.selected);
+      selectedCandidate.value = single.selected;
+    }
+  } finally {
+    endBusy(busy);
+  }
+}
+
+/** 「推奨のまま採用」が 3857 を採るとき、完全な `selected` を先に単体再推定で用意する。 */
+async function ensureBase3857Selected(session: number) {
+  if (!crsApi || !estimatedGcps.value || base3857Selected.value || session !== estimateSessionToken.value) return;
+  const usableResult = usable.value;
+  if (!usableResult) return;
+  const candidateId = base3857CandidateId(usableResult);
+  if (!candidateId) {
+    base3857Selected.value = resolveBase3857Selected(usableResult, null);
+    return;
+  }
+  const cached = candidateCache.get(candidateId);
+  if (cached) {
+    base3857Selected.value = cached;
+    return;
+  }
+  const result = await trackRequest(crsApi.estimateCandidate({
+    gcps: estimatedGcps.value, onshoreOnly: estimatedOnshoreOnly.value ?? undefined, candidateId,
+  }));
+  if (session !== estimateSessionToken.value || result.status === 'canceled') return;
+  const single = usableEstimation(result);
+  if (single?.selected) {
+    candidateCache.set(candidateId, single.selected);
+    base3857Selected.value = single.selected;
+  }
+}
+
+function chooseSetup(key: TransformSetupKey) {
+  selectedSetup.value = key;
+  if (key === 'A' || key === 'B' || key === 'C') previewMode.value = key;
+}
+
+watch([residualTable, residualScale], () => {
+  emit('residuals', { rows: residualTable.value, scaleMode: residualScale.value });
+}, { deep: true, immediate: true });
+
+// 比較プレビュー（A: 四隅ポリゴン / B・C: 一時ワーカーの三角網。表示専用で文書を一切変えない）。
+// 三角網の作り方は、採用ボタンのそばの推奨と同じ buildPreviewTin。依頼の新旧は最新の番号だけを採る
+const previewGuard = createLatestGuard();
+let lastPreviewGeojson: unknown = null;
+let lastPreviewRasterSpec: CrsRasterPreviewSpec | null = null;
+watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.strictMode, () => props.supplementPairs,
+  () => props.edges, () => props.crs], async () => {
+  // 新しい依頼を数えるのが最初。「元のまま」へ戻したときも、走っていた B・C の結果を捨てる
+  const token = previewGuard.next();
+  const mode = previewMode.value;
+  const candidate = selectedCandidate.value;
+  lastPreviewGeojson = null;
+  lastPreviewRasterSpec = null;
+  emit('preview', { mode, opacity: previewOpacity.value, geojson: null, rasterSpec: null });
+  if (mode === 'original' || !candidate) {
+    previewFallbackNotice.value = false;
+    return;
+  }
+  if (mode === 'A') {
+    const corners = props.layerIndex === 0
+      ? [[0, 0], [props.width, 0], [props.width, props.height], [0, props.height]]
+      : (props.bounds ?? []).map((point) => [point[0], point[1]]);
+    const geojson = previewCornerPolygonMercator({
+      worldFile: candidate.worldFile as WorldFile, crs: candidate.crs, pixelCorners: corners,
+    });
+    if (!previewGuard.isCurrent(token)) return;
+    previewFallbackNotice.value = false;
+    const rasterSpec: CrsRasterPreviewSpec = {
+      mode: 'A',
+      layerIndex: props.layerIndex,
+      crs: candidate.crs,
+      worldFile: candidate.worldFile as WorldFile,
+      bounds: props.bounds,
+    };
+    lastPreviewGeojson = geojson;
+    lastPreviewRasterSpec = rasterSpec;
+    emit('preview', { mode, opacity: previewOpacity.value, geojson, rasterSpec });
+    return;
+  }
+  try {
+    const context = previewContext();
+    const recommendationKeyAtStart = recommendationKeyFor(candidate, mode);
+    const built = await buildPreviewTin(
+      mode, candidate, context, (request, isCurrent) => editorComputeBackend.updateTin(request, isCurrent));
+    if (!previewGuard.isCurrent(token)) return;
+    if (built.status === 'unavailable') {
+      previewFallbackNotice.value = false;
+      return;
+    }
+    const { tin, compiled, diagnostics } = built;
+    const geojson = previewMeshMercator({ bakw: tin.tins?.bakw, yaxisMode: tin.yaxisMode, crs: candidate.crs });
+    if (!previewGuard.isCurrent(token)) return;
+    // 同じ対象（候補×形）の推奨がまだ無ければ、この三角網から出す（作り直さない）
+    if (!recommendationCache.has(recommendationKeyAtStart)) {
+      storeRecommendation(recommendationKeyAtStart, recommendationForPreviewTin(mode, candidate, context, tin));
+    }
+    previewFallbackNotice.value = mode === 'B'
+      && diagnostics?.requestedOuterTransform === 'worldFile'
+      && diagnostics?.outerTransform === 'extrapolate';
+    const rasterSpec: CrsRasterPreviewSpec = {
+      mode,
+      layerIndex: props.layerIndex,
+      crs: candidate.crs,
+      compiled: compiled as Compiled,
+      bounds: props.bounds,
+    };
+    lastPreviewGeojson = geojson || null;
+    lastPreviewRasterSpec = rasterSpec;
+    emit('preview', { mode, opacity: previewOpacity.value, geojson: geojson || null, rasterSpec });
+  } catch {
+    if (!previewGuard.isCurrent(token)) return;
+    previewFallbackNotice.value = false;
+    lastPreviewGeojson = null;
+    lastPreviewRasterSpec = null;
+    emit('preview', { mode, opacity: previewOpacity.value, geojson: null, rasterSpec: null });
+  }
+}, { deep: true, immediate: true });
+
+// 不透明度だけの変更では幾何を作り直さない（geojson の null 初期化や TIN 再計算で点滅させない）
+watch(previewOpacity, () => {
+  emit('preview', {
+    mode: previewMode.value,
+    opacity: previewOpacity.value,
+    geojson: lastPreviewGeojson,
+    rasterSpec: lastPreviewRasterSpec,
+  });
+});
+
+onBeforeUnmount(() => {
+  estimateSessionToken.value += 1;
+  uiBusyToken.value += 1;
+  // 推定中に閉じたら、親の `crsPanelEstimating` を true 残りにせずワーカーも止める
+  if (estimating.value) {
+    estimating.value = false;
+    emit('estimating', false);
+    void crsApi?.cancel();
+  }
+  emit('residuals', { rows: [], scaleMode: residualScale.value });
+  emit('preview', { mode: 'original', opacity: previewOpacity.value, geojson: null, rasterSpec: null });
+});
+
+defineExpose({ runEstimate, cancelEstimate });
+</script>
+
+<style scoped>
+.crs-estimation-panel {
+  border-right: 1px solid var(--bs-border-color, #dee2e6);
+}
+</style>
