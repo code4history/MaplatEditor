@@ -7,12 +7,12 @@
     :aria-label="ariaLabel"
     :title="fallbackTitle"
   >
-    <i class="bi bi-question-circle" aria-hidden="true"></i>
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
   </button>
 </template>
 
 <script setup lang="ts">
-// v3: 同じ ? アイコンは同じ挙動（人間決定 2026-07-14）。
+// v3: 同じ i アイコンは同じ挙動（人間決定 2026-07-14。形は 2026-12-05 の決定で ? から i へ）。
 // Bootstrap Popover を trigger 'hover focus' で単一化し、title 有無で見た目の階層だけ変える。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { Popover } from "bootstrap";

@@ -91,8 +91,8 @@ function toggle(page: Page, label: string) {
 }
 
 /**
- * ラベル要素の中の「？」を focus して popover を開き、その locator を返す。
- * Bootstrap の popover は hide のフェード中も DOM に残る。連続して別の「？」を開くと
+ * ラベル要素の中の「i」を focus して popover を開き、その locator を返す。
+ * Bootstrap の popover は hide のフェード中も DOM に残る。連続して別の「i」を開くと
  * `.editor-ui-help-popover` が 2 件に解決して strict mode 違反になるため、
  * 開く前に必ず直前の popover が DOM から消えるまで待つ。
  */
@@ -250,7 +250,7 @@ test.describe('アプリ管理の既定値と説明', () => {
   });
 
   // -------------------------------------------------------------------------
-  test('E4/E5/E8: 説明・他情報の「？」/ HTTP 設定 8 個の「？」/ 言語切替の移設', async () => {
+  test('E4/E5/E8: 説明・他情報の「i」/ HTTP 設定 8 個の「i」/ 言語切替の移設', async () => {
     test.setTimeout(300_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-editor-ui-help-and-defaults-e4-'));
     const { app, page } = await launch(e2eRoot);
@@ -263,25 +263,25 @@ test.describe('アプリ管理の既定値と説明', () => {
       await expect(descLabel).toBeVisible();
       await expect(
         await openHelp(page, descLabel),
-        'E4/「説明」の ？ が出力先（OGP / meta description）を述べる',
+        'E4/「説明」の i が出力先（OGP / meta description）を述べる',
       ).toContainText(JA.descriptionNote);
 
       const extraLabel = page.locator('label.form-label', { hasText: '他情報' }).first();
       await expect(extraLabel).toBeVisible();
       await expect(
         await openHelp(page, extraLabel),
-        'E4/「他情報」の ？ が「エディタ内メモ」であることを述べる',
+        'E4/「他情報」の i が「エディタ内メモ」であることを述べる',
       ).toContainText(JA.extraInfoNote);
 
       // ---- E5 : HTTP 設定の 8 チェックボックス ----
       await expect(
         page.locator('.toggle-grid [data-editor-help]'),
-        'E5/HTTP 設定の 8 トグルすべてに ？ がある',
+        'E5/HTTP 設定の 8 トグルすべてに i がある',
       ).toHaveCount(8);
       const cacheLabel = page.locator('.toggle-grid label.form-check', { hasText: 'キャッシュ' }).first();
       await expect(
         await openHelp(page, cacheLabel),
-        'E5/キャッシュの ？ が Service Worker 同梱と PWA 前提を述べる',
+        'E5/キャッシュの i が Service Worker 同梱と PWA 前提を述べる',
       ).toContainText(JA.cacheNote);
 
       // ---- E8 : プレビュー言語切替がタブ下のバーへ移り、地図 iframe と重ならない ----
@@ -353,7 +353,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
       ).toHaveCount(0);
       await expect(
         await openHelp(page, pane.locator('.card-header')),
-        'E6/見出しの ？ が「ベースマップとして登録」を述べる',
+        'E6/見出しの i が「ベースマップとして登録」を述べる',
       ).toContainText(JA.mercNote);
     } finally {
       await quitElectronApplication(app);
@@ -361,7 +361,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
   });
 
   // -------------------------------------------------------------------------
-  test('E7: ベースマップ編集の帰属・ライセンス・表示ラベル 7 欄の「？」', async () => {
+  test('E7: ベースマップ編集の帰属・ライセンス・表示ラベル 7 欄の「i」', async () => {
     test.setTimeout(300_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-editor-ui-help-and-defaults-e7-'));
     const { app, page } = await launch(e2eRoot);
@@ -391,7 +391,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
       await page.getByTestId(`basemap-row-${slug}`).click();
       await expect(page.getByTestId('basemap-label')).toBeVisible({ timeout: 30000 });
 
-      // 7 欄のラベルに ？ が付いている（既存 3 箇所は種別 / プリセット / 存在範囲）
+      // 7 欄のラベルに i が付いている（既存 3 箇所は種別 / プリセット / 存在範囲）
       for (const label of [
         '表示ラベル',
         '地図画像帰属',
@@ -405,7 +405,7 @@ test.describe('地図 / ベースマップ管理の説明', () => {
         await expect(host, `E7/「${label}」のラベルがある`).toBeVisible();
         await expect(
           host.locator('[data-editor-help]'),
-          `E7/「${label}」に ？ がある`,
+          `E7/「${label}」に i がある`,
         ).toHaveCount(1);
       }
 

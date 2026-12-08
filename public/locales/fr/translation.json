@@ -645,6 +645,19 @@
     "crs_warning_near_collinear": "Les GCP sont presque alignés. Ajoutez des points à des positions variées pour un ajustement stable.",
     "crs_estimate_failed": "L'estimation du CRS a échoué.",
     "crs_yaxis_mismatch_rebuild": "L'orientation de l'axe y ne correspond pas au CRS ; le TIN a été reconstruit."
+,
+    "picker": {
+      "title": "Choisir une image de carte",
+      "tab_local": "Depuis l’ordinateur",
+      "local_description": "Choisissez une image sur votre ordinateur.",
+      "local_button": "Choisir une image sur l’ordinateur",
+      "not_publishable": "Cette image ne peut pas être publiée en l’état",
+      "truncated": "Il y a beaucoup de résultats ; seule une partie est parcourue",
+      "load_more": "Afficher plus",
+      "load_failed": "Impossible de charger les images de carte. Veuillez réessayer.",
+      "search_placeholder": "Rechercher des images de carte…",
+      "thumbnail_unavailable": "La vignette n’a pas pu être créée, mais l’image de la carte a été ajoutée."
+    }
   },
   "mapupload": {
     "map_image": "Image de la carte",
@@ -1443,5 +1456,17 @@
     "recent_search_remove": "Supprimer « {{q}} » de l’historique",
     "recent_search_record_failed": "Impossible d’enregistrer l’historique des recherches",
     "badge_missing_attribution": "Sans attribution"
+  },
+  "move_external": {
+    "save_first": "Des modifications ne sont pas enregistrées. Enregistrez d’abord.",
+    "progress": "Déplacement en cours. Cela peut prendre quelques minutes.",
+    "done": "« {{label}} » est terminé.",
+    "failed": "Impossible de déplacer. Veuillez réessayer.",
+    "reload_failed": "« {{label}} » est terminé, mais l’affichage n’a pas pu être rechargé. Veuillez le rouvrir."
+  },
+  "external_source": {
+    "search_placeholder": "Rechercher par mot-clé…",
+    "load_failed": "Impossible de charger la liste. Veuillez réessayer.",
+    "pick_failed": "Impossible d’utiliser l’élément choisi. Veuillez réessayer."
   }
 }

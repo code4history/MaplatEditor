@@ -1,6 +1,6 @@
 // 存在範囲 / 利用範囲 / アプリ対象範囲 / 絞り込み範囲 の語彙と提示の統一。
 //
-//   E1: ベースマップ編集の「存在範囲」ラベルと「？」本文（②への言及を含む）
+//   E1: ベースマップ編集の「存在範囲」ラベルと「i」本文（②への言及を含む）
 //   E2: アプリ編集メタデータの app-coverage-label が「アプリ対象範囲」（(参考) を含まない）
 //   E3: アプリ編集の地図タブで app-source-envelope-help を開き、3 概念が 1 段落に並ぶ
 //   E4: 一覧 4 画面で範囲フィルタボタン → モーダルの envelope-modal-title が
@@ -156,7 +156,7 @@ async function visibleSelectorUids(page: Page): Promise<string[]> {
 
 test.describe('範囲語彙の統一', () => {
   // -------------------------------------------------------------------------
-  test('E1: ベースマップ編集の「存在範囲」ラベルと「？」本文が②との関係を述べる', async () => {
+  test('E1: ベースマップ編集の「存在範囲」ラベルと「i」本文が②との関係を述べる', async () => {
     test.setTimeout(180_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-range-vocabulary-e1-'));
     const { app, page } = await launch(e2eRoot);
@@ -170,7 +170,7 @@ test.describe('範囲語彙の統一', () => {
       const label = page.locator('label', { hasText: NAME.coverage }).first();
       await expect(label).toBeVisible({ timeout: 30000 });
 
-      // ①の「？」本文に、②へ切り詰められる関係が書かれている（第 3 文）
+      // ①の「i」本文に、②へ切り詰められる関係が書かれている（第 3 文）
       await label.locator('[data-editor-help]').first().focus();
       const popover = page.locator('.editor-ui-help-popover');
       await expect(popover).toBeVisible({ timeout: 5000 });
@@ -181,7 +181,7 @@ test.describe('範囲語彙の統一', () => {
   });
 
   // -------------------------------------------------------------------------
-  test('E2/E3: アプリ編集の③ラベルが「アプリ対象範囲」で、②の「？」に 3 概念が並ぶ', async () => {
+  test('E2/E3: アプリ編集の③ラベルが「アプリ対象範囲」で、②の「i」に 3 概念が並ぶ', async () => {
     test.setTimeout(240_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-range-vocabulary-e23-'));
     const { app, page } = await launch(e2eRoot);
@@ -204,7 +204,7 @@ test.describe('範囲語彙の統一', () => {
         .not.toContainText('アプリ提供範囲');
       await expect(covLabel, 'E2: (参考) は落ちている').not.toContainText('(参考)');
 
-      // ---- E3: ②の「？」（3 概念が 1 段落に並ぶ唯一の場所） ----
+      // ---- E3: ②の「i」（3 概念が 1 段落に並ぶ唯一の場所） ----
       await page.getByTestId('app-sources-tab').click();
       await page.getByTestId('app-basemap-mode').click();
       await page.getByTestId('app-basemap-search').fill(bmSlug);
@@ -219,7 +219,7 @@ test.describe('範囲語彙の統一', () => {
       await expect(envLabel, 'E3: 「(経緯度)」は落ちている').not.toContainText('(経緯度)');
 
       const help = card.getByTestId('app-source-envelope-help');
-      await expect(help, 'E3: ②に「？」が新設されている').toBeVisible();
+      await expect(help, 'E3: ②に「i」が新設されている').toBeVisible();
       await help.click();
       const popover = page.locator('.popover');
       await expect(popover).toBeVisible({ timeout: 5000 });

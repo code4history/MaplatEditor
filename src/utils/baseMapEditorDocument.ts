@@ -199,7 +199,7 @@ export function baseMapProviderKindOf(
 // attr があるとその後に添えて出すので、
 // Google の表示と紛らわしい勝手な文を出させないよう、エディタは次のどこでもこの 2 つを持たない。
 //   - 読み込み（fromBaseMapCatalogItem）: 保存済みの値を読まない。旧保存形は kind を google にそろえる
-//   - 画面（BaseMapEdit）: 入力できない形で出し、理由を ? に書く
+//   - 画面（BaseMapEdit）: 入力できない形で出し、理由を i に書く
 //   - 保存（toBaseMapSavePayload）: 空で書く（以前の版の値は次の保存で消える）
 //   - 書き出し・プレビュー（composeBaseMapSettingFile）: 出さない（マスタに値が残っていても）
 // 判定はこの関数 1 つで行う。baseMapProviderKindOf と同じく kind を優先し、kind の無い旧保存形は

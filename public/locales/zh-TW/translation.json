@@ -645,6 +645,19 @@
     "crs_warning_near_collinear": "GCP 幾乎在同一條直線上。請在分散的位置增加點，使擬合穩定。",
     "crs_estimate_failed": "CRS 推定失敗。",
     "crs_yaxis_mismatch_rebuild": "y 軸方向與 CRS 不符，已重建 TIN。"
+,
+    "picker": {
+      "title": "選擇地圖影像",
+      "tab_local": "從電腦選擇",
+      "local_description": "從電腦中選擇一張影像。",
+      "local_button": "選擇電腦中的影像",
+      "not_publishable": "此影像目前無法公開",
+      "truncated": "結果很多，因此只搜尋其中一部分",
+      "load_more": "查看更多",
+      "load_failed": "無法載入地圖影像，請再試一次。",
+      "search_placeholder": "搜尋地圖影像…",
+      "thumbnail_unavailable": "無法建立縮圖，但已新增地圖影像。"
+    }
   },
   "mapupload": {
     "map_image": "地圖圖像",
@@ -1443,5 +1456,17 @@
     "recent_search_remove": "從歷史記錄中刪除「{{q}}」",
     "recent_search_record_failed": "無法儲存搜尋歷史",
     "badge_missing_attribution": "無署名"
+  },
+  "move_external": {
+    "save_first": "有尚未儲存的變更。請先儲存。",
+    "progress": "正在移動。可能需要幾分鐘。",
+    "done": "「{{label}}」已完成。",
+    "failed": "無法移動，請再試一次。",
+    "reload_failed": "「{{label}}」已完成，但無法重新載入畫面。請重新開啟。"
+  },
+  "external_source": {
+    "search_placeholder": "以關鍵字搜尋…",
+    "load_failed": "無法載入清單，請再試一次。",
+    "pick_failed": "無法使用所選項目，請再試一次。"
   }
 }

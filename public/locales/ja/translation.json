@@ -645,6 +645,19 @@
     "crs_warning_near_collinear": "GCP がほぼ一直線上に並んでいます。ばらついた位置に増やすと当てはまりが安定します。",
     "crs_estimate_failed": "CRS を推定できませんでした。",
     "crs_yaxis_mismatch_rebuild": "記録されている y 軸の向きが CRS と食い違うため、三角網を作り直しました。"
+,
+    "picker": {
+      "title": "地図画像を選ぶ",
+      "tab_local": "パソコンから",
+      "local_description": "パソコンの画像を使う場合はこちらから選びます。",
+      "local_button": "パソコンの画像を選ぶ",
+      "not_publishable": "このままでは公開できません",
+      "truncated": "件数が多いので、一部だけを探しています",
+      "load_more": "もっと見る",
+      "load_failed": "地図画像を読み込めませんでした。もう一度お試しください。",
+      "search_placeholder": "地図画像を検索…",
+      "thumbnail_unavailable": "サムネイルを作れませんでしたが、地図画像は登録しました"
+    }
   },
   "mapupload": {
     "map_image": "地図画像",
@@ -1443,5 +1456,17 @@
     "recent_search_remove": "「{{q}}」を履歴から削除",
     "recent_search_record_failed": "検索履歴を保存できませんでした",
     "badge_missing_attribution": "帰属表記なし"
+  },
+  "move_external": {
+    "save_first": "保存していない変更があります。先に保存してください。",
+    "progress": "移しています。終わるまで数分かかることがあります。",
+    "done": "「{{label}}」が済みました。",
+    "failed": "移せませんでした。もう一度お試しください。",
+    "reload_failed": "「{{label}}」は済みましたが、表示を読み直せませんでした。画面を開き直してください。"
+  },
+  "external_source": {
+    "search_placeholder": "キーワードで検索…",
+    "load_failed": "一覧を読み込めませんでした。もう一度お試しください。",
+    "pick_failed": "選んだものを使えませんでした。もう一度お試しください。"
   }
 }
