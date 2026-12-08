@@ -499,8 +499,9 @@ export function usePluginActions(options: PluginActionsOptions): {
       }
     }
     lowerLock(token);
-    if (mode === "closed") askAgainAfterRun(token);
+    // 印の持ち物を先に書き終えてから、プラグインの canRun が走る聞き直しをする
     token.settleAborted();
+    if (mode === "closed") askAgainAfterRun(token);
   }
 
   function closeUnresponsive(): Promise<void> {
