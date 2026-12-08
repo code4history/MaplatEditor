@@ -4,6 +4,7 @@
 // （helpers/pluginHost.ts）。何も登録しない窓は、デスクトップ版と同じ姿である。
 // 一覧の項目の画像は、外へ取りに行かない値（data: の小さい PNG と、出してはいけない値）だけを使う。
 // IIIF の「調べる」の相手は、MAPLAT_E2E_ROOT の下の応答の表（iiif-import-dialog.spec.ts と同じ道）。
+// 後ろに見える地図の下地も、外へ取りに行かせない（1x1 の透明な PNG を返す）。
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -45,6 +46,9 @@ const OTHER_ASSET_UID = '66666666-7777-4888-9999-000000000000';
 const MANIFEST_URL = 'https://dl.ndl.go.jp/api/iiif/948741/manifest.json';
 const DIRECT_INFO_URL = 'https://iiif.example.test/http-service/info.json';
 
+// 下地の地図に返す 1x1 の透明な PNG（外のタイルを取りに行かせない）
+const TRANSPARENT_TILE = Buffer.from(PNG.slice(PNG.indexOf(',') + 1), 'base64');
+
 interface Session {
   app: ElectronApplication;
   page: Page;
@@ -67,6 +71,9 @@ async function start(prefix: string): Promise<Session> {
   };
   await writeFile(path.join(e2eRoot, 'iiif-responses.json'), JSON.stringify(table), 'utf8');
   const { app, page } = await launch(e2eRoot);
+  for (const pattern of ['**/tile.openstreetmap.org/**', '**/cyberjapandata.gsi.go.jp/**', '**/t.tilemap.jp/**', '**/basemaps.cartocdn.com/**']) {
+    await page.route(pattern, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: TRANSPARENT_TILE }));
+  }
   await page.evaluate(() => window.settings.set('lang', 'ja'));
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
