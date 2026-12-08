@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "検索履歴を保存できませんでした",
     "badge_missing_attribution": "帰属表記なし"
   },
-  "move_external": {
-    "save_first": "保存していない変更があります。先に保存してください。",
-    "progress": "移しています。終わるまで数分かかることがあります。",
-    "done": "「{{label}}」が済みました。",
-    "failed": "移せませんでした。もう一度お試しください。",
-    "reload_failed": "「{{label}}」は済みましたが、表示を読み直せませんでした。画面を開き直してください。"
-  },
   "plugin_action": {
     "save_first": "保存していない変更があります。先に保存してください。",
     "progress": "実行しています。終わるまで数分かかることがあります。",

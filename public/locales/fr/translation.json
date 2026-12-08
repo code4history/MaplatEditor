@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "Impossible d’enregistrer l’historique des recherches",
     "badge_missing_attribution": "Sans attribution"
   },
-  "move_external": {
-    "save_first": "Des modifications ne sont pas enregistrées. Enregistrez d’abord.",
-    "progress": "Déplacement en cours. Cela peut prendre quelques minutes.",
-    "done": "« {{label}} » est terminé.",
-    "failed": "Impossible de déplacer. Veuillez réessayer.",
-    "reload_failed": "« {{label}} » est terminé, mais l’affichage n’a pas pu être rechargé. Veuillez le rouvrir."
-  },
   "plugin_action": {
     "save_first": "Des modifications ne sont pas enregistrées. Enregistrez d’abord.",
     "progress": "Exécution en cours. Cela peut prendre quelques minutes.",

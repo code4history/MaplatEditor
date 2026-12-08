@@ -2516,7 +2516,7 @@ check('the row menu: the reason is a help mark, a translated reason comes first,
   assert.match(actionMenu, /return action\.label \?\? t\(action\.labelKey\);/);
   assert.match(actionMenu, /\{\{ actionLabel\(action\) \}\}/);
   assert.doesNotMatch(actionMenu, /v-html|innerHTML/);
-  assert.match(types, /key: [^;\n]*\| `plugin:\$\{string\}`;/);
+  assert.match(types, /key: "duplicate" \| "delete" \| "delete-draft" \| `plugin:\$\{string\}`;/);
   assert.match(types, /reason\?: string;/);
   // 理由の部品は、文を HTML として解釈しない
   assert.doesNotMatch(read('src/components/editor-ui/ContextHelp.vue'), /html:/);
@@ -2540,7 +2540,176 @@ check('all eleven languages have the eight texts of plugin actions', async () =>
     for (const key of ['done', 'reload_failed', 'result_unknown']) {
       assert.match(texts[key], /\{\{label\}\}/, `${locale} plugin_action.${key} must interpolate {{label}}`);
     }
+    assert.equal(JSON.parse(read(`public/locales/${locale}/translation.json`)).move_external, undefined, `${locale} still has the old texts`);
   }
+});
+
+function extract(source, startText, endText, label) {
+  const start = source.indexOf(startText);
+  const end = source.indexOf(endText, start + startText.length);
+  assert.ok(start >= 0, `${label}: start marker was not found`);
+  assert.ok(end > start, `${label}: end marker was not found`);
+  return source.slice(start, end);
+}
+
+check('the map editing screen is wired to the header place', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  const setup = extract(mapEdit, 'const mapActions = usePluginActions({', 'const onExternalSourceOpportunity', 'mapActions');
+  assert.match(setup, /place: 'mapEdit\.header',\s*targetKind: 'map',/);
+  assert.match(setup, /isClean: \(\) => !\(isDirty\.value \|\| saving\.value\),/, 'unsaved changes and a save in progress are not clean');
+  assert.match(setup, /isSameTarget: \(uid\) => mapUid\.value === uid,/);
+  // 読み直しの中の順: 画面 → 読み直せなかったら投げる → 画面と uid を見直してから、下書きの基点を進める
+  assert.match(
+    setup,
+    /refresh: async \(uid\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*\/\/[^\n]*\n\s*if \(!\(await reloadFromStore\(\)\)\) throw new Error\('reload after the action failed'\);\s*(?:\/\/[^\n]*\n\s*)+if \(isUnmounted \|\| mapUid\.value !== uid\) return;\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*\},/,
+    'reload the same way as reopening; re-check the screen and the map before moving the draft base',
+  );
+  // 保存済みの地図（uid がある）だけを聞く
+  assert.match(setup, /watch\(mapUid, \(uid\) => mapActions\.setVisible\(uid \? \[uid\] : \[\]\), \{ immediate: true \}\);/);
+  assert.match(
+    setup,
+    /const mapHeaderActions = computed\(\(\) => \{\s*const uid = mapUid\.value;\s*return mapActions\.actions\.value\.flatMap\(\(action\) => \{\s*const state = mapActions\.stateOf\(action\.name, uid\);\s*return state\.shown \? \[\{ \.\.\.action, state \}\] : \[\];/,
+  );
+  // 保存の成功の後に聞き直す（同じ uid のままでも答えが変わる）
+  assert.match(
+    extract(mapEdit, 'applySuccess: async (result) =>', 'reloadFromStore: async () =>', 'applySuccess'),
+    /mapActions\.requery\(\);\s*\},\s*$/,
+    'ask again after a save',
+  );
+  // 押した時の関数は、地図のデータを自分で書かない
+  const runMapAction = extract(mapEdit, 'const runMapAction = async', 'const discardRestoredDraft', 'runMapAction');
+  assert.match(runMapAction, /const uid = mapUid\.value;\s*if \(!uid\) return;\s*await mapActions\.run\(name, uid\);/);
+  assert.doesNotMatch(runMapAction, /mapData\.value/, 'the handler must not write map data itself');
+  // 読み直しの道（変えていない域）
+  const reloadFromStore = extract(mapEdit, 'const reloadFromStore = async', 'const runMapAction', 'reloadFromStore');
+  assert.match(reloadFromStore, /tinResultUpdate\(\);\s*return true;\s*\} catch \(e\) \{\s*console\.error\([^)]*\);\s*return false;/, 'reloadFromStore tells whether it reloaded');
+  assert.match(reloadFromStore, /const delivery = deliveryForSource\(data\);\s*if \(delivery\) data\.delivery = delivery;\s*else delete data\.delivery;/);
+  assert.match(reloadFromStore, /if \(data\.url_ \|\| deliveryForSource\(data\)\) await loadMapTiles\(\);/);
+
+  // ヘッダーのボタン: 操作ごとに 1 つ。key は操作の名前。ロックの間も押せない
+  const header = extract(mapEdit, '<div v-for="action in mapHeaderActions"', '</div>', 'header actions');
+  assert.match(header, /^<div v-for="action in mapHeaderActions" :key="action\.name" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">/);
+  assert.match(
+    header,
+    /<button class="btn btn-outline-secondary btn-sm w-100 mt-1"\s+data-testid="plugin-action"\s+:data-plugin-action="action\.name"\s+@click="runMapAction\(action\.name\)"\s+:disabled="!action\.state\.enabled \|\| mapActions\.busy\.value">\{\{ action\.title \}\}<\/button>/,
+  );
+  assert.match(
+    header,
+    /<ContextHelp\s+v-if="!action\.state\.enabled"\s+:key="action\.state\.reason"\s+class="mt-1"\s+data-testid="plugin-action-reason"\s+:text="action\.state\.reason"\s+:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: action\.title \}\)"/,
+    'the reason is a help mark that is re-created when the reason changes',
+  );
+  assert.match(
+    mapEdit,
+    /<ProgressModal\s+:visible="mapActions\.running\.value"\s+:text="mapActions\.unresponsive\.value \? 'plugin_action\.unresponsive' : 'plugin_action\.progress'"\s+:percent="mapActions\.progress\.value\.percent \?\? 100"\s+progress-text=""\s+:message="mapActions\.progress\.value\.message"\s+:enable-close="mapActions\.unresponsive\.value"\s+:close-label="t\('common\.close'\)"\s+@close="mapActions\.closeUnresponsive\(\)"\s+\/>/,
+  );
+  // 操作の側は、focus・pointerover で読み直さない（表の知らせで届く）
+  assert.doesNotMatch(mapEdit, /refreshMoveTarget/);
+});
+
+check('the asset list is wired to the row place', async () => {
+  const assetList = read('src/views/AssetList.vue');
+  const assetMasterList = read('src/components/assets/AssetMasterList.vue');
+  const setup = extract(assetList, 'const assetActions = usePluginActions({', '\n});\n', 'assetActions');
+  assert.match(setup, /place: "assetList\.row",\s*targetKind: "asset",/);
+  assert.match(setup, /isClean: \(uid\) => !effectiveDraftUids\.value\.has\(uid\),/, 'a row with a draft is not clean');
+  assert.match(setup, /isSameTarget: \(\) => true,/);
+  assert.match(
+    setup,
+    /refresh: async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*await masterList\.value\?\.reload\(\);\s*await refreshDraftsNow\(\);\s*\},/,
+    'reload the list and the draft marks, only while mounted',
+  );
+  // 一覧を取り直したら、表示中の行をまとめて聞き直す
+  assert.match(extract(assetList, 'function onLoaded', '\n}\n', 'onLoaded'), /assetActions\.requery\(rows\.map\(\(row\) => row\.uid\)\);/);
+  const rowActions = extract(assetList, 'const pluginRowActions = computed', '\n});\n', 'pluginRowActions');
+  assert.match(rowActions, /if \(assetActions\.busy\.value\) return byRow;/, 'no action is offered while one is running');
+  assert.match(rowActions, /const state = assetActions\.stateOf\(action\.name, row\.uid\);\s*if \(!state\.shown\) continue;/);
+  assert.match(
+    rowActions,
+    /key: `plugin:\$\{action\.name\}`,\s*labelKey: "",\s*label: action\.title,\s*destructive: false,\s*enabled: state\.enabled,\s*reason: state\.enabled \? undefined : state\.reason,/,
+    'a plugin action is not painted as destructive; a row that cannot run it shows the reason',
+  );
+  assert.match(assetList, /async function runAssetAction\(name: string, row: ImageAssetRow\): Promise<void> \{\s*await assetActions\.run\(name, row\.uid\);\s*\}/);
+  assert.match(assetList, /:plugin-row-actions="pluginRowActions"\s+@plugin-action="runAssetAction"/);
+  assert.match(assetList, /onBeforeUnmount\(\(\) => \{\s*isUnmounted = true;/);
+  assert.match(
+    assetList,
+    /<ProgressModal\s+:visible="assetActions\.running\.value"\s+:text="assetActions\.unresponsive\.value \? 'plugin_action\.unresponsive' : 'plugin_action\.progress'"\s+:percent="assetActions\.progress\.value\.percent \?\? 100"\s+progress-text=""\s+:message="assetActions\.progress\.value\.message"\s+:enable-close="assetActions\.unresponsive\.value"\s+:close-label="t\('common\.close'\)"\s+@close="assetActions\.closeUnresponsive\(\)"\s+\/>/,
+  );
+  // 操作の口のための聞き手は、この画面にはもう無い
+  assert.doesNotMatch(assetList, /addEventListener|removeEventListener|refreshMoveTarget/);
+
+  assert.match(assetMasterList, /pluginRowActions\?: Record<string, ResourceListAction\[\]> \| null;/);
+  assert.match(assetMasterList, /:extra-actions="pluginRowActions\?\.\[asset\.uid\] \?\? NO_ROW_ACTIONS"/);
+  assert.match(assetMasterList, /"plugin-action": \[name: string, row: ImageAssetRow\];/);
+  assert.match(assetMasterList, /if \(key\.startsWith\("plugin:"\)\) emit\("plugin-action", key\.slice\("plugin:"\.length\), asset\);/);
+});
+
+check('plugin functions are reached through the wrapper only, and screens do not read the table or the entry point', async () => {
+  const files = fs
+    .readdirSync(path.join(root, 'src'), { recursive: true })
+    .map((file) => path.join('src', String(file)).split(path.sep).join('/'))
+    .filter((file) => /\.(ts|vue)$/.test(file));
+  assert.ok(files.includes('src/composables/usePluginActions.ts'));
+  const inPlugins = (file) => file.startsWith('src/plugins/');
+  for (const file of files) {
+    const source = read(file);
+    assert.doesNotMatch(source, /\.canRun\(/, `${file} must not call canRun directly`);
+    if (!inPlugins(file)) {
+      const all = source.match(/implOf\(/g) ?? [];
+      const wrapped = source.match(/takePluginFunction\(port\.implOf\(/g) ?? [];
+      assert.equal(all.length, wrapped.length, `${file}: implOf( may appear only as the first argument of takePluginFunction(`);
+      assert.doesNotMatch(source, /getEditorPluginTable/, `${file} must not read the table itself`);
+    }
+    if (file !== 'src/plugins/install.ts' && file !== 'src/main.ts') {
+      assert.doesNotMatch(source, /maplatEditor/, `${file} must not read the entry point global`);
+    }
+  }
+  assert.equal((read('src/main.ts').match(/maplatEditor/g) ?? []).length, 1, 'src/main.ts names the entry point in one comment only');
+});
+
+check('texts from a plugin are never rendered as HTML', async () => {
+  for (const file of [
+    'src/composables/usePluginActions.ts',
+    'src/views/AssetList.vue',
+    'src/components/assets/AssetMasterList.vue',
+    'src/components/resource-list/ResourceActionMenu.vue',
+    'src/components/ProgressModal.vue',
+  ]) {
+    assert.doesNotMatch(read(file), /v-html|innerHTML/, `${file} must not render HTML`);
+  }
+  // 地図の編集の画面は、プラグインの文を出す所（ヘッダーのボタンと理由）だけを見る
+  const mapEdit = read('src/views/MapEdit.vue');
+  assert.doesNotMatch(extract(mapEdit, '<div v-for="action in mapHeaderActions"', '</div>', 'header actions'), /v-html|innerHTML/);
+  assert.doesNotMatch(read('src/components/editor-ui/ContextHelp.vue'), /html:/);
+});
+
+check('the old ports are gone', async () => {
+  const needles = /moveTarget|ExternalMoveTarget|canMove|useExternalMove|move_external|move-external|map-move-external/;
+  const walk = (dir) =>
+    fs.existsSync(path.join(root, dir))
+      ? fs
+          .readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+      : [];
+  let scanned = 0;
+  for (const dir of ['src', 'electron', 'electrobun', 'tests', 'docs', 'public/locales']) {
+    for (const file of walk(dir)) {
+      if (!/\.(ts|vue|js|mjs|cjs|json|md|html|css)$/.test(file)) continue;
+      scanned += 1;
+      const hit = read(file).match(needles);
+      assert.equal(hit, null, `${file} still has ${hit?.[0]}`);
+    }
+  }
+  assert.ok(scanned > 100, 'the scan must cover the sources');
+  const types = read('src/electron.d.ts');
+  // 選ぶ側の口は、まだある
+  assert.equal((types.match(/externalSource\?: /g) ?? []).length, 3);
+});
+
+check('package.json has the smoke and the e2e script', async () => {
+  const scripts = JSON.parse(read('package.json')).scripts;
+  assert.equal(scripts['smoke:plugin-actions'], 'node scripts/plugin-actions-smoke.mjs');
 });
 
 await runCases('Part 3 (source shape)');

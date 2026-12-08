@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "Không thể lưu lịch sử tìm kiếm",
     "badge_missing_attribution": "Không có ghi công"
   },
-  "move_external": {
-    "save_first": "Có thay đổi chưa lưu. Hãy lưu trước.",
-    "progress": "Đang di chuyển. Có thể mất vài phút.",
-    "done": "“{{label}}” đã xong.",
-    "failed": "Không thể di chuyển. Vui lòng thử lại.",
-    "reload_failed": "“{{label}}” đã xong nhưng không thể tải lại màn hình. Hãy mở lại."
-  },
   "plugin_action": {
     "save_first": "Có thay đổi chưa lưu. Hãy lưu trước.",
     "progress": "Đang thực hiện. Có thể mất vài phút.",

@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
   },
-  "move_external": {
-    "save_first": "There are unsaved changes. Save them first.",
-    "progress": "Moving. This can take a few minutes.",
-    "done": "“{{label}}” is complete.",
-    "failed": "Could not move it. Please try again.",
-    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it."
-  },
   "plugin_action": {
     "save_first": "There are unsaved changes. Save them first.",
     "progress": "Running. This can take a few minutes.",

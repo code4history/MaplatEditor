@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "Die Suchhistorie konnte nicht gespeichert werden",
     "badge_missing_attribution": "Keine Quellenangabe"
   },
-  "move_external": {
-    "save_first": "Es gibt ungespeicherte Änderungen. Bitte zuerst speichern.",
-    "progress": "Wird verschoben. Das kann einige Minuten dauern.",
-    "done": "„{{label}}“ ist abgeschlossen.",
-    "failed": "Verschieben nicht möglich. Bitte versuchen Sie es erneut.",
-    "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut."
-  },
   "plugin_action": {
     "save_first": "Es gibt ungespeicherte Änderungen. Bitte zuerst speichern.",
     "progress": "Wird ausgeführt. Das kann einige Minuten dauern.",

@@ -316,7 +316,6 @@ export interface ImageAssetsAPI {
     // 一次画像（保存前のプレビュー）。token でしか引けない
     readPickedSource(token: string): Promise<ReadPickedSourceResult>;
     // ホストが差し出したときだけある口（デスクトップ版には無い）
-    moveTarget?: ExternalMoveTarget;
     externalSource?: ImageAssetExternalSource;
 }
 
@@ -537,23 +536,9 @@ export interface IiifImportExternalSource extends ExternalItemList {
     pick(id: string): Promise<{ url: string } | { err: string }>;
 }
 
-/**
- * 1 件を外の置き場へ移す口（地図・アセットで共通）。ホストが差し出したときだけ使う。
- * label はボタンの名前、confirm は実行の前の確かめの文（どちらもホストの言葉のまま出す）。
- */
-export interface ExternalMoveTarget {
-    label: string;
-    confirm: string;
-    /** 移せるか。true でない（理由の文）ものは操作を出さない */
-    canMove(uids: string[]): Promise<Record<string, true | string>>;
-    /** 移す。onProgress の文を進み具合の画面に出す。終わるまで数分かかることがある */
-    move(uid: string, onProgress: (message: string) => void): Promise<{ ok: true } | { err: string }>;
-}
-
 export interface MapUploadAPI {
     showMapSelectDialog(label: string, mapUid: string, confirmed?: boolean): Promise<any>;
     externalSource?: MapImageExternalSource;
-    moveTarget?: ExternalMoveTarget;
 }
 
 declare global {

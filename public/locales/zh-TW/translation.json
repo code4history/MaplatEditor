@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "無法儲存搜尋歷史",
     "badge_missing_attribution": "無署名"
   },
-  "move_external": {
-    "save_first": "有尚未儲存的變更。請先儲存。",
-    "progress": "正在移動。可能需要幾分鐘。",
-    "done": "「{{label}}」已完成。",
-    "failed": "無法移動，請再試一次。",
-    "reload_failed": "「{{label}}」已完成，但無法重新載入畫面。請重新開啟。"
-  },
   "plugin_action": {
     "save_first": "有尚未儲存的變更。請先儲存。",
     "progress": "正在執行。可能需要幾分鐘。",

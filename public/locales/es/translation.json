@@ -1395,13 +1395,6 @@
     "recent_search_record_failed": "No se pudo guardar el historial de búsquedas",
     "badge_missing_attribution": "Sin atribución"
   },
-  "move_external": {
-    "save_first": "Hay cambios sin guardar. Guarde primero.",
-    "progress": "Moviendo. Puede tardar unos minutos.",
-    "done": "«{{label}}» se ha completado.",
-    "failed": "No se pudo mover. Inténtelo de nuevo.",
-    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla."
-  },
   "plugin_action": {
     "save_first": "Hay cambios sin guardar. Guarde primero.",
     "progress": "En ejecución. Puede tardar unos minutos.",

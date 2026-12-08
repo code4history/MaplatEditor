@@ -60,7 +60,7 @@ export interface ResourceListAdapter<T, Cursor = string> extends ResourceDataAda
 }
 
 export interface ResourceListAction {
-  key: "duplicate" | "delete" | "delete-draft" | "move-external" | `plugin:${string}`;
+  key: "duplicate" | "delete" | "delete-draft" | `plugin:${string}`;
   labelKey: string;
   /** ホストが渡した名前（翻訳しない）。あれば labelKey より優先して出す */
   label?: string;
