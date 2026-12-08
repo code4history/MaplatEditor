@@ -317,6 +317,9 @@ export interface ImageAssetsAPI {
     pickImageFile(): Promise<{ fileName: string; token: string } | null>;
     // 一次画像（保存前のプレビュー）。token でしか引けない
     readPickedSource(token: string): Promise<ReadPickedSourceResult>;
+    // ホストが差し出したときだけある口（デスクトップ版には無い）
+    moveTarget?: ExternalMoveTarget;
+    externalSource?: ImageAssetExternalSource;
 }
 
 export interface AppAssetsAPI {
@@ -495,6 +498,65 @@ export interface IiifImportAPI {
     takeDraft(draftId: string, mapUid?: string): Promise<IiifImportDraftPayload | null>;
     discardDraft(draftId: string): Promise<boolean>;
     recopy(args: { manifestUrl: string }): Promise<IiifImportInspectResult>;
+    // ホストが差し出したときだけある口（デスクトップ版には無い）
+    externalSource?: IiifImportExternalSource;
+}
+
+export interface MapImageExternalItem {
+    id: string;
+    title: string;
+    thumbnailUrl: string | null;
+    width: number;
+    height: number;
+    publishable: boolean;
+}
+
+export interface MapImageDeliveryResult {
+    delivery: { type: 'iiifImage'; url: string };
+    width: number;
+    height: number;
+    warnings?: string[];
+}
+
+/** 外の置き場の一覧を引く口（地図画像・アセット・IIIF の取り込みで共通）。 */
+export interface ExternalItemList {
+    list(opts: { q?: string; cursor?: string }): Promise<{ items: MapImageExternalItem[]; next?: string; truncated?: boolean }>;
+}
+
+export interface MapImageExternalSource extends ExternalItemList {
+    label: string;
+    pick(id: string, mapUid: string): Promise<MapImageDeliveryResult | { err: string }>;
+}
+
+/** 選んだ資料をアセットにして、その uid を返す口（ホストが差し出したときだけ使う）。 */
+export interface ImageAssetExternalSource extends ExternalItemList {
+    label: string;
+    pick(id: string): Promise<{ uid: string } | { err: string }>;
+}
+
+/** 選んだ資料の、取り込みに使う URL（info.json か Manifest）を返す口。 */
+export interface IiifImportExternalSource extends ExternalItemList {
+    label: string;
+    pick(id: string): Promise<{ url: string } | { err: string }>;
+}
+
+/**
+ * 1 件を外の置き場へ移す口（地図・アセットで共通）。ホストが差し出したときだけ使う。
+ * label はボタンの名前、confirm は実行の前の確かめの文（どちらもホストの言葉のまま出す）。
+ */
+export interface ExternalMoveTarget {
+    label: string;
+    confirm: string;
+    /** 移せるか。true でない（理由の文）ものは操作を出さない */
+    canMove(uids: string[]): Promise<Record<string, true | string>>;
+    /** 移す。onProgress の文を進み具合の画面に出す。終わるまで数分かかることがある */
+    move(uid: string, onProgress: (message: string) => void): Promise<{ ok: true } | { err: string }>;
+}
+
+export interface MapUploadAPI {
+    showMapSelectDialog(label: string, mapUid: string, confirmed?: boolean): Promise<any>;
+    externalSource?: MapImageExternalSource;
+    moveTarget?: ExternalMoveTarget;
 }
 
 declare global {
@@ -519,6 +581,7 @@ declare global {
     search: SearchAPI;
     wmtsGen: WmtsGenAPI;
     iiifImport: IiifImportAPI;
+    mapupload?: MapUploadAPI;
     isE2E: boolean;
     testDebug?: any;
   }

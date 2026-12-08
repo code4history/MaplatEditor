@@ -1,8 +1,14 @@
 import { expect, type ElectronApplication } from '@playwright/test';
+import { evalMain } from './evalMain';
 
-/** ネイティブ確認の本文・既定ボタンを検査してから、人間の応答を返す。 */
+/**
+ * ネイティブ確認の本文・既定ボタンを検査してから、人間の応答を返す。
+ *
+ * 確認が出る前後は main が JS の実行で塞がっていることがある（起動した直後に初めて編集画面を開くとき等）。
+ * main への evaluate は、どれも evalMain を通す（塞がっている間に届いても落ちない理由は helpers/evalMain.ts）。
+ */
 export async function captureNativeConfirmation(app: ElectronApplication) {
-  await app.evaluate(({ dialog }) => {
+  await evalMain(app, ({ dialog }) => {
     const state = globalThis as any;
     state.__nativeConfirmationOriginal = dialog.showMessageBox;
     state.__nativeConfirmation = null;
@@ -17,17 +23,18 @@ export async function captureNativeConfirmation(app: ElectronApplication) {
       });
     }) as typeof dialog.showMessageBox;
   });
+  const pending = () => evalMain(app, () => Boolean((globalThis as any).__nativeConfirmation));
   return {
     async restore() {
-      await app.evaluate(({dialog}) => { dialog.showMessageBox = (globalThis as any).__nativeConfirmationOriginal; });
+      await evalMain(app, ({ dialog }) => { dialog.showMessageBox = (globalThis as any).__nativeConfirmationOriginal; });
     },
     async wait() {
-      await expect.poll(() => app.evaluate(() => Boolean((globalThis as any).__nativeConfirmation))).toBe(true);
-      return app.evaluate(() => (globalThis as any).__nativeConfirmation as {message:string; detail?:string; buttons:string[]; defaultId?:number; cancelId?:number});
+      await expect.poll(pending).toBe(true);
+      return evalMain(app, () => (globalThis as any).__nativeConfirmation as {message:string; detail?:string; buttons:string[]; defaultId?:number; cancelId?:number});
     },
     async answer(response: number) {
-      await expect.poll(() => app.evaluate(() => Boolean((globalThis as any).__nativeConfirmation))).toBe(true);
-      await app.evaluate((_electron, value) => (globalThis as any).__answerNativeConfirmation(value), response);
+      await expect.poll(pending).toBe(true);
+      await evalMain(app, (_electron, value: number) => { (globalThis as any).__answerNativeConfirmation(value); }, response);
     },
   };
 }
