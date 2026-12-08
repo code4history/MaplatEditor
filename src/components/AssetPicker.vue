@@ -34,6 +34,18 @@
                 {{ t("poiedit.picker.tab_assets") }}
               </button>
             </li>
+            <!-- ホストが外の置き場を差し出したときだけ出るタブ。名前はホストが渡す -->
+            <li v-if="externalSource" class="nav-item">
+              <button
+                type="button"
+                class="nav-link"
+                data-testid="asset-picker-external-tab"
+                :class="{ active: activeTab === 'external' }"
+                @click="activeTab = 'external'"
+              >
+                {{ externalSource.label }}
+              </button>
+            </li>
             <li class="nav-item">
               <button
                 type="button"
@@ -123,6 +135,26 @@
               </button>
             </div>
           </div>
+
+          <!-- 外の置き場のタブ: 一覧は地図画像を選ぶ画面と共通の部品。選ぶとホストがアセットを作り、
+               その uid を選んだことにする。一覧を持ち越すため v-show で隠す -->
+          <div v-if="externalSource" v-show="activeTab === 'external'">
+            <ExternalItemBrowser
+              :key="session"
+              :source="externalSource"
+              :active="activeTab === 'external'"
+              :search-placeholder="t('external_source.search_placeholder')"
+              :load-failed-message="t('external_source.load_failed')"
+              :disabled="externalPicking"
+              @pick="pickExternal"
+            />
+            <DiagnosticFeedback
+              v-if="externalError"
+              scope="section"
+              data-testid="asset-picker-external-error"
+              :items="[{ key: 'assets-external-pick', severity: 'danger', message: externalError }]"
+            />
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" @click="onCancel">
@@ -136,15 +168,16 @@
 
 <script setup lang="ts">
 import ResourceResultStatus from "./resource-list/ResourceResultStatus.vue";
-import { ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from "vue";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
 import noImage from "../assets/img/no_image.png";
 import { localizeTitle as resolveLocalizedTitle } from "../utils/langResource";
 import { listIconSets, formatIconRef } from "../utils/iconRefs";
 import { useAssetThumbnails } from "../composables/useAssetThumbnails";
-import type { ImageAssetRow } from "../electron";
+import type { ImageAssetExternalSource, ImageAssetRow } from "../electron";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
+import ExternalItemBrowser from "./ExternalItemBrowser.vue";
 
 const props = defineProps<{
   /** icon: Icon set / Assets / URL の3タブ。image: Assets / URL のみ (参照文法対象外) */
@@ -164,7 +197,7 @@ const iconSets = listIconSets();
 const localizeAssetTitle = (row: ImageAssetRow): string =>
   resolveLocalizedTitle(row.title, i18next.language) || row.slug;
 
-type PickerTab = "iconset" | "assets" | "url";
+type PickerTab = "iconset" | "assets" | "external" | "url";
 const activeTab = ref<PickerTab>("assets");
 const urlInput = ref("");
 
@@ -174,12 +207,37 @@ const assets = useAssetThumbnails();
 // 二重 emit 防止: クリック連打・Enter 連打でも select は開いてから 1 回のみ
 let picked = false;
 
-// 開くたびに状態をリセットして一覧を読み込む (前回の検索語 / URL 入力は持ち越さない)
+// ホストが差し出したときだけある「外の置き場から選ぶ」口。ホストが後から入れ替えることがあるので、
+// 開くたびに読み直す。無いホスト（デスクトップ版）ではタブを出さない
+const readExternalSource = (): ImageAssetExternalSource | undefined => window.imageAssets?.externalSource;
+const externalSource = shallowRef<ImageAssetExternalSource | undefined>();
+// 開くたびに一覧の部品を作り直す（前回の検索語・一覧を持ち越さない）
+const session = ref(0);
+const externalPicking = ref(false);
+const externalError = ref("");
+let externalToken = 0;
+
+// 外の置き場から選んでいる最中の答えを捨てる（閉じた後に届いた uid で、やめたはずの欄を埋めない）
+const abandonExternalPick = (): void => {
+  externalToken += 1;
+  externalPicking.value = false;
+};
+
+// 開くたびに状態をリセットして一覧を読み込む (前回の検索語 / URL 入力は持ち越さない)。
+// 閉じたときは、外の置き場から選んでいる最中の答えを捨てる
 watch(
   () => props.visible,
   (visible) => {
-    if (!visible) return;
+    if (!visible) {
+      abandonExternalPick();
+      return;
+    }
     picked = false;
+    externalSource.value = readExternalSource();
+    session.value += 1;
+    externalToken += 1;
+    externalPicking.value = false;
+    externalError.value = "";
     activeTab.value = props.mode === "icon" ? "iconset" : "assets";
     urlInput.value = "";
     assets.searchQuery.value = "";
@@ -203,6 +261,37 @@ const pickAsset = (uid: string): void => {
   emitSelect(formatIconRef({ kind: "asset", uid }));
 };
 
+// 外の置き場の資料を選んだ: ホストがアセットを作って uid を返す。その uid を選んだことにする。
+// 呼び出し側は uid から imageAssets.get で引き直すので、一覧の読み直しは要らない
+const pickExternal = async (id: string): Promise<void> => {
+  const source = externalSource.value;
+  if (!source || picked || externalPicking.value) return;
+  const token = ++externalToken;
+  externalPicking.value = true;
+  externalError.value = "";
+  try {
+    const result = await source.pick(id);
+    // 閉じた・開き直した後に届いた答えは使わない
+    if (token !== externalToken || !props.visible) return;
+    if ("err" in result) {
+      externalError.value = typeof result.err === "string" && result.err.trim()
+        ? result.err
+        : t("external_source.pick_failed");
+      return;
+    }
+    if (typeof result.uid !== "string" || !result.uid) {
+      externalError.value = t("external_source.pick_failed");
+      return;
+    }
+    pickAsset(result.uid);
+  } catch {
+    if (token !== externalToken) return;
+    externalError.value = t("external_source.pick_failed");
+  } finally {
+    if (token === externalToken) externalPicking.value = false;
+  }
+};
+
 const pickUrl = (): void => {
   const url = urlInput.value.trim();
   if (url === "") return; // 空は不可
@@ -210,6 +299,7 @@ const pickUrl = (): void => {
 };
 
 const onCancel = (): void => {
+  abandonExternalPick();
   emit("close");
 };
 

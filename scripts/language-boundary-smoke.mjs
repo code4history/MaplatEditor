@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
+import { makeSmokeScratch } from './smoke-scratch.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, '.tmp-smoke');
 await mkdir(scratchRoot, { recursive: true });
 
 async function importSource(relativeEntry, fileName) {
-  const workDir = await mkdtemp(path.join(scratchRoot, 'language-boundary-language-'));
+  const workDir = await makeSmokeScratch('language-boundary-language-');
   const outDir = path.join(workDir, 'dist');
   try {
     await build({
@@ -79,7 +80,7 @@ assert.match(
 );
 assert.match(mapEdit, /data-editor-document-language[^>]*:disabled="translationMode"/);
 // 翻訳モードでは押せない（IIIF から配信する地図でも押せないので、条件が後ろに続いてよい）
-assert.match(mapEdit, /@click="mapUpload"[^>]*:disabled="translationMode(?: \|\| [A-Za-z]+)*"/);
+assert.match(mapEdit, /@click="mapUpload"[^>]*:disabled="translationMode \|\| mapUploadBlocked"/);
 
 const slugField = await readFile(
   path.join(projectRoot, 'src/components/editor-ui/SlugField.vue'),

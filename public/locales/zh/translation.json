@@ -645,6 +645,19 @@
     "crs_warning_near_collinear": "GCP 几乎在同一直线上。请在分散的位置增加点，使拟合稳定。",
     "crs_estimate_failed": "CRS 估计失败。",
     "crs_yaxis_mismatch_rebuild": "y 轴方向与 CRS 不符，已重建 TIN。"
+,
+    "picker": {
+      "title": "选择地图图像",
+      "tab_local": "从电脑选择",
+      "local_description": "从电脑中选择一张图像。",
+      "local_button": "选择电脑中的图像",
+      "not_publishable": "此图像目前无法公开",
+      "truncated": "结果较多，因此只搜索其中一部分",
+      "load_more": "查看更多",
+      "load_failed": "无法加载地图图像，请重试。",
+      "search_placeholder": "搜索地图图像…",
+      "thumbnail_unavailable": "无法生成缩略图，但已添加地图图像。"
+    }
   },
   "mapupload": {
     "map_image": "地图图像",
@@ -1443,5 +1456,17 @@
     "recent_search_remove": "从历史记录中删除“{{q}}”",
     "recent_search_record_failed": "无法保存搜索历史",
     "badge_missing_attribution": "无署名"
+  },
+  "move_external": {
+    "save_first": "有尚未保存的更改。请先保存。",
+    "progress": "正在移动。可能需要几分钟。",
+    "done": "“{{label}}”已完成。",
+    "failed": "无法移动，请重试。",
+    "reload_failed": "“{{label}}”已完成，但无法重新加载界面。请重新打开。"
+  },
+  "external_source": {
+    "search_placeholder": "按关键词搜索…",
+    "load_failed": "无法加载列表，请重试。",
+    "pick_failed": "无法使用所选项目，请重试。"
   }
 }
