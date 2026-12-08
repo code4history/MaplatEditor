@@ -1032,6 +1032,51 @@ scenario('the screen left during the confirmation: nothing is consulted, asked o
   }
 });
 
+scenario('the screen left while a kept look is asked again: nothing is consulted or told afterwards', async () => {
+  for (const reAnswer of [{ a: true }, { a: false }, { a: { disabled: { ...REASON } } }]) {
+    const label = JSON.stringify(reAnswer);
+    noticeApi.clearOperationNotice();
+    const first = await setup({ actions: [quiet()] });
+    const { table, ui, env, scope } = first;
+    // 同じ宣言で登録し直す。新しい実装の canRun は、表の知らせの聞き方も、押した時の聞き直しも待たせる
+    first.p.off();
+    const asked = [];
+    const next = plugin(table, {
+      actions: [quiet()],
+      canRun: () => {
+        const answer = deferred();
+        asked.push(answer);
+        return answer.promise;
+      },
+    });
+    await flush();
+    assert.deepEqual(ui.stateOf(NAME, 'a'), ENABLED, 'shown with the look that was kept');
+    const running = ui.run(NAME, 'a');
+    await flush();
+    assert.equal(asked.length, 2, 'the question before running is in flight');
+    scope.stop();
+    const consulted = { same: 0, clean: 0 };
+    env.same = () => {
+      consulted.same += 1;
+      return true;
+    };
+    env.clean = () => {
+      consulted.clean += 1;
+      return true;
+    };
+    asked[1].resolve(reAnswer);
+    assert.equal(await running, false, label);
+    await flush();
+    assert.deepEqual(notices(), [], `nothing is told after the screen left (${label})`);
+    assert.deepEqual(consulted, { same: 0, clean: 0 }, `the screen is not consulted after it left (${label})`);
+    assert.equal(next.log.run.length + first.p.log.run.length, 0, label);
+    assert.equal(ui.busy.value, false, label);
+    // 待たせたままの最初の聞き方にも答えて、題をまたいで残さない
+    asked[0].resolve({ a: true });
+    await flush();
+  }
+});
+
 // --- 読み直しと、画面を離れた後 ---
 
 scenario('a refresh that throws after the screen left is not told', async () => {
@@ -2022,6 +2067,24 @@ scenario('a run that throws is cleaned up: no dialog, no timer, no progress hand
   assert.equal(ui.unresponsive.value, false);
   table.registry.host.reportProgress(id, { message: 'after the throw' });
   assert.deepEqual(ui.progress.value, { message: '', percent: null });
+  assert.equal(pendingTimers(), timers, 'progress that arrives after the throw starts no timer');
+});
+
+scenario('progress that arrives after a run has ended starts no timer', async () => {
+  const { table, p, ui } = await setup({ actions: [quiet({ refreshAfter: 'none' })], limits: SLOW });
+  const timers = pendingTimers();
+  let id = '';
+  p.state.run = async (args) => {
+    id = args.invocationId;
+    return { ok: true };
+  };
+  assert.equal(await ui.run(NAME, 'a'), true);
+  await flush();
+  assert.match(id, UUID);
+  assert.equal(pendingTimers(), timers, 'no timer is left after the run');
+  table.registry.host.reportProgress(id, { message: 'after the end' });
+  assert.deepEqual(ui.progress.value, { message: '', percent: null });
+  assert.equal(pendingTimers(), timers, 'progress that arrives after the end starts no timer');
 });
 
 scenario('when the invocation id cannot be issued the dialog never appears and the lock is released', async () => {
