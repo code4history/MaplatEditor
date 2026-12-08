@@ -7,18 +7,35 @@ import { getEditorPluginHostPort, type EditorPluginHostPort } from "../plugins/h
 import { PLUGIN_LIMITS, type PluginLimits } from "../plugins/limits";
 import { resolveLocalized } from "../plugins/localize";
 import { checkedThumbnailUrl } from "../plugins/thumbnailUrl";
+import { isAllowedDeliveryUrl } from "../utils/ipClassify";
 
 /** 一覧の項目の型。一覧の部品が、口の型と同じ所から読む */
 export type { EditorSourceItem } from "../plugins/contract";
 
-export interface PluginSourcesOptions {
-  place: "asset" | "iiifImport";
+export interface PluginSourcesCommon {
   /** 省けば getEditorPluginHostPort()。試験が自分で作った表を渡す */
   port?: EditorPluginHostPort;
   /** 省けば PLUGIN_LIMITS。値のある欄だけを渡す */
   limits?: Partial<PluginLimits>;
   /** thumbnailUrl を解決する基準。省けば、その時のページの URL（無ければ基準なし）。試験が渡す */
   pageHref?: () => string | undefined;
+}
+
+export type PluginSourcesOptions =
+  | (PluginSourcesCommon & { place: "asset" | "iiifImport" })
+  | (PluginSourcesCommon & {
+      place: "mapImage";
+      /** pick の context の mapUid。pick を呼ぶたびに読む（保存前の地図は、前もって採番した uid） */
+      mapUid: () => string;
+    });
+
+/** mapImage の pick の、形を確かめた後の値。契約の欄だけを持つ新しい組 */
+export interface MapImagePicked {
+  delivery: { type: "iiifImage"; url: string };
+  width: number;
+  height: number;
+  /** 今の言語の 1 つの文字列にした注意。無ければ空の配列 */
+  warnings: string[];
 }
 
 export interface PluginSourceView {
@@ -37,9 +54,9 @@ export interface SourceListPort {
   }>;
 }
 
-export type SourcePickOutcome =
-  /** 形を確かめた後の値。asset は uid、iiifImport は前後の空白を落とした url */
-  | { kind: "picked"; value: string }
+export type SourcePickOutcome<V = string> =
+  /** 形を確かめた後の値。asset は uid、iiifImport は前後の空白を落とした url、mapImage は MapImagePicked */
+  | { kind: "picked"; value: V }
   /** 画面に出す文（プラグインの err か、ホストの標準の文言） */
   | { kind: "failed"; message: string }
   /** 同じ選び元が表から無くなった・blocked になった。答えは捨てた */
@@ -57,14 +74,33 @@ interface SourceItem {
   declaration: EditorSourceDeclaration;
 }
 
+/** 選ぶ画面が読む分（タブと一覧）。pick・open・close は入れない */
+export interface PluginSourceTabs {
+  sources: Readonly<Ref<PluginSourceView[]>>;
+  selected: Readonly<Ref<PluginSourceView | null>>;
+  listPort: Readonly<Ref<SourceListPort | null>>;
+  browserKey: Readonly<Ref<string>>;
+  select(name: string): boolean;
+}
+
 /** 走っている pick 1 つの打ち切りの口。result は、打ち切られた時にだけ入る */
 interface PickAbort {
   result: { kind: "dropped" } | { kind: "gone" } | null;
   readonly whenAborted: Promise<null>;
   readonly settle: () => void;
+  /** 無応答の印を立てるタイマー（closableWhenSilent の置き場だけ）。外す・印を下ろすのは打ち切る側と、終わらせる側 */
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 type ListAnswer = Awaited<ReturnType<SourceListPort["list"]>>;
+
+/** 答えを読む時に、置き場が使う道具（今の言語の文にする・ホストの標準の文言） */
+interface ReadTools {
+  /** プラグインから来た文言を今の言語の 1 つの文字列にする。読めない・空白だけなら fallback */
+  textOf(value: unknown, fallback: string): string;
+  /** ホストの標準の文言 */
+  t(key: string): string;
+}
 
 /**
  * 置き場ごとに違う所: pick へ渡す値と、答えから取り出す値（形が違えば null）。
@@ -73,19 +109,50 @@ type ListAnswer = Awaited<ReturnType<SourceListPort["list"]>>;
 const PLACES: Record<
   PluginSourcesOptions["place"],
   {
-    context(locale: string): Record<string, unknown>;
-    read(answer: Record<string, unknown>): string | null;
+    /** mapUid は、mapImage の時だけ意味を持つ（pick() の頭で、プラグインの関数を取り出す前に読んだ値） */
+    context(locale: string, mapUid: string): Record<string, unknown>;
+    read(answer: Record<string, unknown>, tools: ReadTools): unknown;
+    /** 答えが無いまま時間が過ぎたら、画面に「閉じる」を出す印を立てるか（進み具合の画面を出す置き場だけ） */
+    closableWhenSilent: boolean;
   }
 > = {
   asset: {
     context: (locale) => ({ locale }),
     read: (answer) => (typeof answer.uid === "string" && answer.uid !== "" ? answer.uid : null),
+    closableWhenSilent: false,
   },
   iiifImport: {
     context: (locale) => ({ locale }),
     read: (answer) => (typeof answer.url === "string" && answer.url.trim() !== "" ? answer.url.trim() : null),
+    closableWhenSilent: false,
+  },
+  mapImage: {
+    context: (locale, mapUid) => ({ mapUid, locale }),
+    read: (answer, tools) => readMapImageAnswer(answer, tools),
+    closableWhenSilent: true,
   },
 };
+
+/** mapImage の pick の答えを読む。形が 1 つでも違えば null。渡す値は、契約の欄だけを持つ新しい組 */
+function readMapImageAnswer(answer: Record<string, unknown>, tools: ReadTools): MapImagePicked | null {
+  const delivery = answer.delivery;
+  if (!isRecord(delivery)) return null;
+  if (delivery.type !== "iiifImage") return null;
+  if (typeof delivery.url !== "string" || !isAllowedDeliveryUrl(delivery.url)) return null;
+  const { width, height } = answer;
+  if (typeof width !== "number" || !Number.isFinite(width) || width <= 0) return null;
+  if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) return null;
+  const warnings: string[] = [];
+  if (Object.hasOwn(answer, "warnings")) {
+    if (!Array.isArray(answer.warnings)) return null;
+    const fallback = tools.t("mapedit.picker.thumbnail_unavailable");
+    for (const entry of answer.warnings as unknown[]) {
+      const text = tools.textOf(entry, fallback);
+      if (!warnings.includes(text)) warnings.push(text);
+    }
+  }
+  return { delivery: { type: "iiifImage", url: delivery.url }, width, height, warnings };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -154,7 +221,7 @@ function readListAnswer(value: unknown, pageHref: string | undefined): ListAnswe
  *   await の後は、必ず自分の持ち物に照らして見直してから書く。
  * - 表が空のホスト（デスクトップ版）では、選び元の一覧は空のままで、何も呼ばず、何も出ない。
  */
-export function usePluginSources(options: PluginSourcesOptions): {
+export interface PluginSources<V> {
   /** この置き場の active な選び元（表の知らせと open() で読み直す） */
   sources: Readonly<Ref<PluginSourceView[]>>;
   /** 開いている選び元（無ければ null） */
@@ -165,6 +232,8 @@ export function usePluginSources(options: PluginSourcesOptions): {
   browserKey: Readonly<Ref<string>>;
   /** pick を待っている間 */
   picking: Readonly<Ref<boolean>>;
+  /** pick が、決まった時間を過ぎても答えない（mapImage の pick の間だけ立つ。asset・iiifImport ではいつも false）。「閉じる」を出す印 */
+  unresponsive: Readonly<Ref<boolean>>;
   /** 選ぶ画面を開いた。name を渡せば、その選び元を開く（開けたら true）。省いた時は、選び元が 1 つ以上あれば true */
   open(name?: string): boolean;
   /**
@@ -174,15 +243,20 @@ export function usePluginSources(options: PluginSourcesOptions): {
   select(name: string): boolean;
   /** 選ぶ画面を閉じた。走っている list と pick の答えを捨てる */
   close(): void;
-  pick(id: string): Promise<SourcePickOutcome>;
-} {
+  pick(id: string): Promise<SourcePickOutcome<V>>;
+}
+
+export function usePluginSources(options: PluginSourcesCommon & { place: "asset" | "iiifImport" }): PluginSources<string>;
+export function usePluginSources(options: PluginSourcesCommon & { place: "mapImage"; mapUid: () => string }): PluginSources<MapImagePicked>;
+export function usePluginSources(options: PluginSourcesOptions): PluginSources<unknown> {
   const { t, i18next } = useTranslation();
   const port = options.port ?? getEditorPluginHostPort();
   const limits: PluginLimits = { ...PLUGIN_LIMITS, ...options.limits };
   const pageHref = options.pageHref ?? currentPageHref;
   const place = PLACES[options.place];
 
-  // 持ち物は 6 つ: 選び元の一覧・口の番号・開いている選び元・picking・走っている pick の打ち切りの口・世代。
+  // 持ち物は 7 つ: 選び元の一覧・口の番号・開いている選び元・picking・走っている pick の打ち切りの口・世代・
+  // 無応答のタイマーと印（タイマーは打ち切りの口が持つ）。
   // 書くのは、下の 4 つの関数（writeSources・writeSelected・abortPick・pick() の中の beginPick／endPick）だけにする
   const sources = shallowRef<PluginSourceView[]>([]);
   let portSeq = 0;
@@ -191,6 +265,7 @@ export function usePluginSources(options: PluginSourcesOptions): {
   const listPort = shallowRef<SourceListPort | null>(null);
   const browserKey = shallowRef("");
   const picking = shallowRef(false);
+  const unresponsive = shallowRef(false);
   let runningPick: PickAbort | null = null;
   /** selected を書く時にだけ進む数。古い口・古い pick は、この数が進んでいれば何も書かない */
   let generation = 0;
@@ -256,6 +331,9 @@ export function usePluginSources(options: PluginSourcesOptions): {
     runningPick = null;
     running.result = result;
     picking.value = false;
+    // タイマーを外す・印を下ろすのも、picking を下ろすのと同じ同期の区間
+    stopSilenceTimer(running);
+    unresponsive.value = false;
     running.settle();
   }
 
@@ -337,37 +415,69 @@ export function usePluginSources(options: PluginSourcesOptions): {
 
   const failed = (): SourcePickOutcome => ({ kind: "failed", message: t("plugin_source.pick_failed") });
 
+  function stopSilenceTimer(running: PickAbort): void {
+    if (running.timer === null) return;
+    clearTimeout(running.timer);
+    running.timer = null;
+  }
+
   function beginPick(): PickAbort {
     let settle: () => void = () => {};
     const whenAborted = new Promise<null>((resolve) => {
       settle = () => resolve(null);
     });
-    const mine: PickAbort = { result: null, whenAborted, settle };
+    const mine: PickAbort = { result: null, whenAborted, settle, timer: null };
     runningPick = mine;
     picking.value = true;
+    unresponsive.value = false;
+    // 答えが無いまま時間が過ぎたら印を立てる。受け口が見るのは、掛けた時につかんだ自分の口が今も走っているか
+    // （共有の欄でなく、口を比べる。前の pick のタイマーが、次の pick の印を立てない）
+    if (place.closableWhenSilent) {
+      mine.timer = setTimeout(() => {
+        mine.timer = null;
+        if (runningPick === mine) unresponsive.value = true;
+      }, limits.unresponsiveMs);
+    }
     return mine;
   }
 
   function endPick(): void {
+    const running = runningPick;
     runningPick = null;
     picking.value = false;
+    if (running) stopSilenceTimer(running);
+    unresponsive.value = false;
   }
 
   /** pick の答え（JSON の値として写したもの）を、形を確かめてから結果にする。err があれば、先に失敗にする */
-  function readPickAnswer(value: unknown): SourcePickOutcome {
+  function readPickAnswer(value: unknown): SourcePickOutcome<unknown> {
     if (!isRecord(value)) return failed();
     if (Object.hasOwn(value, "err")) {
       return { kind: "failed", message: textOf(value.err, t("plugin_source.pick_failed")) };
     }
-    const picked = place.read(value);
+    const picked = place.read(value, { textOf, t: (key) => t(key) });
     return picked === null ? failed() : { kind: "picked", value: picked };
   }
 
-  async function pick(id: string): Promise<SourcePickOutcome> {
+  async function pick(id: string): Promise<SourcePickOutcome<unknown>> {
     if (disposed || picking.value || !opened) return { kind: "dropped" };
     // 世代は、プラグインのコードが走りうる所（取り出し）より前に取る
     const startedIn = generation;
     const source = opened;
+    // 置き場ごとの値（mapImage の地図の uid）は、ホストの画面の関数で、投げうる。持ち物を書く前・
+    // プラグインの関数を取り出す前に、1 回だけ読む。投げた・空・文字列でない時は、プラグインを呼ばずに失敗
+    let mapUid = "";
+    if (options.place === "mapImage") {
+      try {
+        const read: unknown = options.mapUid();
+        if (typeof read !== "string" || read === "") return failed();
+        mapUid = read;
+      } catch {
+        return failed();
+      }
+      // 読む間に、画面が閉じられた・開き直された・別の pick が始まった、なら何も書かずに終わる
+      if (disposed || generation !== startedIn || picking.value) return { kind: "dropped" };
+    }
     const entry = findSame(readItems(), source);
     if (!entry) return failed();
     const taken = takePluginFunction(port.implOf(entry.key), "sources", source.declaration.id, "pick");
@@ -379,7 +489,7 @@ export function usePluginSources(options: PluginSourcesOptions): {
     // 持ち物（打ち切りの口・picking）は、呼ぶ前に書き終える。呼んでから答えが届くまでの間は、何も書かない
     const mine = beginPick();
     const outcome = await Promise.race([
-      callPlugin(taken, [id, place.context(lang())], { what: "pick" }),
+      callPlugin(taken, [id, place.context(lang(), mapUid)], { what: "pick" }),
       mine.whenAborted,
     ]);
     // 打ち切られていたら、何も書かずに返す（picking と打ち切りの口は、もう次の pick の物かもしれない）
@@ -400,5 +510,5 @@ export function usePluginSources(options: PluginSourcesOptions): {
     });
   }
 
-  return { sources, selected, listPort, browserKey, picking, open, select, close, pick };
+  return { sources, selected, listPort, browserKey, picking, unresponsive, open, select, close, pick };
 }

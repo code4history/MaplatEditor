@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { mock } from 'node:test';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
 
@@ -359,6 +360,12 @@ const PLACES = {
     other: () => ({ url: 'https://iiif.example/2/info.json' }),
     otherValue: 'https://iiif.example/2/info.json',
   },
+  mapImage: {
+    good: () => ({ delivery: { type: 'iiifImage', url: 'https://iiif.example/1' }, width: 100, height: 200 }),
+    value: { delivery: { type: 'iiifImage', url: 'https://iiif.example/1' }, width: 100, height: 200, warnings: [] },
+    other: () => ({ delivery: { type: 'iiifImage', url: 'https://iiif.example/2' }, width: 300, height: 400 }),
+    otherValue: { delivery: { type: 'iiifImage', url: 'https://iiif.example/2' }, width: 300, height: 400, warnings: [] },
+  },
 };
 
 /** 題を、置き場ごとに 1 つずつ足す */
@@ -399,8 +406,10 @@ function plugin(table, place, options = {}) {
 /** 合成部品を 1 つ作る。表・時間・ページの URL は、試験が渡す */
 function compose(table, place, extra = {}) {
   const scope = S.effectScope();
+  // 地図の画像を選ぶ置き場だけが、pick の引数に地図の uid を持つ（画面が関数で渡す）
+  const mapUid = place === 'mapImage' ? { mapUid: () => 'map-1' } : {};
   const api = scope.run(() =>
-    S.usePluginSources({ place, port: table.port, limits: { answerTimeoutMs: 60 }, pageHref: () => PAGE, ...extra }),
+    S.usePluginSources({ place, port: table.port, limits: { answerTimeoutMs: 60 }, pageHref: () => PAGE, ...mapUid, ...extra }),
   );
   return { api, scope };
 }
@@ -1241,6 +1250,13 @@ const PICK_ANSWERS = {
     picked: [[{ url: ' https://iiif.example/1/info.json ' }, 'https://iiif.example/1/info.json'], [{ url: 'https://iiif.example/m.json', extra: 1 }, 'https://iiif.example/m.json']],
     refused: [{ url: '' }, { url: '   ' }, { url: 7 }, {}, null, 'https://iiif.example/1/info.json', [], { uid: 'a' }],
   },
+  mapImage: {
+    picked: [
+      [{ delivery: { type: 'iiifImage', url: 'https://iiif.example/1' }, width: 100, height: 200 }, { delivery: { type: 'iiifImage', url: 'https://iiif.example/1' }, width: 100, height: 200, warnings: [] }],
+      [{ delivery: { type: 'iiifImage', url: 'https://iiif.example/1', extra: 1 }, width: 100, height: 200, extra: 1 }, { delivery: { type: 'iiifImage', url: 'https://iiif.example/1' }, width: 100, height: 200, warnings: [] }],
+    ],
+    refused: [{}, null, 'x', [], { uid: 'a' }, { url: 'https://iiif.example/1' }, { delivery: { type: 'iiifImage', url: 'https://iiif.example/1' }, width: 0, height: 200 }],
+  },
 };
 
 bothPlaces('the answer of a pick is checked for the shape of its place, and picking is already down when the result arrives', async (place) => {
@@ -1342,7 +1358,8 @@ bothPlaces('pick receives (id, { locale }) as fresh values, with its own impleme
     await flush();
     assert.equal(waiting.value.kind, 'picked');
   }
-  assert.deepEqual(p.log.pick.map((call) => [call.id, call.context]), [['a', { locale: 'ja' }], ['b', { locale: 'ja' }]]);
+  const context = place === 'mapImage' ? { mapUid: 'map-1', locale: 'ja' } : { locale: 'ja' };
+  assert.deepEqual(p.log.pick.map((call) => [call.id, call.context]), [['a', context], ['b', context]]);
   assert.notEqual(p.log.pick[0].raw, p.log.pick[1].raw);
   for (const call of p.log.pick) assert.equal(call.self, p.impl.sources.shelf);
 
@@ -1350,10 +1367,12 @@ bothPlaces('pick receives (id, { locale }) as fresh values, with its own impleme
   const slow = opened(place, { pick: () => d.promise });
   const timersBefore = pendingTimers();
   const waiting = track(slow.api.pick('a'));
-  assert.equal(pendingTimers(), timersBefore, 'a pick starts no timer');
+  // 地図の画像を選ぶ置き場だけ、答えない選び元に「閉じる」を出すための時計を 1 つ掛ける。答えが届けば外す
+  assert.equal(pendingTimers(), timersBefore + (place === 'mapImage' ? 1 : 0), 'only the map image place starts a timer for a pick');
   d.resolve(PLACES[place].good());
   await flush();
   assert.equal(waiting.value.kind, 'picked');
+  assert.equal(pendingTimers(), timersBefore, 'no timer is left behind');
 
   const counting = countingImpl(place);
   const counted = opened(place, { impl: counting.impl });
@@ -1420,7 +1439,7 @@ bothPlaces('sources are ordered by plugin id and then by declaration, and only t
   const table = makeTable();
   plugin(table, place, {
     id: '@example/beta',
-    sources: [sourceOf(place), sourceOf(otherPlace, { id: 'elsewhere' }), sourceOf('mapImage', { id: 'map' }), sourceOf('nowhere', { id: 'unknown' })],
+    sources: [sourceOf(place), sourceOf(otherPlace, { id: 'elsewhere' }), sourceOf(place === 'mapImage' ? 'iiifImport' : 'mapImage', { id: 'map' }), sourceOf('nowhere', { id: 'unknown' })],
   });
   plugin(table, place, { sources: [sourceOf(place, { id: 'two' }), sourceOf(place, { id: 'one' })] });
   // 同じ id の 2 つ目は blocked になる。その選び元は出ない
@@ -2125,6 +2144,518 @@ bothPlaces('an entitled source that is allowed after a refusal is offered again 
   await flush();
   assert.deepEqual(picked.value, { kind: 'picked', value: shape.value });
   assert.equal(listed.ok, false, 'the answer to the closed list is not delivered');
+});
+
+// --- mapImage だけの行 ---------------------------------------------------------
+// 地図の画像を選ぶ置き場だけの決まり: pick の引数の地図の uid・答えの形の検査・注意の文・応答の無い印。
+// 時間は、node の模擬のタイマー（mock.timers）で進める。実時間は待たない。
+
+const MAP = 'mapImage';
+const MAP_URL = 'https://iiif.example/1';
+const THUMBNAIL_UNAVAILABLE = 'mapedit.picker.thumbnail_unavailable';
+const mapAnswer = (over = {}) => ({ delivery: { type: 'iiifImage', url: MAP_URL }, width: 100, height: 200, ...over });
+const mapValue = (over = {}) => ({ delivery: { type: 'iiifImage', url: MAP_URL }, width: 100, height: 200, warnings: [], ...over });
+const mapPicked = (over = {}) => ({ kind: 'picked', value: mapValue(over) });
+/** 無応答の印が立つまでの時間。試験は短く渡す */
+const QUIET = { answerTimeoutMs: 60, unresponsiveMs: 1000 };
+
+/** 模擬のタイマーの中で題を流す。終わったら必ず元に戻す */
+async function withClock(fn) {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await fn((ms) => mock.timers.tick(ms));
+  } finally {
+    mock.timers.reset();
+  }
+}
+
+check('mapImage: pick receives the map uid read at the time of the call, once per pick, and a fresh context each time', async () => {
+  let uid = 'map-1';
+  let reads = 0;
+  const { api, p } = opened(MAP, {
+    compose: {
+      mapUid: () => {
+        reads += 1;
+        return uid;
+      },
+    },
+    pick: (pickedId, context) => {
+      context.mapUid = 'changed by the plugin';
+      return Promise.resolve(mapAnswer());
+    },
+  });
+  assert.equal(reads, 0, 'the function is not read when the composable is made or opened');
+  const first = track(api.pick('a'));
+  await flush();
+  assert.equal(first.value.kind, 'picked');
+  assert.equal(reads, 1);
+  uid = 'map-2';
+  const second = track(api.pick('b'));
+  await flush();
+  assert.equal(second.value.kind, 'picked');
+  assert.equal(reads, 2);
+  assert.deepEqual(p.log.pick.map((call) => [call.id, call.context]), [
+    ['a', { mapUid: 'map-1', locale: 'ja' }],
+    ['b', { mapUid: 'map-2', locale: 'ja' }],
+  ]);
+  assert.notEqual(p.log.pick[0].raw, p.log.pick[1].raw);
+});
+
+const BAD_MAP_UIDS = {
+  'throws': () => {
+    throw new Error('boom');
+  },
+  'returns an empty string': () => '',
+  'returns a number': () => 5,
+  'returns nothing': () => undefined,
+  'returns null': () => null,
+  'returns a promise': () => Promise.resolve('map-1'),
+};
+for (const [how, mapUid] of Object.entries(BAD_MAP_UIDS)) {
+  check(`mapImage: a map uid function that ${how} fails the pick without reading or calling the plugin`, async () => {
+    const counting = countingImpl(MAP);
+    const { api } = opened(MAP, { impl: counting.impl, compose: { mapUid } });
+    const before = { ...counting.reads };
+    const waiting = track(api.pick('a'));
+    assert.equal(api.picking.value, false, 'nothing was started');
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.deepEqual(counting.reads, before, 'no field of the implementation was read');
+    assert.deepEqual(counting.called.pick, []);
+    assert.equal(api.picking.value, false);
+  });
+}
+
+check('mapImage: a map uid function that closes the composable ends the pick as dropped, and the plugin is not called', async () => {
+  const counting = countingImpl(MAP);
+  let target = null;
+  const { api } = opened(MAP, {
+    impl: counting.impl,
+    compose: {
+      mapUid: () => {
+        target.close();
+        return 'map-1';
+      },
+    },
+  });
+  target = api;
+  const waiting = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+  assert.deepEqual(counting.called.pick, []);
+  assert.equal(api.picking.value, false);
+  assert.equal(api.selected.value, null);
+});
+
+check('mapImage: a correct answer is passed on as a new value that holds only the contract fields', async () => {
+  const answer = { ...mapAnswer({ delivery: { type: 'iiifImage', url: MAP_URL, extra: 2 } }), extra: 1 };
+  const { api } = opened(MAP, { pick: () => Promise.resolve(answer) });
+  const waiting = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, mapPicked());
+  assert.deepEqual(Object.keys(waiting.value.value), ['delivery', 'width', 'height', 'warnings']);
+  assert.deepEqual(Object.keys(waiting.value.value.delivery), ['type', 'url']);
+  answer.delivery.url = 'https://changed.example/';
+  answer.width = 1;
+  assert.deepEqual(waiting.value, mapPicked(), 'a later change of the answer does not reach the value');
+});
+
+const withoutField = (name) => {
+  const answer = mapAnswer();
+  delete answer[name];
+  return answer;
+};
+const BAD_MAP_ANSWERS = {
+  'a string': 'x',
+  'an array': [],
+  'null': null,
+  'a number': 3,
+  'an empty object': {},
+  'no delivery': withoutField('delivery'),
+  'a null delivery': mapAnswer({ delivery: null }),
+  'a string delivery': mapAnswer({ delivery: MAP_URL }),
+  'an array delivery': mapAnswer({ delivery: [] }),
+  'type url': mapAnswer({ delivery: { type: 'url', url: MAP_URL } }),
+  'type tiles': mapAnswer({ delivery: { type: 'tiles', url: MAP_URL } }),
+  'no type': mapAnswer({ delivery: { url: MAP_URL } }),
+  'a numeric type': mapAnswer({ delivery: { type: 5, url: MAP_URL } }),
+  'a type in capitals': mapAnswer({ delivery: { type: 'IIIFIMAGE', url: MAP_URL } }),
+  'no url': mapAnswer({ delivery: { type: 'iiifImage' } }),
+  'a numeric url': mapAnswer({ delivery: { type: 'iiifImage', url: 5 } }),
+  'a null url': mapAnswer({ delivery: { type: 'iiifImage', url: null } }),
+  'an empty url': mapAnswer({ delivery: { type: 'iiifImage', url: '' } }),
+  'an http url': mapAnswer({ delivery: { type: 'iiifImage', url: 'http://iiif.example/1' } }),
+  'a loopback url': mapAnswer({ delivery: { type: 'iiifImage', url: 'https://127.0.0.1/1' } }),
+  'a private address url': mapAnswer({ delivery: { type: 'iiifImage', url: 'https://10.0.0.1/1' } }),
+  'a link-local url': mapAnswer({ delivery: { type: 'iiifImage', url: 'https://169.254.169.254/1' } }),
+  'an ipv6 loopback url': mapAnswer({ delivery: { type: 'iiifImage', url: 'https://[::1]/1' } }),
+  'a url that cannot be read': mapAnswer({ delivery: { type: 'iiifImage', url: 'not a url' } }),
+  'a script url': mapAnswer({ delivery: { type: 'iiifImage', url: 'javascript:alert(1)' } }),
+  'a zero width': mapAnswer({ width: 0 }),
+  'a negative width': mapAnswer({ width: -1 }),
+  'a width that is not a finite number': mapAnswer({ width: Number.NaN }),
+  'an infinite width': mapAnswer({ width: Number.POSITIVE_INFINITY }),
+  'a string width': mapAnswer({ width: '100' }),
+  'no width': withoutField('width'),
+  'a zero height': mapAnswer({ height: 0 }),
+  'a negative height': mapAnswer({ height: -1 }),
+  'a height that is not a finite number': mapAnswer({ height: Number.NaN }),
+  'a string height': mapAnswer({ height: '200' }),
+  'no height': withoutField('height'),
+  'warnings that are a string': mapAnswer({ warnings: 'careful' }),
+  'warnings that are an object': mapAnswer({ warnings: { ja: 'careful' } }),
+  'warnings that are a number': mapAnswer({ warnings: 3 }),
+};
+for (const [what, answer] of Object.entries(BAD_MAP_ANSWERS)) {
+  check(`mapImage: an answer with ${what} is a failed pick, and nothing is passed on`, async () => {
+    const { api } = opened(MAP, { pick: () => Promise.resolve(answer) });
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.equal(api.picking.value, false);
+  });
+}
+
+check('mapImage: an err is read before the rest of the answer, and an unusable err becomes the standard text', async () => {
+  const cases = [
+    [{ err: 'だめでした', ...mapAnswer() }, 'だめでした'],
+    [{ err: { ja: 'だめ', en: 'no' }, ...mapAnswer() }, 'だめ'],
+    [{ err: '   ', ...mapAnswer() }, PICK_FAILED],
+    [{ err: '', ...mapAnswer() }, PICK_FAILED],
+    [{ err: 5, ...mapAnswer() }, PICK_FAILED],
+    [{ err: 'あ'.repeat(501) }, `${'あ'.repeat(500)}…`],
+  ];
+  for (const [answer, message] of cases) {
+    const { api } = opened(MAP, { pick: () => Promise.resolve(answer) });
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, { kind: 'failed', message }, JSON.stringify(answer).slice(0, 60));
+  }
+});
+
+check('mapImage: warnings become sentences in the current language, in the order of the answer, without repeats', async () => {
+  const cases = [
+    [undefined, []],
+    [[], []],
+    [[{ ja: '注意', en: 'care' }, 'そのまま'], ['注意', 'そのまま']],
+    [[5, null, '', '   ', {}, { ja: 1 }, []], [THUMBNAIL_UNAVAILABLE]],
+    [['same', { ja: 'same' }, 'other', 'same'], ['same', 'other']],
+    [['a', 5, 'b', null], ['a', THUMBNAIL_UNAVAILABLE, 'b']],
+    [['あ'.repeat(501)], [`${'あ'.repeat(500)}…`]],
+  ];
+  for (const [warnings, expected] of cases) {
+    const answer = warnings === undefined ? mapAnswer() : mapAnswer({ warnings });
+    const { api } = opened(MAP, { pick: () => Promise.resolve(answer) });
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, mapPicked({ warnings: expected }), JSON.stringify(warnings)?.slice(0, 60));
+  }
+});
+
+check('mapImage: a pick that does not answer sets the unresponsive mark after the time limit, and keeps waiting', async () => {
+  await withClock(async (tick) => {
+    const d = deferred();
+    const { api } = opened(MAP, { pick: () => d.promise, compose: { limits: QUIET } });
+    assert.equal(api.unresponsive.value, false);
+    const waiting = track(api.pick('a'));
+    await flush();
+    tick(999);
+    assert.equal(api.unresponsive.value, false, 'not before the time limit');
+    tick(1);
+    assert.equal(api.unresponsive.value, true);
+    assert.equal(api.picking.value, true, 'it is not a hard time limit: the pick keeps waiting');
+    assert.equal(waiting.settled, false);
+    d.resolve(mapAnswer());
+    await flush();
+    assert.deepEqual(waiting.value, mapPicked());
+    assert.equal(api.unresponsive.value, false);
+    assert.equal(api.picking.value, false);
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false, 'time passing after the answer sets nothing');
+  });
+  await withClock(async (tick) => {
+    const d = deferred();
+    const { api } = opened(MAP, { pick: () => d.promise, compose: { limits: QUIET } });
+    const waiting = track(api.pick('a'));
+    await flush();
+    tick(999);
+    d.resolve(mapAnswer());
+    await flush();
+    assert.equal(waiting.value.kind, 'picked');
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false, 'an answer in time leaves the mark down');
+  });
+});
+
+check('mapImage: closing after the mark is set drops the pick, lowers the mark, and ignores the late answer', async () => {
+  await withClock(async (tick) => {
+    const d = deferred();
+    const { api } = opened(MAP, { pick: () => d.promise, compose: { limits: QUIET } });
+    const waiting = track(api.pick('a'));
+    await flush();
+    tick(1000);
+    assert.equal(api.unresponsive.value, true);
+    api.close();
+    assert.equal(api.unresponsive.value, false);
+    assert.equal(api.picking.value, false);
+    assert.equal(api.selected.value, null);
+    await flush();
+    assert.deepEqual(waiting.value, DROPPED);
+    d.resolve(mapAnswer());
+    await flush();
+    assert.deepEqual(waiting.value, DROPPED);
+    assert.equal(api.picking.value, false);
+    assert.equal(api.unresponsive.value, false);
+    assert.equal(api.selected.value, null);
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false);
+  });
+});
+
+check('mapImage: the timer of an earlier pick does not set the mark of a later pick', async () => {
+  // 打ち切った後に、同じ選び元を開き直して、もう一度選ぶ
+  await withClock(async (tick) => {
+    const d = deferred();
+    const { api } = opened(MAP, { pick: () => d.promise, compose: { limits: QUIET } });
+    const first = track(api.pick('a'));
+    await flush();
+    tick(500);
+    api.close();
+    assert.equal(api.open(NAME), true);
+    const second = track(api.pick('b'));
+    await flush();
+    tick(500);
+    assert.equal(api.unresponsive.value, false, 'the time of the first pick has passed');
+    tick(499);
+    assert.equal(api.unresponsive.value, false);
+    tick(1);
+    assert.equal(api.unresponsive.value, true, 'the time of the second pick has passed');
+    api.close();
+    assert.deepEqual(first.value, DROPPED);
+    await flush();
+    assert.deepEqual(second.value, DROPPED);
+  });
+  // 選ぶ関数の中から、閉じて・開き直して・もう一度選ぶ
+  await withClock(async (tick) => {
+    const outer = deferred();
+    const inner = deferred();
+    let target = null;
+    let nested = null;
+    let calls = 0;
+    const { api } = opened(MAP, {
+      compose: { limits: QUIET },
+      pick: () => {
+        calls += 1;
+        if (calls > 1) return inner.promise;
+        target.close();
+        target.open(NAME);
+        nested = track(target.pick('b'));
+        return outer.promise;
+      },
+    });
+    target = api;
+    const first = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(first.value, DROPPED);
+    assert.equal(api.picking.value, true, 'the nested pick is the one that is running');
+    tick(500);
+    inner.resolve(mapAnswer());
+    await flush();
+    assert.deepEqual(nested.value, mapPicked());
+    assert.equal(api.picking.value, false);
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false, 'the earlier pick left no timer that could set the mark');
+    outer.resolve(mapAnswer());
+    await flush();
+    assert.equal(api.unresponsive.value, false);
+  });
+  // 選び元が無くなって終わった後に、時間が過ぎる
+  await withClock(async (tick) => {
+    const d = deferred();
+    const { api, p } = opened(MAP, { pick: () => d.promise, compose: { limits: QUIET } });
+    const waiting = track(api.pick('a'));
+    await flush();
+    p.off();
+    await flush();
+    assert.deepEqual(waiting.value, GONE);
+    assert.equal(api.unresponsive.value, false);
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false);
+  });
+});
+
+for (const place of ['asset', 'iiifImport']) {
+  check(`the other places never set the unresponsive mark [${place}]`, async () => {
+    await withClock(async (tick) => {
+      const d = deferred();
+      const { api } = opened(place, { pick: () => d.promise, compose: { limits: QUIET } });
+      assert.equal(api.unresponsive.value, false);
+      const waiting = track(api.pick('a'));
+      await flush();
+      tick(100_000);
+      assert.equal(api.unresponsive.value, false);
+      assert.equal(api.picking.value, true);
+      d.resolve(PLACES[place].good());
+      await flush();
+      assert.equal(waiting.value.kind, 'picked');
+      assert.equal(api.unresponsive.value, false);
+    });
+  });
+}
+
+check('mapImage: a pick that removes its own registration, throws, or is refused leaves no mark', async () => {
+  await withClock(async (tick) => {
+    // 選ぶ関数の中から自分を外す
+    const d = deferred();
+    let handle = null;
+    const { api, p } = opened(MAP, {
+      compose: { limits: QUIET },
+      pick: () => {
+        handle.off();
+        return d.promise;
+      },
+    });
+    handle = p;
+    const removed = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(removed.value, GONE);
+    assert.equal(api.picking.value, false);
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false);
+    d.resolve(mapAnswer());
+    await flush();
+    assert.deepEqual(removed.value, GONE);
+  });
+  for (const [how, behaviour] of Object.entries({
+    'throws': () => {
+      throw new Error('boom');
+    },
+    'rejects': () => Promise.reject(new Error('boom')),
+  })) {
+    await withClock(async (tick) => {
+      const { api } = opened(MAP, { pick: behaviour, compose: { limits: QUIET } });
+      const waiting = track(api.pick('a'));
+      await flush();
+      assert.deepEqual(waiting.value, FAILED, how);
+      assert.equal(api.picking.value, false);
+      tick(10_000);
+      assert.equal(api.unresponsive.value, false, how);
+    });
+  }
+  // 取り出しの getter の中から自分を外す
+  await withClock(async (tick) => {
+    let p = null;
+    const made = getterImpl(MAP, 'pick', () => p.off());
+    const table = makeTable();
+    p = plugin(table, MAP, { impl: made.impl });
+    const { api } = compose(table, MAP, { limits: QUIET });
+    assert.equal(api.open(NAME), true);
+    made.arm();
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.deepEqual(made.calls, []);
+    tick(10_000);
+    assert.equal(api.unresponsive.value, false);
+  });
+});
+
+check('mapImage: the number of sources follows the table by notices alone, and counts only active entries', async () => {
+  const table = makeTable();
+  const verifier = makeVerifier();
+  table.registry.setEntitlementVerifier(verifier.api);
+  const { api } = compose(table, MAP);
+  assert.equal(api.sources.value.length, 0);
+  const a = plugin(table, MAP);
+  await flush();
+  assert.equal(api.sources.value.length, 1, 'one registered');
+  a.off();
+  await flush();
+  assert.equal(api.sources.value.length, 0, 'removed');
+  // 確かめの間は数えない。許可で 1
+  verifier.gate = deferred();
+  const entitled = plugin(table, MAP, { id: '@example/entitled', extra: ENTITLED });
+  await flush();
+  assert.deepEqual(states(table), ['checking']);
+  assert.equal(api.sources.value.length, 0, 'being verified');
+  verifier.gate.resolve({ allowed: true });
+  await flush();
+  assert.equal(api.sources.value.length, 1, 'allowed');
+  // 不許可は数えない
+  verifier.verdict = { allowed: false, code: 'plan' };
+  verifier.gate = null;
+  verifier.notify();
+  await flush();
+  assert.deepEqual(states(table), ['blocked']);
+  assert.equal(api.sources.value.length, 0, 'refused');
+  verifier.verdict = { allowed: true };
+  verifier.notify();
+  await flush();
+  assert.equal(api.sources.value.length, 1, 'allowed again');
+  // 2 つ登録して 1 つ外す
+  const b = plugin(table, MAP, { id: '@example/second' });
+  await flush();
+  assert.equal(api.sources.value.length, 2);
+  b.off();
+  await flush();
+  assert.equal(api.sources.value.length, 1);
+  entitled.off();
+  await flush();
+  assert.equal(api.sources.value.length, 0);
+  // 何も登録していない表（入口を置かないホスト）は、0 のまま
+  const empty = compose(makeTable(), MAP).api;
+  await flush();
+  assert.equal(empty.sources.value.length, 0);
+});
+
+check('mapImage: open() reads the table at once, so a decision can use a fresh count', async () => {
+  const table = makeTable();
+  const p = plugin(table, MAP);
+  const { api } = compose(table, MAP);
+  assert.equal(api.sources.value.length, 1);
+  // 外した同じ同期の区間では、数は古いまま。open() が読み直す
+  p.off();
+  assert.equal(api.sources.value.length, 1, 'the notice is not out yet');
+  assert.equal(api.open(), false);
+  assert.equal(api.sources.value.length, 0, 'right after open() the count is fresh');
+  // 登録した同じ同期の区間
+  const q = plugin(table, MAP);
+  assert.equal(api.sources.value.length, 0, 'the notice is not out yet');
+  assert.equal(api.open(), true);
+  assert.equal(api.sources.value.length, 1);
+  await flush();
+  assert.equal(api.sources.value.length, 1, 'the notice that comes later changes nothing');
+  // 2 つのうち 1 つを外す
+  const r = plugin(table, MAP, { id: '@example/second' });
+  await flush();
+  q.off();
+  assert.equal(api.open(), true);
+  assert.equal(api.sources.value.length, 1);
+  r.off();
+  await flush();
+  // 確かめの間と不許可は、open() でも数えない
+  const verifying = makeTable();
+  const verifier = makeVerifier();
+  verifier.gate = deferred();
+  verifying.registry.setEntitlementVerifier(verifier.api);
+  plugin(verifying, MAP, { extra: ENTITLED });
+  const other = compose(verifying, MAP).api;
+  assert.equal(other.open(), false);
+  assert.equal(other.sources.value.length, 0);
+  verifier.gate.resolve({ allowed: false, code: 'plan' });
+  await flush();
+  assert.equal(other.open(), false);
+  assert.equal(other.sources.value.length, 0);
+  // pick を待つ間の open() は、その pick を dropped で終わらせる
+  const d = deferred();
+  const waitingSession = opened(MAP, { pick: () => d.promise });
+  const waiting = track(waitingSession.api.pick('a'));
+  await flush();
+  assert.equal(waitingSession.api.picking.value, true);
+  assert.equal(waitingSession.api.open(), true);
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+  assert.equal(waitingSession.api.picking.value, false);
 });
 
 await runCases('Part 2 (usePluginSources behaviour)');
