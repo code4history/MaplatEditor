@@ -515,14 +515,18 @@ export function usePluginActions(options: PluginActionsOptions): {
    * 打ち切ったときは false。
    */
   async function run(name: string, uid: string): Promise<boolean> {
-    // 押す前: 操作が今の一覧にあり、押せる形で、ロックが下りているときだけ進む（確かめも出さない）
+    // 押す前: 操作が今の一覧にあり、押せる形のときだけ進む（確かめも出さない）。押せる形かは先に見る
+    // （中で画面の受け口が走る）
     const pressed = items.value.find((item) => item.name === name);
-    if (disposed || !pressed || lockOwner.value !== null) return false;
+    if (disposed || !pressed) return false;
     const shown = stateOf(name, uid);
     if (!shown.shown || !shown.enabled) return false;
     const declaration = pressed.declaration;
     const title = titleOf(pressed);
-    // ロックは、最初の await より前に立てる。確かめの答えを待つ間にもう一度押されても、2 つ目は確かめも出さない
+    // ロックは、下りているのを見た直後に立てる。見てから立てるまでの間に、外の関数（画面の受け口・訳・文言の
+    // 解決）を呼ばない（その中からもう一度押されても、2 つ目が始まらないように）。立てるのは最初の await より
+    // 前なので、確かめの答えを待つ間にもう一度押されても、2 つ目は確かめも出さない
+    if (lockOwner.value !== null) return false;
     const token = createToken(pressed, uid, title);
     raiseLock(token);
     try {

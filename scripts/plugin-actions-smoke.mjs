@@ -773,6 +773,44 @@ scenario('a second press while the confirmation is pending shows no second confi
   assert.equal(p.log.run.length, 0);
 });
 
+scenario('a press made from inside a screen callback does not start a second run', async () => {
+  for (const declaration of [quiet(), action()]) {
+    const label = declaration.confirm ? 'with a confirmation' : 'without a confirmation';
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { p, ui, env } = await setup({ actions: [declaration] });
+    const answers = [];
+    p.state.run = () => {
+      const answer = deferred();
+      answers.push(answer);
+      return answer.promise;
+    };
+    // 画面の受け口が、最初に呼ばれた時にだけ、同じ操作をもう一度同期に押す
+    let entered = false;
+    let inner = null;
+    env.clean = () => {
+      if (!entered) {
+        entered = true;
+        inner = ui.run(NAME, 'a');
+      }
+      return true;
+    };
+    const outer = ui.run(NAME, 'a');
+    await flush();
+    assert.ok(inner, `the callback pressed again (${label})`);
+    assert.equal(p.log.run.length, 1, `the plugin runs once (${label})`);
+    assert.equal(dialog.calls.length, declaration.confirm ? 1 : 0, `at most one confirmation (${label})`);
+    assert.equal(ui.busy.value, true, label);
+    assert.equal(ui.running.value, true, label);
+    for (const answer of answers) answer.resolve({ ok: true });
+    await flush();
+    assert.deepEqual([await inner, await outer], [true, false], `the press that entered first runs, the other is refused (${label})`);
+    assert.equal(ui.busy.value, false, label);
+    assert.equal(ui.running.value, false, label);
+    assert.deepEqual(notices(), [['success', DONE]], label);
+  }
+});
+
 // --- 確かめの後の見直し ---
 
 scenario('after the confirmation: unsaved changes ask to save first, another target is unavailable', async () => {
