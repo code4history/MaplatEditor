@@ -31,7 +31,7 @@ import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
 import type { MapImageExternalSource } from '../electron';
-import { useExternalMove } from '../composables/useExternalMove';
+import { useExternalMove } from '../composables/usePluginActions';
 import {
     applyIiifCopy,
     applyIiifRecopy,

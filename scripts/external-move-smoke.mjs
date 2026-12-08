@@ -23,7 +23,7 @@ function extract(source, startText, endText, label) {
 }
 
 const types = read('src/electron.d.ts');
-const composable = read('src/composables/useExternalMove.ts');
+const composable = read('src/composables/usePluginActions.ts');
 const mapEdit = read('src/views/MapEdit.vue');
 const assetList = read('src/views/AssetList.vue');
 const assetMasterList = read('src/components/assets/AssetMasterList.vue');
@@ -178,7 +178,7 @@ await writeFile(stubFile, `export function useTranslation() { return { t: (key: 
 await writeFile(entryFile, `
 import assert from "node:assert/strict";
 import { effectScope } from "vue";
-import { useExternalMove } from ${JSON.stringify(path.join(root, 'src/composables/useExternalMove.ts'))};
+import { useExternalMove } from ${JSON.stringify(path.join(root, 'src/composables/usePluginActions.ts'))};
 import { useOperationNotice } from ${JSON.stringify(path.join(root, 'src/composables/useOperationNotice.ts'))};
 
 const notices = useOperationNotice().operationNotices;

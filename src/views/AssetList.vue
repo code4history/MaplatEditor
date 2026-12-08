@@ -88,7 +88,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeleteConfirmDialog from "../components/resource-list/DeleteConfirmDialog.vue";
 import ProgressModal from "../components/ProgressModal.vue";
-import { useExternalMove } from "../composables/useExternalMove";
+import { useExternalMove } from "../composables/usePluginActions";
 import DiagnosticFeedback from "../components/editor-ui/DiagnosticFeedback.vue";
 import ResourceEmptyState from "../components/resource-list/ResourceEmptyState.vue";
 import { useTranslation } from "i18next-vue";
