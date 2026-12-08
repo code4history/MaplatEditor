@@ -2,6 +2,7 @@
 // 頭の部分: 選ぶ画面の部品と、まだ今の口のままの地図画像の選び元の、ソースの形を正規表現で固定する。
 // Part 1: 一覧の項目の画像の URL の検査（src/plugins/thumbnailUrl.ts）を vite で束ね、node で動かす。
 // Part 2: 合成部品（src/composables/usePluginSources.ts）を、試験ごとに作った登録の表につないで動かす。
+// Part 3: 画面と部品のソースの形を、文字列の照合で固定する。
 // プラグインの操作（ヘッダーのボタンと、行のメニュー）は plugin-actions-smoke.mjs が見る。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -1907,6 +1908,23 @@ bothPlaces('verifying the same entitled entry again keeps the list open and the 
 });
 
 await runCases('Part 2 (usePluginSources behaviour)');
+
+// ---------------------------------------------------------------------------
+// Part 3: 画面と部品のソースの形を、文字列の照合で固定する
+// ---------------------------------------------------------------------------
+check('the shared list part takes its types from the source composable and is otherwise untouched', async () => {
+  assert.match(browser, /import type \{ EditorSourceItem, SourceListPort \} from "\.\.\/composables\/usePluginSources";/);
+  assert.match(browser, /\n  source: SourceListPort;\n/);
+  assert.match(browser, /const items = ref<EditorSourceItem\[\]>\(\[\]\);/);
+  assert.doesNotMatch(browser, /from "\.\.\/electron"/, 'no type of the list part comes from the host ports any more');
+  // 部品の中の番人（描画を守る番号・最初の 1 回だけ読む・250 ミリ秒・IME）は、そのまま
+  assert.match(browser, /const token = \+\+requestToken;/);
+  assert.match(browser, /if \(!active \|\| loaded\) return;/);
+  assert.match(browser, /\}, 250\);/);
+  assert.match(browser, /if \(isComposing\.value\) return;/);
+});
+
+await runCases('Part 3 (source shape)');
 
 if (failedChecks > 0) {
   console.error(`plugin-sources smoke: ${failedChecks} check(s) failed`);

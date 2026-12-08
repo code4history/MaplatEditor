@@ -69,13 +69,13 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from "vue";
 import { useTranslation } from "i18next-vue";
-import type { ExternalItemList, MapImageExternalItem } from "../electron";
+import type { EditorSourceItem, SourceListPort } from "../composables/usePluginSources";
 import noImage from "../assets/img/no_image.png";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
 import ResourceResultStatus from "./resource-list/ResourceResultStatus.vue";
 
 const props = withDefaults(defineProps<{
-  source: ExternalItemList;
+  source: SourceListPort;
   /** 見えている間だけ true。最初に true になったときに一覧を読む */
   active: boolean;
   /** 検索欄の入力例（呼び出し側の言葉。翻訳済みの文） */
@@ -89,7 +89,7 @@ const emit = defineEmits<{ (e: "pick", id: string): void }>();
 const { t } = useTranslation();
 
 const searchQuery = ref("");
-const items = ref<MapImageExternalItem[]>([]);
+const items = ref<EditorSourceItem[]>([]);
 const next = ref<string | undefined>();
 const truncated = ref(false);
 const loading = ref(false);

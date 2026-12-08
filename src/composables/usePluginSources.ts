@@ -8,6 +8,9 @@ import { PLUGIN_LIMITS, type PluginLimits } from "../plugins/limits";
 import { resolveLocalized } from "../plugins/localize";
 import { checkedThumbnailUrl } from "../plugins/thumbnailUrl";
 
+/** 一覧の項目の型。一覧の部品が、口の型と同じ所から読む */
+export type { EditorSourceItem } from "../plugins/contract";
+
 export interface PluginSourcesOptions {
   place: "asset" | "iiifImport";
   /** 省けば getEditorPluginHostPort()。試験が自分で作った表を渡す */
