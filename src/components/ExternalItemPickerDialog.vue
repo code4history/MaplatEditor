@@ -1,6 +1,6 @@
 <template>
-  <!-- ホストが差し出した外の置き場から 1 件を選ぶ画面。一覧は ExternalItemBrowser と共通。
-       題とボタンの名前はホストが渡す label をそのまま使う -->
+  <!-- プラグインの選び元から 1 件を選ぶ画面。一覧は ExternalItemBrowser と共通。
+       題は、呼び出し側が渡す選び元の名前（宣言の題を今の言語にした文）をそのまま使う -->
   <div
     data-testid="external-item-picker-dialog"
     class="modal show d-block external-item-picker"
@@ -10,7 +10,7 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">{{ source.label }}</h5>
+          <h5 class="modal-title">{{ title }}</h5>
           <button type="button" class="btn-close" :aria-label="t('assetlist.cancel')" @click="onClose"></button>
         </div>
         <div class="modal-body">
@@ -35,11 +35,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from "vue";
 import { useTranslation } from "i18next-vue";
-import type { ExternalItemList } from "../electron";
+import type { SourceListPort } from "../composables/usePluginSources";
 import ExternalItemBrowser from "./ExternalItemBrowser.vue";
 
 defineProps<{
-  source: ExternalItemList & { label: string };
+  title: string;
+  source: SourceListPort;
   searchPlaceholder: string;
   loadFailedMessage: string;
 }>();

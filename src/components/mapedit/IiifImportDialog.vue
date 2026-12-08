@@ -17,18 +17,20 @@
           type="button"
           class="btn btn-primary text-nowrap"
           data-testid="iiif-import-inspect"
-          :disabled="busy || !url.trim()"
+          :disabled="locked || !url.trim()"
           @click="inspect"
         >{{ t("iiif_import.inspect") }}</button>
-        <!-- ホストが外の置き場を差し出したときだけ出る。名前はホストが渡す -->
+        <!-- プラグインの選び元（この置き場に登録されている時だけ出る）。選び元ごとにボタン 1 つで、名前は宣言の題 -->
         <button
-          v-if="externalSource"
+          v-for="source in pluginSources.sources.value"
+          :key="source.name"
           type="button"
           class="btn btn-outline-secondary text-nowrap"
           data-testid="iiif-import-external"
-          :disabled="busy"
-          @click="openExternalPicker"
-        >{{ externalSource.label }}</button>
+          :data-plugin-source="source.name"
+          :disabled="locked"
+          @click="openExternalPicker(source.name)"
+        >{{ source.title }}</button>
       </div>
 
       <DiagnosticFeedback v-if="error" scope="section" :items="[{ key: 'iiif-import', severity: 'danger', message: t(error) }]" data-testid="iiif-import-error" />
@@ -43,7 +45,7 @@
             type="button"
             class="btn btn-outline-secondary btn-sm"
             data-testid="iiif-canvas-option"
-            :disabled="busy"
+            :disabled="locked"
             @click="selectCanvas(index)"
           >{{ canvasLabel(canvas.label) }}</button>
         </div>
@@ -67,22 +69,24 @@
             type="button"
             class="btn btn-primary btn-sm"
             data-testid="iiif-deliverable"
-            :disabled="busy"
+            :disabled="locked"
             @click="chooseDeliverable"
           >{{ t("iiif_import.verdict.deliverable") }}</button>
           <button
             type="button"
             class="btn btn-outline-primary btn-sm"
             data-testid="iiif-metadata-only"
-            :disabled="busy"
+            :disabled="locked"
             @click="chooseMetadataOnly"
           >{{ t("iiif_import.verdict.metadata_only") }}</button>
         </div>
       </div>
 
       <ExternalItemPickerDialog
-        v-if="externalPickerVisible && externalSource && pickerSource"
-        :source="pickerSource"
+        v-if="externalPickerVisible && pluginSources.listPort.value && pluginSources.selected.value"
+        :key="pluginSources.browserKey.value"
+        :title="pluginSources.selected.value.title"
+        :source="pluginSources.listPort.value"
         :search-placeholder="t('plugin_source.search_placeholder')"
         :load-failed-message="t('plugin_source.load_failed')"
         @pick="applyExternalPick"
@@ -105,8 +109,8 @@
 <script setup lang="ts">
 import DiagnosticFeedback from "../editor-ui/DiagnosticFeedback.vue";
 import ExternalItemPickerDialog from "../ExternalItemPickerDialog.vue";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import type { IiifImportExternalSource } from '../../electron';
+import { computed, ref, watch } from 'vue';
+import { usePluginSources } from '../../composables/usePluginSources';
 import { useRouter } from 'vue-router';
 import { useTranslation } from 'i18next-vue';
 import i18next from 'i18next';
@@ -183,7 +187,7 @@ function factsOf(result: { requestedUrl: string; finalUrl: string; accessControl
 /** URL を読む。Manifest なら canvas の一覧、info.json なら判定を出す。 */
 async function inspect(): Promise<void> {
   const entered = url.value.trim();
-  if (!entered || busy.value) return;
+  if (!entered || locked.value) return;
   resetResult();
   externalError.value = '';
   busy.value = true;
@@ -220,7 +224,7 @@ async function inspect(): Promise<void> {
 
 /** canvas を選んで、その画像サービスの info.json を判定する。 */
 async function selectCanvas(index: number): Promise<void> {
-  if (busy.value) return;
+  if (locked.value) return;
   const canvas = canvases.value[index];
   if (!canvas) return;
   if (!canvas.imageService) {
@@ -303,7 +307,7 @@ function copyMetadataInto(iiif: Record<string, unknown>): Record<string, unknown
 /** 「IIIF から配信」を選んだ。預けて、サムネイルを取って、編集画面へ。 */
 async function chooseDeliverable(): Promise<void> {
   const current = verdict.value;
-  if (!current || current.kind !== 'deliverable' || busy.value) return;
+  if (!current || current.kind !== 'deliverable' || locked.value) return;
   busy.value = true;
   error.value = null;
   try {
@@ -346,7 +350,7 @@ async function chooseDeliverable(): Promise<void> {
 
 /** 「書誌だけ IIIF から」を選んだ。iiif だけを預けて、画像の選択を自動で開く編集画面へ。 */
 async function chooseMetadataOnly(): Promise<void> {
-  if (busy.value) return;
+  if (locked.value) return;
   busy.value = true;
   error.value = null;
   try {
@@ -367,80 +371,66 @@ async function chooseMetadataOnly(): Promise<void> {
   }
 }
 
-// ホストが差し出したときだけある「外の置き場から選ぶ」口。ホストが後から入れ替えることがあるので、
-// 開いたとき・窓に戻ったとき・ポインタが乗ったときに読み直す（地図画像を選ぶ口と同じ）
-const readExternalSource = (): IiifImportExternalSource | undefined => window.iiifImport?.externalSource;
-const externalSource = shallowRef<IiifImportExternalSource | undefined>();
+// プラグインの選び元（登録の表の、この置き場の分）。選ぶ側の順の番人は合成部品が持つ。
+// 登録の出入りは表の知らせで届くので、窓に戻ったとき・ポインタが乗ったときの読み直しは要らない
+const pluginSources = usePluginSources({ place: 'iiifImport' });
 const externalPickerVisible = ref(false);
-// 選ぶ画面を開いたときの口。一覧も pick もこの口で行う（間に口が入れ替わっても、前の一覧の id を
-// 新しい口へ渡さない）
-const pickerSource = shallowRef<IiifImportExternalSource | undefined>();
 const externalError = ref('');
-function refreshExternalSource(): void {
-  const nextSource = readExternalSource();
-  if (externalSource.value !== nextSource) externalSource.value = nextSource;
-  if (!nextSource) externalPickerVisible.value = false;
-}
+// 動かせない間: 「調べる」などが走っている間と、選び元の答えを待っている間。ボタンの :disabled と、
+// 関数の頭の見張りの両方が、この値を見る（URL の欄の Enter は :disabled を通らない）。
+// 「やめる」だけは busy を見る（選び元の答えを待つ間も、やめて閉じられる）
+const locked = computed(() => busy.value || pluginSources.picking.value);
 
-function openExternalPicker(): void {
-  refreshExternalSource();
-  if (!externalSource.value || busy.value) return;
+function openExternalPicker(name: string): void {
+  if (locked.value) return;
   externalError.value = '';
-  pickerSource.value = externalSource.value;
-  externalPickerVisible.value = true;
+  if (pluginSources.open(name)) externalPickerVisible.value = true;
 }
 
 function closeExternalPicker(): void {
   externalPickerVisible.value = false;
-  pickerSource.value = undefined;
+  pluginSources.close();
 }
+
+// 開いている選び元が無くなった（登録が外れた）: 選ぶ画面を閉じる
+watch(
+  () => pluginSources.selected.value,
+  (selected) => {
+    if (!selected) externalPickerVisible.value = false;
+  },
+);
 
 /** 選んだ資料の URL を欄に入れて、今の「調べる」をそのまま走らせる。 */
 async function applyExternalPick(id: string): Promise<void> {
   externalPickerVisible.value = false;
-  const source = pickerSource.value;
-  pickerSource.value = undefined;
-  if (!source || busy.value) return;
+  if (busy.value) {
+    pluginSources.close();
+    return;
+  }
   // 前の「調べる」の失敗を残さない（選んだ資料の結果だけを出す）
   error.value = null;
   externalError.value = '';
-  busy.value = true;
-  let pickedUrl: string;
-  try {
-    const result = await source.pick(id);
-    if ('err' in result) {
-      externalError.value = typeof result.err === 'string' && result.err.trim()
-        ? result.err
-        : t('plugin_source.pick_failed');
-      return;
-    }
-    if (typeof result.url !== 'string' || !result.url.trim()) {
-      externalError.value = t('plugin_source.pick_failed');
-      return;
-    }
-    pickedUrl = result.url.trim();
-  } catch (_error) {
+  const outcome = await pluginSources.pick(id);
+  if (outcome.kind === 'failed') {
+    externalError.value = outcome.message;
+    return;
+  }
+  // 答えを待つ間に選び元が無くなった: 押した結果が黙って消えないように、標準の文言を出す
+  if (outcome.kind === 'gone') {
     externalError.value = t('plugin_source.pick_failed');
     return;
-  } finally {
-    busy.value = false;
   }
-  url.value = pickedUrl;
+  if (outcome.kind !== 'picked') return;
+  // ここから先は、失敗の表示の外（欄に入れて調べる所の失敗は、「調べる」が自分で出す）
+  pluginSources.close();
+  url.value = outcome.value;
   await inspect();
 }
 
-onMounted(() => {
-  refreshExternalSource();
-  window.addEventListener('focus', refreshExternalSource);
-  document.addEventListener('pointerover', refreshExternalSource);
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('focus', refreshExternalSource);
-  document.removeEventListener('pointerover', refreshExternalSource);
-});
-
 /** やめる。預けたものがあれば捨てる。 */
 async function cancel(): Promise<void> {
+  pluginSources.close();
+  externalPickerVisible.value = false;
   if (stagedDraftId.value) {
     const draftId = stagedDraftId.value;
     stagedDraftId.value = null;

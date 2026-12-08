@@ -56,20 +56,6 @@ assert.match(browser, /data-testid="external-item"[\s\S]*?:disabled="disabled"[\
 assert.match(extract(pickerDialog, 'function onPick', '\n}\n', 'onPick'), /if \(done\) return;\s*done = true;\s*emit\("pick", id\);/);
 assert.match(extract(pickerDialog, 'function onClose', '\n}\n', 'onClose'), /if \(done\) return;\s*done = true;\s*emit\("close"\);/);
 assert.doesNotMatch(pickerDialog, /\.stop(Immediate)?Propagation\(/, 'stopPropagation on a window listener does nothing');
-assert.match(iiifDialog, /const readExternalSource = \(\): IiifImportExternalSource \| undefined => window\.iiifImport\?\.externalSource;/);
-assert.match(iiifDialog, /<button\s+v-if="externalSource"[\s\S]*?data-testid="iiif-import-external"[\s\S]*?>\{\{ externalSource\.label \}\}<\/button>/, 'no port → no button');
-assert.match(iiifDialog, /<ExternalItemPickerDialog\s+v-if="externalPickerVisible && externalSource && pickerSource"/);
-const iiifPick = extract(iiifDialog, 'async function applyExternalPick', 'onMounted(', 'IiifImportDialog applyExternalPick');
-assert.match(iiifPick, /if \('err' in result\) \{[\s\S]*?return;\s*\}/);
-// 開いたときの口で pick する（間に入れ替わっても前の一覧の id を新しい口へ渡さない）
-assert.match(iiifDialog, /pickerSource\.value = externalSource\.value;\s*externalPickerVisible\.value = true;/);
-assert.match(iiifDialog, /<ExternalItemPickerDialog[\s\S]*?:source="pickerSource"/);
-assert.match(iiifPick, /const source = pickerSource\.value;/);
-assert.doesNotMatch(iiifPick, /readExternalSource\(\)/);
-// pick の間は busy（調べる・選ぶ・やめるを押せない）。前の「調べる」の失敗を消す
-assert.match(iiifPick, /if \(!source \|\| busy\.value\) return;[\s\S]*?error\.value = null;[\s\S]*?busy\.value = true;[\s\S]*?await source\.pick\(id\);[\s\S]*?\} finally \{\s*busy\.value = false;/);
-assert.match(iiifDialog, /data-testid="iiif-import-external"\s+:disabled="busy"/);
-assert.match(iiifPick, /url\.value = pickedUrl;\s*await inspect\(\);/, 'the picked URL goes into the field and the existing inspect runs');
 
 // --- 文言（11 言語）と登録 ---
 const locales = fs.readdirSync(path.join(root, 'public/locales'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
@@ -1980,6 +1966,115 @@ check('the asset picker selects the source before it shows the source tab', asyn
   assert.match(body, /if \(switched && before !== name\) externalError\.value = "";/, 'the failure of the previous source is not kept after switching');
   // 開いている選び元が無くなったら、最初のタブへ戻る
   assert.match(assetPicker, /\(\) => pluginSources\.selected\.value,\s*\(selected\) => \{\s*if \(selected \|\| activeTab\.value !== "external"\) return;\s*activeTab\.value = props\.mode === "icon" \? "iconset" : "assets";\s*externalError\.value = "";/);
+});
+
+// --- IIIF から取り込む画面 ---
+const iiifPick = () => extract(iiifDialog, 'async function applyExternalPick', '\n}\n', 'IiifImportDialog applyExternalPick');
+const templateOf = (source) => source.slice(0, source.indexOf('<script setup'));
+const scriptOf = (source) => extract(source, '<script setup', '</script>', 'script setup');
+/** 関数の本体の、最初の return の行 */
+function firstReturnOf(source, name) {
+  const body = extract(source, `function ${name}(`, '\n}\n', name);
+  const line = body.split('\n').find((text) => /\breturn\b/.test(text));
+  assert.ok(line, `${name} has a return`);
+  return line.trim();
+}
+
+check('the IIIF import dialog reads its sources through the composable only', async () => {
+  assert.match(iiifDialog, /const pluginSources = usePluginSources\(\{ place: ['"]iiifImport['"] \}\);/);
+  assert.doesNotMatch(iiifDialog, /window\.iiifImport\?\.externalSource|externalSource|pickerSource/, 'the host port is not read any more');
+  assert.doesNotMatch(iiifDialog, /getEditorPluginHostPort|takePluginFunction|callPlugin/);
+  assert.equal((iiifDialog.match(/\.pick\(/g) ?? []).length, 1, 'the only pick call is the one of the composable');
+  assert.doesNotMatch(iiifDialog, /\.list\(\{/, 'IiifImportDialog must not call list() itself');
+  // 登録の出入りは表の知らせで届く。窓に戻った時・ポインタが乗った時の読み直しは無い
+  assert.doesNotMatch(iiifDialog, /addEventListener|removeEventListener|'focus'|'pointerover'|"focus"|"pointerover"/);
+});
+
+check('the IIIF import dialog shows one button per source, and no button without a source', async () => {
+  assert.match(
+    iiifDialog,
+    /<button\s+v-for="source in pluginSources\.sources\.value"\s+:key="source\.name"[\s\S]*?data-testid="iiif-import-external"\s+:data-plugin-source="source\.name"\s+:disabled="locked"\s+@click="openExternalPicker\(source\.name\)"\s*>\{\{ source\.title \}\}<\/button>/,
+    'no source → no button',
+  );
+  assert.match(
+    iiifDialog,
+    /<ExternalItemPickerDialog\s+v-if="externalPickerVisible && pluginSources\.listPort\.value && pluginSources\.selected\.value"\s+:key="pluginSources\.browserKey\.value"\s+:title="pluginSources\.selected\.value\.title"\s+:source="pluginSources\.listPort\.value"/,
+  );
+  assert.match(iiifDialog, /:search-placeholder="t\('plugin_source\.search_placeholder'\)"\s+:load-failed-message="t\('plugin_source\.load_failed'\)"\s+@pick="applyExternalPick"\s+@close="closeExternalPicker"/);
+  assert.match(extract(iiifDialog, 'function openExternalPicker', '\n}\n', 'openExternalPicker'), /if \(locked\.value\) return;\s*externalError\.value = '';\s*if \(pluginSources\.open\(name\)\) externalPickerVisible\.value = true;/);
+});
+
+check('the IIIF import dialog closes the composable when it is cancelled or the picker is closed', async () => {
+  assert.match(iiifDialog, /async function cancel\(\): Promise<void> \{\s*pluginSources\.close\(\);\s*externalPickerVisible\.value = false;/);
+  assert.match(iiifDialog, /function closeExternalPicker\(\): void \{\s*externalPickerVisible\.value = false;\s*pluginSources\.close\(\);\s*\}/);
+  // 開いている選び元が無くなったら、選ぶ画面を閉じる
+  assert.match(iiifDialog, /\(\) => pluginSources\.selected\.value,\s*\(selected\) => \{\s*if \(!selected\) externalPickerVisible\.value = false;/);
+});
+
+check('the IIIF import dialog closes the picker, waits for the pick, and only then writes the URL and inspects it', async () => {
+  const body = iiifPick();
+  assert.doesNotMatch(body, /\btry\b|\bcatch\b/, 'what is written after the pick is outside any failure handling');
+  assert.match(body, /Promise<void> \{\s*externalPickerVisible\.value = false;/, 'the picker closes first');
+  assert.match(body, /if \(busy\.value\) \{\s*pluginSources\.close\(\);\s*return;\s*\}/);
+  // pick の前に、前の「調べる」の失敗を消す
+  assert.match(body, /error\.value = null;\s*externalError\.value = '';\s*const outcome = await pluginSources\.pick\(id\);/);
+  assert.match(body, /if \(outcome\.kind === 'failed'\) \{\s*externalError\.value = outcome\.message;\s*return;\s*\}/);
+  assert.match(body, /if \(outcome\.kind === 'gone'\) \{\s*externalError\.value = t\('plugin_source\.pick_failed'\);\s*return;\s*\}/);
+  assert.match(body, /if \(outcome\.kind !== 'picked'\) return;\s*(?:\/\/[^\n]*\n\s*)?pluginSources\.close\(\);\s*url\.value = outcome\.value;\s*await inspect\(\);/, 'the picked URL goes into the field and the existing inspect runs');
+  assert.doesNotMatch(body, /busy\.value = /, 'the wait for the pick is not marked as busy');
+});
+
+check('the IIIF import dialog is locked while busy or while a pick is waiting, except for cancel', async () => {
+  const template = templateOf(iiifDialog);
+  assert.match(iiifDialog, /const locked = computed\(\(\) => busy\.value \|\| pluginSources\.picking\.value\);/);
+  assert.match(template, /data-testid="iiif-import-inspect"\s+:disabled="locked \|\| !url\.trim\(\)"/);
+  for (const testId of ['iiif-import-external', 'iiif-canvas-option', 'iiif-deliverable', 'iiif-metadata-only']) {
+    assert.match(template, new RegExp(`data-testid="${testId}"(\\s+:data-plugin-source="source\\.name")?\\s+:disabled="locked"`), `${testId} follows the lock`);
+  }
+  assert.match(template, /data-testid="iiif-cancel"\s+:disabled="busy"/, 'cancel can be pressed while a pick is waiting');
+  assert.equal((template.match(/:disabled="busy"/g) ?? []).length, 1, 'cancel is the only control that looks at busy alone');
+  assert.equal((template.match(/:disabled="locked/g) ?? []).length, 5);
+});
+
+check('the functions of the IIIF import dialog stop at their head while it is locked', async () => {
+  const script = scriptOf(iiifDialog);
+  assert.equal(firstReturnOf(script, 'inspect'), 'if (!entered || locked.value) return;');
+  assert.equal(firstReturnOf(script, 'selectCanvas'), 'if (locked.value) return;');
+  assert.equal(firstReturnOf(script, 'chooseDeliverable'), "if (!current || current.kind !== 'deliverable' || locked.value) return;");
+  assert.equal(firstReturnOf(script, 'chooseMetadataOnly'), 'if (locked.value) return;');
+  assert.equal(firstReturnOf(script, 'openExternalPicker'), 'if (locked.value) return;');
+  // busy を条件として読むのは、locked の定義と、選んだ時の頭の 2 つだけ
+  assert.equal((script.match(/busy\.value(?! = )/g) ?? []).length, 2);
+  // URL の欄の Enter は :disabled を通らない。関数の頭で止まる
+  assert.match(templateOf(iiifDialog), /data-testid="iiif-import-url"\s+@keyup\.enter="inspect"/);
+});
+
+check('the picker dialog takes a title and a list port', async () => {
+  assert.match(pickerDialog, /import type \{ SourceListPort \} from "\.\.\/composables\/usePluginSources";/);
+  assert.match(pickerDialog, /defineProps<\{\s*title: string;\s*source: SourceListPort;\s*searchPlaceholder: string;\s*loadFailedMessage: string;\s*\}>\(\);/);
+  assert.match(pickerDialog, /<h5 class="modal-title">\{\{ title \}\}<\/h5>/);
+  assert.doesNotMatch(pickerDialog, /source\.label|label: string|from "\.\.\/electron"/);
+});
+
+check('texts from a plugin are never rendered as HTML', async () => {
+  for (const [name, source] of [['AssetPicker', assetPicker], ['IiifImportDialog', iiifDialog], ['ExternalItemPickerDialog', pickerDialog], ['ExternalItemBrowser', browser]]) {
+    assert.doesNotMatch(source, /v-html|innerHTML/, `${name} must show plugin texts as text`);
+  }
+});
+
+check('plugin functions are reached through the wrapper only, and thumbnails are checked in one place', async () => {
+  const files = fs
+    .readdirSync(path.join(root, 'src'), { recursive: true })
+    .map((file) => path.join('src', String(file)).split(path.sep).join('/'))
+    .filter((file) => /\.(ts|vue)$/.test(file));
+  const using = (pattern) => files.filter((file) => pattern.test(read(file))).sort();
+  assert.deepEqual(using(/takePluginFunction\(|callPlugin\(/), [
+    'src/composables/usePluginActions.ts',
+    'src/composables/usePluginSources.ts',
+    'src/plugins/callPlugin.ts',
+  ]);
+  assert.deepEqual(using(/checkedThumbnailUrl\(/), ['src/composables/usePluginSources.ts', 'src/plugins/thumbnailUrl.ts']);
+  assert.equal((read('src/composables/usePluginSources.ts').match(/checkedThumbnailUrl\(/g) ?? []).length, 1, 'one call, where an item is copied');
 });
 
 await runCases('Part 3 (source shape)');
