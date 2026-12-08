@@ -246,9 +246,11 @@ export interface PluginSources<V> {
   pick(id: string): Promise<SourcePickOutcome<V>>;
 }
 
-export function usePluginSources(options: PluginSourcesCommon & { place: "asset" | "iiifImport" }): PluginSources<string>;
-export function usePluginSources(options: PluginSourcesCommon & { place: "mapImage"; mapUid: () => string }): PluginSources<MapImagePicked>;
-export function usePluginSources(options: PluginSourcesOptions): PluginSources<unknown> {
+export function usePluginSources<O extends PluginSourcesOptions>(
+  input: O,
+): PluginSources<O extends { place: "mapImage" } ? MapImagePicked : string> {
+  // 置き場ごとに違う物を読むのは、型を絞れる普通の名前で行う
+  const options: PluginSourcesOptions = input;
   const { t, i18next } = useTranslation();
   const port = options.port ?? getEditorPluginHostPort();
   const limits: PluginLimits = { ...PLUGIN_LIMITS, ...options.limits };
@@ -510,5 +512,8 @@ export function usePluginSources(options: PluginSourcesOptions): PluginSources<u
     });
   }
 
-  return { sources, selected, listPort, browserKey, picking, unresponsive, open, select, close, pick };
+  // pick の値の型は置き場で決まる（呼び出し側には、置き場に合う型の返り値として見せる）
+  return { sources, selected, listPort, browserKey, picking, unresponsive, open, select, close, pick } as unknown as PluginSources<
+    O extends { place: "mapImage" } ? MapImagePicked : string
+  >;
 }
