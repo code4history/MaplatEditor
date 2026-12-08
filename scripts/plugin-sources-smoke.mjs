@@ -1921,6 +1921,212 @@ bothPlaces('verifying the same entitled entry again keeps the list open and the 
   assert.deepEqual(picked.value, { kind: 'picked', value: shape.value });
 });
 
+// --- 権利つきの選び元を、確かめの途中・直後に登録し直す ---------------------------------
+// どの題でも、確かめを待つ間は、古い実装も新しい実装も list・pick が呼ばれず、
+// 確かめが済んでも、一覧は勝手には開き直らない。
+
+const callCounts = (...plugins) => plugins.map((entry) => [entry.log.list.length, entry.log.pick.length]);
+
+bothPlaces('re-registering an entitled source right after a verdict was settled waits for a new verdict', async (place, shape) => {
+  const { table, verifier, p, api } = await entitledSession(place);
+  // 1 回目の登録し直し: 確かめの答えが決まって、表が active に戻るまで流す
+  verifier.gate = deferred();
+  p.off();
+  const second = plugin(table, place, { extra: ENTITLED });
+  verifier.gate.resolve({ allowed: true });
+  await flush();
+  assert.deepEqual(states(table), ['active']);
+  assert.deepEqual(names(api), [NAME]);
+  assert.equal(api.selected.value, null, 'the list is not reopened by itself');
+  // 決まった直後に、もう一度登録し直す。新しい確かめの答えが出るまで、選び元は戻らない
+  const secondGate = deferred();
+  verifier.gate = secondGate;
+  second.off();
+  const third = plugin(table, place, { extra: ENTITLED, pick: () => Promise.resolve(shape.other()) });
+  assert.deepEqual(states(table), ['checking']);
+  await flush();
+  assert.deepEqual(names(api), []);
+  assert.equal(api.open(NAME), false);
+  assert.equal(api.select(NAME), false);
+  const refused = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(refused.value, DROPPED);
+  assert.deepEqual(callCounts(p, second, third), [[0, 0], [0, 0], [0, 0]], 'nothing is called while the entry is being verified');
+  secondGate.resolve({ allowed: true });
+  await flush();
+  assert.deepEqual(states(table), ['active']);
+  assert.deepEqual(names(api), [NAME]);
+  assert.equal(api.selected.value, null, 'the list is not reopened by itself');
+  assert.equal(api.listPort.value, null);
+  // 同じ同期の区間で: 確かめの答えを決め、続きが走る前に外して登録し直す。古い答えで、新しい項目は戻らない
+  const gateA = deferred();
+  verifier.gate = gateA;
+  third.off();
+  const fourth = plugin(table, place, { extra: ENTITLED });
+  const gateB = deferred();
+  gateA.resolve({ allowed: true });
+  verifier.gate = gateB;
+  fourth.off();
+  const fifth = plugin(table, place, { extra: ENTITLED });
+  assert.deepEqual(states(table), ['checking']);
+  await flush();
+  assert.deepEqual(states(table), ['checking'], 'the old verdict does not settle the new entry');
+  assert.deepEqual(names(api), []);
+  gateB.resolve({ allowed: true });
+  await flush();
+  assert.deepEqual(states(table), ['active']);
+  assert.deepEqual(names(api), [NAME]);
+  assert.equal(api.selected.value, null);
+  assert.deepEqual(callCounts(third, fourth, fifth), [[0, 0], [0, 0], [0, 0]]);
+});
+
+bothPlaces('re-registering an entitled source before its verdict does not bring it back on the verdict of the removed entry', async (place) => {
+  const { table, verifier, p, api, port, notices } = await entitledSession(place);
+  const gateOne = deferred();
+  verifier.gate = gateOne;
+  p.off();
+  const second = plugin(table, place, { extra: ENTITLED });
+  assert.deepEqual(states(table), ['checking']);
+  await flush();
+  assert.deepEqual(names(api), []);
+  assert.equal(api.listPort.value, null);
+  // 確かめが済む前に、もう一度登録し直す
+  const gateTwo = deferred();
+  verifier.gate = gateTwo;
+  second.off();
+  const third = plugin(table, place, { extra: ENTITLED });
+  assert.deepEqual(states(table), ['checking']);
+  // 外した項目への許可の答えでは、選び元は戻らない
+  gateOne.resolve({ allowed: true });
+  await flush();
+  assert.deepEqual(states(table), ['checking']);
+  assert.deepEqual(names(api), []);
+  assert.equal(api.open(NAME), false);
+  assert.equal(api.select(NAME), false);
+  assert.equal(api.selected.value, null);
+  assert.equal(api.listPort.value, null);
+  assert.deepEqual(callCounts(p, second, third), [[0, 0], [0, 0], [0, 0]], 'nothing is called while the entry is being verified');
+  const listed = track(port.list({ q: '' }));
+  await flush();
+  assert.equal(listed.ok, false, 'the old list port is closed');
+  // 新しい項目の答えで、初めて戻る。一覧は、勝手には開き直らない
+  gateTwo.resolve({ allowed: true });
+  await flush();
+  assert.deepEqual(states(table), ['active']);
+  assert.deepEqual(names(api), [NAME]);
+  assert.equal(api.selected.value, null, 'the list is not reopened by itself');
+  assert.equal(api.listPort.value, null);
+  assert.deepEqual(notices.at(-1), { states: ['active'], sources: [NAME], selected: null, picking: false });
+  assert.deepEqual(callCounts(p, second, third), [[0, 0], [0, 0], [0, 0]]);
+});
+
+for (const name of ['list', 'pick']) {
+  bothPlaces(`a ${name} getter that registers the entitled source again keeps it away until the new verdict`, async (place) => {
+    const table = makeTable();
+    const verifier = makeVerifier();
+    table.registry.setEntitlementVerifier(verifier.api);
+    let p = null;
+    let next = null;
+    let gate = null;
+    const made = getterImpl(place, name, () => {
+      gate = deferred();
+      verifier.gate = gate;
+      p.off();
+      next = plugin(table, place, { extra: ENTITLED });
+    });
+    p = plugin(table, place, { extra: ENTITLED, impl: made.impl });
+    await flush();
+    assert.deepEqual(states(table), ['active']);
+    const { api } = compose(table, place);
+    assert.equal(api.open(NAME), true);
+    const port = api.listPort.value;
+    made.arm();
+    const waiting = name === 'list' ? track(port.list({ q: '' })) : track(api.pick('a'));
+    assert.equal(api.picking.value, false);
+    await flush();
+    if (name === 'list') assert.equal(waiting.ok, false);
+    else assert.deepEqual(waiting.value, FAILED);
+    assert.deepEqual(made.calls, [], 'the old implementation is not called');
+    assert.equal(next.log.list.length + next.log.pick.length, 0, 'the new implementation is not called in its place');
+    assert.deepEqual(states(table), ['checking']);
+    assert.deepEqual(names(api), []);
+    assert.equal(api.selected.value, null);
+    assert.equal(api.listPort.value, null);
+    assert.equal(api.picking.value, false);
+    gate.resolve({ allowed: true });
+    await flush();
+    assert.deepEqual(states(table), ['active']);
+    assert.deepEqual(names(api), [NAME]);
+    assert.equal(api.selected.value, null, 'the list is not reopened by itself');
+    assert.deepEqual(made.calls, []);
+    assert.equal(next.log.list.length + next.log.pick.length, 0);
+  });
+}
+
+bothPlaces('an entitled source that is allowed after a refusal is offered again while other sources stay open', async (place, shape) => {
+  const table = makeTable();
+  const verifier = makeVerifier();
+  table.registry.setEntitlementVerifier(verifier.api);
+  const OTHER = '@example/beta/shelf';
+  const pickOther = deferred();
+  const listEntitled = deferred();
+  const entitled = plugin(table, place, { extra: ENTITLED, list: () => listEntitled.promise });
+  const other = plugin(table, place, { id: '@example/beta', list: () => Promise.resolve({ items: [item('o')] }), pick: () => pickOther.promise });
+  await flush();
+  assert.deepEqual(states(table), ['active', 'active']);
+  // 実体は 2 つ。A はほかの選び元を開いて選んでいる最中、B は権利つきの選び元を開いて一覧を待つ
+  const A = compose(table, place).api;
+  const B = compose(table, place).api;
+  assert.equal(A.open(OTHER), true);
+  assert.equal(B.open(NAME), true);
+  const portA = A.listPort.value;
+  const keyA = A.browserKey.value;
+  const portB = B.listPort.value;
+  const picked = track(A.pick('x'));
+  const listed = track(portB.list({ q: '' }));
+  await flush();
+  assert.equal(A.picking.value, true);
+  // 権利が無くなる
+  verifier.verdict = { allowed: false, code: 'plan' };
+  verifier.notify();
+  await flush();
+  assert.deepEqual(states(table).sort(), ['active', 'blocked']);
+  assert.deepEqual(names(A), [OTHER]);
+  assert.deepEqual(names(B), [OTHER]);
+  assert.equal(B.selected.value, null);
+  assert.equal(A.selected.value?.name, OTHER);
+  assert.equal(A.listPort.value, portA);
+  assert.equal(A.picking.value, true);
+  assert.equal(picked.settled, false);
+  // 権利が戻る。確かめ直しの間は、まだ戻らない
+  verifier.verdict = { allowed: true };
+  verifier.gate = deferred();
+  verifier.notify();
+  await flush();
+  assert.deepEqual(names(A), [OTHER]);
+  assert.deepEqual(names(B), [OTHER]);
+  assert.equal(B.open(NAME), false);
+  verifier.gate.resolve({ allowed: true });
+  await flush();
+  assert.deepEqual(states(table), ['active', 'active']);
+  assert.deepEqual([...names(A)].sort(), [NAME, OTHER].sort());
+  assert.deepEqual([...names(B)].sort(), [NAME, OTHER].sort());
+  // どちらの実体も、勝手には開き直さず、開いていた物も替えない
+  assert.equal(B.selected.value, null, 'the list is not reopened by itself');
+  assert.equal(B.listPort.value, null);
+  assert.equal(A.selected.value?.name, OTHER);
+  assert.equal(A.listPort.value, portA);
+  assert.equal(A.browserKey.value, keyA);
+  assert.equal(A.picking.value, true);
+  assert.equal(picked.settled, false);
+  assert.deepEqual(callCounts(entitled, other), [[1, 0], [0, 1]], 'only the calls made before the refusal were made');
+  pickOther.resolve(shape.good());
+  listEntitled.resolve({ items: [item('late')] });
+  await flush();
+  assert.deepEqual(picked.value, { kind: 'picked', value: shape.value });
+  assert.equal(listed.ok, false, 'the answer to the closed list is not delivered');
+});
+
 await runCases('Part 2 (usePluginSources behaviour)');
 
 // ---------------------------------------------------------------------------
