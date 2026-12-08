@@ -146,7 +146,7 @@ test.describe('#106 キャッシュが無効なら Service Worker を登録さ�
       const grid = page.locator('.toggle-grid').filter({ has: page.getByTestId('app-pwa-toggle') });
       await grid.scrollIntoViewIfNeeded();
       await writeFile(path.join(SHOT_DIR, `${SHOT_PREFIX}-http-toggles.png`), await grid.screenshot());
-      // キャッシュの欄（6 番目の label）の ? に focus して説明を開いた状態
+      // キャッシュの欄（6 番目の label）の i に focus して説明を開いた状態
       const cacheHelp = grid.locator(':scope > label').nth(5).locator('[data-editor-help]');
       await cacheHelp.focus();
       const popover = page.locator('.editor-ui-help-popover');

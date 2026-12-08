@@ -357,7 +357,7 @@ Documents otherwise.
 ## Quick Start
 
 <!-- release-pinned:start -->
-> **Current release: `v1.3.0-rc.1`** — This block is the only place in
+> **Current release: `v1.3.0`** — This block is the only place in
 > this repository that carries a release version; everything outside it is
 > written against the 1.0 release.
 
@@ -367,15 +367,15 @@ MaplatEditor is distributed as a desktop installer via GitHub Releases.
 
 | Platform | Installer |
 |---|---|
-| Windows (x64) | [MaplatEditor-Windows-1.3.0-rc.1-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0-rc.1/MaplatEditor-Windows-1.3.0-rc.1-x64-Setup.exe) |
-| Windows (arm64) | [MaplatEditor-Windows-1.3.0-rc.1-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0-rc.1/MaplatEditor-Windows-1.3.0-rc.1-arm64-Setup.exe) |
-| macOS (Apple Silicon) | [MaplatEditor-Mac-1.3.0-rc.1-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0-rc.1/MaplatEditor-Mac-1.3.0-rc.1-arm64.dmg) |
-| macOS (Intel) | [MaplatEditor-Mac-1.3.0-rc.1-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0-rc.1/MaplatEditor-Mac-1.3.0-rc.1-x64.dmg) |
-| Linux (x86_64) | [MaplatEditor-Linux-1.3.0-rc.1-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0-rc.1/MaplatEditor-Linux-1.3.0-rc.1-x86_64.AppImage) |
-| Linux (arm64) | [MaplatEditor-Linux-1.3.0-rc.1-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0-rc.1/MaplatEditor-Linux-1.3.0-rc.1-arm64.AppImage) |
+| Windows (x64) | [MaplatEditor-Windows-1.3.0-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Windows-1.3.0-x64-Setup.exe) |
+| Windows (arm64) | [MaplatEditor-Windows-1.3.0-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Windows-1.3.0-arm64-Setup.exe) |
+| macOS (Apple Silicon) | [MaplatEditor-Mac-1.3.0-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Mac-1.3.0-arm64.dmg) |
+| macOS (Intel) | [MaplatEditor-Mac-1.3.0-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Mac-1.3.0-x64.dmg) |
+| Linux (x86_64) | [MaplatEditor-Linux-1.3.0-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Linux-1.3.0-x86_64.AppImage) |
+| Linux (arm64) | [MaplatEditor-Linux-1.3.0-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Linux-1.3.0-arm64.AppImage) |
 
 > Release notes and checksums are on the
-> [v1.3.0-rc.1 release page](https://github.com/code4history/MaplatEditor/releases/tag/v1.3.0-rc.1).
+> [v1.3.0 release page](https://github.com/code4history/MaplatEditor/releases/tag/v1.3.0).
 <!-- release-pinned:end -->
 
 ### Screenshots
@@ -411,6 +411,20 @@ pnpm dist:mac      # macOS (universal)
 pnpm dist:win      # Windows
 pnpm dist:linux    # Linux
 ```
+
+#### Smoke test scratch folders
+
+Smoke tests (`scripts/*-smoke.mjs`) create their work folders under
+`.tmp-smoke/` through `scripts/smoke-scratch.mjs` (`makeSmokeScratch()`).
+Every folder is deleted automatically when the process exits — on success,
+on exceptions, on `process.exit()`, and on SIGINT/SIGTERM.
+
+- `KEEP_SMOKE_TMP=1` keeps the folders for debugging and prints their
+  locations instead of deleting them.
+- A hard kill (for example the 600-second timeout of
+  `scripts/ci/run-smokes.mjs`) cannot run the cleanup. If leftovers pile
+  up, `pnpm run smoke:clean` (or `node scripts/clean-smoke-tmp.mjs`)
+  deletes everything inside `.tmp-smoke/` — only inside it.
 
 ### Keyboard Shortcuts
 
