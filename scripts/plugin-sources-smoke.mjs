@@ -58,7 +58,7 @@ const locales = fs.readdirSync(path.join(root, 'public/locales'), { withFileType
 assert.equal(locales.length, 11);
 for (const locale of locales) {
   const tr = JSON.parse(read(`public/locales/${locale}/translation.json`));
-  for (const key of ['search_placeholder', 'load_failed', 'pick_failed']) {
+  for (const key of ['search_placeholder', 'load_failed', 'pick_failed', 'pick_withdrawn']) {
     assert.equal(typeof tr.plugin_source?.[key], 'string', `${locale} is missing plugin_source.${key}`);
   }
   assert.equal(tr.external_source, undefined, `${locale} still has the old key`);

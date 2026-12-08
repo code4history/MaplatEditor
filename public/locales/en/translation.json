@@ -1498,6 +1498,7 @@
   "plugin_source": {
     "search_placeholder": "Search by keyword…",
     "load_failed": "The list could not be loaded. Please try again.",
-    "pick_failed": "The selected item could not be used. Please try again."
+    "pick_failed": "The selected item could not be used. Please try again.",
+    "pick_withdrawn": "The place you were choosing from is no longer available, so the selection was canceled."
   }
 }

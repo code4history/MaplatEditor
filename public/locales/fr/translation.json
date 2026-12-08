@@ -1498,6 +1498,7 @@
   "plugin_source": {
     "search_placeholder": "Rechercher par mot-clé…",
     "load_failed": "Impossible de charger la liste. Veuillez réessayer.",
-    "pick_failed": "Impossible d’utiliser l’élément choisi. Veuillez réessayer."
+    "pick_failed": "Impossible d’utiliser l’élément choisi. Veuillez réessayer.",
+    "pick_withdrawn": "L’emplacement dans lequel vous choisissiez n’est plus disponible ; la sélection a été annulée."
   }
 }

@@ -1498,6 +1498,7 @@
   "plugin_source": {
     "search_placeholder": "以關鍵字搜尋…",
     "load_failed": "無法載入清單，請再試一次。",
-    "pick_failed": "無法使用所選項目，請再試一次。"
+    "pick_failed": "無法使用所選項目，請再試一次。",
+    "pick_withdrawn": "您正在選擇的位置已無法使用，因此已取消選擇。"
   }
 }

@@ -1498,6 +1498,7 @@
   "plugin_source": {
     "search_placeholder": "Tìm theo từ khóa…",
     "load_failed": "Không thể tải danh sách. Vui lòng thử lại.",
-    "pick_failed": "Không thể dùng mục đã chọn. Vui lòng thử lại."
+    "pick_failed": "Không thể dùng mục đã chọn. Vui lòng thử lại.",
+    "pick_withdrawn": "Nơi bạn đang chọn không còn khả dụng nên việc chọn đã bị hủy."
   }
 }

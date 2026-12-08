@@ -1498,6 +1498,7 @@
   "plugin_source": {
     "search_placeholder": "Cari dengan kata kunci…",
     "load_failed": "Daftar tidak dapat dimuat. Silakan coba lagi.",
-    "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi."
+    "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi.",
+    "pick_withdrawn": "Tempat Anda memilih tidak lagi tersedia, sehingga pemilihan dibatalkan."
   }
 }
