@@ -10,10 +10,9 @@ import {
   toLonLat,
 } from 'ol/proj';
 import type { Extent } from 'ol/extent';
-import Tin from '@maplat/tin';
 // @ts-expect-error @maplat/core/package.json exports 対象外だが vite.config.ts で @maplat/core/src へ解決される（src/index.ts の window.assets 代入を回避するため source_ex を直接参照）
 import { mapSourceFactory } from '@maplat/core/src/source_ex';
-import { worldFileToCrs, type Compiled, type CrsObject, type PointSet, type WorldFile } from '@maplat/transform';
+import type { Compiled, CrsObject, WorldFile } from '@maplat/transform';
 import type { PreviewMode } from './crsEstimationPanel';
 
 const MERC_MAX = 20037508.342789244;
@@ -127,8 +126,6 @@ function buildStorePayload(
   spec: CrsRasterPreviewSpec,
   width: number,
   height: number,
-  previewCompiled?: Compiled,
-  parentCompiled?: Compiled,
 ): Record<string, unknown> {
   const isSublayer = spec.layerIndex > 0;
   if (!isSublayer) {
@@ -140,7 +137,6 @@ function buildStorePayload(
         tinEnabled: false,
         crs: spec.crs,
         worldFile: spec.worldFile,
-        compiled: previewCompiled,
       };
     }
     return {
@@ -148,7 +144,7 @@ function buildStorePayload(
       width,
       height,
       crs: spec.crs,
-      compiled: previewCompiled,
+      compiled: spec.compiled,
     };
   }
 
@@ -160,14 +156,13 @@ function buildStorePayload(
         tinEnabled: false,
         crs: spec.crs,
         worldFile: spec.worldFile,
-        compiled: previewCompiled,
         bounds: subBounds,
         priority: 1,
         importance: 1,
       }
     : {
         crs: spec.crs,
-        compiled: previewCompiled,
+        compiled: spec.compiled,
         bounds: subBounds,
         priority: 1,
         importance: 1,
@@ -181,73 +176,8 @@ function buildStorePayload(
     tinEnabled: false,
     crs: { epsg: 3857 },
     worldFile: { xScale: 1, xSkew: 0, xOrigin: 0, ySkew: 0, yScale: -1, yOrigin: 0 },
-    compiled: parentCompiled,
     sub_maps: [subEntry],
   };
-}
-
-/** Core の raster factory は Transform の compiled を使って projection を登録する。
- * Plan A の world file を画像内で同じ結果になる四隅の affine TIN として符号化する。
- * これにより、Core が依存する公開版 Transform と、Editor が参照する master の双方で読める。
- */
-async function compileWorldFilePreview(
-  worldFile: WorldFile,
-  width: number,
-  height: number,
-  bounds?: number[][],
-): Promise<Compiled> {
-  const corners = bounds && bounds.length >= 3
-    ? bounds
-    : [[0, 0], [width, 0], [width, height], [0, height]];
-  const points: PointSet[] = corners.map((pixel) => [pixel, worldFileToCrs(worldFile, pixel)]);
-  const tin = new Tin({ useV2Algorithm: true, strictMode: 'loose', vertexMode: 'plain' });
-  if (bounds && bounds.length >= 3) tin.setBounds(bounds);
-  else tin.setWh([width, height]);
-  tin.setPoints(points);
-  tin.setEdges([]);
-  await tin.updateTinAsync();
-  return tin.getCompiled() as Compiled;
-}
-
-/** Core の公開版 Transform は外周の頂点配列を必須にする。
- * master の worldFile compiled は外周を world file で変換するため角度表を省略するので、
- * 同じ affine 外周から旧形式が読む重心と角度表を補う。
- */
-function addLegacyWorldFileVertices(compiled: Compiled): Compiled {
-  const value = compiled as Compiled & {
-    outerTransform?: string;
-    vertices_params?: number[][];
-    vertices_points?: number[][][];
-    centroid_point?: number[][];
-  };
-  if (value.outerTransform !== 'worldFile' || (Array.isArray(value.vertices_params) && Array.isArray(value.centroid_point))) {
-    return compiled;
-  }
-
-  const vertices = value.vertices_points;
-  if (!Array.isArray(vertices) || vertices.length < 3 || vertices.some((pair) =>
-    !Array.isArray(pair) || pair.length < 2 || pair.some((point) =>
-      !Array.isArray(point) || point.length < 2 || !point.slice(0, 2).every(Number.isFinite),
-    ),
-  )) {
-    throw new Error('worldFile compiled preview is missing finite boundary vertices');
-  }
-
-  const center = (side: 0 | 1) => [
-    vertices.reduce((sum, pair) => sum + pair[side][0], 0) / vertices.length,
-    vertices.reduce((sum, pair) => sum + pair[side][1], 0) / vertices.length,
-  ];
-  const mapCenter = center(0);
-  const crsCenter = center(1);
-  const angles = (side: 0 | 1, origin: number[]) => vertices.map((pair) =>
-    Math.atan2(pair[side][0] - origin[0], pair[side][1] - origin[1]),
-  );
-
-  return {
-    ...compiled,
-    centroid_point: value.centroid_point ?? [mapCenter, crsCenter],
-    vertices_params: value.vertices_params ?? [angles(0, mapCenter), angles(1, crsCenter)],
-  } as Compiled;
 }
 
 function computePixelRegion(spec: CrsRasterPreviewSpec, width: number, height: number): Extent {
@@ -324,17 +254,7 @@ export async function createCrsPreviewRasterSource(
 
   const previewMapId = `__crs_preview_${spec.layerIndex}__`;
   const settingUrl = allocateSentinelUrl();
-  const previewCompiled = spec.mode === 'A'
-    ? await compileWorldFilePreview(spec.worldFile, width, height, spec.layerIndex > 0 ? spec.bounds : undefined)
-    : addLegacyWorldFileVertices(spec.compiled);
-  const parentCompiled = spec.layerIndex > 0
-    ? await compileWorldFilePreview(
-        { xScale: 1, xSkew: 0, xOrigin: 0, ySkew: 0, yScale: -1, yOrigin: 0 },
-        width,
-        height,
-      )
-    : undefined;
-  const storePayload = buildStorePayload(previewMapId, spec, width, height, previewCompiled, parentCompiled);
+  const storePayload = buildStorePayload(previewMapId, spec, width, height);
 
   const factoryOptions: Record<string, unknown> = {
     mapID: previewMapId,
