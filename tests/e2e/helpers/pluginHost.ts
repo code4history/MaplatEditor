@@ -41,13 +41,17 @@ export interface ExampleSourceItem {
 /** list の答え。'fail' は拒否で終わる */
 export type ExampleListAnswer = { items: ExampleSourceItem[]; next?: string; truncated?: boolean } | 'fail';
 
-/** pick の答え（置き場ごとの値か、失敗の文） */
-export type ExamplePickAnswer = { uid: string } | { url: string } | { err: ExampleText };
+/** pick の答え（置き場ごとの値か、失敗の文）。地図画像の答えは、形の違う答えも作れるよう type を文字列にしてある */
+export type ExamplePickAnswer =
+  | { uid: string }
+  | { url: string }
+  | { err: ExampleText }
+  | { delivery: { type: string; url: string }; width: number; height: number; warnings?: unknown[] };
 
 export interface ExampleSourceSpec {
   id: string;
   title: ExampleText;
-  /** 置き場の名前（"asset"・"iiifImport"） */
+  /** 置き場の名前（"asset"・"iiifImport"・"mapImage"） */
   place: string;
   /** list がすぐ返す項目（list が 'wait' のときは使わない） */
   items?: ExampleSourceItem[];
@@ -76,7 +80,7 @@ export interface ExamplePluginCalls {
   canRun: Array<{ action: string; targets: Array<{ kind: string; uid: string }> }>;
   run: Array<{ action: string; args: { invocationId: string; targets: Array<{ kind: string; uid: string }>; locale: string } }>;
   list: Array<{ source: string; args: { q?: string; cursor?: string; locale?: string } }>;
-  pick: Array<{ source: string; id: string; context: { locale?: string } }>;
+  pick: Array<{ source: string; id: string; context: { locale?: string; mapUid?: string } }>;
 }
 
 /**
@@ -156,7 +160,7 @@ function installInPage({ spec, replace }: { spec: ExamplePluginSpec; replace: bo
           handle.pendingLists.push({ source: source.id, settle: (answer: unknown) => resolve(listAnswer(answer)) });
         });
       },
-      pick(pickedId: string, context: { locale?: string }) {
+      pick(pickedId: string, context: { locale?: string; mapUid?: string }) {
         handle.calls.pick.push({ source: source.id, id: pickedId, context: { ...context } });
         const behaviour = source.pick ?? 'wait';
         if (behaviour !== 'wait') return Promise.resolve(behaviour);
@@ -206,6 +210,19 @@ export async function unregisterExamplePlugin(page: Page, id: string): Promise<v
   await page.evaluate((pluginId) => {
     (window as any).__examplePluginHost?.[pluginId]?.off();
   }, id);
+}
+
+/**
+ * 登録を外す関数と、DOM の要素の click() を、同じ同期の処理の中で続けて呼ぶ。
+ * 外した知らせ（マイクロタスク）が画面へ届く前に押すので、画面の見え方（押せるか・数）は古いまま
+ */
+export async function unregisterExamplePluginAndClick(page: Page, id: string, selector: string): Promise<void> {
+  await page.evaluate(({ pluginId, css }) => {
+    (window as any).__examplePluginHost?.[pluginId]?.off();
+    const target = document.querySelector<HTMLElement>(css);
+    if (!target) throw new Error(`nothing matches ${css}`);
+    target.click();
+  }, { pluginId: id, css: selector });
 }
 
 /** canRun・run・list・pick が受けた引数の記録（今の登録の分） */
