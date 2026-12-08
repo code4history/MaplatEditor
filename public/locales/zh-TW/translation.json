@@ -637,7 +637,7 @@
     "crs_preview_heading": "外觀比較",
     "crs_compare_original": "原始狀態",
     "crs_preview_opacity": "不透明度",
-    "crs_preview_fallback_notice": "因無法建立全域模型，外側已切換為扇形外推。",
+    "crs_preview_fallback_notice": "因無法建立全域模型，外側已切換為扇形外插。",
     "crs_residuals_heading": "各 GCP 的殘差",
     "crs_residuals_help": "在比較中的候選 CRS 上，世界檔案（也可能是仿射變換）求出的位置與 GCP 地理座標之間的測地線距離。不是經三角網變換後的殘差。",
     "crs_residual_scale": "殘差倍率",
