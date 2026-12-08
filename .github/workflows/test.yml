@@ -58,6 +58,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Link upstream master packages
+        run: node scripts/ci/link-upstreams.mjs
+
       - name: Lint
         run: pnpm run lint
 
@@ -180,6 +183,9 @@ jobs:
       # getLocale が en-US になる。postinstall を必ず走らせる
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --config.side-effects-cache=false
+
+      - name: Link upstream master packages
+        run: node scripts/ci/link-upstreams.mjs
 
       - name: Build
         run: pnpm run build
