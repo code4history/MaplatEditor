@@ -583,7 +583,19 @@
     "iiif_image_size_help": "Ukuran peta yang disajikan dari IIIF ditentukan oleh info.json gambar IIIF.",
     "iiif_upload_map_reason": "Peta yang disajikan dari IIIF memuat gambarnya dari layanan gambar IIIF. Mendaftarkan gambar lain tidak akan cocok dengan ukuran gambar IIIF dan merusak peta, sehingga tidak tersedia.",
     "iiif_map_tile_reason": "Tile peta yang disajikan dari IIIF dimuat dari layanan gambar IIIF yang ditampilkan di sini. Layanan ditentukan oleh informasi IIIF yang diimpor, sehingga tidak dapat diisi di sini.",
-    "image_size": "Ukuran gambar peta"
+    "image_size": "Ukuran gambar peta",
+    "picker": {
+      "title": "Pilih gambar peta",
+      "tab_local": "Dari komputer",
+      "local_description": "Pilih gambar dari komputer Anda.",
+      "local_button": "Pilih gambar dari komputer",
+      "not_publishable": "Gambar ini belum dapat dipublikasikan",
+      "truncated": "Ada banyak hasil, jadi hanya sebagian yang ditelusuri",
+      "load_more": "Muat lagi",
+      "load_failed": "Gambar peta tidak dapat dimuat. Silakan coba lagi.",
+      "search_placeholder": "Cari gambar peta…",
+      "thumbnail_unavailable": "Gambar mini tidak dapat dibuat, tetapi gambar peta berhasil ditambahkan."
+    }
   },
   "mapupload": {
     "map_image": "Gambar peta",
@@ -1382,5 +1394,17 @@
     "recent_search_remove": "Hapus \"{{q}}\" dari riwayat",
     "recent_search_record_failed": "Riwayat pencarian tidak dapat disimpan",
     "badge_missing_attribution": "Tanpa atribusi"
+  },
+  "move_external": {
+    "save_first": "Ada perubahan yang belum disimpan. Simpan terlebih dahulu.",
+    "progress": "Sedang memindahkan. Ini dapat memakan waktu beberapa menit.",
+    "done": "“{{label}}” selesai.",
+    "failed": "Tidak dapat memindahkan. Silakan coba lagi.",
+    "reload_failed": "“{{label}}” selesai, tetapi tampilan tidak dapat dimuat ulang. Silakan buka kembali."
+  },
+  "external_source": {
+    "search_placeholder": "Cari dengan kata kunci…",
+    "load_failed": "Daftar tidak dapat dimuat. Silakan coba lagi.",
+    "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi."
   }
 }

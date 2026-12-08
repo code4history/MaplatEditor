@@ -563,7 +563,19 @@
     "iiif_image_size_help": "The size of a map delivered from IIIF is set by the info.json of the IIIF image.",
     "iiif_upload_map_reason": "A map delivered from IIIF loads its image from the IIIF image service. Registering another image would not match the size of the IIIF image and would break the map, so this is unavailable.",
     "iiif_map_tile_reason": "The tiles of a map delivered from IIIF are loaded from the IIIF image service shown here. The service is set by the imported IIIF information, so you cannot enter it here.",
-    "image_size": "Map image size"
+    "image_size": "Map image size",
+    "picker": {
+      "title": "Choose a map image",
+      "tab_local": "From computer",
+      "local_description": "Choose an image from your computer.",
+      "local_button": "Choose an image from your computer",
+      "not_publishable": "This image cannot be published as it is",
+      "truncated": "There are many results, so only some are being searched",
+      "load_more": "Load more",
+      "load_failed": "Map images could not be loaded. Please try again.",
+      "search_placeholder": "Search map images…",
+      "thumbnail_unavailable": "The thumbnail could not be created, but the map image was added."
+    }
   },
   "mapupload": {
     "map_image": "Map Image",
@@ -1382,5 +1394,17 @@
     "recent_search_remove": "Remove \"{{q}}\" from history",
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
+  },
+  "move_external": {
+    "save_first": "There are unsaved changes. Save them first.",
+    "progress": "Moving. This can take a few minutes.",
+    "done": "“{{label}}” is complete.",
+    "failed": "Could not move it. Please try again.",
+    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it."
+  },
+  "external_source": {
+    "search_placeholder": "Search by keyword…",
+    "load_failed": "The list could not be loaded. Please try again.",
+    "pick_failed": "The selected item could not be used. Please try again."
   }
 }
