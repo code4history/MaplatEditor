@@ -18,6 +18,7 @@ import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { launch, openHash, stubMessageBoxAutoOk } from './helpers/mapPackage';
 import { openInWindow, routeOsmTilesToFixture, serveExportedZip } from './helpers/exportedApp';
+import { evalMain } from './helpers/evalMain';
 
 const APP_ID = 'pwa-worker-optional-app';
 const PREVIEW_PORT = 45797;
@@ -33,7 +34,7 @@ const isRegisterFailure = (text: string) => /Failed to register/i.test(text) && 
 
 async function exportFromUi(label: string): Promise<string> {
   const zip = path.join(e2eRoot, `${label}.zip`);
-  await app.evaluate(async ({ dialog }, out) => {
+  await evalMain(app, async ({ dialog }, out) => {
     dialog.showSaveDialog = (async () => ({ canceled: false, filePath: out })) as typeof dialog.showSaveDialog;
   }, zip);
   await page.locator('[data-editor-action="export"]').click();
@@ -145,7 +146,7 @@ test.describe('#106 キャッシュが無効なら Service Worker を登録さ�
       const grid = page.locator('.toggle-grid').filter({ has: page.getByTestId('app-pwa-toggle') });
       await grid.scrollIntoViewIfNeeded();
       await writeFile(path.join(SHOT_DIR, `${SHOT_PREFIX}-http-toggles.png`), await grid.screenshot());
-      // キャッシュの欄（6 番目の label）の ? に focus して説明を開いた状態
+      // キャッシュの欄（6 番目の label）の i に focus して説明を開いた状態
       const cacheHelp = grid.locator(':scope > label').nth(5).locator('[data-editor-help]');
       await cacheHelp.focus();
       const popover = page.locator('.editor-ui-help-popover');

@@ -7,7 +7,7 @@
 //
 //   current-5-basemap-edit    ベースマップ編集（サムネイル管理セクションを含む）      B-50/B-51
 //   current-6-app-source-cards アプリ編集「地図選択」タブの builtin/tms/overlay カード B-52/B-53
-//   current-7-settings        設定画面（2タブ + JPEG 上限の「？」ポップアップ）        B-54/B-55
+//   current-7-settings        設定画面（2タブ + JPEG 上限の「i」ポップアップ）        B-54/B-55
 //   current-9-about           About ウィンドウ（別 BrowserWindow）                    B-58/B-59
 //   current-10-map-poi-tab    地図の POI タブ（バッジ3分類・上書き編集ブロック）       B-60/B-61
 //   current-11-merc-tab       メルカトルタイル生成タブ（タイルセット選択ダイアログ）   B-62/B-63
@@ -25,7 +25,8 @@ import path from 'node:path';
 import { takeScreenshot } from './helpers/screenshot';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { launch } from './helpers/launchIsolated';
-import { evalMain, openAboutWindow } from './helpers/electronMenu';
+import { openAboutWindow } from './helpers/electronMenu';
+import { evalMain } from './helpers/evalMain';
 // 512px サムネイルは webp。符号化は唯一の実装（宛先拡張子で選ぶ）へ委譲する
 // （tests/e2e/basemap-thumbnail-512.spec.ts と同じ参照の仕方）
 import { writeImageByExt } from '../../electron/utils/thumbnail512Codec';
@@ -44,9 +45,9 @@ const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function forceEnglish(page: Page): Promise<void> {
   // 英語 UI で単一撮影する（英日両ページから共有）。wiki-screenshots-basic と同一手順に
   // **リロードを1つ足している**: ContextHelp.vue は Bootstrap Popover の content を
-  // onMounted で1度だけ束縛するため、言語切替より前に mount された「？」は切替後も
-  // 旧言語の本文を出し続ける（実測: 設定画面の JPEG 上限の「？」が日本語のままだった）。
-  // 撮影対象に「？」の中身が含まれる ∴ 全コンポーネントを英語で mount し直させる。
+  // onMounted で1度だけ束縛するため、言語切替より前に mount された「i」は切替後も
+  // 旧言語の本文を出し続ける（実測: 設定画面の JPEG 上限の「i」が日本語のままだった）。
+  // 撮影対象に「i」の中身が含まれる ∴ 全コンポーネントを英語で mount し直させる。
   await page.evaluate(() => window.settings.set('lang', 'en'));
   await page.evaluate(() => { location.hash = '#/settings'; });
   await expect(page.locator('#langSwitcher')).toBeVisible({ timeout: 15000 });
@@ -213,14 +214,14 @@ test.describe('Wiki 掲載用スクリーンショット（新規 7 枚）', () 
     try {
       await forceEnglish(page);
 
-      // ================= current-7: 設定画面（2タブ + JPEG 上限の「？」） =================
+      // ================= current-7: 設定画面（2タブ + JPEG 上限の「i」） =================
       await openHash(page, '#/settings', '#langSwitcher');
       // The optional MCP server tab is not part of this screenshot's subject; count the two settings tabs
       await expect(page.locator('.nav-tabs .nav-item:not(:has([data-testid="settings-mcp-tab"]))')).toHaveCount(2);
       const jpegHelp = page.getByTestId('settings-jpeg-decode-help');
       await expect(jpegHelp).toBeVisible({ timeout: 15000 });
-      // 「？」の中身（ContextHelp のポップアップ）が開いた状態を撮る。掲載文（Concepts.md）が
-      // 「説明は欄の下に印字せず ? に入れた」と述べており、開いていないと何も示せない
+      // 「i」の中身（ContextHelp のポップアップ）が開いた状態を撮る。掲載文（Concepts.md）が
+      // 「説明は欄の下に印字せず i に入れた」と述べており、開いていないと何も示せない
       await jpegHelp.hover();
       await expect(page.locator('.popover')).toBeVisible({ timeout: 10000 });
       await page.waitForTimeout(300);

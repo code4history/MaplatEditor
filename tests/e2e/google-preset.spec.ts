@@ -138,7 +138,7 @@ test('Google preset: select/save/reload, URL hidden, uniqueness UI', async () =>
       await expect(page.getByTestId(`basemap-google-preset-${p.suffix}`)).toBeDisabled();
     }
     // 固定 text-danger ブロック（basemap-google-preset-registered-reason）は廃止され
-    // ContextHelp（? アイコン、data-testid: basemap-google-preset-{suffix}-reason）へ置き換わった。
+    // ContextHelp（i アイコン、data-testid: basemap-google-preset-{suffix}-reason）へ置き換わった。
     // description-grammar.spec.ts:68-70 の確立済みパターン（click → .popover 内容確認 → Escape）を踏襲
     const reasonHelp = page.getByTestId('basemap-google-preset-roadmap-reason');
     await expect(reasonHelp).toBeVisible();
