@@ -52,7 +52,12 @@
     "test:e2e:basemap-bootstrap": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/basemap-bootstrap.spec.ts",
     "smoke:undo-redo": "node --experimental-strip-types scripts/undo-redo-smoke.mjs",
     "smoke:j6-t4a-layer-transform-state": "node --experimental-strip-types scripts/layer-transform-state-smoke.mjs",
+    "smoke:j6-t5a-crs-ui": "node --experimental-strip-types scripts/j6-t5a-crs-ui-smoke.mjs",
+    "smoke:j6-t5-crs-fixtures": "node --experimental-strip-types scripts/generate-j6-crs-fixtures.mjs --check",
+    "test:e2e:j6-t5": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/j6-t5-crs-estimation.spec.ts",
     "smoke:j6-t4-crs-reproject": "node --experimental-strip-types scripts/j6-t4-crs-reproject-smoke.mjs",
+    "smoke:viewpoint-mode-roundtrip": "node scripts/viewpoint-mode-roundtrip-smoke.mjs",
+    "smoke:viewpoint-mode-editor": "node --experimental-strip-types scripts/viewpoint-mode-editor-smoke.mjs",
     "smoke:pois-format-guard": "node scripts/pois-format-guard-smoke.mjs",
     "smoke:revisioned-save": "node scripts/revisioned-save-smoke.mjs",
     "smoke:poi-edit-session": "node scripts/poi-edit-session-smoke.mjs",
@@ -379,7 +384,10 @@
     "test:e2e:db-open-reason": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/db-open-reason.spec.ts",
     "smoke:j6-t1b-v4-projection-paths": "node --experimental-strip-types scripts/j6-t1b-v4-projection-paths-smoke.mjs",
     "smoke:j6-t1b-preview-rebuild": "node --experimental-strip-types scripts/j6-t1b-preview-rebuild-smoke.mjs",
-    "smoke:m4-tin-v2-mode": "node --experimental-strip-types scripts/m4-tin-v2-mode-smoke.mjs"
+    "smoke:m4-tin-v2-mode": "node --experimental-strip-types scripts/m4-tin-v2-mode-smoke.mjs",
+    "smoke:tin-incremental-worker": "node --experimental-strip-types scripts/tin-incremental-worker-smoke.mjs",
+    "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
+    "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs"
   },
   "dependencies": {
     "@c4h/atlas": "^1.0.0",

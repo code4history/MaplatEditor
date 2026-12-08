@@ -13,6 +13,21 @@ export type LayerTransformIntent =
 export interface LayerBuildOptions {
     strictMode: StrictMode;
     vertexMode: VertexMode;
+    /**
+     * 補完点（supplementPairs）を足すか（MaplatEditor#321）。地図ごとの切り替えで、全層が同じ値。
+     * 保存形は地図 JSON 最上位の `supplementPairs: false`（true は書かない）。
+     */
+    supplementPairs?: boolean;
+}
+
+/**
+ * 視点の変換モードの推奨に使ってよい三角網。「status が ready で、清書の済み」のものだけ。
+ * 採用の差し込み（onAdoptionApplied）と、推定パネルのほかの層の推奨は、この 1 つの規則を通す。
+ */
+export function tinForViewpointRecommendation<T>(
+    state: { status: string; tin?: T } | undefined, unfinished: boolean,
+): T | undefined {
+    return state?.status === 'ready' && !unfinished ? state.tin : undefined;
 }
 
 export interface TransformLayer {
@@ -64,6 +79,9 @@ export type AdoptionOutcome =
     | { status: 'adopted' | 'cancelled' | 'rejected' }
     | { status: 'failed'; error: unknown };
 
+/** 清書（§9.3 の 3）の依頼。層の今の文書で、保存してよい三角網（全部組み直しの結果）を作らせる。 */
+export type LayerFinalizeRequest = { layer: TransformLayer; layerId: string; isCurrent(): boolean };
+
 export interface LayerTransformHistory {
     commit(snapshot: LayerTransformSnapshot): void;
     undo(): LayerTransformSnapshot | undefined;
@@ -79,6 +97,28 @@ export interface LayerTransformDependencies<Tin, Diagnostics, Selection> {
         selection: Selection,
         signal: AbortSignal,
     ): PreparedAdoption | Promise<PreparedAdoption>;
+    /**
+     * 清書。三角網の更新が局所更新（全部組み直しではない手順）で済ませてある層を、保存してよい三角網にする。
+     * 無ければ、清書はしない（今までどおり、保存するのは編集のたびの結果）。
+     */
+    finalize?(request: LayerFinalizeRequest): TinBuildResult<Tin, Diagnostics> | Promise<TinBuildResult<Tin, Diagnostics>>;
+    /** 層の今の三角網が、清書を要するか。無ければ、`finalize` があるときは常に要る */
+    needsFinalize?(layerId: string): boolean;
+    /**
+     * 採用の結果を層へ入れた（履歴を抑止している間で、履歴を記録する前）。層の変換の状態に入らない
+     * 地図の項目（視点の変換モード。MaplatEditor#335）を、同じ 1 件の履歴に乗せる。`layers` は採用後の全層。
+     * `tin` は今の構成の保存してよい三角網で、作り直しの途中・失敗・未生成・清書の前の層は undefined
+     */
+    onAdoptionApplied?(layers: readonly { layer: TransformLayer; tin: Tin | 'worldFile' | undefined }[]): void;
+    /** 清書の結果を文書へ入れた（`needsFinalize` が偽になる） */
+    onFinalized?(layerId: string): void;
+    /** 層が文書から無くなった（削除・履歴の復元で）。層に付いた計算の状態を捨てるのに使う */
+    onLayerRemoved?(layerId: string): void;
+    /**
+     * 層に三角網が無くなった（Plan A（ワールドファイルだけ）への切り替え・復元で）。層に付いた三角網
+     * （worker の網）を捨て、古い補完点の印などが残らないようにする（MaplatEditor#321）
+     */
+    onTinDiscarded?(layerId: string): void;
 }
 
 export interface LayerTransformSave<Tin> {
@@ -185,7 +225,12 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
     const editsBlocked = () => disposed || adoptionInProgress.value || writing.value;
 
     function replaceDocument(next: LayerTransformSnapshot, volatile = state.value.volatile) {
+        const before = state.value.layers;
         state.value = { layers: next, editGeneration: state.value.editGeneration + 1, volatile };
+        const remaining = new Set(next.map(({ layerId }) => layerId));
+        for (const { layerId } of before) {
+            if (!remaining.has(layerId)) dependencies.onLayerRemoved?.(layerId);
+        }
     }
 
     function setTin(layerId: string, tin: Volatile) {
@@ -195,7 +240,12 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
     }
 
     function build(request: LayerTinRequest): TinBuildResult<Tin | 'worldFile', Diagnostics> | Promise<TinBuildResult<Tin, Diagnostics>> {
-        if (request.layer.intent.setup === 'A') return { tin: 'worldFile' };
+        if (request.layer.intent.setup === 'A') {
+            // Plan A（ワールドファイルだけ）に切り替わった・復元された層には三角網が無い。
+            // 以前の三角網（補完点の印の元）を捨ててから、ワールドファイルの結果として返す（MaplatEditor#321）
+            dependencies.onTinDiscarded?.(request.layerId);
+            return { tin: 'worldFile' };
+        }
         return dependencies.buildTin(request);
     }
 
@@ -294,6 +344,39 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
         return true;
     }
 
+    /**
+     * 清書（§9.3 の 3）。層の三角網が局所更新で済ませたものなら、全部組み直した結果へ置き換える。
+     * 編集が入った（世代が変わった）・編集中・採用中なら何もしない（結果は捨てる）。置き換えたら true。
+     */
+    async function finalizeLayer(layerId: string): Promise<boolean> {
+        const finalize = dependencies.finalize;
+        if (!finalize || editsBlocked() || jobs.has(layerId)) return false;
+        if (dependencies.needsFinalize && !dependencies.needsFinalize(layerId)) return false;
+        const target = state.value.layers.find((layer) => layer.layerId === layerId);
+        const tin = state.value.volatile.get(layerId);
+        if (!target || tin?.status !== 'ready' || tin.tin === 'worldFile' || typeof tin.tin === 'string') return false;
+        const reqGen = state.value.editGeneration;
+        const layer = copyDocument(target);
+        const current = () => !disposed && state.value.editGeneration === reqGen
+            && state.value.volatile.get(layerId)?.status === 'ready';
+        let result: TinBuildResult<Tin, Diagnostics>;
+        try {
+            result = await finalize({ layer, layerId, isCurrent: current });
+        } catch {
+            return false;
+        }
+        if (!current() || adoptionInProgress.value) return false;
+        // 世代は変えない（文書は変わっていない。同じ入力の、保存してよい三角網へ替えただけ）
+        setTin(layerId, { status: 'ready', ...result });
+        dependencies.onFinalized?.(layerId);
+        return true;
+    }
+
+    /** 全部の層を清書する（編集が止まったとき・保存の前）。 */
+    async function finalizeAll(): Promise<void> {
+        for (const { layerId } of [...state.value.layers]) await finalizeLayer(layerId);
+    }
+
     function changeLayerRanks(updates: readonly LayerRankUpdate[]) {
         if (editsBlocked()) return false;
         const current = state.value.layers;
@@ -313,10 +396,17 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
         issuedIds.add(layerId);
         const { gcps = [], edges = [] } = input;
         // 旧 V2 の副層は、主図が旧 V2 で follow ならそれを継ぐ（副層の保存形式に yaxisMode は無く、地図最上位の値を使う）。
-        const mainIntent = state.value.layers[0]?.intent;
+        const mainLayer = state.value.layers[0];
+        const mainIntent = mainLayer?.intent;
         const intent: LayerTransformIntent = mainIntent?.setup === 'legacyV2' && mainIntent.yaxisMode
             ? { setup: 'legacyV2', yaxisMode: mainIntent.yaxisMode } : { setup: 'legacyV2' };
-        const layer = copyLayer({ ...input, gcps, edges, layerId, intent });
+        // 補完点の地図ごとの切り替え（supplementPairs）は地図全体の値なので、副層も主図にそろえる（MaplatEditor#321）
+        const supplementPairs = mainLayer?.buildOptions.supplementPairs ?? input.buildOptions.supplementPairs;
+        const buildOptions = {
+            ...input.buildOptions,
+            ...(supplementPairs !== undefined ? { supplementPairs } : {}),
+        };
+        const layer = copyLayer({ ...input, gcps, edges, layerId, intent, buildOptions });
         const next = [...applyRanks(state.value.layers, ranks), layer];
         const volatile = new Map(state.value.volatile);
         volatile.set(layerId, { status: 'empty' });
@@ -380,6 +470,15 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
                 const volatile = new Map(state.value.volatile);
                 volatile.set(layerId, { status: 'ready', ...result });
                 replaceDocument(next, volatile);
+                dependencies.onAdoptionApplied?.(next.map((entry) => {
+                    // 採用した層は採用で全部組んだ三角網。ほかの層の、局所更新のままの三角網は使わない
+                    const unfinished = entry.layerId !== layerId && dependencies.finalize !== undefined
+                        && (dependencies.needsFinalize?.(entry.layerId) ?? true);
+                    return {
+                        layer: copyDocument(entry),
+                        tin: tinForViewpointRecommendation(volatile.get(entry.layerId), unfinished),
+                    };
+                }));
             });
             if (!stillActive()) return { status: 'cancelled' };
             if (!adoption.applied) return { status: 'failed', error: new Error('採用結果が反映されませんでした') };
@@ -441,6 +540,19 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
             await Promise.all(stale.map(({ layerId }) => requestTin(layerId)));
             if (disposed) return { ok: false, reason: 'disposed' };
             if (state.value.editGeneration !== reqGen) return { ok: false, reason: 'generationChanged' };
+            // 保存するのは、全部組み直した三角網（局所更新で済ませた層は、保存の前に清書する。§9.3）
+            if (dependencies.finalize) {
+                for (const { layerId } of current) {
+                    const built = getTinState(layerId)?.tin;
+                    // ワールドファイルだけの層・エラーの層に、清書する三角網は無い
+                    if (built === 'worldFile' || typeof built === 'string') continue;
+                    if (dependencies.needsFinalize && !dependencies.needsFinalize(layerId)) continue;
+                    const done = await finalizeLayer(layerId);
+                    if (disposed) return { ok: false, reason: 'disposed' };
+                    if (state.value.editGeneration !== reqGen) return { ok: false, reason: 'generationChanged' };
+                    if (!done) return { ok: false, reason: 'buildFailed' };
+                }
+            }
             const tins: (Tin | 'worldFile')[] = [];
             for (const { layerId } of current) {
                 const tin = getTinState(layerId);
@@ -469,7 +581,7 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
 
     return {
         layers, editGeneration, adoptionInProgress, saveWriting, getTinState, capture,
-        editLayer, editLayers, changeLayerRanks, addLayer, removeLayer, requestTin,
+        editLayer, editLayers, changeLayerRanks, addLayer, removeLayer, requestTin, finalizeLayer, finalizeAll,
         startAdoption, cancelAdoption, undo: () => navigate('undo'), redo: () => navigate('redo'),
         restoreDraft, save, dispose,
     };

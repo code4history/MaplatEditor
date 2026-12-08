@@ -9,15 +9,16 @@ import {
   type CrsObject,
   type LayeredMapData,
   type WorldFile,
-  PointSet,
-  EdgeSet,
-  StrictMode,
-  VertexMode,
-  YaxisMode
+  type PointSet,
+  type EdgeSet,
+  type StrictMode,
+  type VertexMode,
+  type YaxisMode
 } from "@maplat/transform";
 import type { Position } from "geojson";
-import { projectionEngineForCrs } from "../../src/utils/compiledGeo";
-import { isAllowedDeliveryUrl } from "../../src/utils/ipClassify";
+import { projectionEngineForCrs } from "../../src/utils/compiledGeo.ts";
+import { isAllowedDeliveryUrl } from "../../src/utils/ipClassify.ts";
+import { isViewpointMode, type ViewpointMode } from "../../src/utils/viewpointMode.ts";
 type LangResource = string | Record<string, string>;
 type TinLike = string | Transform | CompiledTransformData;
 const compiledByTransform = new WeakMap<Transform, CompiledTransformData>();
@@ -64,6 +65,16 @@ export interface HistMapStore extends StoredLayer {
   strictMode?: StrictMode;
   vertexMode?: VertexMode;
   yaxisMode?: YaxisMode;
+  /**
+   * 補完点（supplementPairs）を足すか（MaplatEditor#321）。Editor の持ち物で、false のときだけ
+   * 地図 JSON の最上位に書く（true は省く）。サブマップにも同じ値を使う。
+   */
+  supplementPairs?: boolean;
+  /**
+   * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つで、最上位にだけ置く（副層には持たない）。
+   * keys へも必ず追加する（無いと histMap2Store の保存で消える）。
+   */
+  viewpointMode?: ViewpointMode;
   author: LangResource;
   createdAt: LangResource;
   era: LangResource;
@@ -121,6 +132,7 @@ const keys: (keyof HistMapStore)[] = [
   "imageExtension",
   "homePosition",
   "mercZoom",
+  "viewpointMode",
   "crs",
   "worldFile",
   "tinEnabled",
@@ -261,25 +273,42 @@ export function validateStoredTransformLayers(store: HistMapStore): void {
 }
 
 const layerKeys = ["width", "height", "bounds", "gcps", "edges", "compiled"];
+// supplementPairs は pick の許可リストに入れたうえで、false のときだけ残す（dropSupplementFlag）
 const importMapKeys = new Set<string>([
-  ...keys, ...layerKeys, "strictMode", "vertexMode", "yaxisMode", "sub_maps", "imageExtention", "maptype",
+  ...keys, ...layerKeys, "strictMode", "vertexMode", "yaxisMode", "supplementPairs", "sub_maps", "imageExtention", "maptype",
 ]);
 const importSubMapKeys = new Set([
   ...layerKeys, "crs", "worldFile", "tinEnabled", "priority", "importance",
 ]);
 
+/** 最上位の `viewpointMode` は 2 つの値だけを残し、副層の `viewpointMode` は落とす（取り込み用の写しを直す）。 */
+function guardViewpointMode(store: HistMapStore): void {
+  if (!isViewpointMode(store.viewpointMode)) Reflect.deleteProperty(store, "viewpointMode");
+  // 副層の配列と各層は normalizeStoredTransformKeys が写し直したものなので、入力は変わらない
+  for (const layer of store.sub_maps ?? []) Reflect.deleteProperty(layer, "viewpointMode");
+}
+
 /** ZIP の形式を検査し、変換の宣言を持つ地図を交換形式の許可リストに揃える。 */
 export function prepareImportedMap(store: HistMapStore): HistMapStore {
   const cleaned = normalizeStoredTransformKeys(store);
   validateStoredTransformLayers(cleaned);
+  // 補完点の地図ごとの切り替え（MaplatEditor#321）は false のときだけ残す（true などは取り込みで落とす）
+  const dropSupplementFlag = (target: HistMapStore): HistMapStore => {
+    if (target.supplementPairs === false) return target;
+    Reflect.deleteProperty(target, "supplementPairs");
+    return target;
+  };
+  // 視点の変換モード（MaplatEditor#335）の値のガード。早期 return より前に置き、CRS の宣言が無い地図を
+  // 含むすべての取り込みに効かせる。最上位の知らない値と、副層に書かれた値は捨てる。
+  guardViewpointMode(cleaned);
   if (!hasLayerTransformDeclaration(cleaned) && !cleaned.sub_maps?.some(hasLayerTransformDeclaration)) {
-    return cleaned;
+    return dropSupplementFlag(cleaned);
   }
   const pick = <T extends object>(layer: T, allowed: Set<string>): T =>
     Object.fromEntries(Object.entries(layer).filter(([key]) => allowed.has(key))) as T;
   const imported = pick(cleaned, importMapKeys);
   if (cleaned.sub_maps) imported.sub_maps = cleaned.sub_maps.map(layer => pick(layer, importSubMapKeys));
-  return imported;
+  return dropSupplementFlag(imported);
 }
 
 export async function store2HistMap(
@@ -306,12 +335,16 @@ async function store2HistMap_internal(
   keys.forEach(key => {
     if (store[key] !== undefined) ret[key] = store[key];
   });
+  // 視点の変換モード（MaplatEditor#335）は 2 つの値だけを通す（coreLogic では ret は store の写し）
+  if (!isViewpointMode(ret.viewpointMode)) Reflect.deleteProperty(ret, "viewpointMode");
   if ((store as any)["imageExtention"] || store.imageExtension)
     ret.imageExtension = store.imageExtension || (store as any)["imageExtention"];
 
   ret.strictMode = store.strictMode;
   ret.vertexMode = store.vertexMode;
   ret.yaxisMode = store.yaxisMode;
+  // 補完点の地図ごとの切り替え（MaplatEditor#321）は false のときだけ残す（true などは既定として落とす）
+  if (store.supplementPairs === false) ret.supplementPairs = false;
   ret.width = store.width;
   ret.height = store.height;
   ret.gcps = store.gcps;
@@ -407,8 +440,12 @@ export async function histMap2Store(
     if (key === "worldFile" || key === "tinEnabled" || (key === "delivery" && !deliveryAllowed)) return;
     if (histmap[key] !== undefined) ret[key] = histmap[key];
   });
+  // 視点の変換モード（MaplatEditor#335）は 2 つの値だけを書く
+  if (!isViewpointMode(ret.viewpointMode)) Reflect.deleteProperty(ret, "viewpointMode");
   if ((histmap as any)["imageExtention"] || (histmap as any)["imageExtension"])
     ret["imageExtension"] = (histmap as any)["imageExtension"] || (histmap as any)["imageExtention"];
+  // 補完点の地図ごとの切り替え（MaplatEditor#321）は false のときだけ書く（true などは書かない）
+  if (histmap.supplementPairs === false) ret.supplementPairs = false;
   const [tin, ...subTins] = tins;
   if (tin === "worldFile" || histmap.tinEnabled === false) {
     Object.assign(ret, worldFileStoreFields(histmap));
