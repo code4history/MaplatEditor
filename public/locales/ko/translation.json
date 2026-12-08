@@ -654,7 +654,19 @@
     "tin_supplement_reason_hull_edge_no_anchor": "볼록 껍질 변 {{edge}}에 놓인 보완점",
     "tin_supplement_promote": "GCP로 만들기",
     "tin_supplement_list_title": "보완점 목록",
-    "tin_supplement_toggle": "보완점 사용"
+    "tin_supplement_toggle": "보완점 사용",
+    "picker": {
+      "title": "지도 이미지 선택",
+      "tab_local": "컴퓨터에서",
+      "local_description": "컴퓨터에 있는 이미지를 선택하세요.",
+      "local_button": "컴퓨터에서 이미지 선택",
+      "not_publishable": "이 이미지는 현재 상태로 공개할 수 없습니다",
+      "truncated": "결과가 많아 일부만 검색합니다",
+      "load_more": "더 보기",
+      "load_failed": "지도 이미지를 불러오지 못했습니다. 다시 시도해 주세요.",
+      "search_placeholder": "지도 이미지 검색…",
+      "thumbnail_unavailable": "미리보기를 만들지 못했지만 지도 이미지는 등록했습니다."
+    }
   },
   "mapupload": {
     "map_image": "지도 이미지",
@@ -1453,5 +1465,17 @@
     "recent_search_remove": "\"{{q}}\"을(를) 기록에서 삭제",
     "recent_search_record_failed": "검색 기록을 저장하지 못했습니다",
     "badge_missing_attribution": "저작자 표시 없음"
+  },
+  "move_external": {
+    "save_first": "저장하지 않은 변경이 있습니다. 먼저 저장해 주세요.",
+    "progress": "옮기는 중입니다. 몇 분 걸릴 수 있습니다.",
+    "done": "「{{label}}」이(가) 끝났습니다.",
+    "failed": "옮기지 못했습니다. 다시 시도해 주세요.",
+    "reload_failed": "「{{label}}」이(가) 끝났지만 화면을 다시 불러오지 못했습니다. 다시 열어 주세요."
+  },
+  "external_source": {
+    "search_placeholder": "키워드로 검색…",
+    "load_failed": "목록을 불러오지 못했습니다. 다시 시도해 주세요.",
+    "pick_failed": "선택한 항목을 사용할 수 없습니다. 다시 시도해 주세요."
   }
 }

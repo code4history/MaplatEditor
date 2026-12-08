@@ -634,7 +634,19 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Supplement point placed on hull edge {{edge}}",
     "tin_supplement_promote": "Make it a GCP",
     "tin_supplement_list_title": "Supplement points",
-    "tin_supplement_toggle": "Use supplement points"
+    "tin_supplement_toggle": "Use supplement points",
+    "picker": {
+      "title": "Choose a map image",
+      "tab_local": "From computer",
+      "local_description": "Choose an image from your computer.",
+      "local_button": "Choose an image from your computer",
+      "not_publishable": "This image cannot be published as it is",
+      "truncated": "There are many results, so only some are being searched",
+      "load_more": "Load more",
+      "load_failed": "Map images could not be loaded. Please try again.",
+      "search_placeholder": "Search map images…",
+      "thumbnail_unavailable": "The thumbnail could not be created, but the map image was added."
+    }
   },
   "mapupload": {
     "map_image": "Map Image",
@@ -1453,5 +1465,17 @@
     "recent_search_remove": "Remove \"{{q}}\" from history",
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
+  },
+  "move_external": {
+    "save_first": "There are unsaved changes. Save them first.",
+    "progress": "Moving. This can take a few minutes.",
+    "done": "“{{label}}” is complete.",
+    "failed": "Could not move it. Please try again.",
+    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it."
+  },
+  "external_source": {
+    "search_placeholder": "Search by keyword…",
+    "load_failed": "The list could not be loaded. Please try again.",
+    "pick_failed": "The selected item could not be used. Please try again."
   }
 }
