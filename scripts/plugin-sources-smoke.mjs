@@ -33,12 +33,7 @@ const browser = read('src/components/ExternalItemBrowser.vue');
 const mapImagePicker = read('src/components/MapImagePicker.vue');
 const packageJson = JSON.parse(read('package.json'));
 
-// --- 型: 選ぶ側の口はどれも省略できる ---
-const imageAssetsApi = extract(types, 'export interface ImageAssetsAPI', '\n}', 'ImageAssetsAPI');
-assert.match(imageAssetsApi, /externalSource\?: ImageAssetExternalSource;/);
-assert.match(extract(types, 'export interface IiifImportAPI', '\n}', 'IiifImportAPI'), /externalSource\?: IiifImportExternalSource;/);
-assert.match(types, /export interface ImageAssetExternalSource extends ExternalItemList \{[\s\S]*?pick\(id: string\): Promise<\{ uid: string \} \| \{ err: string \}>;/);
-assert.match(types, /export interface IiifImportExternalSource extends ExternalItemList \{[\s\S]*?pick\(id: string\): Promise<\{ url: string \} \| \{ err: string \}>;/);
+// --- 型: 地図画像の選び元は、まだ今の口のまま（一覧を引く口の型が残っている） ---
 assert.match(types, /export interface ExternalItemList \{\s*list\(opts: \{ q\?: string; cursor\?: string \}\): Promise<\{ items: MapImageExternalItem\[\]; next\?: string; truncated\?: boolean \}>;/);
 
 // --- 地図の編集の画面 ---
@@ -2075,6 +2070,33 @@ check('plugin functions are reached through the wrapper only, and thumbnails are
   ]);
   assert.deepEqual(using(/checkedThumbnailUrl\(/), ['src/composables/usePluginSources.ts', 'src/plugins/thumbnailUrl.ts']);
   assert.equal((read('src/composables/usePluginSources.ts').match(/checkedThumbnailUrl\(/g) ?? []).length, 1, 'one call, where an item is copied');
+});
+
+// --- 消した口 ---
+check('the two source ports that screens used to read are gone, and the map image port is still there', async () => {
+  for (const api of ['ImageAssetsAPI', 'IiifImportAPI']) {
+    assert.doesNotMatch(extract(types, `export interface ${api}`, '\n}', api), /externalSource/, `${api} no longer offers a source port`);
+  }
+  assert.equal((types.match(/externalSource\?: /g) ?? []).length, 1, 'one optional source port is left');
+  assert.match(extract(types, 'export interface MapUploadAPI', '\n}', 'MapUploadAPI'), /externalSource\?: MapImageExternalSource;/);
+  const needles = /ImageAssetExternalSource|IiifImportExternalSource|imageAssets\?\.externalSource|iiifImport\?\.externalSource|external_source/;
+  const walk = (dir) =>
+    fs.existsSync(path.join(root, dir))
+      ? fs
+          .readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+      : [];
+  let scanned = 0;
+  for (const dir of ['src', 'electron', 'electrobun', 'tests', 'docs', 'public/locales']) {
+    for (const file of walk(dir)) {
+      if (!/\.(ts|vue|js|mjs|cjs|json|md|html|css)$/.test(file)) continue;
+      scanned += 1;
+      const hit = read(file).match(needles);
+      assert.equal(hit, null, `${file} still has ${hit?.[0]}`);
+    }
+  }
+  assert.ok(scanned > 100, 'the scan must cover the sources');
 });
 
 await runCases('Part 3 (source shape)');

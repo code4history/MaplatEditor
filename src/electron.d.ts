@@ -315,8 +315,6 @@ export interface ImageAssetsAPI {
     pickImageFile(): Promise<{ fileName: string; token: string } | null>;
     // 一次画像（保存前のプレビュー）。token でしか引けない
     readPickedSource(token: string): Promise<ReadPickedSourceResult>;
-    // ホストが差し出したときだけある口（デスクトップ版には無い）
-    externalSource?: ImageAssetExternalSource;
 }
 
 export interface AppAssetsAPI {
@@ -494,8 +492,6 @@ export interface IiifImportAPI {
     takeDraft(draftId: string, mapUid?: string): Promise<IiifImportDraftPayload | null>;
     discardDraft(draftId: string): Promise<boolean>;
     recopy(args: { manifestUrl: string }): Promise<IiifImportInspectResult>;
-    // ホストが差し出したときだけある口（デスクトップ版には無い）
-    externalSource?: IiifImportExternalSource;
 }
 
 export interface MapImageExternalItem {
@@ -522,18 +518,6 @@ export interface ExternalItemList {
 export interface MapImageExternalSource extends ExternalItemList {
     label: string;
     pick(id: string, mapUid: string): Promise<MapImageDeliveryResult | { err: string }>;
-}
-
-/** 選んだ資料をアセットにして、その uid を返す口（ホストが差し出したときだけ使う）。 */
-export interface ImageAssetExternalSource extends ExternalItemList {
-    label: string;
-    pick(id: string): Promise<{ uid: string } | { err: string }>;
-}
-
-/** 選んだ資料の、取り込みに使う URL（info.json か Manifest）を返す口。 */
-export interface IiifImportExternalSource extends ExternalItemList {
-    label: string;
-    pick(id: string): Promise<{ url: string } | { err: string }>;
 }
 
 export interface MapUploadAPI {
