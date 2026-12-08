@@ -5075,37 +5075,37 @@ const modalHide = () => {
  * 3. window.mapupload.showMapSelectDialog(t('mapupload.map_image'))
  * 4. 結果受信後: mapData更新 → loadMapTiles() → gcpsToMarkers() → updateTin()
  */
-const applyMapImageResult = async (result: any): Promise<void> => {
-    if (result.delivery) {
-        mapData.value.delivery = result.delivery;
-        mapData.value.width = result.width;
-        mapData.value.height = result.height;
+const applyMapImageResult = async (arg: any): Promise<void> => {
+    if (arg.delivery) {
+        mapData.value.delivery = arg.delivery;
+        mapData.value.width = arg.width;
+        mapData.value.height = arg.height;
         delete mapData.value.url_;
         // delivery は地図画像の配信先そのものを表すため、手入力タイル URL は残さない。
         delete mapData.value.url;
         delete mapData.value.imageExtension;
-        if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+        if (Array.isArray(arg.warnings) && arg.warnings.length > 0) {
             notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     } else {
-        mapData.value.width = result.width;
-        mapData.value.height = result.height;
-        mapData.value.url_ = result.url;
+        mapData.value.width = arg.width;
+        mapData.value.height = arg.height;
+        mapData.value.url_ = arg.url;
         // jpg は地図の既定拡張子なので保存時の値を省略する（従来どおり）。
-        if (result.imageExtension === 'jpg') {
+        if (arg.imageExtension === 'jpg') {
             mapData.value.imageExtension = undefined;
         } else {
-            mapData.value.imageExtension = result.imageExtension;
+            mapData.value.imageExtension = arg.imageExtension;
         }
         delete mapData.value.delivery;
-        if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+        if (Array.isArray(arg.warnings) && arg.warnings.length > 0) {
             notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     }
     // await を跨いで着地した編集を履歴に確定してから、地図の源と対応点を作り直す。
     // U17: await を跨いで着地した編集。直後に W2 を内包する loadMapTiles() へ入るため、
     // ここで明示確定しないと履歴に残らない。
-    if (!layerTransformState.value.editLayer('main', { bounds: [result.width, result.height] })) commitHistorySnapshot();
+    if (!layerTransformState.value.editLayer('main', { bounds: [arg.width, arg.height] })) commitHistorySnapshot();
     await loadMapTiles();
     gcpsToMarkers();
     updateTin();
