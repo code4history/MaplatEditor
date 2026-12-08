@@ -1800,6 +1800,30 @@
         "ja"
       ]
     },
+    "mapedit.picker.load_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.search_placeholder": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.thumbnail_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.staging.missing_tiles": {
       "by": [
         "en",
@@ -4212,6 +4236,12 @@
       ]
     },
     "mapedit.thumbnail_requires_save": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "move_external.save_first": {
       "by": [
         "en",
         "ja"

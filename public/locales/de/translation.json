@@ -662,7 +662,19 @@
     "tin_supplement_reason_hull_edge_no_anchor": "Ergänzungspunkt auf der Hüllkante {{edge}}",
     "tin_supplement_promote": "Zum GCP machen",
     "tin_supplement_list_title": "Ergänzungspunkte",
-    "tin_supplement_toggle": "Ergänzungspunkte verwenden"
+    "tin_supplement_toggle": "Ergänzungspunkte verwenden",
+    "picker": {
+      "title": "Kartenbild auswählen",
+      "tab_local": "Vom Computer",
+      "local_description": "Wählen Sie ein Bild von Ihrem Computer aus.",
+      "local_button": "Bild vom Computer auswählen",
+      "not_publishable": "Dieses Bild kann noch nicht veröffentlicht werden",
+      "truncated": "Es werden nur einige der vielen Treffer durchsucht",
+      "load_more": "Mehr laden",
+      "load_failed": "Kartenbilder konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+      "search_placeholder": "Kartenbilder suchen…",
+      "thumbnail_unavailable": "Das Vorschaubild konnte nicht erstellt werden, aber das Kartenbild wurde hinzugefügt."
+    }
   },
   "mapupload": {
     "map_image": "Kartenbild",
@@ -1461,5 +1473,17 @@
     "recent_search_remove": "\"{{q}}\" aus dem Verlauf entfernen",
     "recent_search_record_failed": "Die Suchhistorie konnte nicht gespeichert werden",
     "badge_missing_attribution": "Keine Quellenangabe"
+  },
+  "move_external": {
+    "save_first": "Es gibt ungespeicherte Änderungen. Bitte zuerst speichern.",
+    "progress": "Wird verschoben. Das kann einige Minuten dauern.",
+    "done": "„{{label}}“ ist abgeschlossen.",
+    "failed": "Verschieben nicht möglich. Bitte versuchen Sie es erneut.",
+    "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut."
+  },
+  "external_source": {
+    "search_placeholder": "Nach Stichwort suchen…",
+    "load_failed": "Die Liste konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
+    "pick_failed": "Die Auswahl konnte nicht verwendet werden. Bitte versuchen Sie es erneut."
   }
 }

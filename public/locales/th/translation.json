@@ -662,7 +662,19 @@
     "tin_supplement_reason_hull_edge_no_anchor": "จุดเติมเต็มที่วางบนขอบของเปลือกนูน {{edge}}",
     "tin_supplement_promote": "เปลี่ยนเป็น GCP",
     "tin_supplement_list_title": "รายการจุดเติมเต็ม",
-    "tin_supplement_toggle": "ใช้จุดเติมเต็ม"
+    "tin_supplement_toggle": "ใช้จุดเติมเต็ม",
+    "picker": {
+      "title": "เลือกรูปภาพแผนที่",
+      "tab_local": "จากคอมพิวเตอร์",
+      "local_description": "เลือกรูปภาพจากคอมพิวเตอร์ของคุณ",
+      "local_button": "เลือกรูปภาพจากคอมพิวเตอร์",
+      "not_publishable": "รูปภาพนี้ยังเผยแพร่ไม่ได้",
+      "truncated": "มีผลลัพธ์จำนวนมาก จึงค้นหาเพียงบางส่วน",
+      "load_more": "ดูเพิ่มเติม",
+      "load_failed": "โหลดรูปภาพแผนที่ไม่สำเร็จ โปรดลองอีกครั้ง",
+      "search_placeholder": "ค้นหารูปภาพแผนที่…",
+      "thumbnail_unavailable": "สร้างภาพขนาดย่อไม่ได้ แต่เพิ่มรูปภาพแผนที่แล้ว"
+    }
   },
   "mapupload": {
     "map_image": "ภาพแผนที่",
@@ -1461,5 +1473,17 @@
     "recent_search_remove": "ลบ \"{{q}}\" ออกจากประวัติ",
     "recent_search_record_failed": "ไม่สามารถบันทึกประวัติการค้นหาได้",
     "badge_missing_attribution": "ไม่มีการระบุที่มา"
+  },
+  "move_external": {
+    "save_first": "มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก โปรดบันทึกก่อน",
+    "progress": "กำลังย้าย อาจใช้เวลาหลายนาที",
+    "done": "“{{label}}” เสร็จแล้ว",
+    "failed": "ย้ายไม่สำเร็จ โปรดลองอีกครั้ง",
+    "reload_failed": "“{{label}}” เสร็จแล้ว แต่โหลดหน้าจอใหม่ไม่สำเร็จ โปรดเปิดใหม่อีกครั้ง"
+  },
+  "external_source": {
+    "search_placeholder": "ค้นหาด้วยคำสำคัญ…",
+    "load_failed": "โหลดรายการไม่สำเร็จ โปรดลองอีกครั้ง",
+    "pick_failed": "ใช้รายการที่เลือกไม่ได้ โปรดลองอีกครั้ง"
   }
 }

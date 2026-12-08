@@ -17,18 +17,18 @@ overrides:
   file-type: ^21.3.1
   ip-address: ^10.3.1
   minimatch: ^9.0.7
-  js-beautify>glob: ^14.0.2
-  glob@14>minimatch: ^11.0.1
-  editorconfig>minimatch: ^11.0.1
-  eslint>minimatch: ^11.0.1
-  '@eslint/config-array>minimatch': ^11.0.1
-  '@typescript-eslint/typescript-estree>minimatch': ^11.0.1
-  '@vue/language-core>minimatch': ^11.0.1
-  app-builder-lib>minimatch: ^11.0.1
-  '@electron/asar>minimatch': ^11.0.1
-  '@electron/universal>minimatch': ^11.0.1
-  dir-compare>minimatch: ^11.0.1
-  filelist>minimatch: ^11.0.1
+  js-beautify>glob: ^14.0.6
+  glob@14>minimatch: ^11.0.7
+  editorconfig>minimatch: ^11.0.7
+  eslint>minimatch: ^11.0.7
+  '@eslint/config-array>minimatch': ^11.0.7
+  '@typescript-eslint/typescript-estree>minimatch': ^11.0.7
+  '@vue/language-core>minimatch': ^11.0.7
+  app-builder-lib>minimatch: ^11.0.7
+  '@electron/asar>minimatch': ^11.0.7
+  '@electron/universal>minimatch': ^11.0.7
+  dir-compare>minimatch: ^11.0.7
+  filelist>minimatch: ^11.0.7
   minimatch@11>brace-expansion: ^5.0.12
   nanoid: ^3.3.18
   page>path-to-regexp: ~1.9.0
@@ -38,6 +38,11 @@ overrides:
   get-uri>basic-ftp: ^6.2.1
   zod: ^4.6.7
   rollup: 4.62.4
+  eslint>cross-spawn: ^7.1.0
+  '@malept/cross-spawn-promise>cross-spawn': ^7.1.0
+  '@modelcontextprotocol/sdk>cross-spawn': ^7.1.0
+  builder-util>cross-spawn: ^7.1.0
+  puppeteer-core>ws: ^8.23.0
 
 importers:
 
@@ -47,17 +52,17 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       '@maplat/core':
-        specifier: ^1.3.0-rc.1
-        version: 1.3.0-rc.1(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
+        specifier: ^1.3.0
+        version: 1.3.0(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
       '@maplat/tin':
-        specifier: ^1.1.2-rc.1
-        version: 1.1.2-rc.1
+        specifier: ^1.1.2
+        version: 1.1.2
       '@maplat/transform':
-        specifier: ^1.1.1-rc.1
-        version: 1.1.1-rc.1
+        specifier: ^1.1.1
+        version: 1.1.1
       '@maplat/ui':
-        specifier: ^1.3.0-rc.1
-        version: 1.3.0-rc.1(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)
+        specifier: ^1.3.0
+        version: 1.3.0(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)
       '@popperjs/core':
         specifier: ^2.11.8
         version: 2.11.8
@@ -247,17 +252,17 @@ packages:
   '@borewit/text-codec@0.2.2':
     resolution: {integrity: sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ==}
 
-  '@c4h/quyuan@1.1.2-rc.1':
-    resolution: {integrity: sha512-kpdXmndMt6gh4VulAwM/xZJjThRCt+UeX3+4JE7H8ke80y0jW4k0edbX0kRMlDL7sEYTe/PS6Rki6+v008zLDw==}
+  '@c4h/quyuan@1.1.2':
+    resolution: {integrity: sha512-2Jgg3rxUdtHUlJTJJzIEbrAjVzmH5dy7AMOdE7ufkBcKVTSeea1WoWiMCttZJPfR5W6uWL0bphhbx/QUUEAOFA==}
     engines: {node: '>=20.0.0', pnpm: '>=9.0.0'}
     peerDependencies:
-      '@c4h/chuci': ^1.0.3-rc.1
+      '@c4h/chuci': ^1.0.3
     peerDependenciesMeta:
       '@c4h/chuci':
         optional: true
 
-  '@c4h/weiwudi@1.2.0-rc.1':
-    resolution: {integrity: sha512-o6/1VyFM3l1uz+9cNyuIlmbJHaeBpC7nzwLCqqpwrfQs0r/EuyVJJS2xOHC5B3KNnvVxmBHwvhE8MqfqMei8Ow==}
+  '@c4h/weiwudi@1.2.0':
+    resolution: {integrity: sha512-uiXOnVuRVj4aqeTlpgyNqE9jXJ67KCLtMrvK0Qfve1xzvwSZeXSMTZuLcfOxec3+LUb0ZSWf9eXYZs/A9ijusQ==}
     engines: {node: '>=20.0.0', pnpm: '>=9.0.0'}
     peerDependencies:
       workbox-routing: ^7.4.0
@@ -550,8 +555,8 @@ packages:
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
     engines: {node: '>=18.0.0'}
 
-  '@isaacs/nonrecursive-glob-match@1.0.3':
-    resolution: {integrity: sha512-SI7kyKHq4XXDRozw+r9GlRZkia1ZkFrpLW98r2IC2Bpr8YkFGE3fvjzmxCG0x78A++69HmDNrDvSMYBZmHGpKA==}
+  '@isaacs/nonrecursive-glob-match@1.1.0':
+    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@jimp/core@1.6.1':
     resolution: {integrity: sha512-+BoKC5G6hkrSy501zcJ2EpfnllP+avPevcBfRcZe/CW+EwEfY6X1EZ8QWyT7NpDIvEEJb1fdJnMMfUnFkxmw9A==}
@@ -708,8 +713,8 @@ packages:
   '@mapbox/vector-tile@3.0.0':
     resolution: {integrity: sha512-Qf10S1uIHMk20ri/IVBnpS+esUEkVaR5Hftmz88jTInrpmWgPGJfPe3LVjjlE77trLx8tH6qjTG7uWH9hIq/0Q==}
 
-  '@maplat/core@1.3.0-rc.1':
-    resolution: {integrity: sha512-t0xBdcYkd2uarG0qmjlKQAMUg84EDh5aHO9GRUIAFT67wx5CK7x9HDLanHslvYN2HWvpWBUfo2tlfsgIXJEqMw==}
+  '@maplat/core@1.3.0':
+    resolution: {integrity: sha512-w8e1FSnQMJc3gtcyQsnv7fJguQJGGSf9aTp876vjSZPH0n/Mb2nmi1OxqEyDLj0aZZOxCQiOjI84O9qd4y1N9g==}
     engines: {pnpm: '>=9'}
     peerDependencies:
       mapbox-gl: ^2.0.0 || ^3.0.0
@@ -721,16 +726,16 @@ packages:
       maplibre-gl:
         optional: true
 
-  '@maplat/tin@1.1.2-rc.1':
-    resolution: {integrity: sha512-7EysKj/cSfozN6kOss5dv49TKnHXJM1bflaWoGlsTtwl0NFTjlatwSMa4dCloC27AxSa2dFcNGHgtOdhRaUA8A==}
+  '@maplat/tin@1.1.2':
+    resolution: {integrity: sha512-d7tZqJ6YT7bgOpHMjUIYwk2X0AqXomOa+FFPVTGzTlv1XXv9gbbLM1r+vonI5vtkdQFNQ4dTw0CltqsotAmhzQ==}
     engines: {node: '>=20.0.0', pnpm: '>=9.0.0'}
 
-  '@maplat/transform@1.1.1-rc.1':
-    resolution: {integrity: sha512-YgW8kdDqBIw5u3bnsBbOf1ebakld3fPCQR+xtqubC5oEaj1q0QRUV6sNt00NdF6+MEkHAONXHAIbjAWiOuWMVg==}
+  '@maplat/transform@1.1.1':
+    resolution: {integrity: sha512-JGB9G/S571yoZcjpzUHZcrwR5z6Q4xvl0k8yhjB7SCz5VSYKMBf76Wwm0/KTYxyAuaLX9tSp4lI/pOULAbrLkQ==}
     engines: {node: '>=20', pnpm: '>=9'}
 
-  '@maplat/ui@1.3.0-rc.1':
-    resolution: {integrity: sha512-HjoI3T7+tKZ0b6FUkS+EGyLZZTgzDk02FoOyExxzpIe7OMyH0/rbPc4+L+8jfi36KCP+/FKNkDj+0kJvEt7hUA==}
+  '@maplat/ui@1.3.0':
+    resolution: {integrity: sha512-HdZTYJ+cvwGQuheEQ7iYpE+Bb+okaEo7iGh/GNHDgZTfo0fl/TcdA8qkAKed9zaNCFu9VhByAp//QrRaZH7Mjw==}
     engines: {npm: use-pnpm-please, pnpm: '>=9.0.0'}
     peerDependencies:
       mapbox-gl: ^2.0.0 || ^3.0.0
@@ -1975,8 +1980,8 @@ packages:
     resolution: {integrity: sha512-mkLtJJcYbDCxEG7Js6eUnUNndWjyUZwJ3H7bErmmtOYU/Zb99DyUkpamuIZE0b3bhmJyZ7D90uS6f+CGxRRjOw==}
     engines: {node: '>= 10'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   css-select@5.2.2:
@@ -2517,8 +2522,8 @@ packages:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
 
-  glob@14.0.3:
-    resolution: {integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==}
+  glob@14.0.7:
+    resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
     engines: {node: 18 || 20 || >=22}
 
   glob@7.2.3:
@@ -2968,9 +2973,9 @@ packages:
     resolution: {integrity: sha512-z0yWI+4FDrrweS8Zmt4Ej5HdJmky15+L2e6Wgn3+iK5fWzb6T3fhNFq2+MeTRb064c6Wr4N/wv0DzQTjNzHNGQ==}
     engines: {node: '>=10'}
 
-  minimatch@11.0.3:
-    resolution: {integrity: sha512-iny/40PEGkNJQ5/Pv6z3nm6FbRAby32GeZRjCUJk2WnNDbgPSTcdI+DDvLqsgBdD4cD5sMtMheqPPnehCCa8Nw==}
-    engines: {node: 18 || 20 || >=22}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+    engines: {node: 20 || >=22}
 
   minimatch@9.0.9:
     resolution: {integrity: sha512-OBwBN9AL4dqmETlpS2zasx+vTeWclWzkblfZk7KTA5j3jeOONz/tRCnZomUyvNg83wL5Zv9Ss6HMJXAgL8R2Yg==}
@@ -3963,8 +3968,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -4072,13 +4077,13 @@ snapshots:
 
   '@borewit/text-codec@0.2.2': {}
 
-  '@c4h/quyuan@1.1.2-rc.1':
+  '@c4h/quyuan@1.1.2':
     dependencies:
       nunjucks: 3.2.4
     transitivePeerDependencies:
       - chokidar
 
-  '@c4h/weiwudi@1.2.0-rc.1(workbox-routing@7.4.1)':
+  '@c4h/weiwudi@1.2.0(workbox-routing@7.4.1)':
     dependencies:
       workbox-routing: 7.4.1
 
@@ -4100,7 +4105,7 @@ snapshots:
     dependencies:
       commander: 5.1.0
       glob: 7.2.3
-      minimatch: 11.0.3
+      minimatch: 11.0.10
 
   '@electron/fuses@1.8.0':
     dependencies:
@@ -4179,7 +4184,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       dir-compare: 4.2.0
       fs-extra: 11.4.1
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       plist: 3.1.1
     transitivePeerDependencies:
       - supports-color
@@ -4284,7 +4289,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@7.2.0)
-      minimatch: 11.0.3
+      minimatch: 11.0.10
     transitivePeerDependencies:
       - supports-color
 
@@ -4335,7 +4340,7 @@ snapshots:
     dependencies:
       minipass: 7.1.3
 
-  '@isaacs/nonrecursive-glob-match@1.0.3': {}
+  '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@jimp/core@1.6.1(supports-color@7.2.0)':
     dependencies:
@@ -4576,11 +4581,11 @@ snapshots:
 
   '@malept/cross-spawn-promise@1.1.1':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
   '@malept/flatpak-bundler@0.4.0(supports-color@7.2.0)':
     dependencies:
@@ -4605,11 +4610,11 @@ snapshots:
       '@types/geojson': 7946.0.16
       pbf: 5.1.2
 
-  '@maplat/core@1.3.0-rc.1(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)':
+  '@maplat/core@1.3.0(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)':
     dependencies:
-      '@c4h/quyuan': 1.1.2-rc.1
-      '@c4h/weiwudi': 1.2.0-rc.1(workbox-routing@7.4.1)
-      '@maplat/transform': 1.1.1-rc.1
+      '@c4h/quyuan': 1.1.2
+      '@c4h/weiwudi': 1.2.0(workbox-routing@7.4.1)
+      '@maplat/transform': 1.1.1
       '@turf/turf': 7.4.0
       dompurify: 3.4.17
       ol: 10.11.0
@@ -4622,24 +4627,24 @@ snapshots:
       - chokidar
       - workbox-routing
 
-  '@maplat/tin@1.1.2-rc.1':
+  '@maplat/tin@1.1.2':
     dependencies:
-      '@maplat/transform': 1.1.1-rc.1
+      '@maplat/transform': 1.1.1
       '@turf/turf': 7.4.0
       '@types/geojson': 7946.0.16
       delaunator: 5.1.0
       robust-predicates: 3.0.3
 
-  '@maplat/transform@1.1.1-rc.1':
+  '@maplat/transform@1.1.1':
     dependencies:
       '@turf/turf': 7.4.0
       '@types/geojson': 7946.0.16
 
-  '@maplat/ui@1.3.0-rc.1(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)':
+  '@maplat/ui@1.3.0(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)':
     dependencies:
-      '@c4h/quyuan': 1.1.2-rc.1
-      '@c4h/weiwudi': 1.2.0-rc.1(workbox-routing@7.4.1)
-      '@maplat/core': 1.3.0-rc.1(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
+      '@c4h/quyuan': 1.1.2
+      '@c4h/weiwudi': 1.2.0(workbox-routing@7.4.1)
+      '@maplat/core': 1.3.0(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
       mapbox-gl: 3.28.1
       maplibre-gl: 6.4.1
       ol: 10.11.0
@@ -4683,7 +4688,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0(supports-color@7.2.0)
@@ -6182,7 +6187,7 @@ snapshots:
       '@typescript-eslint/types': 8.71.2
       '@typescript-eslint/visitor-keys': 8.71.2
       debug: 4.4.3(supports-color@7.2.0)
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -6268,7 +6273,7 @@ snapshots:
       '@vue/compiler-vue2': 2.7.16
       '@vue/shared': 3.5.44
       alien-signals: 1.0.13
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       muggle-string: 0.4.1
       path-browserify: 1.0.1
     optionalDependencies:
@@ -6396,7 +6401,7 @@ snapshots:
       js-yaml: 4.3.2
       json5: 2.2.3
       lazy-val: 1.0.5
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       pkijs: 3.4.0
       plist: 3.1.1
       proper-lockfile: 4.1.2
@@ -6507,7 +6512,7 @@ snapshots:
       '@types/debug': 4.1.13
       builder-util-runtime: 9.7.0(supports-color@7.2.0)
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@7.2.0)
       fs-extra: 10.1.0
       http-proxy-agent: 7.0.2(supports-color@7.2.0)
@@ -6727,7 +6732,7 @@ snapshots:
       is-wsl: 2.2.0
       which: 2.0.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -6819,7 +6824,7 @@ snapshots:
 
   dir-compare@4.2.0:
     dependencies:
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       p-limit: 3.1.0
 
   dmg-builder@26.17.0(electron-builder-squirrel-windows@26.17.0)(supports-color@7.2.0):
@@ -6884,7 +6889,7 @@ snapshots:
     dependencies:
       '@one-ini/wasm': 0.1.1
       commander: 10.0.1
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       semver: 7.8.5
 
   ee-first@1.1.1: {}
@@ -7108,7 +7113,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.9
       ajv: 6.15.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@7.2.0)
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
@@ -7124,7 +7129,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -7242,7 +7247,7 @@ snapshots:
 
   filelist@1.0.6:
     dependencies:
-      minimatch: 11.0.3
+      minimatch: 11.0.10
 
   finalhandler@2.1.1(supports-color@7.2.0):
     dependencies:
@@ -7413,9 +7418,9 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@14.0.3:
+  glob@14.0.7:
     dependencies:
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       minipass: 7.1.3
       path-scurry: 3.0.0
 
@@ -7684,7 +7689,7 @@ snapshots:
     dependencies:
       config-chain: 1.1.13
       editorconfig: 1.0.7
-      glob: 14.0.3
+      glob: 14.0.7
       js-cookie: 3.0.8
       nopt: 7.2.1
 
@@ -7853,9 +7858,9 @@ snapshots:
 
   mimic-response@3.1.0: {}
 
-  minimatch@11.0.3:
+  minimatch@11.0.10:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.0.3
+      '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
   minimatch@9.0.9:
@@ -8214,7 +8219,7 @@ snapshots:
       devtools-protocol: 0.0.1696802
       typed-query-selector: 2.12.3
       webdriver-bidi-protocol: 1.0.1
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -8878,7 +8883,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.22.0: {}
+  ws@8.23.1: {}
 
   xml-name-validator@5.0.0: {}
 

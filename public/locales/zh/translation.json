@@ -662,7 +662,19 @@
     "tin_supplement_reason_hull_edge_no_anchor": "补全点，置于凸包边 {{edge}}",
     "tin_supplement_promote": "转为控制点",
     "tin_supplement_list_title": "补全点列表",
-    "tin_supplement_toggle": "使用补全点"
+    "tin_supplement_toggle": "使用补全点",
+    "picker": {
+      "title": "选择地图图像",
+      "tab_local": "从电脑选择",
+      "local_description": "从电脑中选择一张图像。",
+      "local_button": "选择电脑中的图像",
+      "not_publishable": "此图像目前无法公开",
+      "truncated": "结果较多，因此只搜索其中一部分",
+      "load_more": "查看更多",
+      "load_failed": "无法加载地图图像，请重试。",
+      "search_placeholder": "搜索地图图像…",
+      "thumbnail_unavailable": "无法生成缩略图，但已添加地图图像。"
+    }
   },
   "mapupload": {
     "map_image": "地图图像",
@@ -1461,5 +1473,17 @@
     "recent_search_remove": "从历史记录中删除“{{q}}”",
     "recent_search_record_failed": "无法保存搜索历史",
     "badge_missing_attribution": "无署名"
+  },
+  "move_external": {
+    "save_first": "有尚未保存的更改。请先保存。",
+    "progress": "正在移动。可能需要几分钟。",
+    "done": "“{{label}}”已完成。",
+    "failed": "无法移动，请重试。",
+    "reload_failed": "“{{label}}”已完成，但无法重新加载界面。请重新打开。"
+  },
+  "external_source": {
+    "search_placeholder": "按关键词搜索…",
+    "load_failed": "无法加载列表，请重试。",
+    "pick_failed": "无法使用所选项目，请重试。"
   }
 }

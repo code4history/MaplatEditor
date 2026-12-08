@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const picker = read('src/components/MapImagePicker.vue');
+// 一覧・検索・続きを読む・公開できない印は、地図画像・アセット・IIIF の取り込みで共通の部品が持つ
+const browser = read('src/components/ExternalItemBrowser.vue');
+const externalLoad = browser.slice(browser.indexOf('async function loadItems'), browser.indexOf('function loadMore'));
+const activeWatch = browser.slice(browser.indexOf('watch(\n  () => props.active'), browser.indexOf('onBeforeUnmount('));
+const visibilityWatch = picker.slice(picker.indexOf('watch(\n  () => props.visible'), picker.indexOf('function onKeyDown'));
+const types = read('src/electron.d.ts');
+const packageJson = JSON.parse(read('package.json'));
+
+for (const className of ['modal show d-block', 'nav nav-tabs']) {
+  assert.ok(picker.includes(className), `MapImagePicker.vue should use ${className}`);
+}
+for (const className of ['pick-cell', 'pick-thumb']) {
+  assert.ok(browser.includes(className), `ExternalItemBrowser.vue should use ${className}`);
+}
+assert.match(picker, /source\.label/);
+// 地図画像を選ぶ画面は共通の部品を使い、地図画像の言葉（入力例・読めなかったとき）を渡す
+assert.match(picker, /<ExternalItemBrowser[\s\S]*?v-show="activeTab === 'external'"[\s\S]*?:key="session"[\s\S]*?:active="activeTab === 'external'"[\s\S]*?:search-placeholder="t\('mapedit\.picker\.search_placeholder'\)"[\s\S]*?:load-failed-message="t\('mapedit\.picker\.load_failed'\)"[\s\S]*?@pick="pickExternal"/);
+assert.match(browser, /type="text"[\s\S]*?:placeholder="searchPlaceholder"/);
+assert.match(browser, /@input="scheduleSearch"/);
+assert.match(browser, /setTimeout\([\s\S]*?250\)/);
+assert.match(browser, /@compositionstart="isComposing = true"[\s\S]*?@compositionend="onCompositionEnd"/);
+assert.match(browser, /if \(isComposing\.value\) return/);
+assert.match(browser, /v-if="items\.length > 0"[\s\S]*?v-if="error"/);
+assert.match(browser, /@error="onThumbnailError"/);
+assert.match(browser, /function onThumbnailError/);
+// 外のタブを開いた最初の 1 回だけ読む（開いた直後には読まない）
+assert.match(activeWatch, /if \(!active \|\| loaded\) return;\s*loaded = true;\s*void loadItems\(\{ q: "" \}\)/);
+// 開くたびに部品を作り直し、前回の検索語・一覧を持ち越さない
+assert.match(picker, /watch\([\s\S]*?\(\) => props\.visible[\s\S]*?picked = false[\s\S]*?activeTab\.value = "local"[\s\S]*?session\.value \+= 1/);
+assert.match(picker, /if \(picked\) return/);
+assert.match(browser, /requestToken\s*\+=\s*1/);
+assert.match(browser, /if \(token !== requestToken\) return/);
+assert.match(browser, /source\.list\(\{ q: options\.q, cursor: options\.cursor \}\)/);
+assert.match(browser, /void loadItems\(\{ q: searchQuery\.value, cursor: next\.value, append: true \}\)/);
+assert.match(browser, /v-else-if="next"[\s\S]*?mapedit\.picker\.load_more/);
+assert.match(browser, /item\.publishable === false[\s\S]*?mapedit\.picker\.not_publishable/);
+assert.match(browser, /v-if="truncated"[\s\S]*?t\("mapedit\.picker\.truncated"\)/);
+assert.match(browser, /items\.value = options\.append \? \[\.\.\.items\.value, \.\.\.result\.items\] : result\.items/);
+assert.match(externalLoad, /catch \{[\s\S]*?error\.value = props\.loadFailedMessage/);
+assert.doesNotMatch(externalLoad, /catch \{[\s\S]*?items\.value\s*=\s*\[\]/, 'failed append must retain the existing list');
+assert.match(browser, /@click="emit\('pick', item\.id\)"/);
+assert.match(picker, /function pickExternal\(id: string\): void \{\s*if \(picked\) return;[\s\S]*?emit\("external", id\)/);
+assert.match(picker, /function pickLocal\(\): void \{\s*if \(picked\) return;[\s\S]*?emit\("local"\)/);
+assert.match(picker, /function onKeyDown\(event: KeyboardEvent\): void \{[\s\S]*?event\.key === "Escape" && props\.visible\) onClose\(\)/);
+assert.match(picker, /function onClose\(\): void \{\s*closeOnce\(\);/);
+assert.match(picker, /watch\([\s\S]*?\(\) => props\.visible[\s\S]*?if \(!visible\) return/);
+assert.doesNotMatch(visibilityWatch, /loadItems\(/, 'opening must not load until the external tab opens');
+assert.match(picker, /<button type="button" class="btn btn-primary" @click="pickLocal">[\s\S]*?local_button[\s\S]*?<\/button>[\s\S]*?<ContextHelp/);
+assert.match(picker, /event\.isComposing \|\| event\.keyCode === 229/);
+assert.match(picker, /event\.key === "Escape" && props\.visible/);
+assert.match(picker, /emit\("close"\)/);
+assert.match(types, /export interface MapImageExternalSource/);
+assert.match(types, /export interface MapImageExternalItem/);
+assert.match(types, /export interface MapImageDeliveryResult/);
+assert.match(types, /externalSource\?: MapImageExternalSource/);
+assert.equal(packageJson.scripts['smoke:map-image-picker'], 'node scripts/map-image-picker-smoke.mjs');
+
+const localesRoot = path.join(root, 'public/locales');
+const locales = fs.readdirSync(localesRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+assert.ok(locales.length > 0, 'public/locales must contain locale directories');
+const baselineKeys = Object.keys(JSON.parse(read(`public/locales/${locales[0]}/translation.json`)).mapedit.picker).sort();
+for (const locale of locales) {
+  const translation = JSON.parse(read(`public/locales/${locale}/translation.json`));
+  const pickerText = translation.mapedit?.picker;
+  assert.deepEqual(Object.keys(pickerText ?? {}).sort(), baselineKeys, `${locale} must have the complete mapedit.picker key set`);
+  for (const key of ['title', 'tab_local', 'local_button', 'not_publishable', 'truncated', 'load_more', 'search_placeholder', 'thumbnail_unavailable']) {
+    assert.equal(typeof pickerText[key], 'string', `${locale} is missing mapedit.picker.${key}`);
+  }
+}
+
+console.log('map-image-picker smoke: ok');
