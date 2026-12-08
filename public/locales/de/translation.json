@@ -583,7 +583,19 @@
     "iiif_image_size_help": "Die Größe einer über IIIF bereitgestellten Karte wird durch die info.json des IIIF-Bildes bestimmt.",
     "iiif_upload_map_reason": "Eine über IIIF bereitgestellte Karte lädt ihr Bild vom IIIF-Bilddienst. Ein anderes Bild würde nicht zur Größe des IIIF-Bildes passen und die Karte beschädigen, daher ist dies nicht verfügbar.",
     "iiif_map_tile_reason": "Die Kacheln einer über IIIF bereitgestellten Karte werden vom hier angezeigten IIIF-Bilddienst geladen. Der Dienst wird durch die importierten IIIF-Angaben bestimmt und kann hier nicht eingegeben werden.",
-    "image_size": "Größe des Kartenbilds"
+    "image_size": "Größe des Kartenbilds",
+    "picker": {
+      "title": "Kartenbild auswählen",
+      "tab_local": "Vom Computer",
+      "local_description": "Wählen Sie ein Bild von Ihrem Computer aus.",
+      "local_button": "Bild vom Computer auswählen",
+      "not_publishable": "Dieses Bild kann noch nicht veröffentlicht werden",
+      "truncated": "Es werden nur einige der vielen Treffer durchsucht",
+      "load_more": "Mehr laden",
+      "load_failed": "Kartenbilder konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+      "search_placeholder": "Kartenbilder suchen…",
+      "thumbnail_unavailable": "Das Vorschaubild konnte nicht erstellt werden, aber das Kartenbild wurde hinzugefügt."
+    }
   },
   "mapupload": {
     "map_image": "Kartenbild",
@@ -1382,5 +1394,17 @@
     "recent_search_remove": "\"{{q}}\" aus dem Verlauf entfernen",
     "recent_search_record_failed": "Die Suchhistorie konnte nicht gespeichert werden",
     "badge_missing_attribution": "Keine Quellenangabe"
+  },
+  "move_external": {
+    "save_first": "Es gibt ungespeicherte Änderungen. Bitte zuerst speichern.",
+    "progress": "Wird verschoben. Das kann einige Minuten dauern.",
+    "done": "„{{label}}“ ist abgeschlossen.",
+    "failed": "Verschieben nicht möglich. Bitte versuchen Sie es erneut.",
+    "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut."
+  },
+  "external_source": {
+    "search_placeholder": "Nach Stichwort suchen…",
+    "load_failed": "Die Liste konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
+    "pick_failed": "Die Auswahl konnte nicht verwendet werden. Bitte versuchen Sie es erneut."
   }
 }

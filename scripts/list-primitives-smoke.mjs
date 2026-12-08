@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 import path from "node:path";
+import { makeSmokeScratch } from './smoke-scratch.mjs';
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
 const read = (rel) => readFile(path.join(projectRoot, rel), "utf8");
@@ -65,12 +66,12 @@ assert.equal(translations.ja.resource_list.search_placeholder, "{{name}}を検�
 console.log("smoke Part 1: OK");
 
 // --- Part 2: useInfiniteResourceList pure unit（vite bundle → node 実行）---
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import { build } from "vite";
 
 const scratchRoot = path.join(projectRoot, ".tmp-smoke");
 await mkdir(scratchRoot, { recursive: true });
-const workDir = await mkdtemp(path.join(scratchRoot, "t6-composable-"));
+const workDir = await makeSmokeScratch("t6-composable-");
 const entryFile = path.join(workDir, "entry.ts");
 const outFile = path.join(workDir, "dist", "entry.mjs");
 
@@ -253,14 +254,14 @@ for (const rel of ["ResourceListShell.vue", "ResourceListToolbar.vue", "Resource
 }
 console.log("smoke Part 4: OK");
 
-// --- Part 4b: ResourceMasterRow の読み上げ名（使えない理由の ? の aria-label）---
+// --- Part 4b: ResourceMasterRow の読み上げ名（使えない理由の i の aria-label）---
 // title が空でも空の括弧「」を出さない。行に出ている識別子（slug）で名乗り、
 // 識別子も無ければ括弧ごと出さない文にする。実レンダリングで確かめる
 // （vite で SFC を SSR バンドルし、vue/server-renderer で描画して読む）。
 import vue from "@vitejs/plugin-vue";
 
 {
-  const helpDir = await mkdtemp(path.join(scratchRoot, "t6-help-aria-"));
+  const helpDir = await makeSmokeScratch("t6-help-aria-");
   // ContextHelp は bootstrap の Popover を import するが、SSR 描画では動かないので差し替える
   await writeFile(path.join(helpDir, "bootstrap-stub.mjs"), "export class Popover { constructor() {} dispose() {} }\n");
   await writeFile(
@@ -297,7 +298,7 @@ import vue from "@vitejs/plugin-vue";
     interpolation: { escapeValue: false },
   });
 
-  // selector variant + disabled + disabledReason の行（使えない理由の ? が出る条件）で描画する
+  // selector variant + disabled + disabledReason の行（使えない理由の i が出る条件）で描画する
   const renderLabel = async (over) => {
     const item = {
       uid: "u1", slug: "map-a", title: "", thumbnailUrl: null, metadata: [], badges: [],
