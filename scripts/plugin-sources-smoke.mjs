@@ -969,6 +969,23 @@ bothPlaces('pick does not call a source that was removed a moment ago', async (p
   assert.equal(api.picking.value, false);
 });
 
+bothPlaces('pick does not call a removed source even when the table would still hand out its implementation', async (place) => {
+  const table = makeTable();
+  const impls = new Map();
+  // 表の「active の項目の実装だけを渡す」守りを外した口。合成部品が、自分でも表を読み直していることを見る
+  const lenientPort = { ...table.port, implOf: (key) => table.port.implOf(key) ?? impls.get(key) ?? null };
+  const p = plugin(table, place);
+  impls.set(table.port.list()[0].key, p.impl);
+  const { api } = compose(table, place, { port: lenientPort });
+  assert.equal(api.open(NAME), true);
+  p.off();
+  const waiting = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, FAILED);
+  assert.equal(p.log.pick.length, 0);
+  assert.equal(api.picking.value, false);
+});
+
 const OTHER_DECLARATIONS = {
   'another title': (place) => ({ sources: [sourceOf(place, { title: { ja: '別の棚', en: 'Another shelf' } })] }),
   'another version': () => ({ version: '1.0.1' }),
