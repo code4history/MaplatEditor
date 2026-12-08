@@ -1402,6 +1402,16 @@
     "failed": "Verschieben nicht möglich. Bitte versuchen Sie es erneut.",
     "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut."
   },
+  "plugin_action": {
+    "save_first": "Es gibt ungespeicherte Änderungen. Bitte zuerst speichern.",
+    "progress": "Wird ausgeführt. Das kann einige Minuten dauern.",
+    "done": "„{{label}}“ ist abgeschlossen.",
+    "failed": "Ausführen nicht möglich. Bitte versuchen Sie es erneut.",
+    "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut.",
+    "unavailable": "Diese Aktion ist im Moment nicht verfügbar.",
+    "unresponsive": "Keine Antwort. Auch beim Schließen wird die Verarbeitung außerhalb des Editors nicht beendet.",
+    "result_unknown": "Das Ergebnis von „{{label}}“ konnte nicht überprüft werden."
+  },
   "external_source": {
     "search_placeholder": "Nach Stichwort suchen…",
     "load_failed": "Die Liste konnte nicht geladen werden. Bitte versuchen Sie es erneut.",

@@ -1402,6 +1402,16 @@
     "failed": "No se pudo mover. Inténtelo de nuevo.",
     "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla."
   },
+  "plugin_action": {
+    "save_first": "Hay cambios sin guardar. Guarde primero.",
+    "progress": "En ejecución. Puede tardar unos minutos.",
+    "done": "«{{label}}» se ha completado.",
+    "failed": "No se pudo ejecutar. Inténtelo de nuevo.",
+    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla.",
+    "unavailable": "Esta acción no está disponible en este momento.",
+    "unresponsive": "No hay respuesta. Cerrar este cuadro no detendrá el procesamiento fuera del editor.",
+    "result_unknown": "No se pudo verificar el resultado de «{{label}}»."
+  },
   "external_source": {
     "search_placeholder": "Buscar por palabra clave…",
     "load_failed": "No se pudo cargar la lista. Inténtelo de nuevo.",

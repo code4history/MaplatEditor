@@ -1402,6 +1402,16 @@
     "failed": "Impossible de déplacer. Veuillez réessayer.",
     "reload_failed": "« {{label}} » est terminé, mais l’affichage n’a pas pu être rechargé. Veuillez le rouvrir."
   },
+  "plugin_action": {
+    "save_first": "Des modifications ne sont pas enregistrées. Enregistrez d’abord.",
+    "progress": "Exécution en cours. Cela peut prendre quelques minutes.",
+    "done": "« {{label}} » est terminé.",
+    "failed": "Impossible d’exécuter. Veuillez réessayer.",
+    "reload_failed": "« {{label}} » est terminé, mais l’affichage n’a pas pu être rechargé. Veuillez le rouvrir.",
+    "unavailable": "Cette action n’est pas disponible pour le moment.",
+    "unresponsive": "Aucune réponse. Fermer cette fenêtre ne mettra pas fin au traitement en dehors de l’éditeur.",
+    "result_unknown": "Le résultat de « {{label}} » n’a pas pu être vérifié."
+  },
   "external_source": {
     "search_placeholder": "Rechercher par mot-clé…",
     "load_failed": "Impossible de charger la liste. Veuillez réessayer.",

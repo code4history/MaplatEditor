@@ -1402,6 +1402,16 @@
     "failed": "Không thể di chuyển. Vui lòng thử lại.",
     "reload_failed": "“{{label}}” đã xong nhưng không thể tải lại màn hình. Hãy mở lại."
   },
+  "plugin_action": {
+    "save_first": "Có thay đổi chưa lưu. Hãy lưu trước.",
+    "progress": "Đang thực hiện. Có thể mất vài phút.",
+    "done": "“{{label}}” đã xong.",
+    "failed": "Không thể thực hiện. Vui lòng thử lại.",
+    "reload_failed": "“{{label}}” đã xong nhưng không thể tải lại màn hình. Hãy mở lại.",
+    "unavailable": "Hiện không thể thực hiện thao tác này.",
+    "unresponsive": "Không có phản hồi. Đóng hộp thoại này sẽ không dừng xử lý bên ngoài trình chỉnh sửa.",
+    "result_unknown": "Không thể xác minh kết quả của “{{label}}”."
+  },
   "external_source": {
     "search_placeholder": "Tìm theo từ khóa…",
     "load_failed": "Không thể tải danh sách. Vui lòng thử lại.",

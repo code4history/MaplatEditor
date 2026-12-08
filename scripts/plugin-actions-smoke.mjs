@@ -2523,5 +2523,25 @@ check('the row menu: the reason is a help mark, a translated reason comes first,
   assert.match(read('src/components/resource-list/ResourceMasterRow.vue'), /extraActions: \(\) => \[\]/, 'rows have no extra action by default');
 });
 
+check('all eleven languages have the eight texts of plugin actions', async () => {
+  const locales = fs
+    .readdirSync(path.join(root, 'public/locales'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  assert.equal(locales.length, 11);
+  const keys = ['save_first', 'progress', 'done', 'failed', 'reload_failed', 'unavailable', 'unresponsive', 'result_unknown'];
+  for (const locale of locales) {
+    const texts = JSON.parse(read(`public/locales/${locale}/translation.json`)).plugin_action;
+    assert.deepEqual(Object.keys(texts ?? {}), keys, `${locale}: plugin_action must have exactly these keys, in this order`);
+    for (const key of keys) {
+      assert.equal(typeof texts[key], 'string', `${locale} is missing plugin_action.${key}`);
+      assert.notEqual(texts[key].trim(), '', `${locale} plugin_action.${key} is empty`);
+    }
+    for (const key of ['done', 'reload_failed', 'result_unknown']) {
+      assert.match(texts[key], /\{\{label\}\}/, `${locale} plugin_action.${key} must interpolate {{label}}`);
+    }
+  }
+});
+
 await runCases('Part 3 (source shape)');
 console.log('plugin-actions smoke: ok');
