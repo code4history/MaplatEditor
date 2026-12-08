@@ -99,14 +99,16 @@ async function forceGcpsTabReady(page: Page): Promise<void> {
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
   });
   // mount 時点では url_ 未設定のため loadMapTiles が走っていない。明示的に起動して illstSource を初期化する
-  // loadMapTiles は裏で画像 decode / Map の更新を待つため、Promise を Node 側へ返さずに起動する。
-  // 完了条件は直後の illst source の出現で待つ（Electron の再読込時に Promise handle が GC されることがある）。
-  await page.evaluate(() => { void (window as any).testDebug.loadMapTiles(); });
+  await page.evaluate(() => (window as any).testDebug.loadMapTiles());
   await page.waitForFunction(() => !!(window as any).testDebug.illstMapInfo().source, undefined, { timeout: 60000 });
 }
 
-// illst と同様に、表示領域が狭い CI でも対象 edge が可視 canvas 内に入るよう、
-// Mercator 側の edge 中点を中心に寄せて描画を同期してから右クリックする。
+// Mercator 側の edge 中点を地図の中心に寄せ、描画を同期してから右クリックする。
+// 初期の表示範囲は GCP の外接矩形を収めるとは限らない（illst 側の表示から変換で決まる）。この試験の edge は
+// 外接矩形の下端にあり、地図の中心から 171px 下に来るので、地図の高さが約 342px 未満だと中点が canvas の外に出て、
+// 右クリックが地図に当たらない。Linux の xvfb（窓 1000×613）では CRS の前（3e500d3a）でも高さ 334px で外れ、
+// CRS 推定の行（MaplatEditor#336 ほか）が入った後は 256px になる。表示範囲そのもの（中心・解像度）は、
+// CRS の前後でも、上流を npm の版にしても master にしても同じ値である（PR #353 の本文）。
 async function rightClickOnMercatorMap(page: Page, startIndex = 0, endIndex = 1): Promise<void> {
   const probe = await page.evaluate(({ start, end }) => {
     const gcps = (window as any).testDebug.gcps.value;
