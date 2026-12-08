@@ -99,7 +99,11 @@ async function forceGcpsTabReady(page: Page): Promise<void> {
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
   });
   // mount 時点では url_ 未設定のため loadMapTiles が走っていない。明示的に起動して illstSource を初期化する
-  await page.evaluate(() => (window as any).testDebug.loadMapTiles());
+  // loadMapTiles の Promise は Node 側へ返さずに起動し、効果（illst の source の出現）で待つ。
+  // macOS の CI（PR #353・d52f4c93）で、返した Promise が決着しないまま GC され
+  // 「page.evaluate: Resulting promise was garbage collected」で落ちた（1 回目の呼び出し・Linux の手元では再現せず）。
+  // 決着しない経路の特定は残件（PR #353 の本文）。source が出なければ下の待ちで落ちる。
+  await page.evaluate(() => { void (window as any).testDebug.loadMapTiles(); });
   await page.waitForFunction(() => !!(window as any).testDebug.illstMapInfo().source, undefined, { timeout: 60000 });
 }
 
