@@ -615,7 +615,7 @@
     "crs_adopt_recommended_borderline_note": "Score is near the threshold; adopting {{setup}}",
     "crs_adopted_notice": "Adopted {{crs}} · {{setup}}",
     "crs_adopted_viewpoint_mode": "Viewpoint conversion mode changed to “{{mode}}”",
-    "crs_viewpoint_recommend": "Adopting this setup changes the viewpoint conversion mode to “{{mode}}”. Direction deviation by location {{rotationDeg}}°, scale deviation {{scalePercent}}% (95% of the map’s locations are within these values; within {{maxRotationDeg}}° and {{maxScalePercent}}% gives “{{constantMode}}”)",
+    "crs_viewpoint_recommend": "Adopting this setup changes the viewpoint conversion mode to “{{mode}}”. Direction residual by location {{rotationDeg}}°, scale residual {{scalePercent}}% (95% of the map’s locations are within these values; within {{maxRotationDeg}}° and {{maxScalePercent}}% gives “{{constantMode}}”)",
     "crs_viewpoint_recommend_no_stats": "Adopting this setup changes the viewpoint conversion mode to “{{mode}}”.",
     "crs_viewpoint_recommend_overwrite": "When you adopt it, the value chosen in the viewpoint conversion mode field is replaced.",
     "crs_viewpoint_recommend_failed": "The recommendation could not be calculated, so “{{gridMode}}” is used.",
@@ -653,7 +653,19 @@
     "viewpoint_mode_grid": "Grid",
     "viewpoint_mode_constant": "Fixed for the whole map",
     "viewpoint_mode_help": "How the direction and scale are derived when switching maps. “Grid” uses a value for each location. “Fixed for the whole map” uses one value for the entire map, so the direction and scale do not change as you move. Adopting a CRS replaces this choice with the recommended value.",
-    "tin_supplement_toggle": "Use supplement points"
+    "tin_supplement_toggle": "Use supplement points",
+    "picker": {
+      "title": "Choose a map image",
+      "tab_local": "From computer",
+      "local_description": "Choose an image from your computer.",
+      "local_button": "Choose an image from your computer",
+      "not_publishable": "This image cannot be published as it is",
+      "truncated": "There are many results, so only some are being searched",
+      "load_more": "Load more",
+      "load_failed": "Map images could not be loaded. Please try again.",
+      "search_placeholder": "Search map images…",
+      "thumbnail_unavailable": "The thumbnail could not be created, but the map image was added."
+    }
   },
   "mapupload": {
     "map_image": "Map Image",
@@ -1472,5 +1484,17 @@
     "recent_search_remove": "Remove \"{{q}}\" from history",
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
+  },
+  "move_external": {
+    "save_first": "There are unsaved changes. Save them first.",
+    "progress": "Moving. This can take a few minutes.",
+    "done": "“{{label}}” is complete.",
+    "failed": "Could not move it. Please try again.",
+    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it."
+  },
+  "external_source": {
+    "search_placeholder": "Search by keyword…",
+    "load_failed": "The list could not be loaded. Please try again.",
+    "pick_failed": "The selected item could not be used. Please try again."
   }
 }

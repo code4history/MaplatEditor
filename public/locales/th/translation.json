@@ -635,8 +635,8 @@
     "crs_adopt_recommended_borderline_note": "score ใกล้ค่าเกณฑ์ จึงนำ {{setup}} มาใช้",
     "crs_adopted_notice": "นำ {{crs}} · {{setup}} มาใช้แล้ว",
     "crs_adopted_viewpoint_mode": "เปลี่ยนโหมดการแปลงมุมมองเป็น “{{mode}}” แล้ว",
-    "crs_viewpoint_recommend": "หากใช้รูปแบบนี้ โหมดการแปลงมุมมองจะเป็น “{{mode}}” ทิศทางคลาดเคลื่อนตามตำแหน่ง {{rotationDeg}}° มาตราส่วนคลาดเคลื่อน {{scalePercent}}% (95% ของตำแหน่งบนแผนที่อยู่ในค่านี้ หากไม่เกิน {{maxRotationDeg}}° และ {{maxScalePercent}}% จะเป็น “{{constantMode}}”)",
-    "crs_viewpoint_recommend_no_stats": "หากใช้รูปแบบนี้ โหมดการแปลงมุมมองจะเป็น “{{mode}}”",
+    "crs_viewpoint_recommend": "หากใช้รูปแบบการแปลงนี้ โหมดการแปลงมุมมองจะเป็น “{{mode}}” ค่าตกค้างของทิศทางตามตำแหน่ง {{rotationDeg}}° ค่าตกค้างของมาตราส่วน {{scalePercent}}% (95% ของตำแหน่งบนแผนที่อยู่ในค่านี้ หากไม่เกิน {{maxRotationDeg}}° และ {{maxScalePercent}}% จะเป็น “{{constantMode}}”)",
+    "crs_viewpoint_recommend_no_stats": "หากใช้รูปแบบการแปลงนี้ โหมดการแปลงมุมมองจะเป็น “{{mode}}”",
     "crs_viewpoint_recommend_overwrite": "เมื่อนำไปใช้ ค่าที่เลือกไว้ในช่องโหมดการแปลงมุมมองจะถูกแทนที่",
     "crs_viewpoint_recommend_failed": "คำนวณค่าแนะนำไม่ได้ จึงใช้ “{{gridMode}}”",
     "crs_viewpoint_recommend_blocked": "เฉพาะเลเยอร์นี้ตั้งเป็น “{{constantMode}}” ได้ แต่เลเยอร์อื่นแนะนำ “{{gridMode}}” ทั้งแผนที่จึงเป็น “{{gridMode}}”",
@@ -673,7 +673,19 @@
     "viewpoint_mode_grid": "กริด",
     "viewpoint_mode_constant": "คงที่ทั้งแผนที่",
     "viewpoint_mode_help": "วิธีหาทิศทางและมาตราส่วนเมื่อสลับแผนที่ “กริด” ใช้ค่าของแต่ละตำแหน่ง “คงที่ทั้งแผนที่” ใช้ค่าเดียวกับแผนที่ทั้งแผ่น ทิศทางและมาตราส่วนจึงไม่เปลี่ยนเมื่อเลื่อนไปมา เมื่อนำ CRS มาใช้ ตัวเลือกนี้จะถูกแทนที่ด้วยค่าที่แนะนำ",
-    "tin_supplement_toggle": "ใช้จุดเติมเต็ม"
+    "tin_supplement_toggle": "ใช้จุดเติมเต็ม",
+    "picker": {
+      "title": "เลือกรูปภาพแผนที่",
+      "tab_local": "จากคอมพิวเตอร์",
+      "local_description": "เลือกรูปภาพจากคอมพิวเตอร์ของคุณ",
+      "local_button": "เลือกรูปภาพจากคอมพิวเตอร์",
+      "not_publishable": "รูปภาพนี้ยังเผยแพร่ไม่ได้",
+      "truncated": "มีผลลัพธ์จำนวนมาก จึงค้นหาเพียงบางส่วน",
+      "load_more": "ดูเพิ่มเติม",
+      "load_failed": "โหลดรูปภาพแผนที่ไม่สำเร็จ โปรดลองอีกครั้ง",
+      "search_placeholder": "ค้นหารูปภาพแผนที่…",
+      "thumbnail_unavailable": "สร้างภาพขนาดย่อไม่ได้ แต่เพิ่มรูปภาพแผนที่แล้ว"
+    }
   },
   "mapupload": {
     "map_image": "ภาพแผนที่",
@@ -1472,5 +1484,17 @@
     "recent_search_remove": "ลบ \"{{q}}\" ออกจากประวัติ",
     "recent_search_record_failed": "ไม่สามารถบันทึกประวัติการค้นหาได้",
     "badge_missing_attribution": "ไม่มีการระบุที่มา"
+  },
+  "move_external": {
+    "save_first": "มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก โปรดบันทึกก่อน",
+    "progress": "กำลังย้าย อาจใช้เวลาหลายนาที",
+    "done": "“{{label}}” เสร็จแล้ว",
+    "failed": "ย้ายไม่สำเร็จ โปรดลองอีกครั้ง",
+    "reload_failed": "“{{label}}” เสร็จแล้ว แต่โหลดหน้าจอใหม่ไม่สำเร็จ โปรดเปิดใหม่อีกครั้ง"
+  },
+  "external_source": {
+    "search_placeholder": "ค้นหาด้วยคำสำคัญ…",
+    "load_failed": "โหลดรายการไม่สำเร็จ โปรดลองอีกครั้ง",
+    "pick_failed": "ใช้รายการที่เลือกไม่ได้ โปรดลองอีกครั้ง"
   }
 }

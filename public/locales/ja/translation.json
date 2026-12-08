@@ -635,8 +635,8 @@
     "crs_adopt_recommended_borderline_note": "適合スコアが境界値付近のため、{{setup}} を採ります",
     "crs_adopted_notice": "{{crs}}・{{setup}} を採用しました",
     "crs_adopted_viewpoint_mode": "視点の変換モードを「{{mode}}」に変えました",
-    "crs_viewpoint_recommend": "この形で採用すると、視点の変換モードは「{{mode}}」になります。場所による向きのずれ {{rotationDeg}}°・縮尺のずれ {{scalePercent}}%（地図の 95% の場所でこの値以内。{{maxRotationDeg}}°・{{maxScalePercent}}% 以内なら「{{constantMode}}」）",
-    "crs_viewpoint_recommend_no_stats": "この形で採用すると、視点の変換モードは「{{mode}}」になります。",
+    "crs_viewpoint_recommend": "この変換の形で採用すると、視点の変換モードは「{{mode}}」になります。場所による向きのずれ {{rotationDeg}}°・縮尺のずれ {{scalePercent}}%（地図の 95% の場所でこの値以内。{{maxRotationDeg}}°・{{maxScalePercent}}% 以内なら「{{constantMode}}」）",
+    "crs_viewpoint_recommend_no_stats": "この変換の形で採用すると、視点の変換モードは「{{mode}}」になります。",
     "crs_viewpoint_recommend_overwrite": "採用すると、視点の変換モードの欄で選んでいた値は置き換わります。",
     "crs_viewpoint_recommend_failed": "推奨を計算できなかったので、「{{gridMode}}」にします。",
     "crs_viewpoint_recommend_blocked": "このレイヤだけなら「{{constantMode}}」にできますが、ほかのレイヤが「{{gridMode}}」を推奨するので、地図全体は「{{gridMode}}」になります。",
@@ -673,7 +673,19 @@
     "viewpoint_mode_grid": "グリッド",
     "viewpoint_mode_constant": "地図全体で固定",
     "viewpoint_mode_help": "地図を切り替えるときの、向きと縮尺の求め方です。「グリッド」は場所ごとの値を使います。「地図全体で固定」は地図全体で 1 つの値を使うので、移動しても向きと縮尺は変わりません。CRS を採用すると、推奨の値に置き換わります。",
-    "tin_supplement_toggle": "補完点を使う"
+    "tin_supplement_toggle": "補完点を使う",
+    "picker": {
+      "title": "地図画像を選ぶ",
+      "tab_local": "パソコンから",
+      "local_description": "パソコンの画像を使う場合はこちらから選びます。",
+      "local_button": "パソコンの画像を選ぶ",
+      "not_publishable": "このままでは公開できません",
+      "truncated": "件数が多いので、一部だけを探しています",
+      "load_more": "もっと見る",
+      "load_failed": "地図画像を読み込めませんでした。もう一度お試しください。",
+      "search_placeholder": "地図画像を検索…",
+      "thumbnail_unavailable": "サムネイルを作れませんでしたが、地図画像は登録しました"
+    }
   },
   "mapupload": {
     "map_image": "地図画像",
@@ -1472,5 +1484,17 @@
     "recent_search_remove": "「{{q}}」を履歴から削除",
     "recent_search_record_failed": "検索履歴を保存できませんでした",
     "badge_missing_attribution": "帰属表記なし"
+  },
+  "move_external": {
+    "save_first": "保存していない変更があります。先に保存してください。",
+    "progress": "移しています。終わるまで数分かかることがあります。",
+    "done": "「{{label}}」が済みました。",
+    "failed": "移せませんでした。もう一度お試しください。",
+    "reload_failed": "「{{label}}」は済みましたが、表示を読み直せませんでした。画面を開き直してください。"
+  },
+  "external_source": {
+    "search_placeholder": "キーワードで検索…",
+    "load_failed": "一覧を読み込めませんでした。もう一度お試しください。",
+    "pick_failed": "選んだものを使えませんでした。もう一度お試しください。"
   }
 }

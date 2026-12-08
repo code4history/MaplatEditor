@@ -635,8 +635,8 @@
     "crs_adopt_recommended_borderline_note": "score 接近阈值，采用 {{setup}}",
     "crs_adopted_notice": "已采用 {{crs}} · {{setup}}",
     "crs_adopted_viewpoint_mode": "视点转换模式已改为“{{mode}}”",
-    "crs_viewpoint_recommend": "采用此形式后，视点转换模式将变为“{{mode}}”。随位置变化的方向偏差 {{rotationDeg}}°，比例尺偏差 {{scalePercent}}%（地图上 95% 的位置在此值以内；不超过 {{maxRotationDeg}}° 且 {{maxScalePercent}}% 时为“{{constantMode}}”）",
-    "crs_viewpoint_recommend_no_stats": "采用此形式后，视点转换模式将变为“{{mode}}”。",
+    "crs_viewpoint_recommend": "采用此转换形式后，视点转换模式将变为“{{mode}}”。随位置变化的方向偏差 {{rotationDeg}}°，比例尺偏差 {{scalePercent}}%（地图上 95% 的位置在此值以内；不超过 {{maxRotationDeg}}° 且 {{maxScalePercent}}% 时为“{{constantMode}}”）",
+    "crs_viewpoint_recommend_no_stats": "采用此转换形式后，视点转换模式将变为“{{mode}}”。",
     "crs_viewpoint_recommend_overwrite": "采用后，视点转换模式栏中原先选择的值会被替换。",
     "crs_viewpoint_recommend_failed": "无法计算推荐，因此使用“{{gridMode}}”。",
     "crs_viewpoint_recommend_blocked": "仅此图层可以设为“{{constantMode}}”，但其他图层推荐“{{gridMode}}”，因此整张地图为“{{gridMode}}”。",
@@ -673,7 +673,19 @@
     "viewpoint_mode_grid": "网格",
     "viewpoint_mode_constant": "整张地图固定",
     "viewpoint_mode_help": "切换地图时确定方向和比例尺的方式。“网格”按位置分别取值。“整张地图固定”对整张地图使用同一个值，因此移动时方向和比例尺不会改变。采用 CRS 后，此选项会替换为推荐值。",
-    "tin_supplement_toggle": "使用补全点"
+    "tin_supplement_toggle": "使用补全点",
+    "picker": {
+      "title": "选择地图图像",
+      "tab_local": "从电脑选择",
+      "local_description": "从电脑中选择一张图像。",
+      "local_button": "选择电脑中的图像",
+      "not_publishable": "此图像目前无法公开",
+      "truncated": "结果较多，因此只搜索其中一部分",
+      "load_more": "查看更多",
+      "load_failed": "无法加载地图图像，请重试。",
+      "search_placeholder": "搜索地图图像…",
+      "thumbnail_unavailable": "无法生成缩略图，但已添加地图图像。"
+    }
   },
   "mapupload": {
     "map_image": "地图图像",
@@ -1472,5 +1484,17 @@
     "recent_search_remove": "从历史记录中删除“{{q}}”",
     "recent_search_record_failed": "无法保存搜索历史",
     "badge_missing_attribution": "无署名"
+  },
+  "move_external": {
+    "save_first": "有尚未保存的更改。请先保存。",
+    "progress": "正在移动。可能需要几分钟。",
+    "done": "“{{label}}”已完成。",
+    "failed": "无法移动，请重试。",
+    "reload_failed": "“{{label}}”已完成，但无法重新加载界面。请重新打开。"
+  },
+  "external_source": {
+    "search_placeholder": "按关键词搜索…",
+    "load_failed": "无法加载列表，请重试。",
+    "pick_failed": "无法使用所选项目，请重试。"
   }
 }
