@@ -34,16 +34,19 @@
                 {{ t("poiedit.picker.tab_assets") }}
               </button>
             </li>
-            <!-- ホストが外の置き場を差し出したときだけ出るタブ。名前はホストが渡す -->
-            <li v-if="externalSource" class="nav-item">
+            <!-- プラグインの選び元（この置き場に登録されている時だけ出る）。選び元ごとにタブ 1 つで、名前は宣言の題。
+                 選んでいる最中は、開いていない選び元へ切り替えられない -->
+            <li v-for="source in pluginSources.sources.value" :key="source.name" class="nav-item">
               <button
                 type="button"
                 class="nav-link"
                 data-testid="asset-picker-external-tab"
-                :class="{ active: activeTab === 'external' }"
-                @click="activeTab = 'external'"
+                :data-plugin-source="source.name"
+                :class="{ active: activeTab === 'external' && pluginSources.selected.value?.name === source.name }"
+                :disabled="pluginSources.picking.value && pluginSources.selected.value?.name !== source.name"
+                @click="openSourceTab(source.name)"
               >
-                {{ externalSource.label }}
+                {{ source.title }}
               </button>
             </li>
             <li class="nav-item">
@@ -136,16 +139,16 @@
             </div>
           </div>
 
-          <!-- 外の置き場のタブ: 一覧は地図画像を選ぶ画面と共通の部品。選ぶとホストがアセットを作り、
+          <!-- 選び元のタブ: 一覧は地図画像を選ぶ画面と共通の部品。選ぶとプラグインがアセットを作り、
                その uid を選んだことにする。一覧を持ち越すため v-show で隠す -->
-          <div v-if="externalSource" v-show="activeTab === 'external'">
+          <div v-if="pluginSources.listPort.value" v-show="activeTab === 'external'">
             <ExternalItemBrowser
-              :key="session"
-              :source="externalSource"
+              :key="pluginSources.browserKey.value"
+              :source="pluginSources.listPort.value"
               :active="activeTab === 'external'"
               :search-placeholder="t('plugin_source.search_placeholder')"
               :load-failed-message="t('plugin_source.load_failed')"
-              :disabled="externalPicking"
+              :disabled="pluginSources.picking.value"
               @pick="pickExternal"
             />
             <DiagnosticFeedback
@@ -168,14 +171,15 @@
 
 <script setup lang="ts">
 import ResourceResultStatus from "./resource-list/ResourceResultStatus.vue";
-import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
 import noImage from "../assets/img/no_image.png";
 import { localizeTitle as resolveLocalizedTitle } from "../utils/langResource";
 import { listIconSets, formatIconRef } from "../utils/iconRefs";
 import { useAssetThumbnails } from "../composables/useAssetThumbnails";
-import type { ImageAssetExternalSource, ImageAssetRow } from "../electron";
+import { usePluginSources } from "../composables/usePluginSources";
+import type { ImageAssetRow } from "../electron";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
 import ExternalItemBrowser from "./ExternalItemBrowser.vue";
 
@@ -207,36 +211,23 @@ const assets = useAssetThumbnails();
 // 二重 emit 防止: クリック連打・Enter 連打でも select は開いてから 1 回のみ
 let picked = false;
 
-// ホストが差し出したときだけある「外の置き場から選ぶ」口。ホストが後から入れ替えることがあるので、
-// 開くたびに読み直す。無いホスト（デスクトップ版）ではタブを出さない
-const readExternalSource = (): ImageAssetExternalSource | undefined => window.imageAssets?.externalSource;
-const externalSource = shallowRef<ImageAssetExternalSource | undefined>();
-// 開くたびに一覧の部品を作り直す（前回の検索語・一覧を持ち越さない）
-const session = ref(0);
-const externalPicking = ref(false);
+// プラグインの選び元（登録の表の、この置き場の分）。選ぶ側の順の番人は合成部品が持つ:
+// 開くたびに表を読み直して一覧の部品を作り直す・閉じた後に届いた答えを捨てる・選ぶのは 1 回だけ。
+// 登録の無いホスト（デスクトップ版）ではタブを出さない
+const pluginSources = usePluginSources({ place: "asset" });
 const externalError = ref("");
-let externalToken = 0;
-
-// 外の置き場から選んでいる最中の答えを捨てる（閉じた後に届いた uid で、やめたはずの欄を埋めない）
-const abandonExternalPick = (): void => {
-  externalToken += 1;
-  externalPicking.value = false;
-};
 
 // 開くたびに状態をリセットして一覧を読み込む (前回の検索語 / URL 入力は持ち越さない)。
-// 閉じたときは、外の置き場から選んでいる最中の答えを捨てる
+// 閉じたときは、選び元から選んでいる最中の答えを捨てる
 watch(
   () => props.visible,
   (visible) => {
     if (!visible) {
-      abandonExternalPick();
+      pluginSources.close();
       return;
     }
     picked = false;
-    externalSource.value = readExternalSource();
-    session.value += 1;
-    externalToken += 1;
-    externalPicking.value = false;
+    pluginSources.open();
     externalError.value = "";
     activeTab.value = props.mode === "icon" ? "iconset" : "assets";
     urlInput.value = "";
@@ -244,6 +235,28 @@ watch(
     assets.loadAssets();
   },
   { immediate: true }
+);
+
+// 選び元のタブを押した。先に選び元を開く（別の選び元なら切り替える）。外のタブを見せるのは、開けた時か、
+// 押した選び元が今開いている選び元の時だけ（選んでいる最中は、開いている選び元のタブへだけ戻れる。
+// その名前の選び元がもう無い時は、タブを替えない）
+const openSourceTab = (name: string): void => {
+  const before = pluginSources.selected.value?.name;
+  const switched = pluginSources.select(name);
+  if (!switched && pluginSources.selected.value?.name !== name) return;
+  // 別の選び元へ切り替えた時は、前の選び元の失敗の行を残さない
+  if (switched && before !== name) externalError.value = "";
+  activeTab.value = "external";
+};
+
+// 開いている選び元が無くなった（登録が外れた）: 外のタブを見ていたら、最初のタブへ戻す
+watch(
+  () => pluginSources.selected.value,
+  (selected) => {
+    if (selected || activeTab.value !== "external") return;
+    activeTab.value = props.mode === "icon" ? "iconset" : "assets";
+    externalError.value = "";
+  }
 );
 
 const emitSelect = (value: string): void => {
@@ -261,35 +274,20 @@ const pickAsset = (uid: string): void => {
   emitSelect(formatIconRef({ kind: "asset", uid }));
 };
 
-// 外の置き場の資料を選んだ: ホストがアセットを作って uid を返す。その uid を選んだことにする。
+// 選び元の資料を選んだ: プラグインがアセットを作って uid を返す。その uid を選んだことにする。
 // 呼び出し側は uid から imageAssets.get で引き直すので、一覧の読み直しは要らない
 const pickExternal = async (id: string): Promise<void> => {
-  const source = externalSource.value;
-  if (!source || picked || externalPicking.value) return;
-  const token = ++externalToken;
-  externalPicking.value = true;
+  if (picked) return;
   externalError.value = "";
-  try {
-    const result = await source.pick(id);
-    // 閉じた・開き直した後に届いた答えは使わない
-    if (token !== externalToken || !props.visible) return;
-    if ("err" in result) {
-      externalError.value = typeof result.err === "string" && result.err.trim()
-        ? result.err
-        : t("plugin_source.pick_failed");
-      return;
-    }
-    if (typeof result.uid !== "string" || !result.uid) {
-      externalError.value = t("plugin_source.pick_failed");
-      return;
-    }
-    pickAsset(result.uid);
-  } catch {
-    if (token !== externalToken) return;
-    externalError.value = t("plugin_source.pick_failed");
-  } finally {
-    if (token === externalToken) externalPicking.value = false;
+  const outcome = await pluginSources.pick(id);
+  // 閉じた後に届いた答えは使わない（閉じたことが合成部品へ伝わるのは visible の見張りで、同期ではない）
+  if (!props.visible) return;
+  if (outcome.kind === "failed") {
+    externalError.value = outcome.message;
+    return;
   }
+  // 選んだことにする所は、失敗の表示の外に置く（親の受け口の例外を「選べませんでした」に置き換えない）
+  if (outcome.kind === "picked") pickAsset(outcome.value);
 };
 
 const pickUrl = (): void => {
@@ -299,7 +297,7 @@ const pickUrl = (): void => {
 };
 
 const onCancel = (): void => {
-  abandonExternalPick();
+  pluginSources.close();
   emit("close");
 };
 

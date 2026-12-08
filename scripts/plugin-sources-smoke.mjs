@@ -50,30 +50,12 @@ for (const [name, source] of [['MapImagePicker', mapImagePicker], ['AssetPicker'
   assert.match(source, /import ExternalItemBrowser from "\.\/ExternalItemBrowser\.vue";/, `${name} must use the shared ExternalItemBrowser`);
   assert.doesNotMatch(source, /\.list\(\{/, `${name} must not call list() itself`);
 }
-assert.match(assetPicker, /const readExternalSource = \(\): ImageAssetExternalSource \| undefined => window\.imageAssets\?\.externalSource;/);
-assert.match(assetPicker, /<li v-if="externalSource" class="nav-item">/, 'no port → no tab');
-assert.match(assetPicker, /<div v-if="externalSource" v-show="activeTab === 'external'">/);
-// 外のタブの塊は v-if の連なり（iconset → assets → url）の後ろに置く。間に挟むと URL のタブの v-else-if が外の塊に付いてしまう
-assert.ok(
-  assetPicker.indexOf('<div v-if="externalSource" v-show') > assetPicker.indexOf('<div v-else-if="activeTab === \'url\'">'),
-  'the external tab block must follow the iconset/assets/url v-if chain',
-);
-const assetPickExternal = extract(assetPicker, 'const pickExternal = async', 'const pickUrl', 'AssetPicker pickExternal');
-assert.match(assetPickExternal, /if \(!source \|\| picked \|\| externalPicking\.value\) return;/, 'one external pick at a time');
-assert.match(assetPickExternal, /const result = await source\.pick\(id\);\s*\/\/[^\n]*\n\s*if \(token !== externalToken \|\| !props\.visible\) return;/, 'a late answer after closing is dropped');
-// 閉じたとき（キャンセル・Escape・背景・親が visible を下ろす）に、選んでいる最中の答えを捨てる
-assert.match(assetPicker, /const abandonExternalPick = \(\): void => \{\s*externalToken \+= 1;\s*externalPicking\.value = false;\s*\};/);
-assert.match(assetPicker, /const onCancel = \(\): void => \{\s*abandonExternalPick\(\);\s*emit\("close"\);/);
-assert.match(assetPicker, /\(visible\) => \{\s*if \(!visible\) \{\s*abandonExternalPick\(\);\s*return;\s*\}/);
-// 選んでいる間は一覧を押せない（AssetPicker が渡し、共通の部品がボタンに付ける）
-assert.match(assetPicker, /<ExternalItemBrowser[\s\S]*?:disabled="externalPicking"[\s\S]*?@pick="pickExternal"/);
+// 選んでいる間は一覧を押せない（選ぶ画面が渡し、共通の部品がボタンに付ける）
 assert.match(browser, /data-testid="external-item"[\s\S]*?:disabled="disabled"[\s\S]*?@click="emit\('pick', item\.id\)"/);
 // 選ぶ画面: 連打で 2 回選ばない・選んだ後に閉じない
 assert.match(extract(pickerDialog, 'function onPick', '\n}\n', 'onPick'), /if \(done\) return;\s*done = true;\s*emit\("pick", id\);/);
 assert.match(extract(pickerDialog, 'function onClose', '\n}\n', 'onClose'), /if \(done\) return;\s*done = true;\s*emit\("close"\);/);
 assert.doesNotMatch(pickerDialog, /\.stop(Immediate)?Propagation\(/, 'stopPropagation on a window listener does nothing');
-assert.match(assetPickExternal, /if \("err" in result\) \{[\s\S]*?return;\s*\}/);
-assert.match(assetPickExternal, /pickAsset\(result\.uid\);/);
 assert.match(iiifDialog, /const readExternalSource = \(\): IiifImportExternalSource \| undefined => window\.iiifImport\?\.externalSource;/);
 assert.match(iiifDialog, /<button\s+v-if="externalSource"[\s\S]*?data-testid="iiif-import-external"[\s\S]*?>\{\{ externalSource\.label \}\}<\/button>/, 'no port → no button');
 assert.match(iiifDialog, /<ExternalItemPickerDialog\s+v-if="externalPickerVisible && externalSource && pickerSource"/);
@@ -1922,6 +1904,82 @@ check('the shared list part takes its types from the source composable and is ot
   assert.match(browser, /if \(!active \|\| loaded\) return;/);
   assert.match(browser, /\}, 250\);/);
   assert.match(browser, /if \(isComposing\.value\) return;/);
+});
+
+// --- アセットを選ぶ画面 ---
+const assetPickExternal = () => extract(assetPicker, 'const pickExternal = async', 'const pickUrl', 'AssetPicker pickExternal');
+const assetSourceTab = () => extract(assetPicker, 'const openSourceTab = ', '\n};\n', 'AssetPicker openSourceTab');
+
+check('the asset picker reads its sources through the composable only', async () => {
+  assert.match(assetPicker, /const pluginSources = usePluginSources\(\{ place: "asset" \}\);/);
+  assert.doesNotMatch(assetPicker, /window\.imageAssets\?\.externalSource|externalSource/, 'the host port is not read any more');
+  assert.doesNotMatch(assetPicker, /getEditorPluginHostPort|takePluginFunction|callPlugin/);
+  assert.equal((assetPicker.match(/\.pick\(/g) ?? []).length, 1, 'the only pick call is the one of the composable');
+  assert.match(assetPicker, /await pluginSources\.pick\(id\)/);
+});
+
+check('the asset picker shows one tab per source, and no tab and no list without a source', async () => {
+  assert.match(assetPicker, /<li v-for="source in pluginSources\.sources\.value" :key="source\.name" class="nav-item">/, 'no source → no tab');
+  const tab = extract(assetPicker, '<li v-for="source in pluginSources.sources.value"', '</li>', 'the source tab');
+  assert.match(tab, /data-testid="asset-picker-external-tab"\s+:data-plugin-source="source\.name"/);
+  assert.match(tab, /\{\{ source\.title \}\}/);
+  assert.match(tab, /:class="\{ active: activeTab === 'external' && pluginSources\.selected\.value\?\.name === source\.name \}"/);
+  // 選んでいる最中は、開いていない選び元のタブを押せない
+  assert.match(tab, /:disabled="pluginSources\.picking\.value && pluginSources\.selected\.value\?\.name !== source\.name"/);
+  assert.match(tab, /@click="openSourceTab\(source\.name\)"/);
+  assert.match(assetPicker, /<div v-if="pluginSources\.listPort\.value" v-show="activeTab === 'external'">/);
+  // 外のタブの塊は v-if の連なり（iconset → assets → url）の後ろに置く。間に挟むと URL のタブの v-else-if が外の塊に付いてしまう
+  assert.ok(
+    assetPicker.indexOf('<div v-if="pluginSources.listPort.value" v-show') > assetPicker.indexOf('<div v-else-if="activeTab === \'url\'">'),
+    'the source block must follow the iconset/assets/url v-if chain',
+  );
+  // タブの置き場所は、アセットのタブと URL のタブの間
+  assert.ok(assetPicker.indexOf("activeTab = 'assets'") < assetPicker.indexOf('<li v-for="source in pluginSources.sources.value"'));
+  assert.ok(assetPicker.indexOf('<li v-for="source in pluginSources.sources.value"') < assetPicker.indexOf("activeTab = 'url'"));
+});
+
+check('the asset picker hands the list port and its key to the shared list part', async () => {
+  const block = extract(assetPicker, '<div v-if="pluginSources.listPort.value" v-show', '</div>', 'the source block');
+  assert.match(block, /<ExternalItemBrowser\s+:key="pluginSources\.browserKey\.value"\s+:source="pluginSources\.listPort\.value"\s+:active="activeTab === 'external'"/);
+  assert.match(block, /:search-placeholder="t\('plugin_source\.search_placeholder'\)"\s+:load-failed-message="t\('plugin_source\.load_failed'\)"/);
+  // 選んでいる間は一覧を押せない
+  assert.match(block, /:disabled="pluginSources\.picking\.value"\s+@pick="pickExternal"/);
+  assert.match(block, /data-testid="asset-picker-external-error"/);
+});
+
+check('the asset picker closes the composable when it is cancelled or hidden, and opens it when shown', async () => {
+  // 閉じたとき（キャンセル・Escape・背景・親が visible を下ろす）に、選んでいる最中の答えを捨てる
+  assert.match(assetPicker, /const onCancel = \(\): void => \{\s*pluginSources\.close\(\);\s*emit\("close"\);/);
+  assert.match(assetPicker, /\(visible\) => \{\s*if \(!visible\) \{\s*pluginSources\.close\(\);\s*return;\s*\}\s*picked = false;\s*pluginSources\.open\(\);\s*externalError\.value = "";/);
+  assert.match(assetPicker, /if \(e\.key !== "Escape" \|\| !props\.visible\) return;\s*onCancel\(\);/);
+  assert.match(assetPicker, /@click\.self="onCancel"/);
+});
+
+check('the asset picker picks once, and drops an answer that arrives after it was hidden', async () => {
+  const body = assetPickExternal();
+  assert.match(body, /=> \{\s*if \(picked\) return;/, 'one pick per opening');
+  assert.match(body, /const outcome = await pluginSources\.pick\(id\);\s*\/\/[^\n]*\n\s*if \(!props\.visible\) return;/, 'a late answer after closing is dropped');
+  assert.ok(body.indexOf('if (!props.visible) return;') < body.indexOf('pickAsset('), 'the visibility check comes before the selection');
+  assert.match(assetPicker, /const emitSelect = \(value: string\): void => \{\s*if \(picked\) return;\s*picked = true;/);
+});
+
+check('the asset picker writes the selection outside any failure handling', async () => {
+  const body = assetPickExternal();
+  assert.doesNotMatch(body, /\btry\b|\bcatch\b/, 'an exception of the parent handler is not turned into a pick failure');
+  assert.match(body, /if \(outcome\.kind === "failed"\) \{\s*externalError\.value = outcome\.message;\s*return;\s*\}/);
+  assert.match(body, /if \(outcome\.kind === "picked"\) pickAsset\(outcome\.value\);/);
+});
+
+check('the asset picker selects the source before it shows the source tab', async () => {
+  const body = assetSourceTab();
+  const select = body.indexOf('pluginSources.select(');
+  const show = body.indexOf('activeTab.value = "external"');
+  assert.ok(select >= 0 && show > select, 'select is called first');
+  assert.equal(body.split('activeTab.value =').length - 1, 1, 'the tab is written in one place');
+  assert.match(body, /const switched = pluginSources\.select\(name\);\s*if \(!switched && pluginSources\.selected\.value\?\.name !== name\) return;/, 'the tab is shown when the source opened, or when it is the open source');
+  assert.match(body, /if \(switched && before !== name\) externalError\.value = "";/, 'the failure of the previous source is not kept after switching');
+  // 開いている選び元が無くなったら、最初のタブへ戻る
+  assert.match(assetPicker, /\(\) => pluginSources\.selected\.value,\s*\(selected\) => \{\s*if \(selected \|\| activeTab\.value !== "external"\) return;\s*activeTab\.value = props\.mode === "icon" \? "iconset" : "assets";\s*externalError\.value = "";/);
 });
 
 await runCases('Part 3 (source shape)');
