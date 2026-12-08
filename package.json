@@ -377,6 +377,9 @@
     "test:e2e:db-open-reason": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/db-open-reason.spec.ts"
   },
   "dependencies": {
+    "@c4h/atlas": "^1.0.0",
+    "@c4h/daedalus": "^1.0.0",
+    "@c4h/teiresias": "^1.0.0",
     "@jsquash/webp": "^1.5.0",
     "@maplat/core": "^1.3.0",
     "@maplat/tin": "^1.1.2",
