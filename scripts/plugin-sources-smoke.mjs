@@ -1,6 +1,7 @@
 // 選び元（アセットを選ぶ画面と、IIIF から取り込む画面で、プラグインが差し出す置き場から選ぶ）の smoke。
 // 頭の部分: 選ぶ画面の部品と、まだ今の口のままの地図画像の選び元の、ソースの形を正規表現で固定する。
 // Part 1: 一覧の項目の画像の URL の検査（src/plugins/thumbnailUrl.ts）を vite で束ね、node で動かす。
+// Part 2: 合成部品（src/composables/usePluginSources.ts）を、試験ごとに作った登録の表につないで動かす。
 // プラグインの操作（ヘッダーのボタンと、行のメニュー）は plugin-actions-smoke.mjs が見る。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -280,6 +281,1631 @@ check('thumbnail: a page URL that cannot be read counts as no page', async () =>
 });
 
 await runCases('Part 1 (thumbnail URLs)');
+
+// ---------------------------------------------------------------------------
+// Part 2: 合成部品（src/composables/usePluginSources.ts）を、試験ごとに作った登録の表につないで動かす。
+// プラグインは契約どおり registry.register(manifest, impl) で登録する。置き場は 2 つとも回す
+// （置き場で違うのは、選んだ時の答えの形だけ）。
+// 題の中では、実時間を「待てば起きているはず」の形で使わない。順を作るのは、作り物のプラグインが持つ
+// 「答えを後から決める口」（deferred）で、結果は、マイクロタスクを全部流した後の箱（track）で見る。
+// ---------------------------------------------------------------------------
+const stubFile = path.join(workDir, 'i18next-vue-stub.ts');
+await writeFile(
+  stubFile,
+  [
+    'export const i18next = { language: "ja" };',
+    'export function useTranslation() {',
+    '  return { i18next, t: (key: string, params?: Record<string, unknown>) => (params ? key + JSON.stringify(params) : key) };',
+    '}',
+    '',
+  ].join('\n'),
+);
+const S = await bundle(
+  'sources',
+  [
+    'export { effectScope } from "vue";',
+    'export { i18next } from "i18next-vue";',
+    `export { usePluginSources } from ${src('composables/usePluginSources.ts')};`,
+    `export { createEditorPluginRegistry } from ${src('plugins/registry.ts')};`,
+    '',
+  ].join('\n'),
+  { 'i18next-vue': stubFile },
+);
+
+const HOST_VERSION = '1.3.0';
+const NAME = '@example/alpha/shelf';
+const TITLE = { ja: '棚', en: 'Shelf' };
+const PICK_FAILED = 'plugin_source.pick_failed';
+const PAGE = 'https://editor.example/app/index.html';
+const ENTITLED = { entitlement: { productId: 'example-product', requiredEntitlement: 'example-feature' } };
+const DROPPED = { kind: 'dropped' };
+const GONE = { kind: 'gone' };
+const FAILED = { kind: 'failed', message: PICK_FAILED };
+
+const pendingTimers = () => process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Promise の結果を箱に入れる。決まるのを待たずに、flush の後で箱を見る（決まらない Promise で題が止まらない） */
+function track(promise) {
+  const box = { settled: false, ok: null, value: undefined };
+  promise.then(
+    (value) => {
+      box.settled = true;
+      box.ok = true;
+      box.value = value;
+    },
+    () => {
+      box.settled = true;
+      box.ok = false;
+    },
+  );
+  return box;
+}
+
+function makeTable(limits = {}) {
+  return S.createEditorPluginRegistry({ hostVersion: HOST_VERSION, limits: { answerTimeoutMs: 60, ...limits } });
+}
+
+const sourceOf = (place, overrides = {}) => ({ id: 'shelf', title: { ...TITLE }, place, ...overrides });
+
+function manifestOf(id, sources, extra = {}) {
+  return {
+    manifestVersion: 1,
+    id,
+    version: '1.0.0',
+    name: 'Example',
+    kind: 'editor',
+    license: 'LicenseRef-Example-Internal',
+    contributes: { editor: { sources } },
+    ...extra,
+  };
+}
+
+const item = (id, overrides = {}) => ({
+  id,
+  title: `Item ${id}`,
+  thumbnailUrl: null,
+  width: 10,
+  height: 20,
+  publishable: true,
+  ...overrides,
+});
+
+/** 置き場ごとに違うのは、選んだ時の答えの形だけ */
+const PLACES = {
+  asset: {
+    good: () => ({ uid: 'asset-1' }),
+    value: 'asset-1',
+    other: () => ({ uid: 'asset-2' }),
+    otherValue: 'asset-2',
+  },
+  iiifImport: {
+    good: () => ({ url: 'https://iiif.example/1/info.json' }),
+    value: 'https://iiif.example/1/info.json',
+    other: () => ({ url: 'https://iiif.example/2/info.json' }),
+    otherValue: 'https://iiif.example/2/info.json',
+  },
+};
+
+/** 題を、置き場ごとに 1 つずつ足す */
+function bothPlaces(title, fn) {
+  for (const place of Object.keys(PLACES)) check(`${title} [${place}]`, () => fn(place, PLACES[place]));
+}
+
+/**
+ * 模したプラグインを登録する。state.list・state.pick を書き換えて振る舞いを変える。
+ * log には、呼ばれた時の引数の写し・引数そのもの・this を残す。
+ */
+function plugin(table, place, options = {}) {
+  const id = options.id ?? '@example/alpha';
+  const sources = options.sources ?? [sourceOf(place)];
+  const log = { list: [], pick: [] };
+  const state = {
+    list: options.list ?? (() => Promise.resolve({ items: [item('a')] })),
+    pick: options.pick ?? (() => Promise.resolve(PLACES[place]?.good() ?? {})),
+  };
+  const impl = { sources: {} };
+  for (const declaration of sources) {
+    impl.sources[declaration.id] = {
+      list(args) {
+        log.list.push({ source: declaration.id, args: structuredClone(args), raw: args, self: this });
+        return state.list(args, declaration.id);
+      },
+      pick(pickedId, context) {
+        log.pick.push({ source: declaration.id, id: pickedId, context: structuredClone(context), raw: context, self: this });
+        return state.pick(pickedId, context, declaration.id);
+      },
+    };
+  }
+  const used = options.impl ?? impl;
+  const off = table.registry.register(manifestOf(id, sources, { version: options.version ?? '1.0.0', ...options.extra }), used);
+  return { id, off, log, state, impl: used };
+}
+
+/** 合成部品を 1 つ作る。表・時間・ページの URL は、試験が渡す */
+function compose(table, place, extra = {}) {
+  const scope = S.effectScope();
+  const api = scope.run(() =>
+    S.usePluginSources({ place, port: table.port, limits: { answerTimeoutMs: 60 }, pageHref: () => PAGE, ...extra }),
+  );
+  return { api, scope };
+}
+
+/** プラグインを 1 つ登録し、合成部品を作って、その選び元を開く */
+function opened(place, options = {}) {
+  const table = options.table ?? makeTable();
+  const p = plugin(table, place, options);
+  const { api, scope } = compose(table, place, options.compose);
+  assert.equal(api.open(NAME), true, 'the source opens');
+  return { table, p, api, scope, port: api.listPort.value };
+}
+
+/** 欄を読まれた回数を数える実装の組。関数は読みのたびに別の物を返し、どの読みの関数が呼ばれたかを残す */
+function countingImpl(place) {
+  const reads = { group: 0, id: 0, list: 0, pick: 0 };
+  const called = { list: [], pick: [] };
+  const self = {};
+  Object.defineProperty(self, 'list', {
+    enumerable: true,
+    get() {
+      reads.list += 1;
+      const read = reads.list;
+      return () => {
+        called.list.push(read);
+        return Promise.resolve({ items: [] });
+      };
+    },
+  });
+  Object.defineProperty(self, 'pick', {
+    enumerable: true,
+    get() {
+      reads.pick += 1;
+      const read = reads.pick;
+      return () => {
+        called.pick.push(read);
+        return Promise.resolve(PLACES[place].good());
+      };
+    },
+  });
+  const group = {};
+  Object.defineProperty(group, 'shelf', {
+    enumerable: true,
+    get() {
+      reads.id += 1;
+      return self;
+    },
+  });
+  const impl = {};
+  Object.defineProperty(impl, 'sources', {
+    enumerable: true,
+    get() {
+      reads.group += 1;
+      return group;
+    },
+  });
+  return { impl, reads, called };
+}
+
+/**
+ * list か pick の欄を getter にした実装の組。hook は、arm() の後の最初の 1 回の読みの中で呼ばれる
+ * （登録のときの検査の読みでは呼ばれない）。calls には、呼ばれた関数の名前と最初の引数を残す。
+ */
+function getterImpl(place, name, hook, answers = {}) {
+  const calls = [];
+  let armed = false;
+  const functions = {
+    list: (args) => {
+      calls.push(['list', args.q]);
+      return answers.list ? answers.list(args) : Promise.resolve({ items: [item(String(args.q))] });
+    },
+    pick: (pickedId) => {
+      calls.push(['pick', pickedId]);
+      return answers.pick ? answers.pick(pickedId) : Promise.resolve(PLACES[place].good());
+    },
+  };
+  const self = {};
+  for (const key of ['list', 'pick']) {
+    Object.defineProperty(self, key, {
+      enumerable: true,
+      get() {
+        if (key === name && armed) {
+          armed = false;
+          hook();
+        }
+        return functions[key];
+      },
+    });
+  }
+  return {
+    impl: { sources: { shelf: self } },
+    calls,
+    arm() {
+      armed = true;
+    },
+  };
+}
+
+/** 権利の検証器の作り物。gate を置いている間は、答えをそこで待たせる。notify() は「権利が変わった」と知らせる */
+function makeVerifier() {
+  const listeners = new Set();
+  const verifier = {
+    verdict: { allowed: true },
+    gate: null,
+    api: {
+      verify: () => (verifier.gate ? verifier.gate.promise : Promise.resolve(verifier.verdict)),
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    notify() {
+      for (const listener of [...listeners]) listener();
+    },
+  };
+  return verifier;
+}
+
+const states = (table) => table.port.list().map((entry) => entry.state);
+const names = (api) => api.sources.value.map((source) => source.name);
+
+// --- 開く -------------------------------------------------------------------
+
+bothPlaces('opening re-reads the table without waiting for a notice', async (place) => {
+  const table = makeTable();
+  const { api } = compose(table, place);
+  assert.deepEqual(api.sources.value, []);
+  assert.equal(api.open(), false);
+  const p = plugin(table, place);
+  // 知らせは、まだ届いていない
+  assert.equal(api.open(), true);
+  assert.deepEqual(api.sources.value, [{ name: NAME, title: '棚' }]);
+  assert.equal(api.selected.value, null, 'opening without a name opens no source');
+  assert.equal(api.listPort.value, null);
+  assert.equal(api.open(NAME), true);
+  assert.deepEqual(api.selected.value, { name: NAME, title: '棚' });
+  p.off();
+  assert.equal(api.open(NAME), false, 'a source removed a moment ago cannot be opened');
+  assert.equal(api.selected.value, null);
+  assert.deepEqual(api.sources.value, []);
+});
+
+bothPlaces('every open makes a new list port and a new key, and ends the pick that was waiting', async (place) => {
+  const { api } = opened(place, { pick: () => new Promise(() => {}) });
+  const seen = [{ port: api.listPort.value, key: api.browserKey.value }];
+  assert.match(seen[0].key, /^[0-9]+:@example\/alpha\/shelf$/);
+  const waiting = track(api.pick('a'));
+  assert.equal(api.picking.value, true);
+  assert.equal(api.open(NAME), true);
+  assert.equal(api.picking.value, false, 'opening again lowers the picking flag');
+  seen.push({ port: api.listPort.value, key: api.browserKey.value });
+  api.close();
+  assert.equal(api.selected.value, null);
+  assert.equal(api.listPort.value, null);
+  assert.equal(api.browserKey.value, '');
+  assert.equal(api.select(NAME), true, 'selecting after closing opens the source again');
+  seen.push({ port: api.listPort.value, key: api.browserKey.value });
+  for (const entry of seen) assert.ok(entry.port, 'an open source has a list port');
+  assert.equal(new Set(seen.map((entry) => entry.port)).size, 3, 'the list port is a new object every time');
+  assert.equal(new Set(seen.map((entry) => entry.key)).size, 3, 'a new list port always comes with a new key');
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+});
+
+// --- list の答えを世代で受ける -------------------------------------------------
+
+bothPlaces('a list answer that arrives after closing is not passed on', async (place) => {
+  const d = deferred();
+  const { api, port } = opened(place, { list: () => d.promise });
+  const waiting = track(port.list({ q: '' }));
+  api.close();
+  d.resolve({ items: [item('late')] });
+  await flush();
+  assert.equal(waiting.settled, true);
+  assert.equal(waiting.ok, false);
+});
+
+bothPlaces('a list answer from before reopening is not passed on, and the new one is', async (place) => {
+  const answers = [deferred(), deferred()];
+  let asked = 0;
+  const { api, port } = opened(place, { list: () => answers[asked++].promise });
+  const before = track(port.list({ q: '' }));
+  assert.equal(api.open(NAME), true);
+  const after = track(api.listPort.value.list({ q: '' }));
+  answers[0].resolve({ items: [item('before')] });
+  answers[1].resolve({ items: [item('after')] });
+  await flush();
+  assert.equal(before.ok, false);
+  assert.equal(after.ok, true);
+  assert.deepEqual(after.value.items.map((entry) => entry.id), ['after']);
+});
+
+bothPlaces('a list answer from the source that was open before switching is not passed on', async (place) => {
+  const d = deferred();
+  const table = makeTable();
+  plugin(table, place, { list: () => d.promise });
+  const beta = plugin(table, place, { id: '@example/beta', list: () => Promise.resolve({ items: [item('beta')] }) });
+  const { api } = compose(table, place);
+  assert.equal(api.open(NAME), true);
+  const first = api.listPort.value;
+  const waiting = track(first.list({ q: '' }));
+  assert.equal(api.select('@example/beta/shelf'), true);
+  assert.notEqual(api.listPort.value, first);
+  const fromBeta = track(api.listPort.value.list({ q: '' }));
+  d.resolve({ items: [item('alpha')] });
+  await flush();
+  assert.equal(waiting.ok, false);
+  assert.equal(fromBeta.ok, true);
+  assert.deepEqual(fromBeta.value.items.map((entry) => entry.id), ['beta']);
+  assert.equal(beta.log.list.length, 1);
+  // 前の選び元の口は、世代が進んだ後は、呼ばれてもプラグインを呼ばない
+  const stale = track(first.list({ q: 'again' }));
+  await flush();
+  assert.equal(stale.ok, false);
+});
+
+for (const order of ['the older answer arrives first', 'the newer answer arrives first']) {
+  bothPlaces(`only the newest question of a list port is answered (${order})`, async (place) => {
+    const answers = [deferred(), deferred()];
+    let asked = 0;
+    const { port, p } = opened(place, { list: () => answers[asked++].promise });
+    const older = track(port.list({ q: '' }));
+    const newer = track(port.list({ q: 'x' }));
+    const sequence = order.startsWith('the older') ? [0, 1] : [1, 0];
+    for (const index of sequence) {
+      answers[index].resolve({ items: [item(index === 0 ? 'older' : 'newer')] });
+      await flush();
+    }
+    assert.equal(older.ok, false);
+    assert.equal(newer.ok, true);
+    assert.deepEqual(newer.value.items.map((entry) => entry.id), ['newer']);
+    assert.deepEqual(p.log.list.map((call) => call.args.q), ['', 'x']);
+  });
+}
+
+bothPlaces('a list answer survives re-registering the same source in one step', async (place) => {
+  const d = deferred();
+  const { table, p, api, port } = opened(place, { list: () => d.promise });
+  const key = api.browserKey.value;
+  const waiting = track(port.list({ q: '' }));
+  p.off();
+  const next = plugin(table, place, { list: () => Promise.resolve({ items: [item('from-new')] }) });
+  await flush();
+  assert.equal(api.listPort.value, port);
+  assert.equal(api.browserKey.value, key);
+  d.resolve({ items: [item('from-old')] });
+  await flush();
+  assert.equal(waiting.ok, true, 'the answer is kept');
+  assert.deepEqual(waiting.value.items.map((entry) => entry.id), ['from-old']);
+  const again = track(port.list({ q: '' }));
+  await flush();
+  assert.deepEqual(again.value.items.map((entry) => entry.id), ['from-new'], 'the next question goes to the new implementation');
+  assert.equal(p.log.list.length, 1);
+  assert.equal(next.log.list.length, 1);
+});
+
+bothPlaces('a list answer survives when the list call itself re-registers the same source', async (place) => {
+  const table = makeTable();
+  let next = null;
+  const p = plugin(table, place, {
+    list: () => {
+      p.off();
+      next = plugin(table, place, { list: () => Promise.resolve({ items: [item('from-new')] }) });
+      return Promise.resolve({ items: [item('from-old')] });
+    },
+  });
+  const { api } = compose(table, place);
+  assert.equal(api.open(NAME), true);
+  const port = api.listPort.value;
+  const waiting = track(port.list({ q: '' }));
+  await flush();
+  assert.equal(waiting.ok, true);
+  assert.deepEqual(waiting.value.items.map((entry) => entry.id), ['from-old']);
+  assert.equal(api.listPort.value, port);
+  const again = track(port.list({ q: '' }));
+  await flush();
+  assert.deepEqual(again.value.items.map((entry) => entry.id), ['from-new']);
+  assert.equal(next.log.list.length, 1);
+});
+
+bothPlaces('a list answer from a source that never went away is passed on unchanged', async (place) => {
+  const answer = {
+    items: [item('a', { thumbnailUrl: 'https://img.example/a.png' }), item('b', { publishable: false, width: 4000, height: 3000 })],
+    next: 'cursor-2',
+    truncated: true,
+  };
+  const { port, p } = opened(place, { list: () => Promise.resolve(structuredClone(answer)) });
+  const full = track(port.list({ q: '' }));
+  await flush();
+  assert.equal(full.ok, true);
+  assert.deepEqual(full.value, answer);
+  p.state.list = () => Promise.resolve({ items: [] });
+  const bare = track(port.list({ q: '' }));
+  await flush();
+  assert.deepEqual(bare.value, { items: [] });
+  assert.deepEqual(Object.keys(bare.value), ['items'], 'next and truncated are left out when the plugin left them out');
+});
+
+bothPlaces('a list that does not answer in time fails, and its late answer is not passed on', async (place) => {
+  const d = deferred();
+  const timersBefore = pendingTimers();
+  const { port } = opened(place, { list: () => d.promise, compose: { limits: { answerTimeoutMs: 20 } } });
+  const asked = port.list({ q: '' });
+  const waiting = track(asked);
+  assert.equal(pendingTimers(), timersBefore + 1, 'the list call carries a time limit');
+  // 口の Promise そのものが決まるのを待つ
+  await asked.catch(() => {});
+  assert.equal(waiting.ok, false);
+  d.resolve({ items: [item('late')] });
+  await flush();
+  assert.equal(waiting.ok, false);
+  assert.equal(pendingTimers(), timersBefore, 'no timer is left behind');
+});
+
+// --- list の失敗 --------------------------------------------------------------
+
+const BROKEN_CALLS = {
+  'throws': () => {
+    throw new Error('boom');
+  },
+  'rejects': () => Promise.reject(new Error('boom')),
+  'returns something whose then throws': () => ({
+    get then() {
+      throw new Error('boom');
+    },
+  }),
+};
+
+for (const [how, behaviour] of Object.entries(BROKEN_CALLS)) {
+  bothPlaces(`a list that ${how} is a failed load`, async (place) => {
+    const { port, p } = opened(place, { list: behaviour });
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.ok, false);
+    assert.equal(p.log.list.length, 1);
+  });
+}
+
+/** 登録の後で壊れる実装の組。breakIt() の後は、id の欄が投げるか、関数の欄が関数でなくなる */
+function breakingImpl(place, what, name) {
+  let broken = false;
+  const calls = [];
+  const self = {};
+  for (const key of ['list', 'pick']) {
+    Object.defineProperty(self, key, {
+      enumerable: true,
+      get() {
+        if (broken && what === 'not a function' && key === name) return 'not a function';
+        return () => {
+          calls.push(key);
+          return Promise.resolve(key === 'list' ? { items: [] } : PLACES[place].good());
+        };
+      },
+    });
+  }
+  const group = {};
+  Object.defineProperty(group, 'shelf', {
+    enumerable: true,
+    get() {
+      if (broken && what === 'getter throws') throw new Error('boom');
+      return self;
+    },
+  });
+  return {
+    impl: { sources: group },
+    calls,
+    breakIt() {
+      broken = true;
+    },
+  };
+}
+
+for (const what of ['not a function', 'getter throws']) {
+  bothPlaces(`a list that cannot be taken out of the implementation (${what}) is a failed load`, async (place) => {
+    const made = breakingImpl(place, what, 'list');
+    const { port } = opened(place, { impl: made.impl });
+    made.breakIt();
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.ok, false);
+    assert.deepEqual(made.calls, []);
+  });
+}
+
+const MALFORMED_LISTS = {
+  'a string': 'nope',
+  'null': null,
+  'an array': [],
+  'a number': 3,
+  'no items': {},
+  'items that are not an array': { items: { 0: item('a') } },
+  'an item that is a string': { items: [item('ok'), 'a'] },
+  'an item that is an array': { items: [[]] },
+  'an item that is null': { items: [null] },
+  'an empty id': { items: [item('ok'), item('')] },
+  'an id that is not a string': { items: [item(7)] },
+  'a title that is not a string': { items: [item('ok'), item('a', { title: 7 })] },
+  'a width that is not a number': { items: [item('a', { width: '10' })] },
+  'a height that is not a number': { items: [item('a', { height: null })] },
+  'a publishable that is not a boolean': { items: [item('a', { publishable: 'yes' })] },
+  'a next that is not a string': { items: [item('a')], next: 2 },
+  'a next that is null': { items: [item('a')], next: null },
+  'a truncated that is not a boolean': { items: [item('a')], truncated: 'yes' },
+};
+
+for (const [what, answer] of Object.entries(MALFORMED_LISTS)) {
+  bothPlaces(`a list answer with ${what} is a failed load as a whole`, async (place) => {
+    const { port } = opened(place, { list: () => Promise.resolve(answer) });
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.settled, true);
+    assert.equal(waiting.ok, false);
+  });
+}
+
+bothPlaces('fields outside the contract are not passed on', async (place) => {
+  const { port } = opened(place, {
+    list: () => Promise.resolve({ items: [{ ...item('a'), secret: 1, onclick: 'x' }], next: 'n', extra: true }),
+  });
+  const waiting = track(port.list({ q: '' }));
+  await flush();
+  assert.equal(waiting.ok, true);
+  assert.deepEqual(waiting.value, { items: [item('a')], next: 'n' });
+  assert.deepEqual(Object.keys(waiting.value.items[0]).sort(), ['height', 'id', 'publishable', 'thumbnailUrl', 'title', 'width']);
+  assert.deepEqual(Object.keys(waiting.value).sort(), ['items', 'next']);
+});
+
+bothPlaces('thumbnails are checked inside the list port, and an item with a refused one is still listed', async (place) => {
+  const thumbnails = ['https://img.example/a.png', '/api/thumb/1', PNG, 'http://img.example/a.png', 'data:image/svg+xml,<svg/>', '', 5, null];
+  const items = thumbnails.map((thumbnailUrl, index) => item(`i${index}`, { thumbnailUrl }));
+  const bare = item('bare');
+  delete bare.thumbnailUrl;
+  items.push(bare);
+  const { port } = opened(place, { list: () => Promise.resolve({ items: structuredClone(items) }) });
+  const waiting = track(port.list({ q: '' }));
+  await flush();
+  assert.equal(waiting.ok, true);
+  assert.deepEqual(waiting.value.items.map((entry) => entry.id), items.map((entry) => entry.id));
+  assert.deepEqual(
+    waiting.value.items.map((entry) => entry.thumbnailUrl),
+    ['https://img.example/a.png', 'https://editor.example/api/thumb/1', PNG, null, null, null, null, null, null],
+  );
+  // ページの URL が無いホストでは、相対パスは出さない
+  const noPage = opened(place, { list: () => Promise.resolve({ items: structuredClone(items) }), compose: { pageHref: () => undefined } });
+  const second = track(noPage.port.list({ q: '' }));
+  await flush();
+  assert.deepEqual(
+    second.value.items.map((entry) => entry.thumbnailUrl),
+    ['https://img.example/a.png', null, PNG, null, null, null, null, null, null],
+  );
+});
+
+bothPlaces('list receives { q, cursor, locale } as a fresh object, with its own implementation as this', async (place) => {
+  const { port, p } = opened(place, {
+    list: (args) => {
+      // 引数を書き換えても、次の呼び出しには響かない
+      args.q = 'changed';
+      args.locale = 'zz';
+      return Promise.resolve({ items: [] });
+    },
+  });
+  for (const opts of [{ q: '' }, { q: 'x', cursor: 'c2' }, {}, { q: undefined, cursor: undefined }]) {
+    const waiting = track(port.list(opts));
+    await flush();
+    assert.equal(waiting.ok, true);
+  }
+  assert.deepEqual(p.log.list.map((call) => call.args), [
+    { q: '', locale: 'ja' },
+    { q: 'x', cursor: 'c2', locale: 'ja' },
+    { locale: 'ja' },
+    { locale: 'ja' },
+  ]);
+  assert.deepEqual(Object.keys(p.log.list[2].args), ['locale'], 'q and cursor are left out when the list part did not give them');
+  assert.equal(new Set(p.log.list.map((call) => call.raw)).size, 4, 'every call gets its own argument object');
+  for (const call of p.log.list) assert.equal(call.self, p.impl.sources.shelf);
+  S.i18next.language = 'en';
+  try {
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.ok, true);
+    assert.equal(p.log.list.at(-1).args.locale, 'en', 'the locale is read at the time of the call');
+  } finally {
+    S.i18next.language = 'ja';
+  }
+});
+
+bothPlaces('an answer that throws when read is a failed load, and each field is read once per question', async (place) => {
+  const trap = () => {
+    throw new Error('trap');
+  };
+  const answers = [
+    () => Promise.resolve({ get items() { throw new Error('boom'); } }),
+    () => new Proxy({}, { get: trap, has: trap, ownKeys: trap, getPrototypeOf: trap, getOwnPropertyDescriptor: trap }),
+    () => Promise.resolve(new Proxy({ items: [] }, { get: trap, ownKeys: trap, getPrototypeOf: trap, getOwnPropertyDescriptor: trap })),
+  ];
+  for (const answer of answers) {
+    const { port } = opened(place, { list: answer });
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.settled, true);
+    assert.equal(waiting.ok, false);
+  }
+  const counting = countingImpl(place);
+  const { port } = opened(place, { impl: counting.impl });
+  const before = { ...counting.reads };
+  for (let round = 1; round <= 2; round += 1) {
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.ok, true);
+    assert.deepEqual(
+      [counting.reads.group - before.group, counting.reads.id - before.id, counting.reads.list - before.list],
+      [round, round, round],
+      'the group, the id and the function are each read once per question',
+    );
+    assert.equal(counting.reads.pick, before.pick);
+    assert.deepEqual(counting.called.list.at(-1), counting.reads.list, 'the function that was read is the one that is called');
+    assert.equal(counting.called.list.length, round);
+  }
+});
+
+// --- 選ぶ --------------------------------------------------------------------
+
+bothPlaces('a second pick while one is waiting is dropped, and no other source can be selected meanwhile', async (place, shape) => {
+  const d = deferred();
+  const table = makeTable();
+  plugin(table, place, { id: '@example/beta' });
+  const { api, p } = opened(place, { table, pick: () => d.promise });
+  const first = track(api.pick('a'));
+  assert.equal(api.picking.value, true);
+  const second = track(api.pick('b'));
+  assert.equal(api.select('@example/beta/shelf'), false, 'another source cannot be selected during a pick');
+  assert.equal(api.select(NAME), false, 'select answers false during a pick, even for the open source');
+  await flush();
+  assert.deepEqual(second.value, DROPPED);
+  assert.equal(p.log.pick.length, 1);
+  assert.equal(first.settled, false);
+  assert.equal(api.selected.value?.name, NAME);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(first.value, { kind: 'picked', value: shape.value });
+  assert.equal(api.picking.value, false);
+});
+
+bothPlaces('pick calls the implementation that is registered at that moment', async (place, shape) => {
+  const { table, p, api } = opened(place);
+  p.off();
+  const next = plugin(table, place, { pick: () => Promise.resolve(shape.other()) });
+  // 知らせが届く前でも、表を読み直す
+  const waiting = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, { kind: 'picked', value: shape.otherValue });
+  assert.equal(p.log.pick.length, 0);
+  assert.equal(next.log.pick.length, 1);
+});
+
+bothPlaces('pick does not call a source that was removed a moment ago', async (place) => {
+  const { p, api } = opened(place);
+  p.off();
+  // 知らせは、まだ届いていない
+  assert.equal(api.selected.value?.name, NAME);
+  const waiting = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, FAILED);
+  assert.equal(p.log.pick.length, 0);
+  assert.equal(api.selected.value, null, 'the notice then closes the source');
+  assert.equal(api.picking.value, false);
+});
+
+const OTHER_DECLARATIONS = {
+  'another title': (place) => ({ sources: [sourceOf(place, { title: { ja: '別の棚', en: 'Another shelf' } })] }),
+  'another version': () => ({ version: '1.0.1' }),
+  'another source id': (place) => ({ sources: [sourceOf(place, { id: 'box' })] }),
+};
+
+for (const [what, change] of Object.entries(OTHER_DECLARATIONS)) {
+  bothPlaces(`pick does not call a source that came back with ${what}`, async (place) => {
+    const { table, p, api } = opened(place);
+    p.off();
+    const next = plugin(table, place, change(place));
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.equal(p.log.pick.length, 0);
+    assert.equal(next.log.pick.length, 0);
+  });
+}
+
+bothPlaces('closing ends a waiting pick at once, and its late answer changes nothing', async (place, shape) => {
+  const d = deferred();
+  const { api } = opened(place, { pick: () => d.promise });
+  const waiting = track(api.pick('a'));
+  api.close();
+  assert.equal(api.picking.value, false);
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED, 'the pick is over before the plugin answers');
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+  assert.equal(api.picking.value, false);
+  assert.equal(api.selected.value, null);
+  assert.equal(api.listPort.value, null);
+});
+
+bothPlaces('a pick from before reopening does not disturb the pick that follows', async (place, shape) => {
+  const answers = [deferred(), deferred()];
+  let asked = 0;
+  const { api } = opened(place, { pick: () => answers[asked++].promise });
+  const first = track(api.pick('a'));
+  assert.equal(api.open(NAME), true);
+  const second = track(api.pick('b'));
+  assert.equal(api.picking.value, true);
+  await flush();
+  assert.deepEqual(first.value, DROPPED);
+  assert.equal(api.picking.value, true);
+  answers[0].resolve(shape.good());
+  await flush();
+  assert.equal(api.picking.value, true, 'the late answer of the first pick does not lower the flag of the second');
+  assert.equal(second.settled, false);
+  answers[1].resolve(shape.other());
+  await flush();
+  assert.deepEqual(second.value, { kind: 'picked', value: shape.otherValue });
+  assert.equal(api.picking.value, false);
+});
+
+bothPlaces('a waiting pick survives re-registering the same source', async (place, shape) => {
+  const d = deferred();
+  const { table, p, api } = opened(place, { pick: () => d.promise });
+  const waiting = track(api.pick('a'));
+  p.off();
+  const next = plugin(table, place);
+  await flush();
+  assert.equal(waiting.settled, false);
+  assert.equal(api.picking.value, true);
+  assert.equal(api.selected.value?.name, NAME);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(waiting.value, { kind: 'picked', value: shape.value }, 'the answer of the implementation that was called is used');
+  assert.equal(p.log.pick.length, 1);
+  assert.equal(next.log.pick.length, 0);
+});
+
+bothPlaces('removing the source ends a waiting pick as gone, without waiting for the answer', async (place, shape) => {
+  const d = deferred();
+  const { p, api } = opened(place, { pick: () => d.promise });
+  const waiting = track(api.pick('a'));
+  p.off();
+  await flush();
+  assert.deepEqual(waiting.value, GONE);
+  assert.equal(api.picking.value, false);
+  assert.equal(api.selected.value, null);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(waiting.value, GONE);
+  assert.equal(api.picking.value, false);
+});
+
+bothPlaces('a pick whose call removes its own source ends as gone', async (place, shape) => {
+  const d = deferred();
+  const table = makeTable();
+  const p = plugin(table, place, {
+    pick: () => {
+      p.off();
+      return d.promise;
+    },
+  });
+  const { api } = compose(table, place);
+  assert.equal(api.open(NAME), true);
+  const waiting = track(api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, GONE);
+  assert.equal(api.picking.value, false);
+  assert.equal(api.selected.value, null);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(waiting.value, GONE);
+});
+
+bothPlaces('a source that becomes blocked ends a waiting pick as gone', async (place) => {
+  const d = deferred();
+  const table = makeTable();
+  const verifier = makeVerifier();
+  table.registry.setEntitlementVerifier(verifier.api);
+  const p = plugin(table, place, { extra: ENTITLED, pick: () => d.promise });
+  await flush();
+  assert.deepEqual(states(table), ['active']);
+  const { api } = compose(table, place);
+  assert.equal(api.open(NAME), true);
+  const waiting = track(api.pick('a'));
+  verifier.verdict = { allowed: false, code: 'plan' };
+  verifier.notify();
+  await flush();
+  assert.deepEqual(states(table), ['blocked']);
+  assert.deepEqual(waiting.value, GONE);
+  assert.equal(api.picking.value, false);
+  assert.equal(api.selected.value, null);
+  assert.deepEqual(api.sources.value, []);
+  assert.equal(p.log.pick.length, 1);
+});
+
+// --- 開いている間の登録の出入り ---------------------------------------------------
+
+bothPlaces('re-registering the open source keeps the list part as it is, and the next question goes to the new implementation', async (place) => {
+  const { table, p, api, port } = opened(place);
+  const selected = api.selected.value;
+  const key = api.browserKey.value;
+  p.off();
+  const next = plugin(table, place, { list: () => Promise.resolve({ items: [item('from-new')] }) });
+  await flush();
+  assert.equal(api.selected.value, selected, 'selected is not written again');
+  assert.equal(api.listPort.value, port);
+  assert.equal(api.browserKey.value, key);
+  const waiting = track(port.list({ q: 'x' }));
+  await flush();
+  assert.deepEqual(waiting.value.items.map((entry) => entry.id), ['from-new']);
+  assert.equal(p.log.list.length, 0);
+  assert.equal(next.log.list.length, 1);
+});
+
+bothPlaces('when the open source goes away its list closes, and the other sources stay', async (place) => {
+  const d = deferred();
+  const table = makeTable();
+  plugin(table, place, { id: '@example/beta' });
+  const { p, api, port } = opened(place, { table, list: () => d.promise });
+  assert.deepEqual(names(api), [NAME, '@example/beta/shelf']);
+  const waiting = track(port.list({ q: '' }));
+  p.off();
+  await flush();
+  assert.equal(api.selected.value, null);
+  assert.equal(api.listPort.value, null);
+  assert.equal(api.browserKey.value, '');
+  assert.deepEqual(names(api), ['@example/beta/shelf']);
+  d.resolve({ items: [item('late')] });
+  await flush();
+  assert.equal(waiting.ok, false, 'an answer that arrives after the source went away is not passed on');
+});
+
+bothPlaces('a list whose call removes its own source closes, and its answer is not passed on', async (place) => {
+  const table = makeTable();
+  const p = plugin(table, place, {
+    list: () => {
+      p.off();
+      return Promise.resolve({ items: [item('from-removed')] });
+    },
+  });
+  const { api } = compose(table, place);
+  assert.equal(api.open(NAME), true);
+  const waiting = track(api.listPort.value.list({ q: '' }));
+  await flush();
+  assert.equal(waiting.ok, false);
+  assert.equal(api.selected.value, null);
+  assert.equal(api.listPort.value, null);
+});
+
+bothPlaces('when the last source goes away there is no source left', async (place) => {
+  const { p, api } = opened(place);
+  p.off();
+  await flush();
+  assert.deepEqual(api.sources.value, []);
+  assert.equal(api.selected.value, null);
+  assert.equal(api.open(), false);
+});
+
+bothPlaces('an unrelated plugin coming and going changes nothing and calls nothing', async (place) => {
+  const { table, p, api, port } = opened(place);
+  const selected = api.selected.value;
+  const key = api.browserKey.value;
+  const otherPlace = place === 'asset' ? 'iiifImport' : 'asset';
+  const other = plugin(table, otherPlace, { id: '@example/unrelated' });
+  await flush();
+  other.off();
+  await flush();
+  assert.equal(api.selected.value, selected);
+  assert.equal(api.listPort.value, port);
+  assert.equal(api.browserKey.value, key);
+  assert.deepEqual(names(api), [NAME]);
+  assert.deepEqual([p.log.list.length, p.log.pick.length, other.log.list.length, other.log.pick.length], [0, 0, 0, 0]);
+});
+
+// --- 選んだ答えの形 ------------------------------------------------------------
+
+const PICK_ANSWERS = {
+  asset: {
+    picked: [[{ uid: 'a' }, 'a'], [{ uid: 'u-1', extra: true }, 'u-1']],
+    refused: [{ uid: '' }, { uid: 1 }, {}, null, 'u-1', ['u-1'], { url: 'https://iiif.example/1/info.json' }],
+  },
+  iiifImport: {
+    picked: [[{ url: ' https://iiif.example/1/info.json ' }, 'https://iiif.example/1/info.json'], [{ url: 'https://iiif.example/m.json', extra: 1 }, 'https://iiif.example/m.json']],
+    refused: [{ url: '' }, { url: '   ' }, { url: 7 }, {}, null, 'https://iiif.example/1/info.json', [], { uid: 'a' }],
+  },
+};
+
+bothPlaces('the answer of a pick is checked for the shape of its place, and picking is already down when the result arrives', async (place) => {
+  for (const [answer, value] of PICK_ANSWERS[place].picked) {
+    const { api } = opened(place, { pick: () => Promise.resolve(answer) });
+    let pickingWhenDone = null;
+    const waiting = track(api.pick('a').then((outcome) => {
+      pickingWhenDone = api.picking.value;
+      return outcome;
+    }));
+    assert.equal(api.picking.value, true);
+    await flush();
+    assert.deepEqual(waiting.value, { kind: 'picked', value }, JSON.stringify(answer));
+    assert.equal(pickingWhenDone, false);
+  }
+  for (const answer of PICK_ANSWERS[place].refused) {
+    const { api } = opened(place, { pick: () => Promise.resolve(answer) });
+    let pickingWhenDone = null;
+    const waiting = track(api.pick('a').then((outcome) => {
+      pickingWhenDone = api.picking.value;
+      return outcome;
+    }));
+    await flush();
+    assert.deepEqual(waiting.value, FAILED, JSON.stringify(answer));
+    assert.equal(pickingWhenDone, false);
+  }
+});
+
+bothPlaces('an err from pick is shown in the current language, and anything unusable becomes the standard text', async (place, shape) => {
+  const long = 'あ'.repeat(501);
+  const cases = [
+    ['だめでした', 'だめでした'],
+    [{ ja: '日本語の理由', en: 'English reason' }, '日本語の理由'],
+    [long, `${'あ'.repeat(500)}…`],
+    ['', PICK_FAILED],
+    [5, PICK_FAILED],
+    [null, PICK_FAILED],
+    [{}, PICK_FAILED],
+    [['x'], PICK_FAILED],
+    [{ ja: 1 }, PICK_FAILED],
+  ];
+  for (const [err, message] of cases) {
+    const { api } = opened(place, { pick: () => Promise.resolve({ err }) });
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, { kind: 'failed', message }, JSON.stringify(err));
+    assert.equal(api.picking.value, false);
+  }
+  // err と成功の欄の両方があれば、失敗
+  const both = opened(place, { pick: () => Promise.resolve({ ...shape.good(), err: '両方あります' }) });
+  const waiting = track(both.api.pick('a'));
+  await flush();
+  assert.deepEqual(waiting.value, { kind: 'failed', message: '両方あります' });
+});
+
+bothPlaces('an err that is only whitespace becomes the standard text', async (place) => {
+  for (const err of [' ', '　', ' \t\n', { ja: '　', en: 'English reason' }]) {
+    const { api } = opened(place, { pick: () => Promise.resolve({ err }) });
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, FAILED, JSON.stringify(err));
+  }
+});
+
+for (const [how, behaviour] of Object.entries(BROKEN_CALLS)) {
+  bothPlaces(`a pick that ${how} fails with the standard text`, async (place) => {
+    const { api, p } = opened(place, { pick: behaviour });
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.equal(api.picking.value, false);
+    assert.equal(p.log.pick.length, 1);
+  });
+}
+
+for (const what of ['not a function', 'getter throws']) {
+  bothPlaces(`a pick that cannot be taken out of the implementation (${what}) fails with the standard text`, async (place) => {
+    const made = breakingImpl(place, what, 'pick');
+    const { api } = opened(place, { impl: made.impl });
+    made.breakIt();
+    const waiting = track(api.pick('a'));
+    assert.equal(api.picking.value, false, 'nothing was started');
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.deepEqual(made.calls, []);
+  });
+}
+
+bothPlaces('pick receives (id, { locale }) as fresh values, with its own implementation as this, and has no time limit', async (place) => {
+  const { api, p } = opened(place, {
+    pick: (pickedId, context) => {
+      context.locale = 'zz';
+      context.added = true;
+      return Promise.resolve(PLACES[place].good());
+    },
+  });
+  for (const pickedId of ['a', 'b']) {
+    const waiting = track(api.pick(pickedId));
+    await flush();
+    assert.equal(waiting.value.kind, 'picked');
+  }
+  assert.deepEqual(p.log.pick.map((call) => [call.id, call.context]), [['a', { locale: 'ja' }], ['b', { locale: 'ja' }]]);
+  assert.notEqual(p.log.pick[0].raw, p.log.pick[1].raw);
+  for (const call of p.log.pick) assert.equal(call.self, p.impl.sources.shelf);
+
+  const d = deferred();
+  const slow = opened(place, { pick: () => d.promise });
+  const timersBefore = pendingTimers();
+  const waiting = track(slow.api.pick('a'));
+  assert.equal(pendingTimers(), timersBefore, 'a pick starts no timer');
+  d.resolve(PLACES[place].good());
+  await flush();
+  assert.equal(waiting.value.kind, 'picked');
+
+  const counting = countingImpl(place);
+  const counted = opened(place, { impl: counting.impl });
+  const before = { ...counting.reads };
+  const once = track(counted.api.pick('a'));
+  await flush();
+  assert.equal(once.value.kind, 'picked');
+  assert.deepEqual(
+    [counting.reads.group - before.group, counting.reads.id - before.id, counting.reads.pick - before.pick, counting.reads.list - before.list],
+    [1, 1, 1, 0],
+    'the group, the id and the function are each read once per pick',
+  );
+  assert.deepEqual(counting.called.pick, [counting.reads.pick]);
+});
+
+// --- 何も無いとき --------------------------------------------------------------
+
+bothPlaces('with an empty table, or no entry point, nothing is offered and nothing is called', async (place) => {
+  const table = makeTable();
+  const tables = [compose(table, place).api, S.effectScope().run(() => S.usePluginSources({ place }))];
+  for (const api of tables) {
+    assert.deepEqual(api.sources.value, []);
+    assert.equal(api.open(), false);
+    assert.equal(api.open(NAME), false);
+    assert.equal(api.select(NAME), false);
+    assert.equal(api.selected.value, null);
+    assert.equal(api.listPort.value, null);
+    assert.equal(api.browserKey.value, '');
+    assert.equal(api.picking.value, false);
+    const waiting = track(api.pick('a'));
+    await flush();
+    assert.deepEqual(waiting.value, DROPPED);
+    api.close();
+  }
+});
+
+bothPlaces('pick is dropped while no source is open, even when one is registered', async (place) => {
+  const table = makeTable();
+  const p = plugin(table, place);
+  const { api } = compose(table, place);
+  const steps = [
+    ['before opening', () => {}],
+    ['after opening without a name', () => assert.equal(api.open(), true)],
+    ['after closing', () => {
+      assert.equal(api.open(NAME), true);
+      api.close();
+    }],
+  ];
+  for (const [when, prepare] of steps) {
+    prepare();
+    const waiting = track(api.pick('a'));
+    assert.equal(api.picking.value, false, when);
+    await flush();
+    assert.deepEqual(waiting.value, DROPPED, when);
+  }
+  assert.equal(p.log.pick.length, 0);
+  assert.equal(p.log.list.length, 0);
+});
+
+// --- 並び・名前・題 ------------------------------------------------------------
+
+bothPlaces('sources are ordered by plugin id and then by declaration, and only those of this place are offered', async (place) => {
+  const otherPlace = place === 'asset' ? 'iiifImport' : 'asset';
+  const table = makeTable();
+  plugin(table, place, {
+    id: '@example/beta',
+    sources: [sourceOf(place), sourceOf(otherPlace, { id: 'elsewhere' }), sourceOf('mapImage', { id: 'map' }), sourceOf('nowhere', { id: 'unknown' })],
+  });
+  plugin(table, place, { sources: [sourceOf(place, { id: 'two' }), sourceOf(place, { id: 'one' })] });
+  // 同じ id の 2 つ目は blocked になる。その選び元は出ない
+  plugin(table, place, { sources: [sourceOf(place, { id: 'blocked' })] });
+  const { api } = compose(table, place);
+  assert.deepEqual(states(table), ['active', 'active', 'blocked']);
+  assert.deepEqual(names(api), ['@example/alpha/two', '@example/alpha/one', '@example/beta/shelf']);
+  assert.equal(api.open('@example/alpha/blocked'), false);
+  assert.equal(api.open('@example/beta/elsewhere'), false);
+  const elsewhere = compose(table, otherPlace).api;
+  assert.deepEqual(names(elsewhere), ['@example/beta/elsewhere']);
+});
+
+bothPlaces('the name folds the plugin id, and the title follows the language at the time of opening', async (place) => {
+  const table = makeTable();
+  plugin(table, place, { id: '@Example/Alpha' });
+  const { api } = compose(table, place);
+  assert.deepEqual(api.sources.value, [{ name: NAME, title: '棚' }]);
+  S.i18next.language = 'en';
+  try {
+    assert.equal(api.open(NAME), true);
+    assert.deepEqual(api.sources.value, [{ name: NAME, title: 'Shelf' }]);
+    assert.deepEqual(api.selected.value, { name: NAME, title: 'Shelf' });
+  } finally {
+    S.i18next.language = 'ja';
+  }
+  assert.equal(api.open(NAME), true);
+  assert.deepEqual(api.selected.value, { name: NAME, title: '棚' });
+});
+
+bothPlaces('a title that is only whitespace in the current language is replaced by the name', async (place) => {
+  const table = makeTable();
+  plugin(table, place, { sources: [sourceOf(place, { title: { ja: '　', en: 'Shelf' } })] });
+  plugin(table, place, { id: '@example/beta', sources: [sourceOf(place, { title: ' \t' })] });
+  const { api } = compose(table, place);
+  assert.deepEqual(api.sources.value, [
+    { name: NAME, title: NAME },
+    { name: '@example/beta/shelf', title: '@example/beta/shelf' },
+  ]);
+  assert.equal(api.open(NAME), true);
+  assert.deepEqual(api.selected.value, { name: NAME, title: NAME });
+});
+
+// --- 破棄 --------------------------------------------------------------------
+
+bothPlaces('disposing removes the table listener exactly once per instance and drops a waiting pick', async (place, shape) => {
+  const table = makeTable();
+  let removed = 0;
+  const countingPort = {
+    ...table.port,
+    subscribe(listener) {
+      const off = table.port.subscribe(listener);
+      return () => {
+        removed += 1;
+        off();
+      };
+    },
+  };
+  const d = deferred();
+  const p = plugin(table, place, { pick: () => d.promise });
+  const first = compose(table, place, { port: countingPort });
+  const second = compose(table, place, { port: countingPort });
+  assert.equal(first.api.open(NAME), true);
+  const waiting = track(first.api.pick('a'));
+  first.scope.stop();
+  assert.equal(removed, 1);
+  assert.equal(first.api.picking.value, false);
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+  assert.equal(first.api.selected.value, null);
+  assert.equal(first.api.listPort.value, null);
+  // 破棄した方は、もう知らせを受けない。もう片方は受け続ける
+  p.off();
+  await flush();
+  assert.deepEqual(names(first.api), [NAME], 'nothing is written after disposing');
+  assert.deepEqual(names(second.api), []);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+  assert.equal(first.api.open(NAME), false);
+  const late = track(first.api.pick('a'));
+  await flush();
+  assert.deepEqual(late.value, DROPPED);
+  second.scope.stop();
+  assert.equal(removed, 2);
+});
+
+// --- 呼ばれた中からの呼び返し ----------------------------------------------------
+
+bothPlaces('a pick call that closes, reopens and picks again does not disturb the inner pick', async (place, shape) => {
+  const answers = { outer: deferred(), inner: deferred() };
+  let api = null;
+  let inner = null;
+  const session = opened(place, {
+    pick: (pickedId) => {
+      if (pickedId === 'outer') {
+        api.close();
+        assert.equal(api.open(NAME), true);
+        inner = track(api.pick('inner'));
+      }
+      return answers[pickedId].promise;
+    },
+  });
+  api = session.api;
+  const outer = track(api.pick('outer'));
+  await flush();
+  assert.deepEqual(session.p.log.pick.map((call) => call.id), ['outer', 'inner']);
+  assert.deepEqual(outer.value, DROPPED);
+  assert.equal(api.picking.value, true, 'the inner pick is still waiting');
+  answers.outer.resolve(shape.good());
+  await flush();
+  assert.equal(api.picking.value, true, 'the late answer of the outer pick does not lower the flag of the inner one');
+  assert.equal(inner.settled, false);
+  answers.inner.resolve(shape.other());
+  await flush();
+  assert.deepEqual(inner.value, { kind: 'picked', value: shape.otherValue });
+  assert.equal(api.picking.value, false);
+});
+
+bothPlaces('a pick call that picks again gets dropped for the inner pick', async (place, shape) => {
+  const d = deferred();
+  let api = null;
+  let inner = null;
+  const session = opened(place, {
+    pick: (pickedId) => {
+      if (pickedId === 'outer') inner = track(api.pick('inner'));
+      return d.promise;
+    },
+  });
+  api = session.api;
+  const outer = track(api.pick('outer'));
+  await flush();
+  assert.deepEqual(inner.value, DROPPED);
+  assert.deepEqual(session.p.log.pick.map((call) => call.id), ['outer']);
+  assert.equal(outer.settled, false);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(outer.value, { kind: 'picked', value: shape.value });
+});
+
+bothPlaces('a list call that asks the same port again is answered only for the inner question', async (place) => {
+  let port = null;
+  let inner = null;
+  const session = opened(place, {
+    list: (args) => {
+      if (args.q === 'outer') inner = track(port.list({ q: 'inner' }));
+      return Promise.resolve({ items: [item(String(args.q))] });
+    },
+  });
+  port = session.port;
+  const outer = track(port.list({ q: 'outer' }));
+  await flush();
+  assert.equal(outer.ok, false);
+  assert.equal(inner.ok, true);
+  assert.deepEqual(inner.value.items.map((entry) => entry.id), ['inner']);
+});
+
+bothPlaces('a list getter that asks the same port again keeps the outer question away from the plugin', async (place) => {
+  let port = null;
+  let inner = null;
+  const made = getterImpl(place, 'list', () => {
+    inner = track(port.list({ q: 'inner' }));
+  });
+  const session = opened(place, { impl: made.impl });
+  port = session.port;
+  made.arm();
+  const outer = track(port.list({ q: 'outer' }));
+  await flush();
+  assert.equal(outer.ok, false);
+  assert.equal(inner.ok, true);
+  assert.deepEqual(made.calls, [['list', 'inner']]);
+});
+
+bothPlaces('a list getter that closes the screen stops the call', async (place) => {
+  let api = null;
+  const made = getterImpl(place, 'list', () => api.close());
+  const session = opened(place, { impl: made.impl });
+  api = session.api;
+  made.arm();
+  const waiting = track(session.port.list({ q: '' }));
+  await flush();
+  assert.equal(waiting.ok, false);
+  assert.deepEqual(made.calls, []);
+  assert.equal(api.listPort.value, null);
+});
+
+bothPlaces('a pick getter that closes the screen stops the call', async (place) => {
+  let api = null;
+  const made = getterImpl(place, 'pick', () => api.close());
+  const session = opened(place, { impl: made.impl });
+  api = session.api;
+  made.arm();
+  const waiting = track(api.pick('a'));
+  assert.equal(api.picking.value, false);
+  await flush();
+  assert.deepEqual(waiting.value, DROPPED);
+  assert.deepEqual(made.calls, []);
+  assert.equal(api.picking.value, false);
+});
+
+bothPlaces('a pick getter that picks again lets only the inner pick through', async (place, shape) => {
+  let api = null;
+  let inner = null;
+  const d = deferred();
+  const made = getterImpl(
+    place,
+    'pick',
+    () => {
+      inner = track(api.pick('inner'));
+    },
+    { pick: () => d.promise },
+  );
+  const session = opened(place, { impl: made.impl });
+  api = session.api;
+  made.arm();
+  const outer = track(api.pick('outer'));
+  await flush();
+  assert.deepEqual(outer.value, DROPPED);
+  assert.deepEqual(made.calls, [['pick', 'inner']]);
+  assert.equal(api.picking.value, true);
+  d.resolve(shape.good());
+  await flush();
+  assert.deepEqual(inner.value, { kind: 'picked', value: shape.value });
+  assert.equal(api.picking.value, false);
+});
+
+for (const again of [false, true]) {
+  const what = again ? 'removes its own registration and registers the same source again' : 'removes its own registration';
+  bothPlaces(`a list getter that ${what} stops the call`, async (place) => {
+    const table = makeTable();
+    let p = null;
+    let next = null;
+    const made = getterImpl(place, 'list', () => {
+      p.off();
+      if (again) next = plugin(table, place);
+    });
+    p = plugin(table, place, { impl: made.impl });
+    const { api } = compose(table, place);
+    assert.equal(api.open(NAME), true);
+    const port = api.listPort.value;
+    made.arm();
+    const waiting = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.ok, false);
+    assert.deepEqual(made.calls, []);
+    if (again) {
+      assert.equal(next.log.list.length, 0, 'the new implementation is not called in its place');
+      assert.equal(api.listPort.value, port, 'the same source is still there, so the list stays open');
+    } else {
+      assert.equal(api.selected.value, null);
+    }
+  });
+
+  bothPlaces(`a pick getter that ${what} stops the call`, async (place) => {
+    const table = makeTable();
+    let p = null;
+    let next = null;
+    const made = getterImpl(place, 'pick', () => {
+      p.off();
+      if (again) next = plugin(table, place);
+    });
+    p = plugin(table, place, { impl: made.impl });
+    const { api } = compose(table, place);
+    assert.equal(api.open(NAME), true);
+    const port = api.listPort.value;
+    made.arm();
+    const waiting = track(api.pick('a'));
+    assert.equal(api.picking.value, false);
+    await flush();
+    assert.deepEqual(waiting.value, FAILED);
+    assert.deepEqual(made.calls, []);
+    if (again) {
+      assert.equal(next.log.pick.length, 0, 'the new implementation is not called in its place');
+      assert.equal(api.listPort.value, port);
+    } else {
+      assert.equal(api.selected.value, null);
+    }
+  });
+}
+
+bothPlaces('selecting the open source again changes nothing, and the waiting list answer is kept', async (place) => {
+  const d = deferred();
+  const { api, port, p } = opened(place, { list: () => d.promise });
+  const selected = api.selected.value;
+  const key = api.browserKey.value;
+  const waiting = track(port.list({ q: '' }));
+  assert.equal(api.select(NAME), true);
+  assert.equal(api.selected.value, selected);
+  assert.equal(api.listPort.value, port);
+  assert.equal(api.browserKey.value, key);
+  d.resolve({ items: [item('kept')] });
+  await flush();
+  assert.equal(waiting.ok, true);
+  assert.deepEqual(waiting.value.items.map((entry) => entry.id), ['kept']);
+  assert.equal(p.log.list.length, 1);
+});
+
+for (const [what, change] of Object.entries({ 'another title': OTHER_DECLARATIONS['another title'], 'another version': OTHER_DECLARATIONS['another version'] })) {
+  bothPlaces(`re-registering the open source with ${what} closes its list (the name stays the same)`, async (place) => {
+    const d = deferred();
+    const { table, p, api, port } = opened(place, { list: () => d.promise });
+    const waiting = track(port.list({ q: '' }));
+    p.off();
+    const next = plugin(table, place, change(place));
+    await flush();
+    assert.equal(api.selected.value, null);
+    assert.equal(api.listPort.value, null);
+    assert.deepEqual(names(api), [NAME]);
+    if (what === 'another title') assert.deepEqual(api.sources.value, [{ name: NAME, title: '別の棚' }]);
+    d.resolve({ items: [item('late')] });
+    await flush();
+    assert.equal(waiting.ok, false);
+    assert.equal(next.log.list.length, 0);
+  });
+}
+
+for (const what of ['closes the screen', 'opens the screen again', 'selects another source']) {
+  bothPlaces(`a list call that ${what} gets no answer through`, async (place) => {
+    const table = makeTable();
+    plugin(table, place, { id: '@example/beta' });
+    let api = null;
+    const session = opened(place, {
+      table,
+      list: () => {
+        if (what === 'closes the screen') api.close();
+        else if (what === 'opens the screen again') assert.equal(api.open(NAME), true);
+        else assert.equal(api.select('@example/beta/shelf'), true);
+        return Promise.resolve({ items: [item('from-the-call')] });
+      },
+    });
+    api = session.api;
+    const waiting = track(session.port.list({ q: '' }));
+    await flush();
+    assert.equal(waiting.ok, false);
+    if (what === 'closes the screen') assert.equal(api.listPort.value, null);
+    else assert.notEqual(api.listPort.value, session.port);
+  });
+}
+
+bothPlaces('changing the returned objects afterwards does not change what was handed over', async (place, shape) => {
+  const listAnswer = { items: [item('a'), item('b')], next: 'n' };
+  const pickAnswer = shape.good();
+  const { api, port } = opened(place, { list: () => Promise.resolve(listAnswer), pick: () => Promise.resolve(pickAnswer) });
+  const listed = track(port.list({ q: '' }));
+  await flush();
+  const handed = listed.value;
+  listAnswer.items[0].title = 'changed';
+  listAnswer.items[0].id = 'changed';
+  listAnswer.items.push(item('c'));
+  listAnswer.next = 'changed';
+  assert.deepEqual(handed, { items: [item('a'), item('b')], next: 'n' });
+  const picked = track(api.pick('a'));
+  await flush();
+  for (const key of Object.keys(pickAnswer)) pickAnswer[key] = 'changed';
+  assert.deepEqual(picked.value, { kind: 'picked', value: shape.value });
+});
+
+// --- 権利つきの選び元（登録し直すと、確かめの答えが出るまで checking になる） -------------
+
+/** 権利つきの選び元を開き、list と pick を待たせる */
+async function entitledSession(place) {
+  const table = makeTable();
+  const verifier = makeVerifier();
+  table.registry.setEntitlementVerifier(verifier.api);
+  const answers = { list: deferred(), pick: deferred() };
+  const p = plugin(table, place, { extra: ENTITLED, list: () => answers.list.promise, pick: () => answers.pick.promise });
+  await flush();
+  assert.deepEqual(states(table), ['active']);
+  const { api } = compose(table, place);
+  assert.equal(api.open(NAME), true);
+  const port = api.listPort.value;
+  // 合成部品の後に付けた聞き手は、同じ知らせの中で、合成部品の後に呼ばれる
+  const notices = [];
+  table.port.subscribe(() => {
+    notices.push({ states: states(table), sources: names(api), selected: api.selected.value?.name ?? null, picking: api.picking.value });
+  });
+  return { table, verifier, answers, p, api, port, notices };
+}
+
+for (const mode of ['the verifier answers at once', 'the verifier answers later']) {
+  bothPlaces(`re-registering an entitled source closes it while it is being verified (${mode})`, async (place, shape) => {
+    const { table, verifier, answers, p, api, port, notices } = await entitledSession(place);
+    const listed = track(port.list({ q: '' }));
+    const picked = track(api.pick('a'));
+    if (mode.endsWith('later')) verifier.gate = deferred();
+    p.off();
+    const next = plugin(table, place, { extra: ENTITLED, pick: () => Promise.resolve(shape.other()) });
+    assert.deepEqual(states(table), ['checking'], 'the new entry waits for the verifier');
+    await flush();
+    assert.deepEqual(notices[0], { states: ['checking'], sources: [], selected: null, picking: false }, 'the first notice');
+    assert.deepEqual(picked.value, GONE);
+    assert.equal(api.listPort.value, null);
+    assert.equal(api.browserKey.value, '');
+    if (mode.endsWith('later')) {
+      assert.equal(notices.length, 1);
+      assert.equal(api.open(NAME), false);
+      verifier.gate.resolve({ allowed: true });
+      await flush();
+    }
+    assert.equal(notices.length, 2);
+    assert.deepEqual(notices[1], { states: ['active'], sources: [NAME], selected: null, picking: false }, 'the second notice');
+    assert.equal(api.selected.value, null, 'the list is not reopened by itself');
+    answers.list.resolve({ items: [item('late')] });
+    answers.pick.resolve(shape.good());
+    await flush();
+    assert.equal(listed.ok, false);
+    assert.deepEqual(picked.value, GONE);
+    assert.equal(api.picking.value, false);
+    // 開き直すと、新しい実装を呼ぶ
+    assert.equal(api.open(NAME), true);
+    assert.notEqual(api.listPort.value, port);
+    const listedAgain = track(api.listPort.value.list({ q: '' }));
+    const pickedAgain = track(api.pick('b'));
+    await flush();
+    assert.equal(listedAgain.ok, true);
+    assert.deepEqual(pickedAgain.value, { kind: 'picked', value: shape.otherValue });
+    assert.deepEqual([p.log.list.length, p.log.pick.length], [1, 1], 'the old implementation is not called again');
+    assert.deepEqual([next.log.list.length, next.log.pick.length], [1, 1]);
+  });
+}
+
+bothPlaces('a re-registered entitled source that is then refused stays away', async (place) => {
+  const { table, verifier, p, api, notices } = await entitledSession(place);
+  verifier.gate = deferred();
+  p.off();
+  const next = plugin(table, place, { extra: ENTITLED });
+  await flush();
+  assert.deepEqual(names(api), []);
+  verifier.gate.resolve({ allowed: false, code: 'plan' });
+  await flush();
+  assert.deepEqual(states(table), ['blocked']);
+  assert.equal(notices.length, 2);
+  assert.deepEqual(names(api), []);
+  assert.equal(api.open(NAME), false);
+  assert.equal(api.select(NAME), false);
+  assert.deepEqual([next.log.list.length, next.log.pick.length], [0, 0]);
+});
+
+bothPlaces('nothing is called while an entitled source is being verified', async (place) => {
+  // 登録し直した直後（知らせの前）
+  const { table, verifier, p, api, port } = await entitledSession(place);
+  verifier.gate = deferred();
+  p.off();
+  const next = plugin(table, place, { extra: ENTITLED });
+  assert.deepEqual(states(table), ['checking']);
+  const picked = track(api.pick('a'));
+  const listed = track(port.list({ q: '' }));
+  await flush();
+  assert.deepEqual(picked.value, FAILED);
+  assert.equal(listed.ok, false);
+  // 知らせの後
+  assert.deepEqual(names(api), []);
+  assert.equal(api.open(NAME), false);
+  assert.equal(api.select(NAME), false);
+  assert.equal(api.selected.value, null);
+  assert.deepEqual([p.log.list.length, p.log.pick.length, next.log.list.length, next.log.pick.length], [0, 0, 0, 0]);
+  // 初めての登録が確かめを待つ間
+  const fresh = makeTable();
+  const freshVerifier = makeVerifier();
+  freshVerifier.gate = deferred();
+  fresh.registry.setEntitlementVerifier(freshVerifier.api);
+  const first = plugin(fresh, place, { extra: ENTITLED });
+  const freshApi = compose(fresh, place).api;
+  await flush();
+  assert.deepEqual(states(fresh), ['checking']);
+  assert.deepEqual(names(freshApi), []);
+  assert.equal(freshApi.open(), false);
+  assert.equal(freshApi.open(NAME), false);
+  assert.equal(freshApi.select(NAME), false);
+  const freshPick = track(freshApi.pick('a'));
+  await flush();
+  assert.deepEqual(freshPick.value, DROPPED);
+  assert.deepEqual([first.log.list.length, first.log.pick.length], [0, 0]);
+});
+
+bothPlaces('verifying the same entitled entry again keeps the list open and the pick waiting', async (place, shape) => {
+  const { verifier, answers, api, port, notices } = await entitledSession(place);
+  const selected = api.selected.value;
+  const key = api.browserKey.value;
+  const picked = track(api.pick('a'));
+  verifier.gate = deferred();
+  verifier.notify();
+  await flush();
+  const unchanged = () => {
+    assert.equal(notices.length, 0, 'the table sends no notice');
+    assert.equal(api.selected.value, selected);
+    assert.equal(api.listPort.value, port);
+    assert.equal(api.browserKey.value, key);
+    assert.equal(api.picking.value, true);
+    assert.equal(picked.settled, false);
+  };
+  unchanged();
+  verifier.gate.resolve({ allowed: true });
+  await flush();
+  unchanged();
+  answers.pick.resolve(shape.good());
+  await flush();
+  assert.deepEqual(picked.value, { kind: 'picked', value: shape.value });
+});
+
+await runCases('Part 2 (usePluginSources behaviour)');
 
 if (failedChecks > 0) {
   console.error(`plugin-sources smoke: ${failedChecks} check(s) failed`);
