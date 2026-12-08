@@ -642,6 +642,19 @@
     "crs_warning_near_collinear": "Los GCP están casi en línea recta. Añada puntos en posiciones variadas para un ajuste estable.",
     "crs_estimate_failed": "La estimación de CRS falló.",
     "crs_yaxis_mismatch_rebuild": "La orientación del eje y no coincide con el CRS; se reconstruyó el TIN."
+,
+    "picker": {
+      "title": "Elegir una imagen de mapa",
+      "tab_local": "Desde el ordenador",
+      "local_description": "Elija una imagen de su ordenador.",
+      "local_button": "Elegir una imagen del ordenador",
+      "not_publishable": "Esta imagen no se puede publicar tal como está",
+      "truncated": "Hay muchos resultados, por lo que solo se busca en una parte",
+      "load_more": "Cargar más",
+      "load_failed": "No se pudieron cargar las imágenes del mapa. Inténtelo de nuevo.",
+      "search_placeholder": "Buscar imágenes de mapas…",
+      "thumbnail_unavailable": "No se pudo crear la miniatura, pero se añadió la imagen del mapa."
+    }
   },
   "mapupload": {
     "map_image": "Imagen del mapa",
@@ -1440,5 +1453,17 @@
     "recent_search_remove": "Quitar \"{{q}}\" del historial",
     "recent_search_record_failed": "No se pudo guardar el historial de búsquedas",
     "badge_missing_attribution": "Sin atribución"
+  },
+  "move_external": {
+    "save_first": "Hay cambios sin guardar. Guarde primero.",
+    "progress": "Moviendo. Puede tardar unos minutos.",
+    "done": "«{{label}}» se ha completado.",
+    "failed": "No se pudo mover. Inténtelo de nuevo.",
+    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla."
+  },
+  "external_source": {
+    "search_placeholder": "Buscar por palabra clave…",
+    "load_failed": "No se pudo cargar la lista. Inténtelo de nuevo.",
+    "pick_failed": "No se pudo usar el elemento seleccionado. Inténtelo de nuevo."
   }
 }

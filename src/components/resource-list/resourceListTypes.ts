@@ -60,8 +60,10 @@ export interface ResourceListAdapter<T, Cursor = string> extends ResourceDataAda
 }
 
 export interface ResourceListAction {
-  key: "duplicate" | "delete" | "delete-draft";
+  key: "duplicate" | "delete" | "delete-draft" | "move-external";
   labelKey: string;
+  /** ホストが渡した名前（翻訳しない）。あれば labelKey より優先して出す */
+  label?: string;
   destructive: boolean;
   enabled: boolean;
   reasonKey?: string; // disabled 理由（Tooltip）

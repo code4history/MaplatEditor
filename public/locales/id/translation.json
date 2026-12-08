@@ -642,6 +642,19 @@
     "crs_warning_near_collinear": "GCP hampir sejajar lurus. Tambahkan titik di posisi yang beragam agar pasangan stabil.",
     "crs_estimate_failed": "Estimasi CRS gagal.",
     "crs_yaxis_mismatch_rebuild": "Orientasi sumbu y tidak sesuai dengan CRS; TIN dibangun ulang."
+,
+    "picker": {
+      "title": "Pilih gambar peta",
+      "tab_local": "Dari komputer",
+      "local_description": "Pilih gambar dari komputer Anda.",
+      "local_button": "Pilih gambar dari komputer",
+      "not_publishable": "Gambar ini belum dapat dipublikasikan",
+      "truncated": "Ada banyak hasil, jadi hanya sebagian yang ditelusuri",
+      "load_more": "Muat lagi",
+      "load_failed": "Gambar peta tidak dapat dimuat. Silakan coba lagi.",
+      "search_placeholder": "Cari gambar peta…",
+      "thumbnail_unavailable": "Gambar mini tidak dapat dibuat, tetapi gambar peta berhasil ditambahkan."
+    }
   },
   "mapupload": {
     "map_image": "Gambar peta",
@@ -1440,5 +1453,17 @@
     "recent_search_remove": "Hapus \"{{q}}\" dari riwayat",
     "recent_search_record_failed": "Riwayat pencarian tidak dapat disimpan",
     "badge_missing_attribution": "Tanpa atribusi"
+  },
+  "move_external": {
+    "save_first": "Ada perubahan yang belum disimpan. Simpan terlebih dahulu.",
+    "progress": "Sedang memindahkan. Ini dapat memakan waktu beberapa menit.",
+    "done": "“{{label}}” selesai.",
+    "failed": "Tidak dapat memindahkan. Silakan coba lagi.",
+    "reload_failed": "“{{label}}” selesai, tetapi tampilan tidak dapat dimuat ulang. Silakan buka kembali."
+  },
+  "external_source": {
+    "search_placeholder": "Cari dengan kata kunci…",
+    "load_failed": "Daftar tidak dapat dimuat. Silakan coba lagi.",
+    "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi."
   }
 }
