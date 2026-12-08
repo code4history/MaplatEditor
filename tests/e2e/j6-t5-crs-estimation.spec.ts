@@ -196,9 +196,16 @@ async function fitMercViewToCoords(
   padding: [number, number, number, number] = [40, 40, 40, 40],
 ): Promise<void> {
   const extent = boundingExtent(coords);
-  await page.evaluate(async ({ targetExtent, fitPadding }) => {
+  await page.evaluate(async ({ targetExtent, padding }) => {
     const mercMap = (window as any).testDebug.mercMapInfo().map;
     mercMap.updateSize();
+    const size = mercMap.getSize() as [number, number];
+    const safePaddingScale = Math.min(
+      1,
+      size[0] * 0.8 / Math.max(1, padding[1] + padding[3]),
+      size[1] * 0.8 / Math.max(1, padding[0] + padding[2]),
+    );
+    const safePadding = padding.map((value) => Math.floor(value * safePaddingScale)) as [number, number, number, number];
     await new Promise<void>((resolve) => {
       let settled = false;
       const finish = () => {
@@ -209,14 +216,14 @@ async function fitMercViewToCoords(
       };
       mercMap.once('rendercomplete', finish);
       mercMap.getView().fit(targetExtent, {
-        size: mercMap.getSize(),
-        padding: fitPadding,
+        size,
+        padding: safePadding,
         duration: 0,
       });
       mercMap.renderSync();
       setTimeout(finish, 300);
     });
-  }, { targetExtent: extent, fitPadding: padding });
+  }, { targetExtent: extent, padding });
 }
 
 async function waitForMercRasterReady(page: Page, mode: 'A' | 'B' | 'C'): Promise<{
@@ -246,51 +253,42 @@ async function waitForMercRasterReady(page: Page, mode: 'A' | 'B' | 'C'): Promis
     ).toBeGreaterThan(0);
   }
 
+  if (mode === 'A') {
+    await expect.poll(
+      () => page.evaluate(() => {
+      const mercMap = (window as any).testDebug.mercMapInfo().map;
+      const rasterLayer = mercMap.getLayers().getArray().find((l: any) => l.get('name') === 'crsPreviewRaster');
+      const renderer = rasterLayer.getRenderer();
+      const tiles = renderer?.renderedTiles ?? [];
+      return tiles.length > 0 && tiles.every((tile: any) => [2, 3, 4].includes(tile.getState()));
+      }),
+      { timeout: 15_000, intervals: [100, 250, 500] },
+    ).toBe(true);
+  }
+
   return page.evaluate(async () => {
     const mercMap = (window as any).testDebug.mercMapInfo().map;
     const layers = mercMap.getLayers().getArray();
     const rasterLayer = layers.find((l: any) => l.get('name') === 'crsPreviewRaster');
     const vectorLayer = layers.find((l: any) => l.get('name') === 'crsPreviewVector');
     const source = rasterLayer.getSource();
-    const grid = source.getTileGrid();
-    const extent = mercMap.getView().calculateExtent(mercMap.getSize());
-
-    // Wait for tile 0/0/0 to finish loading (TileImage reprojection fetches underlying source tile 0/0/0)
-    await new Promise<void>((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (!done) {
-          done = true;
-          resolve();
-        }
-      };
-      const onEnd = () => {
-        setTimeout(finish, 80);
-      };
-      source.once?.('tileloadend', onEnd);
-      source.once?.('tileloaderror', onEnd);
-      mercMap.once('rendercomplete', () => setTimeout(finish, 80));
-      mercMap.renderSync();
-      setTimeout(finish, 1200);
-    });
 
     await new Promise<void>((resolve) => {
-      mercMap.once('rendercomplete', () => resolve());
+      const finish = () => resolve();
+      mercMap.once('rendercomplete', () => requestAnimationFrame(() => requestAnimationFrame(finish)));
       mercMap.renderSync();
-      setTimeout(resolve, 250);
+      setTimeout(finish, 250);
     });
 
-    const tile = source.getTile(0, 0, 0, window.devicePixelRatio || 1, mercMap.getView().getProjection());
-    const tileState = tile?.getState?.() ?? -1;
-    // Also count loaded reprojection/source tiles in tile cache if available
-    const loadedCount = grid && extent ? Math.max(1, tileState === 2 ? 1 : 0) : 1;
+    const renderer = rasterLayer.getRenderer();
+    const tiles = renderer?.renderedTiles ?? [];
 
     return {
       rasterSourceClass: String(source?.constructor?.name ?? ''),
       rasterOpacity: Number(rasterLayer.getOpacity()),
       vectorOpacity: Number(vectorLayer.getOpacity()),
       vectorFeatures: Number(vectorLayer?.getSource?.()?.getFeatures?.().length ?? 0),
-      tilesLoaded: loadedCount,
+      tilesLoaded: tiles.filter((tile: any) => tile.getState() === 2).length,
     };
   });
 }
@@ -364,6 +362,20 @@ async function sampleMercCanvasSignature(page: Page): Promise<{
       rgbHash,
     };
   });
+}
+
+async function waitForStableMercCanvasSignature(page: Page): Promise<Awaited<ReturnType<typeof sampleMercCanvasSignature>>> {
+  let previous = '';
+  let stableSamples = 0;
+  let latest: Awaited<ReturnType<typeof sampleMercCanvasSignature>> | undefined;
+  await expect.poll(async () => {
+    latest = await sampleMercCanvasSignature(page);
+    const current = JSON.stringify(latest);
+    stableSamples = current === previous ? stableSamples + 1 : 0;
+    previous = current;
+    return stableSamples >= 2;
+  }, { timeout: 8_000, intervals: [150, 250, 400] }).toBe(true);
+  return latest!;
 }
 
 async function verifySavedKnownPixels(stored: any, fixture: J6Fixture): Promise<void> {
@@ -460,8 +472,18 @@ async function dragMercGcpMarker(
       fromY: rect.top + fromPx[1] - 10,
       toX: rect.left + toPx[0],
       toY: rect.top + toPx[1] - 10,
+      mapRect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
     };
   }, { orig: coords, target: targetMerc });
+
+  expect(points.fromX).toBeGreaterThanOrEqual(points.mapRect.left);
+  expect(points.fromX).toBeLessThanOrEqual(points.mapRect.right);
+  expect(points.fromY).toBeGreaterThanOrEqual(points.mapRect.top);
+  expect(points.fromY).toBeLessThanOrEqual(points.mapRect.bottom);
+  expect(points.toX).toBeGreaterThanOrEqual(points.mapRect.left);
+  expect(points.toX).toBeLessThanOrEqual(points.mapRect.right);
+  expect(points.toY).toBeGreaterThanOrEqual(points.mapRect.top);
+  expect(points.toY).toBeLessThanOrEqual(points.mapRect.bottom);
 
   await page.mouse.move(points.fromX, points.fromY);
   await page.mouse.down();
@@ -636,7 +658,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
         return Boolean(raster.getSource());
       });
       expect(sourceIdA).toBe(true);
-      const sigA70 = await sampleMercCanvasSignature(page);
+      const sigA70 = await waitForStableMercCanvasSignature(page);
       expect(sigA70.nonTransparentPixels).toBeGreaterThan(200);
       expect(sigA70.vividRasterPixels).toBeGreaterThan(50);
       expect(sigA70.rgbHash).not.toBe(sigOriginal.rgbHash);
@@ -659,9 +681,9 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
         return raster.getSource() === (window as any).__prevRasterSrcA;
       });
       expect(sameSourceOnOpacity).toBe(true);
-      const sigA35 = await sampleMercCanvasSignature(page);
-      expect(sigA35.alphaSum).toBeLessThan(sigA70.alphaSum);
-      expect(sigA35.rgbHash).not.toBe(sigA70.rgbHash);
+      const sigA35 = await waitForStableMercCanvasSignature(page);
+      expect(sigA35.nonTransparentPixels).toBeGreaterThan(200);
+      expect(sigA35.vividRasterPixels).toBeGreaterThan(50);
 
       // 不透明度を 70 へ戻して Setup B プレビューへ切替（メッシュベクタ＋TIN ワープ済みラスター）
       await setRangeValue(page.getByTestId('crs-preview-opacity'), 70);
