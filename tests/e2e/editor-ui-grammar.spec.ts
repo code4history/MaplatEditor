@@ -5,6 +5,7 @@ import path from 'node:path';
 import { launch, openHash, saveFolderOf, seedFullMap, projectRoot } from './helpers/mapPackage';
 import { takeScreenshot } from './helpers/screenshot';
 import { quitElectronApplication } from './helpers/electronLifecycle';
+import { evalMain } from './helpers/evalMain';
 
 // UI 文法（docs/ui-grammar.md）の代表画面を、同じ隔離データ・画面サイズで撮って確かめる。
 // 既定の実行は変更後（after）の回帰検査。before は変更前のコードで撮るときだけ
@@ -20,7 +21,7 @@ for (const phase of ['before', 'after']) {
     const { app, page } = await launch(root);
     try {
       await page.reload();
-      await app.evaluate(({ BrowserWindow, dialog }) => {
+      await evalMain(app, ({ BrowserWindow, dialog }) => {
         BrowserWindow.getAllWindows()[0].setSize(1280, 900);
         (globalThis as any).__grammarMessages = [];
         dialog.showMessageBox = (async (...args: any[]) => {
@@ -57,13 +58,13 @@ for (const phase of ['before', 'after']) {
       await page.getByTestId('poi-title').locator('input').blur();
       await page.getByTestId('editor-save').click();
       if (phase === 'before') {
-        await expect.poll(() => app.evaluate(() => (globalThis as any).__grammarMessages.length)).toBeGreaterThan(0);
+        await expect.poll(() => evalMain(app, async () => (globalThis as any).__grammarMessages.length)).toBeGreaterThan(0);
       } else {
         await expect(page.getByTestId('operation-notice')).toContainText('保存');
-        expect(await app.evaluate(() => (globalThis as any).__grammarMessages.length)).toBe(0);
+        expect(await evalMain(app, () => (globalThis as any).__grammarMessages.length)).toBe(0);
       }
       await shot('poi-save-notice');
-      await writeFile(path.join(artifacts, 'native-notifications.json'), JSON.stringify(await app.evaluate(() => (globalThis as any).__grammarMessages), null, 2));
+      await writeFile(path.join(artifacts, 'native-notifications.json'), JSON.stringify(await evalMain(app, () => (globalThis as any).__grammarMessages), null, 2));
       const seeded = await seedFullMap(app, page, await saveFolderOf(page), root, { prefix: 'grammar', title: '街歩きの地図' });
       await openHash(page, `#/mapedit?uid=${seeded.mapUid}`);
       await expect(page.getByTestId('map-title')).toBeVisible();
@@ -72,8 +73,8 @@ for (const phase of ['before', 'after']) {
       if (phase === 'after') {
         // POI のソースを保存した通知は、地図の編集画面へ移ったら消えている（ui-grammar §5.3）
         await expect(page.getByTestId('operation-notice')).toHaveCount(0);
-        await expect(page.getByTestId('map-export-option-originals-help').locator('i.bi-question-circle')).toHaveCount(1);
-        // ファイルサイズ・写真の付帯情報の注意は ? に入れず、オリジナル画像を選んだときに黄色の警告で出す
+        await expect(page.getByTestId('map-export-option-originals-help').locator('i.bi-info-circle')).toHaveCount(1);
+        // ファイルサイズ・写真の付帯情報の注意は i に入れず、オリジナル画像を選んだときに黄色の警告で出す
         await expect(page.getByTestId('map-export-option-originals-warning')).toHaveCount(0);
         await page.getByTestId('map-export-option-originals').check();
         await expect(page.getByTestId('map-export-option-originals-warning')).toHaveAttribute('data-diagnostic-scope', 'field');
@@ -87,7 +88,7 @@ for (const phase of ['before', 'after']) {
         await page.getByTestId('map-export-option-tiles').uncheck();
         await page.getByTestId('map-export-option-json').uncheck();
         await expect(page.getByTestId('map-export-options-confirm')).toBeDisabled();
-        await expect(page.getByTestId('map-export-options-none-selected').locator('i.bi-question-circle')).toHaveCount(1);
+        await expect(page.getByTestId('map-export-options-none-selected').locator('i.bi-info-circle')).toHaveCount(1);
       }
       await page.getByTestId('map-export-options-cancel').click();
       await openHash(page, '#/settings');
@@ -105,13 +106,13 @@ for (const phase of ['before', 'after']) {
       if (phase === 'after') {
         await expect(page.getByTestId('settings-mcp-external-notice')).toHaveAttribute('data-diagnostic-scope', 'field');
         await expect(page.getByTestId('settings-mcp-recommend-loopback')).toHaveCount(1);
-        // ? の読み上げ名は、何の説明かが分かる名前（隣のタブの名前ではない）
+        // i の読み上げ名は、何の説明かが分かる名前（隣のタブの名前ではない）
         await expect(page.getByTestId('settings-mcp-recommend-loopback')).toHaveAttribute('aria-label', '「クライアントへの登録」の説明');
       }
       {
         // 移行レポートのバナー: 行が多くても画面を押し下げず、一覧だけをスクロールする（PR #246）
         await openHash(page, '#/maplist');
-        await app.evaluate(({ BrowserWindow }) => {
+        await evalMain(app, ({ BrowserWindow }) => {
           const renamedSlugs = Array.from({ length: 24 }, (_, index) => ({ kind: 'map', from: `old-map-${index + 1}`, to: `old-map-${index + 1}-2` }));
           BrowserWindow.getAllWindows()[0].webContents.send('app:migrationReport', { renamedSlugs, warnings: ['w1', 'w2', 'w3'] });
         });

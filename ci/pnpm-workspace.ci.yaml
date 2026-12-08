@@ -30,13 +30,6 @@ allowBuilds:
   electron-winstaller: false
 
 overrides:
-  # 12 月の Core は RC まで npm に出ないため、IIIF の配信と書誌の関数、および題名の既定を Manifest にする変更（MaplatCore#165）と、
-  # metadata の値の中の入れ子の配列を平らに読む変更（MaplatCore#175）、書誌の写し直しで、前回写した後に結び付けた鍵や
-  # 増えた言語も比べる行に出す変更（MaplatCore#180）が入った commit を指す。RC の日に外す
-  "@maplat/core": "github:code4history/MaplatCore#3baaff295d74e0548716f7ce65cbec713b81f9ba"
-  # @maplat/ui が引く Core は npm の版のままにする（Editor は UI の dist だけを使う。git の依存を推移で入れると
-  # pnpm 11 の blockExoticSubdeps で install が止まる）
-  "@maplat/ui>@maplat/core": "^1.2.0-rc.1"
   # eslint / vitest まわりが引く js-yaml。>=4.0.0 <4.3.1 の high。4系の最新へ留める。
   js-yaml: "^4.3.1"
   # http-cache-semantics 4.2.0 の high は 4.2.1 で修正。4.3.0 を当てる
@@ -95,18 +88,20 @@ overrides:
   # minimatch 11 では何も一致しなくなる（実測）ので 9 系のまま残す。上流の electron-builder 26.18 も
   # @electron/asar 3.4.1（glob 7）を固定しているため、それが上がるまでこの経路の警告は残る。
   # glob 10・11 も minimatch 11 と組めないので、glob の下は親の版を 14 に限る
-  "js-beautify>glob": "^14.0.2"
-  "glob@14>minimatch": "^11.0.1"
-  "editorconfig>minimatch": "^11.0.1"
-  "eslint>minimatch": "^11.0.1"
-  "@eslint/config-array>minimatch": "^11.0.1"
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.1"
-  "@vue/language-core>minimatch": "^11.0.1"
-  "app-builder-lib>minimatch": "^11.0.1"
-  "@electron/asar>minimatch": "^11.0.1"
-  "@electron/universal>minimatch": "^11.0.1"
-  "dir-compare>minimatch": "^11.0.1"
-  "filelist>minimatch": "^11.0.1"
+  # glob: >=13.0.5 <=14.0.5 の medium（GHSA-qxr8-q827-836c）。14.0.6 で修正。14 系のまま下限を上げる
+  # minimatch: >=11.0.0 <=11.0.6 の high（GHSA-cf2h-pxjq-68xw）。11.0.7 で修正。11 系のまま下限を上げる
+  "js-beautify>glob": "^14.0.6"
+  "glob@14>minimatch": "^11.0.7"
+  "editorconfig>minimatch": "^11.0.7"
+  "eslint>minimatch": "^11.0.7"
+  "@eslint/config-array>minimatch": "^11.0.7"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.7"
+  "@vue/language-core>minimatch": "^11.0.7"
+  "app-builder-lib>minimatch": "^11.0.7"
+  "@electron/asar>minimatch": "^11.0.7"
+  "@electron/universal>minimatch": "^11.0.7"
+  "dir-compare>minimatch": "^11.0.7"
+  "filelist>minimatch": "^11.0.7"
   # 全体の brace-expansion: "^2.1.7" が minimatch 11 の brace-expansion まで 2 系へ寄せる。minimatch 11 は
   # brace-expansion 5 の名前つきの expand を使い、2 系では TypeError になる（実測）ので、宣言どおり 5 系へ戻す
   "minimatch@11>brace-expansion": "^5.0.12"
@@ -134,6 +129,15 @@ overrides:
   # （2026-11-04 に 4.67.4 で実測: dist のファイル 797→819）。アプリの出力を保つため、ここだけは完全一致で留める。
   # 次の見直し: 2027-01-15
   rollup: "4.62.4"
+  # cross-spawn: >=7.0.0 <7.1.0 の critical（GHSA-ghv9-86vm-4v8m）。7.1.0 で修正。
+  # 親はどれも ^7 を宣言するので、親に限って 7 系のまま下限を上げる
+  "eslint>cross-spawn": "^7.1.0"
+  "@malept/cross-spawn-promise>cross-spawn": "^7.1.0"
+  "@modelcontextprotocol/sdk>cross-spawn": "^7.1.0"
+  "builder-util>cross-spawn": "^7.1.0"
+  # ws: >=8.0.0 <8.23.0 の high（GHSA-37g9-w4hg-h9qr）。8.23.0 で修正。
+  # 親は ^8 を宣言するので、親に限って 8 系のまま下限を上げる
+  "puppeteer-core>ws": "^8.23.0"
 
 # 自組織パッケージは publisher が我々自身のため、pnpm 11 既定の 24h 隔離
 # （minimumReleaseAge=1440・サプライチェーン保護）の対象外とする。第三者依存への

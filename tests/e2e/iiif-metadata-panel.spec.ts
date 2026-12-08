@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { launch } from './helpers/launchIsolated';
+import { evalMain } from './helpers/evalMain';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 const fixtureDir = path.join(projectRoot, 'tests', 'fixtures', 'iiif');
@@ -131,7 +132,7 @@ async function openMapList(page: Page): Promise<void> {
 }
 
 async function stubDialogOk(app: ElectronApplication): Promise<void> {
-  await app.evaluate(async ({ dialog }) => {
+  await evalMain(app, async ({ dialog }) => {
     dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
   });
 }
@@ -292,7 +293,7 @@ test.describe('IIIF metadata panel', () => {
       const error = page.getByTestId('iiif-recopy-error');
       await expect(error).toBeVisible({ timeout: 60_000 });
       // 代わりの手は「書誌の欄で手で直す」。取り込み直しは案内しない。
-      // 案内は失敗の表示の横の ?（ContextHelp）で出す（docs/ui-grammar.md §8 U1）。
+      // 案内は失敗の表示の横の i（ContextHelp）で出す（docs/ui-grammar.md §8 U1）。
       const failedHelp = page.getByTestId('iiif-recopy-failed-help');
       await expect(failedHelp).toBeVisible();
       await failedHelp.focus();

@@ -116,6 +116,48 @@ test.describe('quitElectronApplication', () => {
     }
   });
 
+  test('an application object that Playwright has already disposed returns without throwing', async () => {
+    // Playwright disposes the ElectronApplication object once the child process has exited and its
+    // stdio has closed. From then on app.process() throws this TypeError (Playwright 1.64).
+    const disposedApp = {
+      process: () => {
+        throw new TypeError("Cannot read properties of undefined (reading '_object')");
+      },
+      evaluate: async () => {
+        throw new Error('evaluate() must not be called on a disposed application');
+      },
+    } as unknown as ElectronApplication;
+    const warnings = captureWarnings();
+    try {
+      const startedAt = Date.now();
+      await expect(quitElectronApplication(disposedApp, { timeoutMs: 10_000 })).resolves.toBeUndefined();
+      expect(Date.now() - startedAt).toBeLessThan(1_000);
+      expect(warnings.messages).toHaveLength(0);
+    } finally {
+      warnings.restore();
+    }
+  });
+
+  test('an unexpected failure of process() is not mistaken for a disposed application', async () => {
+    // Only the TypeError that Playwright throws after disposal means "already exited".
+    // Anything else is a harness problem and must surface instead of silently skipping the quit.
+    const failures = [
+      new Error('process() is broken'),
+      new TypeError('app.process is not a function'),
+    ];
+    for (const failure of failures) {
+      const brokenApp = {
+        process: () => {
+          throw failure;
+        },
+        evaluate: async () => {
+          throw new Error('evaluate() must not be called when process() failed');
+        },
+      } as unknown as ElectronApplication;
+      await expect(quitElectronApplication(brokenApp, { timeoutMs: 10_000 })).rejects.toBe(failure);
+    }
+  });
+
   test('a failing evaluate() still ends the child with SIGTERM', async () => {
     const child = await spawnChild(LONG_RUNNING_CHILD);
     const warnings = captureWarnings();

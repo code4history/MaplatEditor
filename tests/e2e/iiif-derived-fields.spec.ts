@@ -1,13 +1,13 @@
 // IIIF から配信する地図の、IIIF で決まる欄 E2E
 //
 // IIIF から配信する地図（delivery を持つ地図）の画像・大きさ・タイルは、IIIF の配信元（info.json）で決まる。
-// 編集画面ではタイルの URL・地図画像の登録・拡張子を入力させず、理由を ? で示す。
+// 編集画面ではタイルの URL・地図画像の登録・拡張子を入力させず、理由を i で示す。
 // case 1: Manifest からインポートした直後の地図で、タイルの URL は配信元が入力できない形で出る・
-//         画像の登録は押せない・拡張子は出ない・大きさは info.json の値で、決まり方を ? で示す
+//         画像の登録は押せない・拡張子は出ない・大きさは info.json の値で、決まり方を i で示す
 // case 2: タイルの URL を入れたまま保存した IIIF の地図を開くと、その URL は残っておらず、
 //         配信元が出て、左の地図は IIIF の配信元から読み込む（手の URL へは取りに行かない）。
 //         以前の版の保存形（データベースに URL が残った地図）の読み込みは iiif-app-export-smoke が見る
-// case 3: アプリのソースの欄で、IIIF の地図の「オフライン表示から外す」は押せず、理由を ? で示す
+// case 3: アプリのソースの欄で、IIIF の地図の「オフライン表示から外す」は押せず、理由を i で示す
 //         （IIIF でない地図は押せる）
 //
 // 取得は本物のネットワークに出さない（iiif-delivery-editing.spec.ts と同じ応答の表と route）。
@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { launch } from './helpers/launchIsolated';
+import { evalMain } from './helpers/evalMain';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 const fixtureDir = path.join(projectRoot, 'tests', 'fixtures', 'iiif');
@@ -100,7 +101,7 @@ async function forceJapanese(page: Page): Promise<void> {
 }
 
 async function stubDialogOk(app: ElectronApplication): Promise<void> {
-  await app.evaluate(async ({ dialog }) => {
+  await evalMain(app, async ({ dialog }) => {
     dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
   });
 }
@@ -128,7 +129,7 @@ async function expectIiifDerivedFields(page: Page): Promise<void> {
   await expect(page.getByTestId('map-image-extension')).toHaveCount(0);
   await expect(page.getByTestId('map-image-width')).toHaveValue('4074');
   await expect(page.getByTestId('map-image-height')).toHaveValue('2705');
-  // 大きさの ? は幅と高さの両方の説明（高さの後ろに 1 つ）。? の有無で幅と高さの入力欄がずれない
+  // 大きさの i は幅と高さの両方の説明（高さの後ろに 1 つ）。i の有無で幅と高さの入力欄がずれない
   await expect(page.getByTestId('map-image-size-iiif-help')).toHaveAttribute('aria-label', '「地図画像の大きさ」の説明');
   const widthBox = await page.getByTestId('map-image-width').boundingBox();
   const heightBox = await page.getByTestId('map-image-height').boundingBox();

@@ -3,7 +3,7 @@
 //
 // 検証する受け入れ条件:
 //   case 1  設定タブが「基本設定」「ベースマップ」の2個で「オリジナル地図設定」が無い
-//   case 3  JPEG解像度上限の説明がContextHelpの「？」ポップアップで出る
+//   case 3  JPEG解像度上限の説明がContextHelpの「i」ポップアップで出る
 //   case 5  開発実行（未パッケージ）では開発メニューが従来どおり出る
 //   case 7  Aboutのバージョン4値（electron/chrome/node/v8）が表示され赤字エラーにならない
 //   case 8  Aboutのバージョン表記がアプリの実バージョンと一致する
@@ -13,9 +13,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { launch } from './helpers/launchIsolated';
-// evalMain() / About ウィンドウ起動は helpers/electronMenu.ts へ抽出した
+// About ウィンドウ起動は helpers/electronMenu.ts、evalMain() は helpers/evalMain.ts へ抽出した
 // （wiki-screenshots-extra の撮影スペックが同じロジックを要したため。挙動は無変更）
-import { applicationMenuLabels, evalMain, openAboutWindow } from './helpers/electronMenu';
+import { applicationMenuLabels, openAboutWindow } from './helpers/electronMenu';
+import { evalMain } from './helpers/evalMain';
 
 async function openHash(page: Page, hash: string, ready: string): Promise<void> {
   await page.evaluate((nextHash) => { location.hash = nextHash; }, hash);
@@ -45,7 +46,7 @@ test.describe('設定画面・アプリケーションメニュー・About ウ�
     }
   });
 
-  test('JPEG 解像度上限 (MP) の説明が ContextHelp の「？」ポップアップで出る', async () => {
+  test('JPEG 解像度上限 (MP) の説明が ContextHelp の「i」ポップアップで出る', async () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fxa-ac3-'));
     const { app, page } = await launch(e2eRoot);
     try {
@@ -117,7 +118,7 @@ test.describe('設定画面・アプリケーションメニュー・About ウ�
     try {
       await forceJapanese(page);
       await openHash(page, '#/settings', '#langSwitcher');
-      await app.evaluate(({ dialog }) => {
+      await evalMain(app, ({ dialog }) => {
         const g = globalThis as any;
         g.__messages = [];
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: ['//server/share'] })) as any;
@@ -133,7 +134,7 @@ test.describe('設定画面・アプリケーションメニュー・About ウ�
       // 失敗は通知だけなので、ネイティブのダイアログではなく画面上部のバナーに出る（docs/ui-grammar.md §5.3）
       await expect(page.getByTestId('operation-notice')).toContainText('データフォルダを保存できませんでした');
       await expect(page.getByTestId('operation-notice')).toHaveAttribute('data-diagnostic-severity', 'danger');
-      expect(await app.evaluate(() => (globalThis as any).__messages)).toEqual([]);
+      expect(await evalMain(app, () => (globalThis as any).__messages)).toEqual([]);
       expect(await page.evaluate(() => window.settings.get('saveFolder'))).not.toBe('//server/share');
       expect(await page.evaluate(() => window.settings.get('updateCheckEnabled'))).toBe(before);
     } finally {
