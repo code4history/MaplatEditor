@@ -1,0 +1,40 @@
+[
+  {
+    "package": "@maplat/transform",
+    "repository": "code4history/MaplatTransform",
+    "ref": "master"
+  },
+  {
+    "package": "@maplat/core",
+    "repository": "code4history/MaplatCore",
+    "ref": "master"
+  },
+  {
+    "package": "@maplat/tin",
+    "repository": "code4history/MaplatTin",
+    "ref": "master"
+  },
+  {
+    "package": "@c4h/teiresias",
+    "repository": "code4history/Teiresias",
+    "ref": "master"
+  },
+  {
+    "package": "@c4h/atlas",
+    "repository": "code4history/Atlas",
+    "ref": "master"
+  },
+  {
+    "package": "@c4h/daedalus",
+    "repository": "code4history/Daedalus",
+    "ref": "master"
+  },
+  {
+    "package": "@c4h/quyuan",
+    "source": "npm"
+  },
+  {
+    "package": "@c4h/weiwudi",
+    "source": "npm"
+  }
+]

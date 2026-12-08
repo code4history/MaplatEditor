@@ -67,7 +67,9 @@ test.describe('JPEG デコード上限の設定値化と不足の事前通知', 
 
       const memory = page.locator('#jpegDecodeMaxMemoryMB');
       const resolution = page.locator('#jpegDecodeMaxResolutionMP');
-      const saveButton = page.getByRole('button', { name: '保存' });
+      // 設定の「i」（三角網の更新の仕組みの説明。33a7dbbc の incremental の設定で入った）の aria-label にも「保存」が入るので、
+      // 名前が「保存」で終わるボタンだけを指す（保存ボタンの名前は先頭にアイコンの字が付くので完全一致にはできない）
+      const saveButton = page.getByRole('button', { name: /^\W*保存$/u });
 
       // 既定は「自動」= 空欄になった（8192 / 800 という運用値は廃止）
       await expect(memory).toHaveValue('');

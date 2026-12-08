@@ -71,6 +71,13 @@ $map-tool-focus: var(--bs-primary, #0d6efd);
   flex-direction: column;
   align-items: flex-end;
   gap: $map-tool-gap;
+  // 枠は最も幅の広い子（帰属表示）に合わせて広がり、幅の狭い道具の行の左や子の間の隙間が、
+  // 見えないまま地図の右クリック・ドラッグを奪っていた。左上の縦並びと同じく、枠は素通しにして子だけ受ける
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
 }
 
 .map-overlay-tools__row {

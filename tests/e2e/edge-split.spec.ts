@@ -99,8 +99,40 @@ async function forceGcpsTabReady(page: Page): Promise<void> {
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
   });
   // mount 時点では url_ 未設定のため loadMapTiles が走っていない。明示的に起動して illstSource を初期化する
-  await page.evaluate(() => (window as any).testDebug.loadMapTiles());
+  // loadMapTiles の Promise は Node 側へ返さずに起動し、効果（illst の source の出現）で待つ。
+  // macOS の CI（PR #353・d52f4c93）で、返した Promise が決着しないまま GC され
+  // 「page.evaluate: Resulting promise was garbage collected」で落ちた（1 回目の呼び出し・Linux の手元では再現せず）。
+  // 決着しない経路の特定は残件（PR #353 の本文）。source が出なければ下の待ちで落ちる。
+  await page.evaluate(() => { void (window as any).testDebug.loadMapTiles(); });
   await page.waitForFunction(() => !!(window as any).testDebug.illstMapInfo().source, undefined, { timeout: 60000 });
+}
+
+// Mercator 側の edge 中点を地図の中心に寄せ、描画を同期してから右クリックする。
+// 初期の表示範囲は GCP の外接矩形を収めるとは限らない（illst 側の表示から変換で決まる）。この試験の edge は
+// 外接矩形の下端にあり、地図の中心から 171px 下に来るので、地図の高さが約 342px 未満だと中点が canvas の外に出て、
+// 右クリックが地図に当たらない。Linux の xvfb（窓 1000×613）では CRS の前（3e500d3a）でも高さ 334px で外れ、
+// CRS 推定の行（MaplatEditor#336 ほか）が入った後は 256px になる。表示範囲そのもの（中心・解像度）は、
+// CRS の前後でも、上流を npm の版にしても master にしても同じ値である（PR #353 の本文）。
+async function rightClickOnMercatorMap(page: Page, startIndex = 0, endIndex = 1): Promise<void> {
+  const probe = await page.evaluate(({ start, end }) => {
+    const gcps = (window as any).testDebug.gcps.value;
+    const mid: [number, number] = [
+      (gcps[start][1][0] + gcps[end][1][0]) / 2,
+      (gcps[start][1][1] + gcps[end][1][1]) / 2,
+    ];
+    const info = (window as any).testDebug.mercMapInfo();
+    info.map.getView().setCenter(mid);
+    info.map.renderSync();
+    const pixel = info.map.getPixelFromCoordinate(mid);
+    const size = info.map.getSize();
+    const rect = document.getElementById('mercMap')!.getBoundingClientRect();
+    return { pixel, size, x: rect.left + pixel[0], y: rect.top + pixel[1] };
+  }, { start: startIndex, end: endIndex });
+  expect(probe.pixel[0]).toBeGreaterThanOrEqual(0);
+  expect(probe.pixel[1]).toBeGreaterThanOrEqual(0);
+  expect(probe.pixel[0]).toBeLessThan(probe.size[0]);
+  expect(probe.pixel[1]).toBeLessThan(probe.size[1]);
+  await page.mouse.click(probe.x, probe.y, { button: 'right' });
 }
 
 // context menu（ol-contextmenu）の表示項目テキストを取得する
@@ -219,15 +251,7 @@ test.describe('edge split (addMarkerOnEdge)', () => {
       await expect.poll(async () => (await debugState(page)).edges.length, { timeout: 15000 }).toBe(1);
 
       // mercator 側 edge 中点を右クリック（merc 座標の中点を OL の getPixelFromCoordinate で page 座標化）
-      const point = await page.evaluate(() => {
-        const gcps = (window as any).testDebug.gcps.value;
-        const mid: [number, number] = [(gcps[0][1][0] + gcps[1][1][0]) / 2, (gcps[0][1][1] + gcps[1][1][1]) / 2];
-        const info = (window as any).testDebug.mercMapInfo();
-        const pixel = info.map.getPixelFromCoordinate(mid);
-        const rect = document.getElementById('mercMap')!.getBoundingClientRect();
-        return { x: rect.left + pixel[0], y: rect.top + pixel[1] };
-      });
-      await page.mouse.click(point.x, point.y, { button: 'right' });
+      await rightClickOnMercatorMap(page);
       await expect.poll(async () => (await contextMenuTexts(page)).join('|'), { timeout: 10000 })
         .toContain('対応線上にマーカー追加');
       await page.evaluate(() => {
