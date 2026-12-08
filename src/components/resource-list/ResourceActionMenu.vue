@@ -39,11 +39,11 @@
         </button>
         <ContextHelp
           v-if="!action.enabled && (action.reason || action.reasonKey)"
-          :key="action.reason ?? action.reasonKey"
+          :key="action.reason || action.reasonKey"
           class="me-2"
           placement="right"
           data-testid="resource-menu-action-reason"
-          :text="action.reason ?? t(action.reasonKey ?? '')"
+          :text="action.reason || t(action.reasonKey ?? '')"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: actionLabel(action) })"
         />
       </li>

@@ -2642,8 +2642,8 @@ check('the row menu: the reason is a help mark, a translated reason comes first,
   assert.doesNotMatch(actionMenu, /:title=/, 'the reason must not be a title');
   assert.match(
     actionMenu,
-    /<ContextHelp\s+v-if="!action\.enabled && \(action\.reason \|\| action\.reasonKey\)"\s+:key="action\.reason \?\? action\.reasonKey"[\s\S]*?:text="action\.reason \?\? t\(action\.reasonKey \?\? ''\)"\s+:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: actionLabel\(action\) \}\)"/,
-    'a reason that changes re-creates the help mark',
+    /<ContextHelp\s+v-if="!action\.enabled && \(action\.reason \|\| action\.reasonKey\)"\s+:key="action\.reason \|\| action\.reasonKey"[\s\S]*?:text="action\.reason \|\| t\(action\.reasonKey \?\? ''\)"\s+:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: actionLabel\(action\) \}\)"/,
+    'a reason that changes re-creates the help mark; an empty reason falls back to the key, like the condition does',
   );
   assert.match(actionMenu, /return action\.label \?\? t\(action\.labelKey\);/);
   assert.match(actionMenu, /\{\{ actionLabel\(action\) \}\}/);
