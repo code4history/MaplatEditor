@@ -792,6 +792,8 @@ const MALFORMED_LISTS = {
   'a number': 3,
   'no items': {},
   'items that are not an array': { items: { 0: item('a') } },
+  // 空の文字列は回せる値で、回しても中の検査に 1 度も当たらない（配列かどうかを先に見ていなければ、空の一覧として通る）
+  'items that are an empty string': { items: '' },
   'an item that is a string': { items: [item('ok'), 'a'] },
   'an item that is an array': { items: [[]] },
   'an item that is null': { items: [null] },
@@ -942,6 +944,38 @@ bothPlaces('a second pick while one is waiting is dropped, and no other source c
   await flush();
   assert.deepEqual(first.value, { kind: 'picked', value: shape.value });
   assert.equal(api.picking.value, false);
+});
+
+bothPlaces("a second pick while one is waiting does not read the source's functions again", async (place) => {
+  const d = deferred();
+  const seen = { reads: 0, calls: 0 };
+  const self = { list: () => Promise.resolve({ items: [] }) };
+  Object.defineProperty(self, 'pick', {
+    enumerable: true,
+    get() {
+      seen.reads += 1;
+      return () => {
+        seen.calls += 1;
+        return d.promise;
+      };
+    },
+  });
+  const { api, p } = opened(place, { impl: { sources: { shelf: self } } });
+  const readsBefore = seen.reads;
+  const first = track(api.pick('a'));
+  assert.equal(seen.reads - readsBefore, 1);
+  const second = track(api.pick('b'));
+  assert.equal(seen.reads - readsBefore, 1, 'the second pick stops before it reads the pick function');
+  assert.equal(seen.calls, 1);
+  // 同じ同期の区間で（表の知らせが出る前に）選び元を外してから選んでも、失敗の文は返さない
+  p.off();
+  const third = track(api.pick('c'));
+  assert.equal(seen.reads - readsBefore, 1);
+  await flush();
+  assert.deepEqual(second.value, DROPPED);
+  assert.deepEqual(third.value, DROPPED, 'a pick during another pick is dropped, not reported as a failure');
+  assert.deepEqual(first.value, GONE);
+  assert.equal(seen.calls, 1);
 });
 
 bothPlaces('pick calls the implementation that is registered at that moment', async (place, shape) => {
