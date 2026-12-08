@@ -30,8 +30,8 @@ import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
-import type { MapImageExternalSource } from '../electron';
 import { usePluginActions } from '../composables/usePluginActions';
+import { usePluginSources } from '../composables/usePluginSources';
 import {
     applyIiifCopy,
     applyIiifRecopy,
@@ -2096,7 +2096,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
         if (event.metaKey || event.ctrlKey || event.key === 'Tab') event.preventDefault();
         return;
     }
-    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
     if (key === 's') {
@@ -2122,7 +2122,7 @@ let removeMainProcessListener: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
     if (documentEditsBlocked.value) return;
-    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
     if (isEditableElement(document.activeElement)) return;
@@ -2206,16 +2206,16 @@ const hasAllowedDelivery = (md: any): boolean =>
 // IIIF のまま配る地図か（delivery を持つ）。この地図の画像・大きさ・タイルは IIIF の配信先（info.json）で
 // 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は i で出す）
 const iiifDeliveryMap = computed(() => typeof mapData.value?.delivery?.url === 'string');
-const readExternalSource = (): MapImageExternalSource | undefined => window.mapupload?.externalSource;
-const externalSource = shallowRef<MapImageExternalSource | undefined>();
-const hasExternalSource = computed(() => !!externalSource.value);
-const mapUploadBlocked = computed(() => iiifDeliveryMap.value && !hasExternalSource.value);
+// プラグインが登録の表に載せた、地図画像の選び元。表は合成部品の中からだけ読む（登録の出入りは表の知らせで届く）
+const mapImageSources = usePluginSources({ place: 'mapImage', mapUid: () => mapUid.value || newMapUid });
+// IIIF のまま配る地図の画像の差し替えは、選び元が 1 つ以上ある時だけ許す。この値は、ボタンの見え方のための物
+// （表の知らせまで古い）。関数の中で入口を判断する時は、直前に mapImageSources.open() で読み直す
+const mapUploadBlocked = computed(() => iiifDeliveryMap.value && mapImageSources.sources.value.length === 0);
 const mapImagePickerVisible = ref(false);
-const refreshExternalSource = () => {
-    const nextSource = readExternalSource();
-    if (externalSource.value !== nextSource) externalSource.value = nextSource;
-    if (!nextSource) mapImagePickerVisible.value = false;
-};
+// 選び元が 0 になったら、選ぶ画面ごと閉じる
+watch(() => mapImageSources.sources.value.length === 0, (none) => {
+    if (none) mapImagePickerVisible.value = false;
+});
 // プラグインが登録の表に載せた、この画面のヘッダーの操作（登録があるときだけ出る）。保存済みの地図
 // （uid がある）だけを聞く。登録の出入りは表の知らせで届くので、ここでは読み直さない
 const mapActions = usePluginActions({
@@ -2246,9 +2246,6 @@ const mapHeaderActions = computed(() => {
         return state.shown ? [{ ...action, state }] : [];
     });
 });
-const onExternalSourceOpportunity = () => {
-    refreshExternalSource();
-};
 const gcpsEditReady = computed(() =>
     !!(mapData.value.width && mapData.value.height && (mapData.value.url_ || hasAllowedDelivery(mapData.value)))
 );
@@ -3160,9 +3157,6 @@ let isUnmounted = false;
 let stopActiveTabWatch: (() => void) | undefined;
 
 onMounted(async () => {
-    refreshExternalSource();
-    window.addEventListener('focus', onExternalSourceOpportunity);
-    document.addEventListener('pointerover', onExternalSourceOpportunity);
     // 地図編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /mapedit?uid=<uid>。uid未指定は新規作成
     const uid = route.query.uid as string | undefined;
     const isNew = !uid || uid === 'new';
@@ -3411,8 +3405,6 @@ onBeforeUnmount(() => {
     stopActiveTabWatch = undefined;
     // 終端廃棄
     cancelPendingSnapshot();
-    window.removeEventListener('focus', onExternalSourceOpportunity);
-    document.removeEventListener('pointerover', onExternalSourceOpportunity);
     window.removeEventListener('keydown', onHistoryKeydown);
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
@@ -5247,47 +5239,60 @@ const runLocalUpload = async (): Promise<void> => {
 
 const applyExternalPick = async (id: string): Promise<void> => {
     if (isUnmounted || documentEditsBlocked.value) return;
-    const source = readExternalSource();
-    if (!source) return;
-    externalSource.value = source;
+    if (mapImageSources.picking.value || !mapImageSources.selected.value) return;
+    // 選んでいる間に、今の地図の uid が変わっていないかを、答えが届いた時に見る
+    const target = mapUid.value || newMapUid;
     modalShow('mapedit.image_uploading');
-    let mapWriteStarted = false;
+    const outcome = await mapImageSources.pick(id);
+    if (isUnmounted || documentEditsBlocked.value) {
+        mapImageSources.close();
+        modalHide();
+        return;
+    }
+    // 閉じた・開き直した後の答えは捨てる。何も書かず、何も出さない
+    if (outcome.kind === 'dropped') {
+        modalHide();
+        return;
+    }
+    // 呼んだ時の地図と違う地図になった。答えは別の地図のために作られた物なので、書かずに知らせる
+    if ((mapUid.value || newMapUid) !== target) {
+        mapImageSources.close();
+        modalHide();
+        notifyOperation({ type: 'error', message: t('plugin_source.pick_failed') });
+        return;
+    }
+    if (outcome.kind === 'gone') {
+        modalHide();
+        notifyOperation({ type: 'error', message: t('plugin_source.pick_withdrawn') });
+        return;
+    }
+    if (outcome.kind === 'failed') {
+        mapImageSources.close();
+        modalHide();
+        notifyOperation({ type: 'error', message: outcome.message });
+        return;
+    }
+    // 検査は合成部品が済ませた。ここから先は書き始めた後で、例外を利用者向けの失敗表示へ置き換えない。
+    mapImageSources.close();
+    modalFinish('mapedit.success_image_upload');
     try {
-        const result = await source.pick(id, mapUid.value || newMapUid);
-        if (isUnmounted || documentEditsBlocked.value) {
-            modalHide();
-            return;
+        const { delivery, width, height, warnings } = outcome.value;
+        if (warnings.length > 0) {
+            notifyOperation({ type: 'info', message: warnings[0], detail: warnings.slice(1).join('\n') });
         }
-        if ('err' in result) {
-            if (typeof result.err === 'string' && result.err.trim()) {
-                modalHide();
-                notifyOperation({ type: 'error', message: result.err });
-            } else {
-                modalFinish('mapedit.error_image_upload');
-            }
-            return;
-        }
-        const delivery = deliveryForSource(result);
-        if (!result.delivery || !delivery
-            || !Number.isFinite(result.width) || result.width <= 0
-            || !Number.isFinite(result.height) || result.height <= 0) {
-            modalFinish('mapedit.error_image_upload');
-            return;
-        }
-        // 検証後に書き始める。書き込み後の例外は利用者向けの失敗表示へ置き換えない。
-        modalFinish('mapedit.success_image_upload');
-        mapWriteStarted = true;
-        await applyMapImageResult(result);
+        await applyMapImageResult({ delivery, width, height });
     } catch (error) {
         console.error('[mapUpload] External image selection failed:', error);
-        if (!mapWriteStarted) modalFinish('mapedit.error_image_upload');
     }
 };
 
 const mapUpload = async () => {
     if (documentEditsBlocked.value) return;
-    refreshExternalSource();
-    // 配信先がある地図は、外部画像を選べるホストに限って差し替えを許す。
+    // 選んでいる最中に呼ばれたら何もしない（開き直しは、待っている選択を捨てる）
+    if (mapImageSources.picking.value) return;
+    // 入口は、表を同期に読み直した値で判断する（ボタンの見え方の値は、表の知らせまで古い）
+    mapImageSources.open();
+    // 配信先がある地図は、選び元がある時に限って差し替えを許す。
     if (mapUploadBlocked.value) return;
     // GCPが存在する場合は、選択画面を開く前に上書き確認する。
     if (gcpsEditReady.value) {
@@ -5299,11 +5304,36 @@ const mapUpload = async () => {
         });
         if (confirm.response === 1 || isUnmounted || documentEditsBlocked.value) return;
     }
-    if (externalSource.value) {
+    // 確かめの間に選択が始まっていたら、何もしない
+    if (mapImageSources.picking.value) return;
+    // 確かめの間に選び元が外れていないかを、もう一度、表を同期に読み直して見る
+    if (mapImageSources.open()) {
         mapImagePickerVisible.value = true;
         return;
     }
+    if (mapUploadBlocked.value) return;
     await runLocalUpload();
+};
+
+// 選ぶ画面の「パソコンから」。選ぶ画面は、この後すぐ閉じる
+const onPickLocal = (): void => {
+    if (mapImageSources.picking.value) return;
+    mapImageSources.open();
+    if (mapUploadBlocked.value) return;
+    void runLocalUpload();
+};
+
+// 選ぶ画面は、選んだ時は external の後に close を出す。選んだ時には合成部品を閉じず（選択が走っている）、
+// やめた時・手元を選んだ時にだけ閉じる
+const onMapImagePickerClose = (): void => {
+    mapImagePickerVisible.value = false;
+    if (!mapImageSources.picking.value) mapImageSources.close();
+};
+
+// 進み具合の画面の閉じるは、選んでいる間は、応答が無い印が立っている時だけ押せる。押されたら答えを捨てる
+const onProgressModalClose = (): void => {
+    if (mapImageSources.picking.value) mapImageSources.close();
+    modalHide();
 };
 
 /**
@@ -6052,12 +6082,13 @@ const goBack = async () => {
         <!-- ProgressModal: 旧実装の #staticModal 相当 -->
         <ProgressModal
             :visible="modalVisible"
-            :text="modalText"
+            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : modalText"
             :text-params="modalTextParams"
             :percent="modalPercent"
             :progress-text="modalProgressText"
-            :enable-close="modalEnableClose"
-            @close="modalHide"
+            :enable-close="modalEnableClose || mapImageSources.unresponsive.value"
+            :close-label="mapImageSources.unresponsive.value ? t('common.close') : undefined"
+            @close="onProgressModalClose"
         />
         <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->
         <ProgressModal
@@ -6071,12 +6102,12 @@ const goBack = async () => {
             @close="mapActions.closeUnresponsive()"
         />
         <MapImagePicker
-            v-if="mapImagePickerVisible && externalSource"
+            v-if="mapImagePickerVisible"
             :visible="mapImagePickerVisible"
-            :source="externalSource"
-            @local="runLocalUpload"
+            :sources="mapImageSources"
+            @local="onPickLocal"
             @external="applyExternalPick"
-            @close="mapImagePickerVisible = false"
+            @close="onMapImagePickerClose"
         />
         <!-- （#113）: 書き出す中身の選択。ビジー表示（z-index 1040）より前面の .modal（1055） -->
         <div v-if="mapExportOptionsVisible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"

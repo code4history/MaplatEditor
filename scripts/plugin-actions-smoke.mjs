@@ -2787,7 +2787,7 @@ function extract(source, startText, endText, label) {
 
 check('the map editing screen is wired to the header place', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
-  const setup = extract(mapEdit, 'const mapActions = usePluginActions({', 'const onExternalSourceOpportunity', 'mapActions');
+  const setup = extract(mapEdit, 'const mapActions = usePluginActions({', 'const gcpsEditReady', 'mapActions');
   assert.match(setup, /place: 'mapEdit\.header',\s*targetKind: 'map',/);
   assert.match(setup, /isClean: \(\) => !\(isDirty\.value \|\| saving\.value\),/, 'unsaved changes and a save in progress are not clean');
   assert.match(setup, /isSameTarget: \(uid\) => mapUid\.value === uid,/);

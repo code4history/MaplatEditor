@@ -38,8 +38,12 @@ const packageJson = JSON.parse(read('package.json'));
 assert.match(types, /export interface ExternalItemList \{\s*list\(opts: \{ q\?: string; cursor\?: string \}\): Promise<\{ items: MapImageExternalItem\[\]; next\?: string; truncated\?: boolean \}>;/);
 
 // --- 地図の編集の画面 ---
-assert.match(mapEdit, /const onExternalSourceOpportunity = \(\) => \{\s*refreshExternalSource\(\);\s*\};/, 'the port is re-read on focus/pointerover');
-assert.match(mapEdit, /onMounted\(async \(\) => \{\s*refreshExternalSource\(\);/);
+// 表は合成部品の中からだけ読む（画面は選び元の一覧の変わりを、表の知らせで受ける。focus・pointerover で読み直さない）
+assert.equal((mapEdit.match(/usePluginSources\(/g) ?? []).length, 1);
+assert.match(mapEdit, /const mapImageSources = usePluginSources\(\{ place: 'mapImage', mapUid: \(\) => mapUid\.value \|\| newMapUid \}\);/);
+assert.doesNotMatch(mapEdit, /getEditorPluginTable|getEditorPluginHostPort/);
+assert.doesNotMatch(mapEdit, /(?:add|remove)EventListener\('(?:focus|pointerover|pointerenter)'/, 'the screen no longer listens for focus or pointer movement to re-read a port');
+assert.doesNotMatch(mapEdit, /readExternalSource|refreshExternalSource|hasExternalSource|onExternalSourceOpportunity/);
 
 // --- 選ぶ画面（一覧の部品は共通） ---
 for (const [name, source] of [['MapImagePicker', mapImagePicker], ['AssetPicker', assetPicker], ['ExternalItemPickerDialog', pickerDialog]]) {
