@@ -253,7 +253,8 @@ async function waitForMercRasterReady(page: Page, mode: 'A' | 'B' | 'C'): Promis
       const rasterLayer = mercMap.getLayers().getArray().find((l: any) => l.get('name') === 'crsPreviewRaster');
       const renderer = rasterLayer.getRenderer();
       const tiles = renderer?.renderedTiles ?? [];
-      return tiles.length > 0 && tiles.every((tile: any) => [2, 3, 4].includes(tile.getState()));
+      const states = tiles.map((tile: any) => tile.getState());
+      return states.length > 0 && states.every((state: number) => [2, 3, 4].includes(state)) && states.includes(2);
       }),
       { timeout: 15_000, intervals: [100, 250, 500] },
     ).toBe(true);
@@ -359,15 +360,16 @@ async function sampleMercCanvasSignature(page: Page): Promise<{
 
 async function waitForStableMercCanvasSignature(page: Page): Promise<Awaited<ReturnType<typeof sampleMercCanvasSignature>>> {
   let previous = '';
-  let stableSamples = 0;
+  let stableSince = 0;
   let latest: Awaited<ReturnType<typeof sampleMercCanvasSignature>> | undefined;
   await expect.poll(async () => {
     latest = await sampleMercCanvasSignature(page);
     const current = JSON.stringify(latest);
-    stableSamples = current === previous ? stableSamples + 1 : 0;
+    const now = Date.now();
+    stableSince = current === previous ? stableSince || now : 0;
     previous = current;
-    return stableSamples >= 2;
-  }, { timeout: 8_000, intervals: [150, 250, 400] }).toBe(true);
+    return stableSince > 0 && now - stableSince >= 1_000;
+  }, { timeout: 15_000, intervals: [150, 250, 400] }).toBe(true);
   return latest!;
 }
 
@@ -666,8 +668,8 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       });
       expect(sameSourceOnOpacity).toBe(true);
       const sigA35 = await waitForStableMercCanvasSignature(page);
-      expect(sigA35.nonTransparentPixels).toBeGreaterThan(200);
-      expect(sigA35.vividRasterPixels).toBeGreaterThan(50);
+      expect(sigA35.alphaSum).toBeLessThan(sigA70.alphaSum);
+      expect(sigA35.rgbHash).not.toBe(sigA70.rgbHash);
 
       // 不透明度を 70 へ戻して Setup B プレビューへ切替（メッシュベクタ＋TIN ワープ済みラスター）
       await setRangeValue(page.getByTestId('crs-preview-opacity'), 70);
