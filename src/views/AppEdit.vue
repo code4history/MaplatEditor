@@ -2020,7 +2020,7 @@ function onPoisChange(next: unknown[]) {
               <input id="appExportOptionTiles" type="checkbox" class="form-check-input"
                      data-testid="app-export-option-tiles" v-model="appExportOptions.includeTiles" />
               <label class="form-check-label" for="appExportOptionTiles">{{ t("mapedit.export_option_tiles") }}</label>
-              <!-- 地図と同じ「タイルとは何か」の ? ヘルプ -->
+              <!-- 地図と同じ「タイルとは何か」の i ヘルプ -->
               <ContextHelp
                 :text="t('mapedit.export_option_tiles_help')"
                 :ariaLabel="t('mapedit.export_option_tiles_help')"

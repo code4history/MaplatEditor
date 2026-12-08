@@ -490,9 +490,11 @@ console.log("ok: (d) スプラッシュは拡張子のまま、og:image は SVG 
   const ui = await readSrc("public/preview/maplat_ui.umd.js");
   // 同梱の Maplat UI の minify の 2 つの形で探す。
   // UI 1.2 まで: querySelector(".splash_img").setAttribute("src", …)
-  // UI 1.3 から（Web Components）: 部品の表に splashImg: q(".splash .splash-img") を持ち、splashImg.src = … で入れる
+  // UI 1.3 から（Web Components）: 部品の表に splashImg: q(".splash .splash-img") を持ち、splashImg.src = … で入れる。
+  // 1.3.0-rc.2 から、load・error を待つために一度変数に受けてから入れる（const r = el.splashImg; … r.src = …）ので、両方の形を認める
   const legacyForm = /splash_img/.test(ui) && /\.splash_img"\)\.setAttribute\("src"/.test(ui);
-  const elementForm = /splashImg:[\w$]+\("\.splash \.splash-img"\)/.test(ui) && /\.splashImg\.src=/.test(ui)
+  const assignsSrc = /\.splashImg\.src=/.test(ui) || /([\w$]+)=[\w$]+\.splashImg[,;][\s\S]{0,1500}?[^\w$.]\1\.src=/.test(ui);
+  const elementForm = /splashImg:[\w$]+\("\.splash \.splash-img"\)/.test(ui) && assignsSrc
     && /<img class="splash-img"/.test(ui);
   assert.ok(legacyForm || elementForm, "Maplat UI がスプラッシュを <img> の src で表示していない（splash_img / splash-img が見つからない）");
   assert.doesNotMatch(ui, /splash_div[^;]{0,200}innerHTML/, "Maplat UI がスプラッシュを innerHTML で入れている");

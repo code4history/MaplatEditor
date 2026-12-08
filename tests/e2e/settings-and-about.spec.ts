@@ -3,7 +3,7 @@
 //
 // 検証する受け入れ条件:
 //   case 1  設定タブが「基本設定」「ベースマップ」の2個で「オリジナル地図設定」が無い
-//   case 3  JPEG解像度上限の説明がContextHelpの「？」ポップアップで出る
+//   case 3  JPEG解像度上限の説明がContextHelpの「i」ポップアップで出る
 //   case 5  開発実行（未パッケージ）では開発メニューが従来どおり出る
 //   case 7  Aboutのバージョン4値（electron/chrome/node/v8）が表示され赤字エラーにならない
 //   case 8  Aboutのバージョン表記がアプリの実バージョンと一致する
@@ -46,7 +46,7 @@ test.describe('設定画面・アプリケーションメニュー・About ウ�
     }
   });
 
-  test('JPEG 解像度上限 (MP) の説明が ContextHelp の「？」ポップアップで出る', async () => {
+  test('JPEG 解像度上限 (MP) の説明が ContextHelp の「i」ポップアップで出る', async () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fxa-ac3-'));
     const { app, page } = await launch(e2eRoot);
     try {

@@ -65,12 +65,26 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      # 用語集の関門 1・2 の比較元。PR は、検査する merge commit（refs/pull/N/merge）の base の側の親
+      # （HEAD^1）を使う。pull_request.base.sha は PR の作りによっては今の base の先頭とずれ、PR を開いた後に
+      # base へ入った変更までその PR の差分に数えて偽の赤を出すため。push は直前の commit
+      - name: Resolve glossary gate base
+        id: glossary-base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$PUSH_BEFORE" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run smokes
         id: run
         continue-on-error: true
         env:
-          # 用語集の関門 1・2 の比較元（PR は base、push は直前の commit）
-          EDITOR_GLOSSARY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EDITOR_GLOSSARY_BASE: ${{ steps.glossary-base.outputs.sha }}
         run: node scripts/ci/run-smokes.mjs --report smoke-report.json
 
       - name: Judge smokes
