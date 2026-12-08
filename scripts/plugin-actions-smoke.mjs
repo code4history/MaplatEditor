@@ -80,10 +80,32 @@ function check(title, fn, after) {
   cases.push({ title, fn, after });
 }
 
+/** 投げられた値の説明。値は外のコードの作り物のことがあるので、try の外では読まず、文字にもしない */
+function describeThrown(error) {
+  try {
+    return error instanceof Error ? String(error.stack) : 'a value that is not an Error was thrown';
+  } catch {
+    return 'a value that cannot be read was thrown';
+  }
+}
+
+/** 今走っている題。題が終わらないままプロセスが終わろうとしたら、その題の名前を出して落とす */
+let runningTitle = null;
+process.on('exit', () => {
+  if (runningTitle === null) return;
+  releaseErrors();
+  console.error(`NOT FINISHED: ${runningTitle}\nthe check was still waiting when the process ran out of work\n`);
+  process.exitCode = 1;
+});
+
+let failedChecks = 0;
+
+/** 足してある題を順に流す。落ちた題は、名前を先に出す。落ちた数は failedChecks に足す（ここでは終わらない） */
 async function runCases(label) {
   const failures = [];
   for (const { title, fn, after } of cases.splice(0)) {
     captureErrors();
+    runningTitle = title;
     try {
       await fn();
       await flush();
@@ -93,17 +115,17 @@ async function runCases(label) {
       failures.push({ title, error });
       unhandledRejections = 0;
     } finally {
+      runningTitle = null;
       releaseErrors();
     }
   }
   for (const { title, error } of failures) {
-    console.error(`FAILED: ${title}\n${error?.stack ?? error}\n`);
+    console.error(`FAILED: ${title}`);
+    console.error(`${describeThrown(error)}\n`);
   }
-  if (failures.length > 0) {
-    console.error(`plugin-actions smoke ${label}: ${failures.length} check(s) failed`);
-    process.exit(1);
-  }
-  console.log(`plugin-actions smoke ${label}: ok`);
+  failedChecks += failures.length;
+  if (failures.length > 0) console.error(`plugin-actions smoke ${label}: ${failures.length} check(s) failed`);
+  else console.log(`plugin-actions smoke ${label}: ok`);
 }
 
 // ---------------------------------------------------------------------------
@@ -934,6 +956,42 @@ scenario('the screen left during the confirmation: silent', async () => {
   assert.equal(await running, false);
   assert.equal(p.log.run.length, 0);
   assert.deepEqual(notices(), []);
+});
+
+scenario('the screen left during the confirmation: nothing is consulted, asked or told afterwards', async () => {
+  for (const variant of ['another target', 'unsaved changes', 're-registered with the same declaration']) {
+    noticeApi.clearOperationNotice();
+    const { table, p, ui, env, scope } = await setup();
+    const pending = deferred();
+    dialog.answer = pending.promise;
+    const running = ui.run(NAME, 'a');
+    await flush();
+    let next = null;
+    if (variant === 're-registered with the same declaration') {
+      p.off();
+      next = plugin(table);
+      await flush();
+    }
+    scope.stop();
+    const consulted = { same: 0, clean: 0 };
+    env.same = () => {
+      consulted.same += 1;
+      return variant !== 'another target';
+    };
+    env.clean = () => {
+      consulted.clean += 1;
+      return variant !== 'unsaved changes';
+    };
+    const asked = p.log.canRun.length + (next ? next.log.canRun.length : 0);
+    pending.resolve(0);
+    assert.equal(await running, false, variant);
+    await flush();
+    assert.deepEqual(notices(), [], `nothing is told after the screen left (${variant})`);
+    assert.deepEqual(consulted, { same: 0, clean: 0 }, `the screen is not consulted after it left (${variant})`);
+    assert.equal(p.log.canRun.length + (next ? next.log.canRun.length : 0), asked, `nothing is asked after the screen left (${variant})`);
+    assert.equal(p.log.run.length + (next ? next.log.run.length : 0), 0, variant);
+    assert.equal(ui.busy.value, false, variant);
+  }
 });
 
 // --- 読み直しと、画面を離れた後 ---
@@ -1884,6 +1942,32 @@ scenario('after the screen is gone the table is not listened to, and answers in 
   assert.equal(await ui.run(NAME, 'a'), false);
 });
 
+scenario('leaving the screen releases the table listener exactly once', async () => {
+  const table = makeTable();
+  let released = 0;
+  const port = {
+    ...table.port,
+    subscribe: (listener) => {
+      const release = table.port.subscribe(listener);
+      return () => {
+        released += 1;
+        release();
+      };
+    },
+  };
+  plugin(table, { actions: [quiet()] });
+  const { ui, scope } = mount(table, { port });
+  ui.setVisible(['a']);
+  await flush();
+  assert.deepEqual(ui.stateOf(NAME, 'a'), ENABLED);
+  assert.equal(released, 0, 'the listener stays while the screen is there');
+  scope.stop();
+  assert.equal(released, 1, 'the listener is released when the screen leaves');
+  scope.stop();
+  await flush();
+  assert.equal(released, 1);
+});
+
 scenario('a run that throws is cleaned up: no dialog, no timer, no progress handle', async () => {
   const { table, p, ui } = await setup({ actions: [quiet()], limits: SLOW });
   const timers = pendingTimers();
@@ -2400,6 +2484,54 @@ scenario('asking several actions in a row: nothing is written between the calls,
   }
 });
 
+scenario('an entry removed by an earlier canRun is skipped even if the table would still hand out its implementation', async () => {
+  for (const trigger of ['notice', 'requery', 'setVisible']) {
+    const table = makeTable();
+    // 外された key にも実装の組を渡す口（本物の表は渡さない）。こうすると、聞く直前の「まだ active か」だけが止める
+    const impls = new Map();
+    const remember = (p) => {
+      const entry = table.registry.list().find((item) => item.id === p.id && item.state === 'active');
+      impls.set(entry.key, p.impl);
+    };
+    const port = { ...table.port, implOf: (key) => table.port.implOf(key) ?? impls.get(key) ?? null };
+    const { ui } = mount(table, { port });
+    ui.setVisible(['a']);
+    const asked = [];
+    let remove = trigger === 'notice';
+    const victim = { current: null };
+    const first = plugin(table, {
+      actions: [quiet()],
+      canRun: () => {
+        asked.push('first');
+        if (remove) victim.current.off();
+        return { a: true, b: true };
+      },
+    });
+    victim.current = plugin(table, {
+      id: '@example/beta',
+      actions: [quiet()],
+      canRun: () => {
+        asked.push('second');
+        return { a: true, b: true };
+      },
+    });
+    remember(first);
+    remember(victim.current);
+    if (trigger !== 'notice') {
+      await flush();
+      assert.deepEqual(asked, ['first', 'second']);
+      asked.length = 0;
+      remove = true;
+      if (trigger === 'requery') ui.requery();
+      else ui.setVisible(['a', 'b']);
+    }
+    await flush();
+    await flush();
+    assert.deepEqual(asked, ['first'], `the removed entry must not be asked (${trigger})`);
+    assertMatchesTable(table, ui);
+  }
+});
+
 scenario('a registration made from inside canRun is asked with the next notice, and only it', async () => {
   const table = makeTable();
   const { ui } = mount(table);
@@ -2717,4 +2849,8 @@ check('package.json has the smoke and the e2e script', async () => {
 });
 
 await runCases('Part 3 (source shape)');
+if (failedChecks > 0) {
+  console.error(`plugin-actions smoke: ${failedChecks} check(s) failed`);
+  process.exit(1);
+}
 console.log('plugin-actions smoke: ok');
