@@ -329,6 +329,7 @@
     "smoke:map-upload-delivery": "node scripts/map-upload-delivery-smoke.mjs",
     "smoke:external-move": "node scripts/external-move-smoke.mjs",
     "smoke:plugin-registry": "node scripts/plugin-registry-smoke.mjs",
+    "smoke:plugin-actions": "node scripts/plugin-actions-smoke.mjs",
     "smoke:iiif-import": "node scripts/iiif-import-smoke.mjs",
     "smoke:iiif-thumbnail-safety": "node scripts/iiif-thumbnail-safety-smoke.mjs",
     "smoke:iiif-import-verdict": "node scripts/iiif-import-verdict-smoke.mjs",

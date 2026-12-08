@@ -33,7 +33,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * 各プロパティを読むのは 1 回だけ）。通すのは、素の組・配列・文字列・有限の数・真偽・null。
  * depthLeft は、この値が入れ物のときに使える残りの深さ。循環する値は深さ超えとして落ちる。
  */
-function copyJsonValue(value: unknown, depthLeft: number): unknown {
+export function copyJsonValue(value: unknown, depthLeft: number): unknown {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new NotJsonValue();
