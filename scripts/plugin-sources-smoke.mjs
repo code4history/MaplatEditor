@@ -91,5 +91,5 @@ for (const locale of locales) {
     assert.equal(typeof tr.external_source?.[key], 'string', `${locale} is missing external_source.${key}`);
   }
 }
-assert.equal(packageJson.scripts['smoke:external-move'], 'node scripts/external-move-smoke.mjs');
-console.log('external-move smoke: ok');
+assert.equal(packageJson.scripts['smoke:plugin-sources'], 'node scripts/plugin-sources-smoke.mjs');
+console.log('plugin-sources smoke: ok');

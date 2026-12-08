@@ -327,7 +327,7 @@
     "smoke:iiif-real-manifests": "node scripts/iiif-real-manifests-smoke.mjs",
     "smoke:map-image-picker": "node scripts/map-image-picker-smoke.mjs",
     "smoke:map-upload-delivery": "node scripts/map-upload-delivery-smoke.mjs",
-    "smoke:external-move": "node scripts/external-move-smoke.mjs",
+    "smoke:plugin-sources": "node scripts/plugin-sources-smoke.mjs",
     "smoke:plugin-registry": "node scripts/plugin-registry-smoke.mjs",
     "smoke:plugin-actions": "node scripts/plugin-actions-smoke.mjs",
     "test:e2e:plugin-actions": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-actions.spec.ts",
