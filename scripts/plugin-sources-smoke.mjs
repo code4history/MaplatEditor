@@ -2099,6 +2099,14 @@ check('the two source ports that screens used to read are gone, and the map imag
   assert.ok(scanned > 100, 'the scan must cover the sources');
 });
 
+check('package.json has the smoke and the e2e script', async () => {
+  assert.equal(packageJson.scripts['smoke:plugin-sources'], 'node scripts/plugin-sources-smoke.mjs');
+  assert.equal(packageJson.scripts['smoke:external-move'], undefined, 'the old name of this smoke is gone');
+  assert.equal(
+    packageJson.scripts['test:e2e:plugin-sources'],
+    'node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-sources.spec.ts',
+  );
+});
 await runCases('Part 3 (source shape)');
 
 if (failedChecks > 0) {

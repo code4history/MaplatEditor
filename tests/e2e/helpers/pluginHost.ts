@@ -27,11 +27,44 @@ export type ExampleRun =
   | { kind: 'wait' }
   | { kind: 'never' };
 
+/** 選び元の一覧の項目。省いた欄は、幅と高さが 100・公開できる・画像なし */
+export interface ExampleSourceItem {
+  id: string;
+  title: string;
+  /** プラグインが返す値そのまま（許されない値も渡せる） */
+  thumbnailUrl?: string | null;
+  width?: number;
+  height?: number;
+  publishable?: boolean;
+}
+
+/** list の答え。'fail' は拒否で終わる */
+export type ExampleListAnswer = { items: ExampleSourceItem[]; next?: string; truncated?: boolean } | 'fail';
+
+/** pick の答え（置き場ごとの値か、失敗の文） */
+export type ExamplePickAnswer = { uid: string } | { url: string } | { err: ExampleText };
+
+export interface ExampleSourceSpec {
+  id: string;
+  title: ExampleText;
+  /** 置き場の名前（"asset"・"iiifImport"） */
+  place: string;
+  /** list がすぐ返す項目（list が 'wait' のときは使わない） */
+  items?: ExampleSourceItem[];
+  /** 'wait' は settleExampleList で答えるまで待つ。'fail' は拒否で終わる。省けば items をすぐ返す */
+  list?: 'wait' | 'fail';
+  /** すぐ返す答え。'wait' は settleExamplePick で答えるまで待つ。省けば 'wait' */
+  pick?: ExamplePickAnswer | 'wait';
+}
+
 export interface ExamplePluginSpec {
   /** "@example/…" の形 */
   id: string;
   version?: string;
-  actions: ExampleActionSpec[];
+  /** 操作の宣言。選び元だけのプラグインでは省く */
+  actions?: ExampleActionSpec[];
+  /** 選び元の宣言と、その振る舞い */
+  sources?: ExampleSourceSpec[];
   /** uid ごとの canRun の答え。"*" は、ほかの全部の uid。無い uid は false */
   canRun?: Record<string, ExampleAvailability>;
   /** canRun を待たせる（settleExampleCanRun で答える） */
@@ -42,6 +75,8 @@ export interface ExamplePluginSpec {
 export interface ExamplePluginCalls {
   canRun: Array<{ action: string; targets: Array<{ kind: string; uid: string }> }>;
   run: Array<{ action: string; args: { invocationId: string; targets: Array<{ kind: string; uid: string }>; locale: string } }>;
+  list: Array<{ source: string; args: { q?: string; cursor?: string; locale?: string } }>;
+  pick: Array<{ source: string; id: string; context: { locale?: string } }>;
 }
 
 /**
@@ -64,15 +99,17 @@ function installInPage({ spec, replace }: { spec: ExamplePluginSpec; replace: bo
     answers: spec.canRun ?? {},
     holdCanRun: spec.holdCanRun === true,
     run: spec.run ?? { kind: 'ok' },
-    calls: { canRun: [], run: [] },
+    calls: { canRun: [], run: [], list: [], pick: [] },
     pendingCanRun: [],
     pendingRuns: [],
+    pendingLists: [],
+    pendingPicks: [],
     lastInvocationId: '',
   };
   const answerFor = (targets: Array<{ uid: string }>, answers: Record<string, unknown>) =>
     Object.fromEntries(targets.map((target) => [target.uid, answers[target.uid] ?? answers['*'] ?? false]));
-  const impl: { actions: Record<string, unknown> } = { actions: {} };
-  for (const action of spec.actions) {
+  const impl: { actions: Record<string, unknown>; sources: Record<string, unknown> } = { actions: {}, sources: {} };
+  for (const action of spec.actions ?? []) {
     impl.actions[action.id] = {
       canRun(targets: Array<{ kind: string; uid: string }>) {
         handle.calls.canRun.push({ action: action.id, targets: targets.map((target) => ({ ...target })) });
@@ -97,6 +134,41 @@ function installInPage({ spec, replace }: { spec: ExamplePluginSpec; replace: bo
       },
     };
   }
+  // 選び元: list は { items, next?, truncated? } を、pick は置き場ごとの値か { err } を返す
+  const listAnswer = (answer: any) => {
+    if (answer === 'fail') return Promise.reject(new Error('the example source failed to list'));
+    const items = (answer.items as Array<Record<string, unknown>>).map((entry) => ({
+      thumbnailUrl: null,
+      width: 100,
+      height: 100,
+      publishable: true,
+      ...entry,
+    }));
+    return Promise.resolve({ ...answer, items });
+  };
+  for (const source of spec.sources ?? []) {
+    impl.sources[source.id] = {
+      list(args: { q?: string; cursor?: string; locale?: string }) {
+        handle.calls.list.push({ source: source.id, args: { ...args } });
+        if (source.list === 'fail') return listAnswer('fail');
+        if (source.list !== 'wait') return listAnswer({ items: source.items ?? [] });
+        return new Promise((resolve) => {
+          handle.pendingLists.push({ source: source.id, settle: (answer: unknown) => resolve(listAnswer(answer)) });
+        });
+      },
+      pick(pickedId: string, context: { locale?: string }) {
+        handle.calls.pick.push({ source: source.id, id: pickedId, context: { ...context } });
+        const behaviour = source.pick ?? 'wait';
+        if (behaviour !== 'wait') return Promise.resolve(behaviour);
+        return new Promise((resolve) => {
+          handle.pendingPicks.push({ source: source.id, settle: resolve });
+        });
+      },
+    };
+  }
+  const editor: { actions?: unknown; sources?: unknown } = {};
+  if (spec.actions) editor.actions = spec.actions;
+  if (spec.sources) editor.sources = spec.sources.map(({ id, title, place }) => ({ id, title, place }));
   const manifest = {
     manifestVersion: 1,
     id: spec.id,
@@ -105,9 +177,13 @@ function installInPage({ spec, replace }: { spec: ExamplePluginSpec; replace: bo
     kind: 'editor',
     license: 'LicenseRef-Example-Internal',
     requires: { host: { 'maplat-editor': '>=1.3' } },
-    contributes: { editor: { actions: spec.actions } },
+    contributes: { editor },
   };
-  const off = registry.register(manifest, impl);
+  // 実装の組には、宣言した側だけを入れる
+  const off = registry.register(manifest, {
+    ...(spec.actions ? { actions: impl.actions } : {}),
+    ...(spec.sources ? { sources: impl.sources } : {}),
+  });
   handle.off = () => {
     handle.registered = false;
     off();
@@ -132,11 +208,11 @@ export async function unregisterExamplePlugin(page: Page, id: string): Promise<v
   }, id);
 }
 
-/** canRun・run が受けた引数の記録（今の登録の分） */
+/** canRun・run・list・pick が受けた引数の記録（今の登録の分） */
 export async function examplePluginCalls(page: Page, id: string): Promise<ExamplePluginCalls> {
   return page.evaluate((pluginId) => {
     const calls = (window as any).__examplePluginHost?.[pluginId]?.calls;
-    return JSON.parse(JSON.stringify(calls ?? { canRun: [], run: [] }));
+    return JSON.parse(JSON.stringify(calls ?? { canRun: [], run: [], list: [], pick: [] }));
   }, id);
 }
 
@@ -184,4 +260,36 @@ export async function reportExampleProgress(
     const handle = (window as any).__examplePluginHost[pluginId];
     (window as any).maplatEditor.plugins.host.reportProgress(handle.lastInvocationId, value);
   }, { pluginId: id, value: progress });
+}
+
+/**
+ * 待たせている list に答える。index を渡せば、その選び元の待ちのうち index 番目（0 始まり。古い順）だけに、
+ * 省けば全部に答える。答えた数を返す
+ */
+export async function settleExampleList(
+  page: Page,
+  id: string,
+  sourceId: string,
+  answer: ExampleListAnswer,
+  index?: number,
+): Promise<number> {
+  return page.evaluate(({ pluginId, source, value, at }) => {
+    const handle = (window as any).__examplePluginHost[pluginId];
+    const waiting = handle.pendingLists.filter((entry: any) => entry.source === source);
+    const chosen = at === null ? waiting : waiting.slice(at, at + 1);
+    handle.pendingLists = handle.pendingLists.filter((entry: any) => !chosen.includes(entry));
+    for (const entry of chosen) entry.settle(value);
+    return chosen.length;
+  }, { pluginId: id, source: sourceId, value: answer, at: index ?? null });
+}
+
+/** 待たせている pick に答える。答えた数を返す */
+export async function settleExamplePick(page: Page, id: string, sourceId: string, answer: ExamplePickAnswer): Promise<number> {
+  return page.evaluate(({ pluginId, source, value }) => {
+    const handle = (window as any).__examplePluginHost[pluginId];
+    const chosen = handle.pendingPicks.filter((entry: any) => entry.source === source);
+    handle.pendingPicks = handle.pendingPicks.filter((entry: any) => !chosen.includes(entry));
+    for (const entry of chosen) entry.settle(value);
+    return chosen.length;
+  }, { pluginId: id, source: sourceId, value: answer });
 }
