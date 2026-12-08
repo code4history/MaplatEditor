@@ -498,35 +498,8 @@ export interface IiifImportAPI {
     recopy(args: { manifestUrl: string }): Promise<IiifImportInspectResult>;
 }
 
-export interface MapImageExternalItem {
-    id: string;
-    title: string;
-    thumbnailUrl: string | null;
-    width: number;
-    height: number;
-    publishable: boolean;
-}
-
-export interface MapImageDeliveryResult {
-    delivery: { type: 'iiifImage'; url: string };
-    width: number;
-    height: number;
-    warnings?: string[];
-}
-
-/** 外の置き場の一覧を引く口（地図画像・アセット・IIIF の取り込みで共通）。 */
-export interface ExternalItemList {
-    list(opts: { q?: string; cursor?: string }): Promise<{ items: MapImageExternalItem[]; next?: string; truncated?: boolean }>;
-}
-
-export interface MapImageExternalSource extends ExternalItemList {
-    label: string;
-    pick(id: string, mapUid: string): Promise<MapImageDeliveryResult | { err: string }>;
-}
-
 export interface MapUploadAPI {
     showMapSelectDialog(label: string, mapUid: string, confirmed?: boolean): Promise<any>;
-    externalSource?: MapImageExternalSource;
 }
 
 declare global {

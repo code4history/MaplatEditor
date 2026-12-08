@@ -2936,8 +2936,8 @@ check('the old ports are gone', async () => {
   }
   assert.ok(scanned > 100, 'the scan must cover the sources');
   const types = read('src/electron.d.ts');
-  // 選ぶ側の口は、地図画像の 1 つがまだある
-  assert.equal((types.match(/externalSource\?: /g) ?? []).length, 1);
+  // 選ぶ側の口は、もう 1 つも無い（選び元は、登録の表からだけ来る）
+  assert.equal((types.match(/externalSource\?: /g) ?? []).length, 0);
 });
 
 check('package.json has the smoke and the e2e script', async () => {

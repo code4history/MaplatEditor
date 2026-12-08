@@ -34,8 +34,9 @@ const browser = read('src/components/ExternalItemBrowser.vue');
 const mapImagePicker = read('src/components/MapImagePicker.vue');
 const packageJson = JSON.parse(read('package.json'));
 
-// --- 型: 地図画像の選び元は、まだ今の口のまま（一覧を引く口の型が残っている） ---
-assert.match(types, /export interface ExternalItemList \{\s*list\(opts: \{ q\?: string; cursor\?: string \}\): Promise<\{ items: MapImageExternalItem\[\]; next\?: string; truncated\?: boolean \}>;/);
+// --- 型: 選び元を差し出す口と、その型は、もう 1 つも無い ---
+assert.doesNotMatch(types, /ExternalItemList|MapImageExternalSource|MapImageExternalItem|MapImageDeliveryResult/, 'the types of the old map image port are gone');
+assert.equal((types.match(/externalSource\?: /g) ?? []).length, 0, 'no screen reads a source port from the host any more');
 
 // --- 地図の編集の画面 ---
 // 表は合成部品の中からだけ読む（画面は選び元の一覧の変わりを、表の知らせで受ける。focus・pointerover で読み直さない）
@@ -2865,13 +2866,13 @@ check('plugin functions are reached through the wrapper only, and thumbnails are
 });
 
 // --- 消した口 ---
-check('the two source ports that screens used to read are gone, and the map image port is still there', async () => {
+check('every source port that screens used to read is gone from the types and from the sources', async () => {
   for (const api of ['ImageAssetsAPI', 'IiifImportAPI']) {
     assert.doesNotMatch(extract(types, `export interface ${api}`, '\n}', api), /externalSource/, `${api} no longer offers a source port`);
   }
-  assert.equal((types.match(/externalSource\?: /g) ?? []).length, 1, 'one optional source port is left');
-  assert.match(extract(types, 'export interface MapUploadAPI', '\n}', 'MapUploadAPI'), /externalSource\?: MapImageExternalSource;/);
-  const needles = /ImageAssetExternalSource|IiifImportExternalSource|imageAssets\?\.externalSource|iiifImport\?\.externalSource|external_source/;
+  assert.equal((types.match(/externalSource\?: /g) ?? []).length, 0, 'no optional source port is left');
+  assert.doesNotMatch(extract(types, 'export interface MapUploadAPI', '\n}', 'MapUploadAPI'), /externalSource/, 'MapUploadAPI no longer offers a source port');
+  const needles = /ImageAssetExternalSource|IiifImportExternalSource|imageAssets\?\.externalSource|iiifImport\?\.externalSource|mapupload\?\.externalSource|external_source|MapImageExternalSource|MapImageExternalItem|MapImageDeliveryResult|ExternalItemList/;
   const walk = (dir) =>
     fs.existsSync(path.join(root, dir))
       ? fs

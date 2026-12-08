@@ -72,10 +72,8 @@ assert.match(picker, /<button type="button" class="btn btn-primary" @click="pick
 assert.match(picker, /event\.isComposing \|\| event\.keyCode === 229/);
 assert.match(picker, /event\.key === "Escape" && props\.visible/);
 assert.match(picker, /emit\("close"\)/);
-assert.match(types, /export interface MapImageExternalSource/);
-assert.match(types, /export interface MapImageExternalItem/);
-assert.match(types, /export interface MapImageDeliveryResult/);
-assert.match(types, /externalSource\?: MapImageExternalSource/);
+assert.doesNotMatch(types, /MapImageExternalSource|MapImageExternalItem|MapImageDeliveryResult|ExternalItemList/, 'the types of the old port are gone');
+assert.doesNotMatch(types, /externalSource\?: /);
 assert.equal(packageJson.scripts['smoke:map-image-picker'], 'node scripts/map-image-picker-smoke.mjs');
 
 const localesRoot = path.join(root, 'public/locales');
