@@ -75,7 +75,7 @@ const props = defineProps<{
   // マージ結果ではない。null = マスタ欠落（で欠落表示になる）
   masterData?: Record<string, any> | null;
   // #85: アプリのオフライン表示（キャッシュ）が働くか。判定は親（AppEdit の cacheUsable）の 1 か所だけ。
-  // 偽のとき「オフライン表示から外す」は不活性にし、理由を ? で出す（値は消さない）
+  // 偽のとき「オフライン表示から外す」は不活性にし、理由を i で出す（値は消さない）
   cacheEnabled?: boolean;
 }>();
 const emit = defineEmits<{
@@ -200,7 +200,7 @@ const showNoCache = computed(() =>
   (!masterMissing.value && baseMapProviderKindOf(master.value) === null),
 );
 // IIIF のまま配る地図は、Viewer がもともとオフライン表示（キャッシュ）の対象にしない（MaplatCore は
-// delivery が iiifImage の地図を Weiwudi へ登録しない）。外す意味が無いので押せなくし、理由を ? に出す。
+// delivery が iiifImage の地図を Weiwudi へ登録しない）。外す意味が無いので押せなくし、理由を i に出す。
 // 保存済みの値は消さない（アプリのキャッシュが働かないときと同じ扱い）
 const iiifDeliveryMap = computed(() => props.source.sourceType === "maplat" && master.value.iiifDelivery === true);
 
@@ -564,7 +564,7 @@ function copyCoverageToEnvelope() {
 
     <!-- #85: オフライン表示から外す（Maplat の地図とベースマップで同じ 1 つの欄）。
          アプリ所有の値なので testid は override- 接頭辞にしない（操作子と定数の照合の集合に入れない）。
-         アプリのキャッシュが働かないときは不活性にする。? は説明の 1 つだけで、使える条件は説明の文の末尾に書く
+         アプリのキャッシュが働かないときは不活性にする。i は説明の 1 つだけで、使える条件は説明の文の末尾に書く
          （同じ画面の「オフライン表示（キャッシュ）」の欄と同じ形。赤字にしない） -->
     <div v-if="showNoCache" class="row g-2 mt-1">
       <div class="col-12">
@@ -578,7 +578,7 @@ function copyCoverageToEnvelope() {
             @change="setNoCache(($event.target as HTMLInputElement).checked)"
           >
           {{ t("appedit.source_no_cache") }}
-          <!-- ? は 1 つだけ。IIIF のまま配る地図では、使えない理由の文に替える -->
+          <!-- i は 1 つだけ。IIIF のまま配る地図では、使えない理由の文に替える -->
           <ContextHelp
             v-if="iiifDeliveryMap"
             data-testid="app-source-no-cache-iiif-reason"

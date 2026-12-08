@@ -23,6 +23,8 @@
         @create="createAsset"
         @delete="requestDeleteAsset"
         @duplicate="duplicateAsset"
+        :move-action="moveAction"
+        @move="moveAsset"
       />
     </div>
     <div class="asset-master-detail__detail flex-grow-1 min-w-0">
@@ -58,6 +60,14 @@
       </div>
     </div>
 
+    <!-- 外の置き場へ移す間の進み具合（ホストが口を差し出したときだけ）。終わるまで閉じられず、済んだら閉じる -->
+    <ProgressModal
+      :visible="assetMove.moving.value"
+      text="move_external.progress"
+      :percent="100"
+      :progress-text="assetMove.progressMessage.value"
+      :enable-close="false"
+    />
     <!-- 共通削除確認 dialog（参照情報つき） -->
     <DeleteConfirmDialog
       :visible="deletion.dialog.visible" :title="deletion.dialog.title"
@@ -77,6 +87,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeleteConfirmDialog from "../components/resource-list/DeleteConfirmDialog.vue";
+import ProgressModal from "../components/ProgressModal.vue";
+import { useExternalMove } from "../composables/useExternalMove";
 import DiagnosticFeedback from "../components/editor-ui/DiagnosticFeedback.vue";
 import ResourceEmptyState from "../components/resource-list/ResourceEmptyState.vue";
 import { useTranslation } from "i18next-vue";
@@ -182,6 +194,38 @@ function onLoaded(rows: ImageAssetRow[]): void {
   items.value = rows;
   listReady.value = true;
   void resolveSelected();
+  // 表示中の行の uid をまとめて 1 回だけ聞く（行ごとに呼ばない）
+  void queryAssetMove();
+}
+
+// ホストが差し出したときだけある「外の置き場へ移す」口。口はホストが後から入れ替えることがあるので、
+// mount・focus・ポインタが乗ったときに読み直し、入れ替わったら表示中の行をまとめて聞き直す
+const assetMove = useExternalMove(() => window.imageAssets?.moveTarget);
+let isUnmounted = false;
+function queryAssetMove(): Promise<void> {
+  return assetMove.query(items.value.map((row) => row.uid));
+}
+function refreshMoveTarget(): void {
+  if (assetMove.refresh()) void queryAssetMove();
+}
+const moveAction = computed(() => {
+  const target = assetMove.target.value;
+  return target ? { label: target.label, movable: assetMove.movable.value, busy: assetMove.busy.value } : null;
+});
+async function moveAsset(row: ImageAssetRow): Promise<void> {
+  // 保存していない変更（下書き）がある行は移さない（操作は押せない形で出ている）
+  if (assetMove.busy.value || effectiveDraftUids.value.has(row.uid)) return;
+  await assetMove.run(
+    row.uid,
+    async () => {
+      // 移している間に画面を離れたら、離れた先で読み直さない
+      if (isUnmounted) return;
+      await masterList.value?.reload();
+      await refreshDraftsNow();
+    },
+    // 確かめの間に下書きができた（右の編集の画面で編集した）ときは移さない
+    () => (effectiveDraftUids.value.has(row.uid) ? t("move_external.save_first") : true),
+  );
 }
 
 async function updateQuery(value: string): Promise<void> {
@@ -262,6 +306,9 @@ async function duplicateAsset(row: ImageAssetRow): Promise<void> {
 // 一覧は画面を移るたびに先頭から表示する。離れる前のスクロール位置は復元しない
 // （戻るボタンで戻る先は地図・アプリ・POI の一覧だけで、この一覧へは戻らない）
 onMounted(async () => {
+  assetMove.refresh();
+  window.addEventListener("focus", refreshMoveTarget);
+  document.addEventListener("pointerover", refreshMoveTarget);
   await Promise.all([masterList.value?.reload(), refreshDrafts()]);
 });
 
@@ -270,6 +317,9 @@ watch([selectedUid, isNew], () => { void resolveSelected(); });
 // 未記録の q を確定させる（選択の直前に打った検索語を取りこぼさない）
 watch(selectedUid, () => { flushRecent(); });
 onBeforeUnmount(() => {
+  isUnmounted = true;
+  window.removeEventListener("focus", refreshMoveTarget);
+  document.removeEventListener("pointerover", refreshMoveTarget);
   flushRecent();
   if (draftRefreshTimer) clearTimeout(draftRefreshTimer);
 });
