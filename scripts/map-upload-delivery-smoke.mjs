@@ -23,8 +23,8 @@ const mapUpload = extract(view, 'const mapUpload = async', '/**\n * 旧実装: v
 const pickExternal = extract(picker, 'function pickExternal(id: string): void {', '\n}\n\nwatch(', 'pickExternal');
 const pickLocal = extract(picker, 'function pickLocal(): void {', '\n}\n\nfunction pickExternal', 'pickLocal');
 const pickerVisibilityWatch = extract(picker, 'watch(\n  () => props.visible', 'function onKeyDown', 'picker visibility watch');
-const deliveryBranch = applyMapImageResult.indexOf('mapData.value.delivery = result.delivery');
-const localBranch = applyMapImageResult.indexOf('mapData.value.url_ = result.url');
+const deliveryBranch = applyMapImageResult.indexOf('mapData.value.delivery = arg.delivery');
+const localBranch = applyMapImageResult.indexOf('mapData.value.url_ = arg.url');
 const deliveryBranchEnd = applyMapImageResult.indexOf('} else {', deliveryBranch);
 const deliveryBranchSource = applyMapImageResult.slice(deliveryBranch, deliveryBranchEnd);
 const localBranchSource = applyMapImageResult.slice(localBranch);
@@ -41,7 +41,7 @@ assert.match(mapUpload, /if \(externalSource\.value\)\s*\{\s*mapImagePickerVisib
 assert.match(mapUpload, /await runLocalUpload\(\)/);
 
 assert.ok(deliveryBranch >= 0, 'delivery result branch must exist');
-for (const statement of [/^\s+mapData\.value\.width = result\.width;\s*$/m, /^\s+mapData\.value\.height = result\.height;\s*$/m, /^\s+delete mapData\.value\.url_;\s*$/m, /^\s+delete mapData\.value\.imageExtension;\s*$/m]) {
+for (const statement of [/^\s+mapData\.value\.width = arg\.width;\s*$/m, /^\s+mapData\.value\.height = arg\.height;\s*$/m, /^\s+delete mapData\.value\.url_;\s*$/m, /^\s+delete mapData\.value\.imageExtension;\s*$/m]) {
   assert.match(deliveryBranchSource, statement, `${statement} should occur in the delivery branch`);
 }
 assert.ok(localBranch > deliveryBranch, 'url result branch must follow delivery branch');
@@ -62,8 +62,8 @@ assert.doesNotMatch(applyMapImageResult, /warnings\.join/);
 assert.doesNotMatch(applyExternalPick, /mapData\.value\.iiif\s*=/);
 // url の枝も幅と高さを書く（枝は delivery の枝の後の else から始まる）
 const urlElseBranchSource = applyMapImageResult.slice(deliveryBranchEnd, applyMapImageResult.indexOf('commitHistorySnapshot()'));
-assert.match(urlElseBranchSource, /^\s+mapData\.value\.width = result\.width;\s*$/m);
-assert.match(urlElseBranchSource, /^\s+mapData\.value\.height = result\.height;\s*$/m);
+assert.match(urlElseBranchSource, /^\s+mapData\.value\.width = arg\.width;\s*$/m);
+assert.match(urlElseBranchSource, /^\s+mapData\.value\.height = arg\.height;\s*$/m);
 // 外部の画像源の呼び出しと、err のときは地図を書かずに抜けること（Review Focus 1）
 assert.match(applyExternalPick, /source\.pick\(id, mapUid\.value \|\| newMapUid\)/);
 assert.match(externalErrBranch, /modalHide\(\);\s*notifyOperation\(\{ type: 'error', message: result\.err \}\)/);
