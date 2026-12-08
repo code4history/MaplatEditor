@@ -2710,6 +2710,10 @@ check('the old ports are gone', async () => {
 check('package.json has the smoke and the e2e script', async () => {
   const scripts = JSON.parse(read('package.json')).scripts;
   assert.equal(scripts['smoke:plugin-actions'], 'node scripts/plugin-actions-smoke.mjs');
+  assert.equal(
+    scripts['test:e2e:plugin-actions'],
+    'node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-actions.spec.ts',
+  );
 });
 
 await runCases('Part 3 (source shape)');
