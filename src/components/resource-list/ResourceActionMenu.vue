@@ -25,6 +25,7 @@
       <li v-for="action in actions" :key="action.key" role="none" class="d-flex align-items-center">
         <!-- 押せない項目は赤字にせず、理由を項目の右の i に出す（docs/ui-grammar.md §2.1・§8 U4）。
              title はキーボード・タッチで出ないので使わない -->
+        <!-- 理由の部品は mount の時の文を持ち続けるので、理由が変わったら作り直す（:key） -->
         <button data-testid="resource-menu-action"
           type="button"
           role="menuitem"
@@ -37,11 +38,12 @@
           {{ actionLabel(action) }}
         </button>
         <ContextHelp
-          v-if="!action.enabled && action.reasonKey"
+          v-if="!action.enabled && (action.reason || action.reasonKey)"
+          :key="action.reason ?? action.reasonKey"
           class="me-2"
           placement="right"
           data-testid="resource-menu-action-reason"
-          :text="t(action.reasonKey)"
+          :text="action.reason ?? t(action.reasonKey ?? '')"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: actionLabel(action) })"
         />
       </li>

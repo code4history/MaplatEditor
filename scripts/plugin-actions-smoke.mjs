@@ -2,7 +2,9 @@
 // Part 1: プラグインの実装の関数を呼ぶ包み（src/plugins/callPlugin.ts）を vite で束ね、node で動かす。
 // Part 2: 合成部品（src/composables/usePluginActions.ts）を、試験ごとに作った登録の表につないで動かす。
 //         プラグインは契約どおり registry.register(manifest, impl) で登録する。
+// Part 3: 画面と部品のソースの形を、文字列の照合で固定する。
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,6 +13,7 @@ import { makeSmokeScratch } from './smoke-scratch.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (file) => JSON.stringify(path.join(root, 'src', file));
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 // ---------------------------------------------------------------------------
 // 道具
@@ -2480,4 +2483,45 @@ scenario('a screen callback that throws rejects run, and the lock is released', 
 });
 
 await runCases('Part 2 (usePluginActions behaviour)');
+
+// ---------------------------------------------------------------------------
+// Part 3: ソースの形
+// ---------------------------------------------------------------------------
+
+check('the progress dialog: an optional text row, and a close label that defaults to OK', async () => {
+  const modal = read('src/components/ProgressModal.vue');
+  assert.match(
+    modal,
+    /<div v-if="message" class="row mb-2">\s*<div class="col-12" data-testid="operation-progress-message">\{\{ message \}\}<\/div>\s*<\/div>/,
+    'the text row is rendered only when a text is given, as text',
+  );
+  assert.match(modal, /:disabled="!enableClose"\s*@click="\$emit\('close'\)"\s*>\{\{ closeLabel \}\}<\/button>/);
+  assert.match(modal, /message\?: string;/);
+  assert.match(modal, /closeLabel\?: string;/);
+  assert.match(modal, /message: '',\s*closeLabel: 'OK',/);
+  assert.doesNotMatch(modal, /v-html|innerHTML/);
+});
+
+check('the row menu: the reason is a help mark, a translated reason comes first, and nothing is painted red', async () => {
+  const actionMenu = read('src/components/resource-list/ResourceActionMenu.vue');
+  const types = read('src/components/resource-list/resourceListTypes.ts');
+  // 押せない項目: 赤字にせず、理由は項目の右の i に出す（title は使わない）
+  assert.match(actionMenu, /:class="\{ 'text-danger': action\.destructive && action\.enabled, disabled: !action\.enabled \}"/);
+  assert.doesNotMatch(actionMenu, /:title=/, 'the reason must not be a title');
+  assert.match(
+    actionMenu,
+    /<ContextHelp\s+v-if="!action\.enabled && \(action\.reason \|\| action\.reasonKey\)"\s+:key="action\.reason \?\? action\.reasonKey"[\s\S]*?:text="action\.reason \?\? t\(action\.reasonKey \?\? ''\)"\s+:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: actionLabel\(action\) \}\)"/,
+    'a reason that changes re-creates the help mark',
+  );
+  assert.match(actionMenu, /return action\.label \?\? t\(action\.labelKey\);/);
+  assert.match(actionMenu, /\{\{ actionLabel\(action\) \}\}/);
+  assert.doesNotMatch(actionMenu, /v-html|innerHTML/);
+  assert.match(types, /key: [^;\n]*\| `plugin:\$\{string\}`;/);
+  assert.match(types, /reason\?: string;/);
+  // 理由の部品は、文を HTML として解釈しない
+  assert.doesNotMatch(read('src/components/editor-ui/ContextHelp.vue'), /html:/);
+  assert.match(read('src/components/resource-list/ResourceMasterRow.vue'), /extraActions: \(\) => \[\]/, 'rows have no extra action by default');
+});
+
+await runCases('Part 3 (source shape)');
 console.log('plugin-actions smoke: ok');

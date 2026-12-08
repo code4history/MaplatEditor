@@ -27,8 +27,6 @@ const composable = read('src/composables/usePluginActions.ts');
 const mapEdit = read('src/views/MapEdit.vue');
 const assetList = read('src/views/AssetList.vue');
 const assetMasterList = read('src/components/assets/AssetMasterList.vue');
-const masterRow = read('src/components/resource-list/ResourceMasterRow.vue');
-const actionMenu = read('src/components/resource-list/ResourceActionMenu.vue');
 const assetPicker = read('src/components/AssetPicker.vue');
 const iiifDialog = read('src/components/mapedit/IiifImportDialog.vue');
 const pickerDialog = read('src/components/ExternalItemPickerDialog.vue');
@@ -100,14 +98,7 @@ assert.match(assetList, /<ProgressModal\s+:visible="assetMove\.moving\.value"/);
 const moveActionsOf = extract(assetMasterList, 'function moveActionsOf', '\n}\n', 'moveActionsOf');
 assert.match(moveActionsOf, /if \(!move \|\| move\.busy \|\| move\.movable\[asset\.uid\] !== true\) return \[\];/);
 assert.match(moveActionsOf, /destructive: false,\s*enabled: !hasDraft,\s*reasonKey: hasDraft \? "move_external\.save_first" : undefined,/, 'moving is not painted as destructive; a draft row shows the reason');
-// 押せない項目: 赤字にせず、理由は項目の右の ContextHelp（title は使わない。ui-grammar §2.1・§8 U4）
-assert.match(actionMenu, /:class="\{ 'text-danger': action\.destructive && action\.enabled, disabled: !action\.enabled \}"/);
-assert.doesNotMatch(actionMenu, /:title=/, 'the reason must not be a title');
-assert.match(actionMenu, /<ContextHelp\s+v-if="!action\.enabled && action\.reasonKey"[\s\S]*?:text="t\(action\.reasonKey\)"\s+:ariaLabel="t\('editor_ui\.unavailable_reason', \{ name: actionLabel\(action\) \}\)"/);
 assert.match(assetMasterList, /if \(key === "move-external"\) emit\("move", asset\);/);
-assert.match(masterRow, /extraActions: \(\) => \[\]/, 'rows have no extra action by default');
-assert.match(actionMenu, /return action\.label \?\? t\(action\.labelKey\);/);
-assert.match(actionMenu, /\{\{ actionLabel\(action\) \}\}/);
 
 // --- 選ぶ画面（一覧の部品は共通） ---
 for (const [name, source] of [['MapImagePicker', mapImagePicker], ['AssetPicker', assetPicker], ['ExternalItemPickerDialog', pickerDialog]]) {
