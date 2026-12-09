@@ -1,5 +1,5 @@
 // Windows 配布物の全 PE 署名 — electron-builder のファイルごとの署名フック
-// （Azure Artifact Signing の署名専用ジョブへ渡す収集〔collect〕と、退路の SSL.com eSigner / CodeSignTool）
+// （Azure Artifact Signing の署名専用ジョブへ渡す収集〔collect〕）
 //
 // なぜ（2026-10-03・SAC 起動拒否）:
 //   v1.0.0 / v1.1.0-rc.1 は Setup.exe の 2 本にしか署名しておらず、インストール後の MaplatEditor.exe・
@@ -20,30 +20,19 @@
 //
 // モード（環境変数 WIN_SIGN_MODE）:
 //   off（既定）… 何もしない。electron-builder.config.cjs はフックも beforePack も登録しない（従来どおり）
-//   record   … 署名しない。フックに渡されたファイルと「署名するはずだったか」を JSON 行で記録する（課金ゼロ）
-//   collect  … 署名しない。record と同じ判断と記録に加えて、署名するはずのファイルを WIN_SIGN_COLLECT_DIR へ
+//   collect  … 署名しない。フックに渡されたファイルと「署名するはずだったか」を JSON 行で記録し、
+//              署名するファイルを WIN_SIGN_COLLECT_DIR へ
 //              `<SHA-256>.pe` の名前で複写する。build.yml の署名専用ジョブ（id-token を持ち、依存を
 //              一切実行しない）が Artifact Signing で署名し、次の pack のジョブへ返す。キャッシュは引かない（C-4）。
 //              WIN_SIGN_SIGNED_DIR に同じ実行で署名済みの `<SHA-256>--<名前>.signed` があれば、関門（署名を除き
 //              TimeDateStamp も除いた中身の一致・証明書表・Authenticode Valid・署名者が artifact-signing）を通ったものだけ
 //              差し替える（decision: signed-substituted）。関門は Windows でしか通らない（他の OS では would-sign に落ちる）
-//   esigner  … CodeSignTool で本当に署名する（課金あり。build.yml の mode=full・win_signer=esigner だけ。Artifact Signing が使えないときの退路）
 //
 // --prepackaged（build.yml の pack のジョブ）では beforePack が呼ばれない（app-builder-lib の doPack が先頭で
 // return する）。∴ NSIS ツールセットの用意は electron-builder の外の step（prepare-nsis-toolset.mjs）が
 // prepareSignedNsisToolset を呼んで行い、用意した印（<root>/.win-sign-prepared.json）を書く。collect のとき
 // sign() はアンインストーラー・インストーラーの署名の前にその印を確かめ、無ければ落ちる（fail-closed）。
 //
-// 署名済みファイルのキャッシュ（依存の版が同じなら Electron の DLL・elevate.exe・.node・NSIS プラグインは
-// バイト単位で同じ。毎リリース署名し直すのは課金の無駄）:
-//   - キー = 署名前ファイルの SHA-256。asset 名 = `<キー>--<ファイル名>.signed`
-//   - 引く順: (1) このプロセスで署名済み（x64 と arm64 で同じファイル）→ (2) WIN_SIGN_CACHE_DIR →
-//     (3) WIN_SIGN_CACHE_URL（GitHub Release `win-signed-cache` の asset。読むだけなのでトークン不要）
-//   - 取り込む前に確かめる: 署名を除いた中身が署名前ファイルと一致 / 証明書表がある /
-//     Authenticode が Valid / 署名者が signer-identity.json の esigner（Windows のみ）。1 つでも外れたら使わずに署名する
-//   - 新しく署名したキャッシュ対象は WIN_SIGN_CACHE_OUTBOX へ置く。build.yml は artifact で
-//     書き込み権限のある別ジョブへ渡し、そこで Release の asset に足す（build ジョブに write を与えない）
-//   - MaplatEditor.exe・アンインストーラー・インストーラーは毎リリース中身が変わるため対象外（毎回署名）
 'use strict';
 
 const fs = require('node:fs');
@@ -53,48 +42,13 @@ const { spawnSync } = require('node:child_process');
 const os = require('node:os');
 const signerIdentity = require('./signer-identity.cjs');
 
-// ───────────────────────────────────────────────
-// eSigner の資格情報の閉じ込め（#139 推奨 1）
-// ───────────────────────────────────────────────
-// build.yml の eSigner の本番 step は ES_* を step の env: で渡す（electron-builder のプロセスとその子が読める）。
-// ∴ このモジュールの読み込み時に値をモジュール内の閉じた変数へ写し、process.env から外す。以後どのコードも
-// process.env.ES_* を読まない。値は CodeSignTool の子プロセスの起動にだけ使う（pwsh 等の他の子には渡らない）。
-// 残るリスク（docs/release-signing.md「残るリスク」）: このモジュールより前に読み込まれたコードは値を読めた。
-// CodeSignTool v1.3.0 は資格情報を環境変数で受け取れない（SSL.com の文書・esigner-codesign action の実装がすべて
-// コマンドライン引数）ため、引数で渡す ＝ 同じ利用者の他のプロセスからコマンドラインが読める。
-const ES_ENV_KEYS = Object.freeze({
-  username: 'ES_USERNAME', password: 'ES_PASSWORD', credentialId: 'ES_CREDENTIAL_ID', totpSecret: 'ES_TOTP_SECRET',
-});
-const esCredentials = (() => {
-  const c = {};
-  for (const [field, key] of Object.entries(ES_ENV_KEYS)) {
-    c[field] = process.env[key] || null;
-    delete process.env[key];
-  }
-  return Object.freeze(c);
-})();
-
-/** 子プロセスへ渡す env の土台。ES_* は（読み込み時に外したが、後から足されても）必ず外す */
-function baseChildEnv() {
-  const env = { ...process.env };
-  for (const key of Object.values(ES_ENV_KEYS)) delete env[key];
-  return env;
-}
-
-const MODES = ['off', 'record', 'collect', 'esigner'];
+const MODES = ['off', 'collect'];
 
 /** electron-builder の NSIS テンプレートが実際に埋め込むプラグイン（v1.1.0-rc.1 の $PLUGINSDIR から実測）。
  *  増えたら verify-win-sign-coverage.mjs が「未署名の PE」として落とすので、ここへ足す。 */
 const NSIS_PLUGINS_TO_SIGN = [
   'StdUtils.dll', 'System.dll', 'UAC.dll', 'WinShell.dll', 'nsDialogs.dll', 'nsExec.dll', 'nsis7z.dll',
 ];
-
-/** キャッシュしてよいファイル（依存の版が変わらない限り中身が同じもの）。
- *  MaplatEditor.exe・アンインストーラー・インストーラーは毎回変わるので入れない。 */
-function isCacheable(file) {
-  const base = path.basename(file).toLowerCase();
-  return base.endsWith('.dll') || base.endsWith('.node') || base === 'elevate.exe';
-}
 
 function getMode() {
   const raw = (process.env.WIN_SIGN_MODE ?? '').trim().toLowerCase();
@@ -107,7 +61,6 @@ function getMode() {
 
 const workDir = () => path.resolve(process.env.WIN_SIGN_WORK_DIR || path.join('release', '.win-sign'));
 const recordFile = () => path.resolve(process.env.WIN_SIGN_RECORD_FILE || path.join(workDir(), 'sign-record.jsonl'));
-const outboxDir = () => path.resolve(process.env.WIN_SIGN_CACHE_OUTBOX || path.join(workDir(), 'cache-outbox'));
 const collectDir = () => path.resolve(process.env.WIN_SIGN_COLLECT_DIR || path.join(workDir(), 'collect'));
 const signedDir = () => (process.env.WIN_SIGN_SIGNED_DIR ? path.resolve(process.env.WIN_SIGN_SIGNED_DIR) : null);
 
@@ -205,183 +158,8 @@ function record(entry) {
   fs.appendFileSync(file, JSON.stringify({ time: new Date().toISOString(), mode: getMode(), ...entry }) + '\n');
 }
 
-// ───────────────────────────────────────────────
-// 署名済みファイルのキャッシュ
-// ───────────────────────────────────────────────
-// 末尾の .signed は、Release の asset や Actions の artifact に .exe / .dll の名前で並ばないようにするため
-// （scripts/ci-artifact-verify.mjs は成果物中の全 .exe に版番号を要求する。配布物と見誤らせない意味もある）
+// 同じ実行の署名済みファイルを pack 工程間で差し替える名前。
 const assetName = (key, file) => `${key}--${path.basename(file).replace(/[^A-Za-z0-9._-]/g, '_')}.signed`;
-
-/** このプロセスで署名した・検証済みキャッシュを使ったキー → 署名済みファイル（record モードでは null）。
- *  x64 と arm64 で同じファイル（elevate.exe 等）を 2 回署名しない・2 回取得しないため */
-const sessionHits = new Map();
-
-/**
- * 取り込んでよい署名済みファイルか。改ざん・取り違えを入れないための関門。
- * @returns {string|null} 不可の理由（可なら null）
- */
-function rejectCachedReason(cachedBuf, unsignedDigest, cachedPath) {
-  const pe = readPeInfo(cachedBuf);
-  if (pe == null) return 'PE ではない';
-  if (!pe.hasCert) return '証明書表が無い（署名されていない）';
-  if (strippedDigest(cachedBuf) !== unsignedDigest) return '署名を除いた中身が署名前ファイルと一致しない';
-  if (deps.platform === 'win32') {
-    const a = deps.authenticode(cachedPath);
-    if (a.status !== 'Valid') return `Authenticode が Valid でない（${a.status}）`;
-    // キャッシュ（Release win-signed-cache）の中身は eSigner の署名
-    const why = signerIdentity.checkSigner(a, 'esigner');
-    if (why != null) return why;
-  } else if (getMode() === 'esigner') {
-    return 'esigner モードは Windows でしか Authenticode を確かめられない';
-  }
-  return null;
-}
-
-async function fetchRemote(name, dest) {
-  const base = (process.env.WIN_SIGN_CACHE_URL || '').trim();
-  if (base === '') return false;
-  const url = `${base.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
-  try {
-    const res = await fetch(url, { redirect: 'follow' });
-    if (res.status === 404) return false;
-    if (!res.ok) {
-      console.warn(`[win-sign] キャッシュ取得に失敗（HTTP ${res.status}）。署名で代える: ${name}`);
-      return false;
-    }
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-    return true;
-  } catch (e) {
-    console.warn(`[win-sign] キャッシュ取得で例外（${e.message}）。署名で代える: ${name}`);
-    return false;
-  }
-}
-
-/**
- * キャッシュを引く。esigner モードでは検証済みの署名済みファイルの場所を返す。
- * record モードでは置き換えずに「当たるか」だけを返す（シミュレーション用に WIN_SIGN_CACHE_SIMULATE_DIR も見る）。
- * @returns {Promise<{source: string, path: string|null}|null>}
- */
-async function lookupCache(file, key, unsignedDigest) {
-  const name = assetName(key, file);
-  const mode = getMode();
-  if (sessionHits.has(key)) return { source: 'session', path: sessionHits.get(key) };
-  if (mode === 'record') {
-    const sim = process.env.WIN_SIGN_CACHE_SIMULATE_DIR;
-    if (sim && fs.existsSync(path.join(sim, name))) return { source: 'simulate', path: null };
-  }
-  const candidates = [
-    ...(process.env.WIN_SIGN_CACHE_DIR ? [{ source: 'local', path: path.join(path.resolve(process.env.WIN_SIGN_CACHE_DIR), name) }] : []),
-  ];
-  for (const c of candidates) {
-    if (!fs.existsSync(c.path)) continue;
-    const reason = rejectCachedReason(fs.readFileSync(c.path), unsignedDigest, c.path);
-    if (reason == null) return c;
-    console.warn(`[win-sign] キャッシュを使わない（${c.source}: ${reason}）: ${name}`);
-  }
-  const fetched = path.join(workDir(), 'cache-fetched', name);
-  if (await fetchRemote(name, fetched)) {
-    const reason = rejectCachedReason(fs.readFileSync(fetched), unsignedDigest, fetched);
-    if (reason == null) return { source: 'remote', path: fetched };
-    console.warn(`[win-sign] キャッシュを使わない（remote: ${reason}）: ${name}`);
-  }
-  return null;
-}
-
-// ───────────────────────────────────────────────
-// CodeSignTool（SSL.com eSigner）
-// ───────────────────────────────────────────────
-function redact(text) {
-  let t = String(text ?? '');
-  // 長い値から伏せる（短い値が長い値の部分文字列のとき。先に短い方を伏せると長い方の残りが出る）
-  const values = Object.values(esCredentials).filter((v) => v).sort((a, b) => b.length - a.length);
-  for (const v of values) t = t.split(v).join('***');
-  return t;
-}
-
-/** esigner-codesign action（v1.3.2）と同じ失敗判定。CodeSignTool は失敗しても exit 0 を返すことがある。 */
-const FAILURE_MARKERS = ['Error', 'Exception', 'Missing required option', 'Unmatched argument'];
-
-function resolveCodeSignTool() {
-  const dir = process.env.CODE_SIGN_TOOL_PATH;
-  if (!dir || !fs.existsSync(dir)) {
-    throw new Error('CODE_SIGN_TOOL_PATH が未設定か存在しません（build.yml の CodeSignTool 取得 step を確認）');
-  }
-  const jarDir = path.join(dir, 'jar');
-  const jar = fs.readdirSync(jarDir).find((f) => /^code_sign_tool-.*\.jar$/.test(f));
-  if (!jar) throw new Error(`CodeSignTool の jar が見つかりません: ${jarDir}`);
-  const java = process.env.CODESIGNTOOL_JAVA
-    || path.join(dir, 'jdk-11.0.2', 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
-  if (!fs.existsSync(java)) throw new Error(`CodeSignTool 同梱の Java が見つかりません: ${java}`);
-  return { dir, jar: path.join(jarDir, jar), java };
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// CodeSignTool は拡張子で署名形式を決める。.node（中身は PE の DLL）は
-// 「Unsupported file format for signing - node」で断られる（1.1.0-rc.2 の run 37125230712）。
-// ∴ 対応外の拡張子は、作業ディレクトリに .dll の名前でコピーして署名し、元のファイルへ書き戻す。
-const CODESIGNTOOL_EXTS = new Set(['.exe', '.dll', '.msi', '.sys', '.ocx', '.cab', '.cat', '.ps1', '.psm1', '.appx', '.msix']);
-
-async function codeSignTool(file) {
-  const ext = path.extname(file).toLowerCase();
-  if (!CODESIGNTOOL_EXTS.has(ext)) {
-    const base = process.env.WIN_SIGN_WORK_DIR ? path.resolve(process.env.WIN_SIGN_WORK_DIR) : os.tmpdir();
-    fs.mkdirSync(base, { recursive: true });
-    const tmpDir = fs.mkdtempSync(path.join(base, 'ext-'));
-    const alias = path.join(tmpDir, `${path.basename(file, path.extname(file))}.dll`);
-    fs.copyFileSync(file, alias);
-    console.log(`[win-sign] ${path.basename(file)} は CodeSignTool が拡張子で受け付けないため、${path.basename(alias)} として署名する`);
-    await runCodeSignTool(alias);
-    fs.copyFileSync(alias, file);
-    return;
-  }
-  await runCodeSignTool(file);
-}
-
-/**
- * CodeSignTool の起動の形（純関数・smoke が中身を確かめる）。
- * 資格情報は引数で渡す（CodeSignTool v1.3.0 は環境変数で受け取れない）。env は ES_* を外した process.env ＋
- * CODE_SIGN_TOOL_PATH だけで、資格情報を入れない。
- * @param {string} file
- * @param {{dir: string, jar: string, java: string}} tool
- * @param {{username: string, password: string, credentialId: string, totpSecret: string}} creds
- * @returns {{command: string, args: string[], env: Record<string, string>, cwd: string}}
- */
-function buildCodeSignToolInvocation(file, tool, creds) {
-  const args = [
-    '-Xmx1024M', '-jar', tool.jar, 'sign',
-    `-username=${creds.username}`,
-    `-password=${creds.password}`,
-    `-credential_id=${creds.credentialId}`,
-    `-totp_secret=${creds.totpSecret}`,
-    `-input_file_path=${path.resolve(file)}`, // CodeSignTool は cwd を自分の置き場にして動かすため絶対パスで渡す
-    '-override=true',
-  ];
-  return { command: tool.java, args, env: { ...baseChildEnv(), CODE_SIGN_TOOL_PATH: tool.dir }, cwd: tool.dir };
-}
-
-async function runCodeSignTool(file) {
-  for (const [field, key] of Object.entries(ES_ENV_KEYS)) {
-    if (!esCredentials[field]) throw new Error(`${key} が未設定です（environment release の secrets）`);
-  }
-  const inv = buildCodeSignToolInvocation(file, resolveCodeSignTool(), esCredentials);
-  // OTP は 30 秒窓。連続署名で同じ OTP が拒まれたときだけ、次の窓まで待って最大 2 回やり直す
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const r = spawnSync(inv.command, inv.args, { cwd: inv.cwd, env: inv.env, encoding: 'utf8', timeout: 600_000 });
-    const out = redact(`${r.stdout ?? ''}\n${r.stderr ?? ''}`).trim();
-    console.log(`[win-sign] CodeSignTool（${attempt} 回目）: ${path.basename(file)}\n${out}`);
-    const failed = r.error != null || r.status !== 0 || FAILURE_MARKERS.some((m) => out.includes(m));
-    if (!failed) return;
-    if (attempt < 3 && /OTP/i.test(out)) {
-      const wait = 30_000 - (Date.now() % 30_000) + 2_000;
-      console.warn(`[win-sign] OTP が拒まれた。${Math.round(wait / 1000)} 秒待って再試行します`);
-      await sleep(wait);
-      continue;
-    }
-    throw new Error(redact(`CodeSignTool の署名に失敗しました: ${file}${r.error ? ` (${r.error.message})` : ''}`));
-  }
-}
 
 // ───────────────────────────────────────────────
 // 同じ実行の署名済みファイルでの差し替え（collect）
@@ -451,7 +229,6 @@ async function signFile(file, opts = {}) {
     return 'skip-not-pe';
   }
 
-  // 既に署名があるもの（Microsoft 署名の d3dcompiler_47.dll / dxil.dll 等）は再署名しない
   if (pe.hasCert) {
     let detail = 'embedded-signature';
     if (deps.platform === 'win32') {
@@ -461,89 +238,27 @@ async function signFile(file, opts = {}) {
         record({ ...base, decision: 'skip-already-signed', detail });
         return 'skip-already-signed';
       }
-      if (mode === 'esigner') console.warn(`[win-sign] 署名はあるが Valid でないため署名し直す: ${file}（${detail}）`);
     } else {
       record({ ...base, decision: 'skip-already-signed', detail });
       return 'skip-already-signed';
     }
   }
 
-  const cacheable = isCacheable(file);
-
-  // collect（Artifact Signing の経路）: キャッシュを引かない（C-4）。同じ実行の署名済みがあれば差し替え、
-  // 無ければ署名専用ジョブへ渡すために複写する
-  if (mode === 'collect') {
-    const sub = findSignedSubstitute(file, buf, key);
-    if (sub && sub.path) {
-      writeKeepingTimes(file, sub.buf, st);
-      record({ ...base, decision: 'signed-substituted', cacheable, signedSha256: sha256(sub.buf), source: path.basename(sub.path) });
-      return 'signed-substituted';
-    }
-    const collected = `${key}.pe`;
-    fs.mkdirSync(collectDir(), { recursive: true });
-    fs.copyFileSync(file, path.join(collectDir(), collected));
-    record({
-      ...base, decision: 'would-sign', cacheable, collected,
-      ...(sub && sub.rejected ? { detail: `差し替えなかった: ${sub.rejected.join(' / ')}` } : {}),
-    });
-    return 'would-sign';
+  const sub = findSignedSubstitute(file, buf, key);
+  if (sub && sub.path) {
+    writeKeepingTimes(file, sub.buf, st);
+    record({ ...base, decision: 'signed-substituted', signedSha256: sha256(sub.buf), source: path.basename(sub.path) });
+    return 'signed-substituted';
   }
 
-  const unsignedDigest = cacheable ? strippedDigest(buf) : null;
-  if (cacheable) {
-    const hit = await lookupCache(file, key, unsignedDigest);
-    if (hit) {
-      // record モードは成果物を変えない（照合は署名前の SHA-256 で行うため）
-      if (mode === 'esigner') {
-        writeKeepingTimes(file, fs.readFileSync(hit.path), st);
-        sessionHits.set(key, hit.path);
-      } else {
-        sessionHits.set(key, null);
-      }
-      record({ ...base, decision: 'cache-hit', cache: hit.source });
-      return 'cache-hit';
-    }
-  }
-
-  if (mode === 'record') {
-    if (cacheable) {
-      sessionHits.set(key, null);
-      const sim = process.env.WIN_SIGN_CACHE_SIMULATE_DIR;
-      if (sim) {
-        fs.mkdirSync(sim, { recursive: true });
-        fs.writeFileSync(path.join(sim, assetName(key, file)), ''); // 印だけ（中身は署名されていない）
-      }
-    }
-    record({ ...base, decision: 'would-sign', cacheable });
-    return 'would-sign';
-  }
-
-  // esigner
-  await codeSignTool(file);
-  const signed = fs.readFileSync(file);
-  fs.utimesSync(file, st.atime, st.mtime);
-  const after = readPeInfo(signed);
-  if (after == null || !after.hasCert) throw new Error(`署名後のファイルに証明書表がありません: ${file}`);
-  if (deps.platform === 'win32') {
-    const a = deps.authenticode(file);
-    const why = a.status !== 'Valid' ? `Authenticode が ${a.status}` : signerIdentity.checkSigner(a, 'esigner');
-    if (why != null) {
-      throw new Error(`署名後の検証に失敗しました: ${file}（${why}）`);
-    }
-  }
-  if (cacheable) {
-    if (strippedDigest(signed) !== unsignedDigest) {
-      // 署名が中身を変えた（想定外）。キャッシュに入れると次回の照合で必ず外れるので入れない
-      console.warn(`[win-sign] 署名の前後で署名以外の中身が変わった。キャッシュに入れない: ${file}`);
-    } else {
-      fs.mkdirSync(outboxDir(), { recursive: true });
-      const kept = path.join(outboxDir(), assetName(key, file));
-      fs.copyFileSync(file, kept);
-      sessionHits.set(key, kept);
-    }
-  }
-  record({ ...base, decision: 'signed', cacheable, signedSha256: sha256(signed) });
-  return 'signed';
+  const collected = `${key}.pe`;
+  fs.mkdirSync(collectDir(), { recursive: true });
+  fs.copyFileSync(file, path.join(collectDir(), collected));
+  record({
+    ...base, decision: 'would-sign', collected,
+    ...(sub && sub.rejected ? { detail: `差し替えなかった: ${sub.rejected.join(' / ')}` } : {}),
+  });
+  return 'would-sign';
 }
 
 // ───────────────────────────────────────────────
@@ -686,16 +401,12 @@ module.exports = {
   NSIS_PLUGINS_TO_SIGN,
   PREPARED_MARKER,
   getMode,
-  isCacheable,
   readPeInfo,
   strippedDigest,
   comparableDigest,
   extractPkcs7,
   subjectHasCn,
   assetName,
-  rejectCachedReason,
-  buildCodeSignToolInvocation,
-  runCodeSignTool,
   buildPwshEnv: signerIdentity.buildPwshEnv,
   signFile,
   sign,

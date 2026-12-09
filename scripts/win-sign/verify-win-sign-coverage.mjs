@@ -6,18 +6,18 @@
 // 拡張子ではなく中身（MZ + PE ヘッダー）で PE を数える。
 //
 // 2 つの照合方式:
-//   --record <jsonl>（record モードのビルド。課金ゼロ・どの OS でも可）:
+//   --record <jsonl>（署名前の収集ビルド。どの OS でも可）:
 //       各 PE の SHA-256 が署名フックの記録（would-sign / signed / cache-hit / signed-substituted /
 //       skip-already-signed）にあること。skip-already-signed は埋め込み署名の証明書に Microsoft Corporation があること（openssl）。
 //       記録に無い PE は「漏れ」。
-//   --authenticode --signer <artifact-signing|esigner>（署名済みの最終成果物。Windows のみ）:
+//   --authenticode --signer artifact-signing（署名済みの最終成果物。Windows のみ）:
 //       各 PE の Get-AuthenticodeSignature が Valid で、署名者が signer-identity.json の当該モード
 //       （DN の属性の集合・上位の証明書の thumbprint。scripts/win-sign/signer-identity.cjs の checkSigner）か
 //       Microsoft Corporation であること（C-3）。
 //
 // 実行:
 //   node scripts/win-sign/verify-win-sign-coverage.mjs --record <jsonl> [--summary <json>] <installer.exe> …
-//   node scripts/win-sign/verify-win-sign-coverage.mjs --authenticode --signer <mode> [--summary <json>] <installer.exe> …
+//   node scripts/win-sign/verify-win-sign-coverage.mjs --authenticode --signer artifact-signing [--summary <json>] <installer.exe> …
 // 環境変数: WIN_SIGN_7Z … 7-Zip 実行ファイルを明示する（省略時は PATH と既定の導入先を探す）
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -51,8 +51,8 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (installers.length === 0) die('インストーラーを 1 つ以上指定してください');
 if ((recordPath == null) === !authenticodeMode) die('--record <jsonl> と --authenticode のどちらか一方を指定してください');
-if (authenticodeMode && !['artifact-signing', 'esigner'].includes(signer ?? '')) {
-  die('--authenticode には --signer artifact-signing|esigner が要る（署名者の正本 signer-identity.json のモード）');
+if (authenticodeMode && signer !== 'artifact-signing') {
+  die('--authenticode には --signer artifact-signing が要る（署名者の正本 signer-identity.json）');
 }
 for (const f of installers) if (!existsSync(f)) die(`インストーラーが存在しない: ${f}`);
 

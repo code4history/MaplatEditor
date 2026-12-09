@@ -1,7 +1,7 @@
 // 自動更新の基盤を、spec の中に立てた模擬の更新元（node:http・127.0.0.1）で確かめる。
 // 実 main の electron-updater（macOS では MacUpdater）を、試験用の注入点（MAPLAT_E2E_ROOT と MAPLAT_E2E_UPDATE_FEED・
 // app.isPackaged が偽のときだけ有効）で模擬の更新元へ向け、globalThis.__maplatUpdateTest から確認・ダウンロードを呼ぶ。
-//   (a) 正式版 v9.0.0・RC v9.1.0-rc.1・win-signed-cache がある GitHub 形の更新元で、結果が 9.0.0。RC と win-signed-cache の資産への要求が 0 件
+//   (a) 正式版 v9.0.0・RC v9.1.0-rc.1・v9.2.0-beta.1 がある GitHub 形の更新元で、結果が 9.0.0。RC と v9.2.0-beta.1 の資産への要求が 0 件
 //   (b) latest-mac.yml の sha512 を壊した zip は downloadUpdate() が sha512 の不一致で拒む
 //   (c) 現在より古い版（0.9.0）だけの更新元では更新なし
 // 実行: node scripts/ensure-electron.mjs && pnpm run build && node_modules/.bin/playwright test tests/e2e/update-feed.spec.ts
@@ -76,8 +76,8 @@ async function startFeed() {
     const older = state.scenario === 'older-only';
     const latestTag = older ? 'v0.9.0' : 'v9.0.0';
     if (url.pathname === `${RELEASES}.atom`) {
-      // GitHub の releases.atom は新しい順。win-signed-cache（prerelease）と RC が正式版より上に来る
-      return send(200, atom(base, older ? ['v0.9.0'] : ['win-signed-cache', 'v9.1.0-rc.1', 'v9.0.0']), 'application/atom+xml');
+      // GitHub の releases.atom は新しい順。v9.2.0-beta.1（prerelease）と RC が正式版より上に来る
+      return send(200, atom(base, older ? ['v0.9.0'] : ['v9.2.0-beta.1', 'v9.1.0-rc.1', 'v9.0.0']), 'application/atom+xml');
     }
     if (url.pathname === `/api/v3/repos/${OWNER}/${REPO}/releases/latest`) {
       // GitHub の「最新のリリース」は prerelease を含まない
@@ -168,8 +168,8 @@ test('正式版だけを拾い・壊れた zip を拒み・古い版では更新
     expect(a).toEqual({ version: '9.0.0', isUpdateAvailable: true });
     const aPaths = [...feed.state.paths];
     expect(aPaths).toContain(`${RELEASES}/download/v9.0.0/${channelFile}`);
-    // RC と win-signed-cache の資産（およびそれ以外の何であれ）への要求が 0 件
-    expect(aPaths.filter((p) => p.includes('v9.1.0-rc.1') || p.includes('win-signed-cache'))).toEqual([]);
+    // RC と v9.2.0-beta.1 の資産（およびそれ以外の何であれ）への要求が 0 件
+    expect(aPaths.filter((p) => p.includes('v9.1.0-rc.1') || p.includes('v9.2.0-beta.1'))).toEqual([]);
     // autoDownload が偽なので確認だけでは zip を取りに行かない
     expect(aPaths.filter((p) => p.endsWith('.zip'))).toEqual([]);
 
@@ -183,7 +183,7 @@ test('正式版だけを拾い・壊れた zip を拒み・古い版では更新
     const updateReqs = feed.state.paths.filter((p) => p.endsWith('.zip') || p.endsWith('.AppImage'));
     expect(updateReqs.length).toBeGreaterThan(0);
     for (const p of updateReqs) expect(p.startsWith(`${RELEASES}/download/v9.0.0/`)).toBe(true);
-    expect(feed.state.paths.filter((p) => p.includes('/download/v9.1.0-rc.1/') || p.includes('/download/win-signed-cache/'))).toEqual([]);
+    expect(feed.state.paths.filter((p) => p.includes('/download/v9.1.0-rc.1/') || p.includes('/download/v9.2.0-beta.1/'))).toEqual([]);
 
     // (c) 現在より古い版だけなら更新なし（allowDowngrade が偽）
     feed.state.scenario = 'older-only';
