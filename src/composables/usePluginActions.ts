@@ -278,16 +278,17 @@ export function usePluginActions(options: PluginActionsOptions): {
 
   /**
    * 1 回の canRun を呼ぶ。呼んでから答えが届くまでの間は、何も書かない。
-   * 届いた答えは settleAsk が、見直してから書く。
+   * 届いた答えは settleAsk が、見直してから書く。取り出しの間に項目が外されていたら、呼ばない。
    */
   function sendAsk(job: AskJob): Promise<Map<string, AskAnswer>> {
     const taken = takePluginFunction(port.implOf(job.item.key), "actions", job.item.declaration.id, "canRun");
-    const pending: Promise<PluginCallOutcome> = taken
-      ? callPlugin(taken, [job.uids.map((uid) => ({ kind: options.targetKind, uid }))], {
-          timeoutMs: limits.answerTimeoutMs,
-          what: "canRun",
-        })
-      : Promise.resolve({ kind: "failed" });
+    const pending: Promise<PluginCallOutcome> =
+      taken && isActiveKey(job.item.key)
+        ? callPlugin(taken, [job.uids.map((uid) => ({ kind: options.targetKind, uid }))], {
+            timeoutMs: limits.answerTimeoutMs,
+            what: "canRun",
+          })
+        : Promise.resolve({ kind: "failed" });
     return pending.then((outcome) => settleAsk(job, outcome));
   }
 
@@ -611,11 +612,13 @@ export function usePluginActions(options: PluginActionsOptions): {
 
       // ここから先は、取り出した関数をつかんだまま進む（登録が外れても、最後まで受ける）
       const taken = takePluginFunction(port.implOf(used.key), "actions", declaration.id, "run");
+      if (disposed) return false;
+      // 取り出しの間にその項目が外されたら、呼ばない
+      if (!isActiveKey(used.key)) return unavailable();
       if (!taken) {
         notifyOperation({ type: "error", message: t("plugin_action.failed") });
         return false;
       }
-      if (disposed) return false;
       clearOperationNotice();
       // 受け口を先に開く（実行の番号を出せなかったときに、進み具合の画面を出していない）
       const handle = port.openInvocation((progress) => onProgress(token, progress));

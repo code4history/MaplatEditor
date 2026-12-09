@@ -2475,6 +2475,64 @@ scenario('taking a function: a getter that removes its own entry, throws, or cha
   assert.deepEqual(calls, [before + 1], 'the function read is the function called');
 });
 
+scenario('a run field whose getter removes its own registration is never called', async () => {
+  const table = makeTable();
+  const { ui } = mount(table);
+  ui.setVisible(['a']);
+  let armed = false;
+  const p = plugin(table, {
+    actions: [quiet()],
+    wrapImpl: (impl) => ({
+      actions: {
+        go: {
+          canRun: impl.actions.go.canRun,
+          get run() {
+            // 読まれた時に自分の登録を外す
+            if (armed) p.off();
+            return impl.actions.go.run;
+          },
+        },
+      },
+    }),
+  });
+  await flush();
+  assert.deepEqual(ui.stateOf(NAME, 'a'), ENABLED);
+  armed = true;
+  assert.equal(await ui.run(NAME, 'a'), false);
+  assert.equal(p.log.run.length, 0, 'the run function is not called');
+  assert.deepEqual(notices(), [['danger', 'plugin_action.unavailable']]);
+  assert.equal(ui.busy.value, false);
+  await flush();
+});
+
+scenario('a canRun field whose getter removes its own registration is never called', async () => {
+  const table = makeTable();
+  const { ui } = mount(table);
+  ui.setVisible(['a']);
+  let armed = false;
+  const p = plugin(table, {
+    actions: [quiet()],
+    wrapImpl: (impl) => ({
+      actions: {
+        go: {
+          get canRun() {
+            // 読まれた時に自分の登録を外す
+            if (armed) p.off();
+            return impl.actions.go.canRun;
+          },
+          run: impl.actions.go.run,
+        },
+      },
+    }),
+  });
+  armed = true;
+  await flush();
+  assert.equal(p.log.canRun.length, 0, 'the canRun function is not called');
+  assert.deepEqual(names(ui), [], 'the action disappears with the notice');
+  assert.deepEqual(ui.stateOf(NAME, 'a'), HIDDEN);
+  assertMatchesTable(table, ui);
+});
+
 scenario('inside canRun and run: re-registering, removing others, reporting progress, removing itself', async () => {
   // canRun の中から同期に、自分を外して登録し直し、ほかのプラグインを外す
   const table = makeTable();
