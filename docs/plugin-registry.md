@@ -52,7 +52,7 @@ registration, a `block` with a code — and, when the entitlement verifier refus
 
 | `state` | meaning |
 |---|---|
-| `checking` | a registration that declares an entitlement is waiting for the verifier's answer and is not decided yet (right after it was registered, or right after a verifier was set where there was none). The registration checks themselves are synchronous and never show this state, and a registration that is verified again keeps its previous state until the new answer arrives |
+| `checking` | a registration that declares an entitlement is waiting for the verifier's answer and is not decided yet (right after it was registered, right after a verifier was set where there was none, or right after the earlier registration with the same id left and this blocked one moved up). The registration checks themselves are synchronous and never show this state, and a registration that is verified again keeps its previous state until the new answer arrives |
 | `active` | usable |
 | `blocked` | not usable; `block.code` says why |
 
@@ -135,9 +135,9 @@ cancelled.
 
 Plugin texts (titles, reasons, confirm messages, warnings, errors) are given either as one
 string or as a set of per-language strings. The titles of list items are the exception: they are
-plain strings (see Sources). The host turns them into one string for the current language and
-shows that string **as plain text** — it is never interpreted as HTML. A text longer than 500
-characters is cut with an ellipsis.
+plain strings (see Sources). The host turns each plugin text into one string for the current
+language and shows that string **as plain text** — it is never interpreted as HTML. A text longer
+than 500 characters is cut with an ellipsis.
 
 ## Entitlement verifier
 
