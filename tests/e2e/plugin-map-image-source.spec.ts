@@ -300,14 +300,14 @@ test.describe('map image sources', () => {
 
       // 失敗の文: 進み具合の画面が閉じ、知らせに文。地図は前のまま
       await pickFirst();
-      await settleExamplePick(page, PLUGIN, 'shelf', { err: { ja: '今は使えません。', en: 'Not available now.' } });
+      expect(await settleExamplePick(page, PLUGIN, 'shelf', { err: { ja: '今は使えません。', en: 'Not available now.' } })).toBe(1);
       await expect(progress(page)).toHaveCount(0);
       expect(await readOperationNotice(page)).toEqual({ message: '今は使えません。', detail: '' });
       expect(await mapDelivery(page)).toEqual(original);
 
       // 形の違う答え（配信の種類が違う）: 標準の文。地図は前のまま
       await pickFirst();
-      await settleExamplePick(page, PLUGIN, 'shelf', { delivery: { type: 'url', url: REPLACED_SERVICE }, width: 10, height: 10 });
+      expect(await settleExamplePick(page, PLUGIN, 'shelf', { delivery: { type: 'url', url: REPLACED_SERVICE }, width: 10, height: 10 })).toBe(1);
       await expect(progress(page)).toHaveCount(0);
       await expect(page.getByTestId('operation-notice')).toContainText(PICK_FAILED_JA);
       expect(await mapDelivery(page)).toEqual(original);
@@ -317,7 +317,7 @@ test.describe('map image sources', () => {
       await unregisterExamplePlugin(page, PLUGIN);
       await expect(progress(page)).toHaveCount(0);
       await expect(page.getByTestId('operation-notice')).toContainText(WITHDRAWN_JA);
-      await settleExamplePick(page, PLUGIN, 'shelf', answerFor(REPLACED_SERVICE));
+      expect(await settleExamplePick(page, PLUGIN, 'shelf', answerFor(REPLACED_SERVICE))).toBe(1);
       await expect(uploadButton(page)).toBeDisabled();
       await expect(reasonIcon(page)).toHaveCount(1);
       expect(await mapDelivery(page)).toEqual(original);
@@ -376,7 +376,7 @@ test.describe('map image sources', () => {
       await progress(page).getByRole('button').click();
       await expect(progress(page)).toHaveCount(0);
       await expect(page.getByTestId('operation-notice')).toHaveCount(0);
-      await settleExamplePick(page, PLUGIN, 'shelf', answerFor(REPLACED_SERVICE));
+      expect(await settleExamplePick(page, PLUGIN, 'shelf', answerFor(REPLACED_SERVICE))).toBe(1);
       await expect(page.getByTestId('operation-notice')).toHaveCount(0);
       expect(await mapDelivery(page)).toEqual(original);
       // もう一度、「地図画像登録」から選べる（選んでいる最中の印が残っていない）
