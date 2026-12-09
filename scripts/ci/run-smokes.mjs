@@ -29,7 +29,6 @@ const GRACE_MS = 5000;
 // 600 秒では混雑した Linux VM で最後まで届かないため、実測の負荷に合わせて個別に待つ。
 const TIMEOUT_SEC_BY_SMOKE = {
   'editor-glossary-fixtures': 900,
-  'poi-kml': 300,
   'large-image-decode-limits': 1800,
   'export-zip-writer': 1800,
 };
