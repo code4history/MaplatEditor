@@ -26,6 +26,7 @@ import osmThumb from '../assets/img/osm.png';
 import gsiThumb from '../assets/img/gsi.png';
 import gsiOrthoThumb from '../assets/img/gsi_ortho.png';
 import { envelopeToBbox, resolveBaseMapSelectorText, bboxToEnvelope } from '../utils/appSourceModel';
+import { hasPendingFieldEntry } from '../utils/pendingFieldEntry';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
@@ -2216,6 +2217,15 @@ const mapImagePickerVisible = ref(false);
 watch(() => mapImageSources.sources.value.length === 0, (none) => {
     if (none) mapImagePickerVisible.value = false;
 });
+// 欄ごとの、今、結びついた値を欄に出した時の字（欄の data-pending-entry の名前と同じ）。
+// 読み直しの「入れてよいか」で、欄を出るまで確定しない欄に打っている字が残っていないかを見る
+const committedFieldText: Record<string, () => string> = {
+    tileUrl: () => String(mapData.value?.url ?? ''),
+    editingX: () => String(editingX.value ?? ''),
+    editingY: () => String(editingY.value ?? ''),
+    editingLong: () => String(editingLong.value ?? ''),
+    editingLat: () => String(editingLat.value ?? ''),
+};
 // プラグインが登録の表に載せた、この画面のヘッダーの操作（登録があるときだけ出る）。保存済みの地図
 // （uid がある）だけを聞く。登録の出入りは表の知らせで届くので、ここでは読み直さない
 const mapActions = usePluginActions({
@@ -2233,7 +2243,14 @@ const mapActions = usePluginActions({
             if (isUnmounted || mapUid.value !== uid) return false;
             // 記録を待っている編集を、先に履歴へ確定させる（Undo の前と同じ）
             commitHistorySnapshot();
-            return !(isDirty.value || saving.value || preparingSave.value || documentEditsBlocked.value);
+            // 保存していない変更・保存の途中・履歴の復帰中は、読み直さない
+            if (isDirty.value || saving.value || preparingSave.value || documentEditsBlocked.value) return false;
+            // 置きかけの対応点・引きかけの対応線がある時も、読み直さない
+            if (newGcp.value !== undefined || newlyAddEdge.value !== undefined) return false;
+            // 確定したタイルの URL が着地するまで待っている間も、読み直さない
+            if (pendingTileUrlCommits > 0) return false;
+            // 欄を出るまで確定しない欄に打っている字がある時も、読み直さない（見るだけで、確定も書き込みもしない）
+            return !hasPendingFieldEntry(document.activeElement, committedFieldText);
         };
         // 読み直せなかったら投げる（usePluginActions が、済んだことと読み直せなかったことを知らせる）
         const result = await reloadFromStore(canInsert);
@@ -4370,13 +4387,21 @@ const refreshRuntimeTileUrl = async (
  * mapUpload が1回の Undo で戻せるのは、mapData への書き込みが await の後に
  * まとめて起きるからであり、ここも同じ形に揃えた。
  */
+// 確定したタイルの URL が、main からの導出の答えを待って着地するまでの数（読み直しの「入れてよいか」で見る）
+let pendingTileUrlCommits = 0;
+
 const onTileUrlCommitted = async (event: Event) => {
     // IIIF のまま配る地図はタイルの URL を持たない（欄は入力できない形で出る）
     if (iiifDeliveryMap.value) return;
-    const next = (event.target as HTMLInputElement).value;
-    if (await refreshRuntimeTileUrl(next, { applyUrl: true, exchange: true })) {
-        // await を跨いで着地した編集なので明示確定する（mapUpload と同型）
-        commitHistorySnapshot();
+    pendingTileUrlCommits += 1;
+    try {
+        const next = (event.target as HTMLInputElement).value;
+        if (await refreshRuntimeTileUrl(next, { applyUrl: true, exchange: true })) {
+            // await を跨いで着地した編集なので明示確定する（mapUpload と同型）
+            commitHistorySnapshot();
+        }
+    } finally {
+        pendingTileUrlCommits -= 1;
     }
 };
 
@@ -6451,7 +6476,7 @@ const goBack = async () => {
                         </div>
                          <div v-else class="col-md-8">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_tile") }} <ContextHelp :text="t('mapedit.map_tile_desc')" :ariaLabel="t('mapedit.map_tile_desc')" /></label>
-                             <input type="text" class="form-control form-control-sm" data-testid="map-tile-url" v-model.lazy="tileUrlEntry" @change="onTileUrlCommitted" :disabled="translationMode" :placeholder="t('mapedit.map_tile_pf')">
+                             <input type="text" class="form-control form-control-sm" data-testid="map-tile-url" data-pending-entry="tileUrl" v-model.lazy="tileUrlEntry" @change="onTileUrlCommitted" :disabled="translationMode" :placeholder="t('mapedit.map_tile_pf')">
                         </div>
                     </div>
 
@@ -6590,19 +6615,19 @@ const goBack = async () => {
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">X</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingX" :disabled="editingX === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingX" v-model.lazy.number="editingX" :disabled="editingX === ''">
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">Y</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingY" :disabled="editingY === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingY" v-model.lazy.number="editingY" :disabled="editingY === ''">
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">{{ t('mapedit.longitude') }}</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingLong" :disabled="editingLong === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingLong" v-model.lazy.number="editingLong" :disabled="editingLong === ''">
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">{{ t('mapedit.latitude') }}</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingLat" :disabled="editingLat === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingLat" v-model.lazy.number="editingLat" :disabled="editingLat === ''">
                                      </div>
                                  </div>
                              </div>
