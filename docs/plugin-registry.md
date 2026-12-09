@@ -87,9 +87,17 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
 5. **Re-read.** After a successful run, the host re-reads the screen once, unless `refreshAfter`
    is `"none"` (the only value it can be set to; when omitted, the place decides). A failed run
    is not followed by a re-read. Pressing **Close** on a run that stopped answering is followed
-   by the same re-read. The map editing screen, when it re-reads, does not load the saved
-   version while that map has unsaved changes (including ones made by Undo during the wait); it
-   keeps the work in progress and says so.
+   by the same re-read. After a **successful** run, when the map editing screen re-reads:
+   - If that map has work in progress, the screen does not load the saved version and keeps the
+     editing state. Work in progress means unsaved changes (including ones made by Undo during
+     the wait), text typed into fields that do not commit until the field is left, a control
+     point placed on one side only or a line being drawn, and a save or a history restore still
+     going.
+   - Then it says that the action is complete but the view was not reloaded. When the person
+     saves later, if the saved version has changed, they are asked which one to keep (choosing
+     overwrite there discards what the action wrote to the saved version).
+   - After pressing **Close** on a run whose answer never arrives, the same check is made, but
+     the notice only says that the result could not be verified.
 
 ## Sources
 
