@@ -31,6 +31,7 @@ const TIMEOUT_SEC_BY_SMOKE = {
   'editor-glossary-fixtures': 900,
   'poi-kml': 300,
   'large-image-decode-limits': 1800,
+  'export-zip-writer': 1800,
 };
 
 /** ps から pid → 子 pid の表を作り、root の子孫（root 自身を除く）を返す */

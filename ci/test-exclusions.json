@@ -9,12 +9,6 @@
       "issue": "#121"
     },
     {
-      "name": "export-zip-writer",
-      "kind": "excluded",
-      "reason": "1 本で 585 秒超（v1 実測）。打ち切り 600 秒に掛かり smoke job を占有する。夜間 job は 11 月",
-      "issue": "#121"
-    },
-    {
       "name": "registered-map-catalog",
       "kind": "excluded",
       "reason": "非公開の前提（SaaS 正本）が単独 clone に無い（非公開）",
@@ -36,24 +30,6 @@
       "name": "app-source-diff-model",
       "kind": "excluded",
       "reason": "親の作業場所の配下の前提ファイルが単独 clone に無い（非公開）",
-      "issue": "#121"
-    },
-    {
-      "name": "preview-bundle-label-merge-guard",
-      "kind": "excluded",
-      "reason": "../MaplatCore/dist の build 済み公開物が単独 clone に無い（公開物。MaplatCore build を CI に入れる案は 11 月）",
-      "issue": "#121"
-    },
-    {
-      "name": "preview-bundle-provider-url-guard",
-      "kind": "excluded",
-      "reason": "../MaplatCore の build 済み公開物が単独 clone に無い（公開物。11 月）",
-      "issue": "#121"
-    },
-    {
-      "name": "preview-bundle-sync",
-      "kind": "excluded",
-      "reason": "親の作業場所の配下の MaplatUI 配布物との MD5 照合で、単独 clone では比較元が無い（環境依存）",
       "issue": "#121"
     },
     {
