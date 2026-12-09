@@ -35,8 +35,10 @@ export async function openViewerMapInfo(scope: Scope, timeout = 20_000): Promise
   const modal = viewerPart(scope, 'map-info-modal');
   const deadline = Date.now() + timeout;
   let lastError: unknown;
-  // 起動中の viewer が再 bind すると、古い ready 状態で表示されたボタンの click が
-  // 新しい app の ready 前に届いて無視される場合がある。ready 後に再操作し、開いたことを確認する。
+  // MaplatUI の #openMapInfo は #appReady が false の間は何もせず戻る
+  // (node_modules/@maplat/ui/src/element/maplat-ui.ts)。viewer の再 bind 中は、前の ready 状態で
+  // 表示されたボタンが新しい app の ready 前にクリック可能なことがあり、その click は捨てられる。
+  // モーダルが見えるまで再操作して、app-ready 後の操作を確認する。
   while (Date.now() < deadline) {
     await button.click({ timeout: Math.max(1, deadline - Date.now()) });
     try {
