@@ -1491,6 +1491,7 @@
     "done": "“{{label}}” selesai.",
     "failed": "Tidak dapat menjalankan. Silakan coba lagi.",
     "reload_failed": "“{{label}}” selesai, tetapi tampilan tidak dapat dimuat ulang. Silakan buka kembali.",
+    "done_not_reloaded": "“{{label}}” selesai, tetapi tampilan tidak dimuat ulang karena ada perubahan yang belum disimpan.",
     "unavailable": "Tindakan ini tidak tersedia saat ini.",
     "unresponsive": "Tidak ada respons. Menutup dialog ini tidak akan menghentikan proses di luar editor.",
     "result_unknown": "Hasil “{{label}}” tidak dapat dipastikan."

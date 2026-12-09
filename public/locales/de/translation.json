@@ -1491,6 +1491,7 @@
     "done": "„{{label}}“ ist abgeschlossen.",
     "failed": "Ausführen nicht möglich. Bitte versuchen Sie es erneut.",
     "reload_failed": "„{{label}}“ ist abgeschlossen, aber die Ansicht konnte nicht neu geladen werden. Bitte öffnen Sie sie erneut.",
+    "done_not_reloaded": "„{{label}}“ ist abgeschlossen, aber die Ansicht wurde nicht neu geladen, weil es ungespeicherte Änderungen gibt.",
     "unavailable": "Diese Aktion ist im Moment nicht verfügbar.",
     "unresponsive": "Keine Antwort. Auch beim Schließen wird die Verarbeitung außerhalb des Editors nicht beendet.",
     "result_unknown": "Das Ergebnis von „{{label}}“ konnte nicht überprüft werden."

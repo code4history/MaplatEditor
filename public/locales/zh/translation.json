@@ -1491,6 +1491,7 @@
     "done": "“{{label}}”已完成。",
     "failed": "无法执行，请重试。",
     "reload_failed": "“{{label}}”已完成，但无法重新加载界面。请重新打开。",
+    "done_not_reloaded": "“{{label}}”已完成，但由于有尚未保存的更改，未重新加载界面。",
     "unavailable": "此操作目前无法执行。",
     "unresponsive": "没有响应。关闭此对话框不会停止编辑器外部的处理。",
     "result_unknown": "无法确认“{{label}}”的结果。"

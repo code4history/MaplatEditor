@@ -1491,6 +1491,7 @@
     "done": "“{{label}}” is complete.",
     "failed": "Could not run it. Please try again.",
     "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it.",
+    "done_not_reloaded": "“{{label}}” is complete, but the view was not reloaded because there are unsaved changes.",
     "unavailable": "This action is not available right now.",
     "unresponsive": "No response. Closing this dialog will not stop processing outside the editor.",
     "result_unknown": "The result of “{{label}}” could not be verified."

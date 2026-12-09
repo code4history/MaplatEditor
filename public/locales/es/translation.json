@@ -1491,6 +1491,7 @@
     "done": "«{{label}}» se ha completado.",
     "failed": "No se pudo ejecutar. Inténtelo de nuevo.",
     "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla.",
+    "done_not_reloaded": "«{{label}}» se ha completado, pero no se recargó la vista porque hay cambios sin guardar.",
     "unavailable": "Esta acción no está disponible en este momento.",
     "unresponsive": "No hay respuesta. Cerrar este cuadro no detendrá el procesamiento fuera del editor.",
     "result_unknown": "No se pudo verificar el resultado de «{{label}}»."
