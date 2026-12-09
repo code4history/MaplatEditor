@@ -1491,7 +1491,7 @@
     "done": "「{{label}}」已完成。",
     "failed": "無法執行，請再試一次。",
     "reload_failed": "「{{label}}」已完成，但無法重新載入畫面。請重新開啟。",
-    "done_not_reloaded": "「{{label}}」已完成，但由於有尚未儲存的變更，未重新載入畫面。",
+    "done_not_reloaded": "「{{label}}」已完成，但為保留正在編輯的內容，未重新載入畫面。儲存時，如果已儲存的內容有變動，將詢問保留哪一方。",
     "unavailable": "此操作目前無法執行。",
     "unresponsive": "沒有回應。關閉此對話框不會停止編輯器外部的處理。",
     "result_unknown": "無法確認「{{label}}」的結果。"

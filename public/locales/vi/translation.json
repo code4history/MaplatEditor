@@ -1491,7 +1491,7 @@
     "done": "“{{label}}” đã xong.",
     "failed": "Không thể thực hiện. Vui lòng thử lại.",
     "reload_failed": "“{{label}}” đã xong nhưng không thể tải lại màn hình. Hãy mở lại.",
-    "done_not_reloaded": "“{{label}}” đã xong nhưng màn hình chưa được tải lại vì có thay đổi chưa lưu.",
+    "done_not_reloaded": "“{{label}}” đã xong nhưng màn hình chưa được tải lại để giữ nội dung bạn đang chỉnh sửa. Khi lưu, nếu bản đã lưu đã thay đổi, bạn sẽ được hỏi giữ bản nào.",
     "unavailable": "Hiện không thể thực hiện thao tác này.",
     "unresponsive": "Không có phản hồi. Đóng hộp thoại này sẽ không dừng xử lý bên ngoài trình chỉnh sửa.",
     "result_unknown": "Không thể xác minh kết quả của “{{label}}”."
