@@ -55,7 +55,8 @@ test('地図削除で originals が本物の OS ゴミ箱に入り、live から
 
   // Linux の同一ファイルシステム用ゴミ箱はボリューム単位のため、ユーザーの XDG ゴミ箱が使える
   // home ファイルシステムに fixture を置き、マウント直下の .Trash-UID を要求しない。
-  const e2eRoot = await mkdtemp(path.join(os.homedir(), '.maplat-os-trash-delete-'));
+  const e2eRootParent = process.platform === 'linux' ? os.homedir() : os.tmpdir();
+  const e2eRoot = await mkdtemp(path.join(e2eRootParent, '.maplat-os-trash-delete-'));
   const saveFolder = path.join(e2eRoot, 'save-folder');
 
   // --- 手順1: run ごとに一意な uid/slug (いずれも randomUUID 由来。以前のレビュー) ---
@@ -151,5 +152,6 @@ test('地図削除で originals が本物の OS ゴミ箱に入り、live から
     if (app) {
       await quitElectronApplication(app).catch(() => {});
     }
+    await rm(e2eRoot, { recursive: true, force: true });
   }
 });
