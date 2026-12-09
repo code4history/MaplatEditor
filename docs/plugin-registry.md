@@ -14,8 +14,11 @@ that file rather than copying them from here.
 The registry is at `window.maplatEditor.plugins`. Call `installEditorPluginRegistry()` at the
 startup of the screen (where `window` exists), synchronously, before the first registration.
 Calling it any number of times leaves one registry and gives back the same object. Calling it
-where there is no `window` throws a `ReferenceError`. A host that does not install the entry
-point sees the same behaviour as an empty registry: nothing is offered and nothing is called.
+where there is no `window` throws a `ReferenceError`. When `window.maplatEditor.plugins` already
+holds a value that other code put there, or `window.maplatEditor` is a value that cannot hold
+the registry, the installer throws instead of overwriting it. A host that does not install the
+entry point sees the same behaviour as an empty registry: nothing is offered and nothing is
+called.
 The installer is exported from `src/plugins/install.ts`; when you load the editor's own startup
 (`src/main.ts`), it is already called first thing.
 
@@ -29,6 +32,10 @@ The registry offers `register`, `subscribe`, `list` and `setEntitlementVerifier`
   synchronous step are announced with a single notice.
 - `list()` returns the entries, as described in the next section.
 - `setEntitlementVerifier(verifier)` sets the entitlement verifier (see below).
+
+Besides these four, the registry has `host`, the port a running plugin calls back into. It holds
+one function for now: `window.maplatEditor.plugins.host.reportProgress(invocationId, progress)`
+(see Actions).
 
 ## Registration checks and states
 
@@ -45,7 +52,7 @@ registration, a `block` with a code — and, when the entitlement verifier refus
 
 | `state` | meaning |
 |---|---|
-| `checking` | being checked (registration checks, or entitlement being verified again) |
+| `checking` | a registration that declares an entitlement is waiting for the verifier's answer and is not decided yet (right after it was registered, or right after a verifier was set where there was none). The registration checks themselves are synchronous and never show this state, and a registration that is verified again keeps its previous state until the new answer arrives |
 | `active` | usable |
 | `blocked` | not usable; `block.code` says why |
 
@@ -64,15 +71,20 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
 2. **Confirm.** When the declaration has `confirm`, show its `message` before running
    (`destructive: true` marks it as a warning). Without `confirm`, nothing is asked.
 3. **Run.** Call `run` with the invocation id, the targets and the locale. With `requireClean`
-   not `false` (the default), the action is not offered for a target with unsaved changes;
-   `requireClean: false` is only for actions that do not re-read afterwards. Only `{ ok: true }`
-   is a success; any other result is shown as a failure.
-4. **Progress.** While the run is going, `reportProgress(invocationId, …)` shows its `message`;
-   `percent` is optional. When neither progress nor an answer arrives for 120 seconds, the
-   progress dialog shows a **Close** button; pressing it finishes with an unknown result and
-   drops what arrives later.
-5. **Re-read.** After the run, the host re-reads the screen once, unless `refreshAfter` is
-   `"none"` (the only value it can be set to; when omitted, the place decides).
+   not `false` (the default), the action is shown but disabled for a target with unsaved
+   changes, with a reason asking to save first; `requireClean: false` is only for actions that
+   do not re-read afterwards. Only `{ ok: true }` is a success; any other result is shown as a
+   failure.
+4. **Progress.** While the run is going, the plugin calls
+   `window.maplatEditor.plugins.host.reportProgress(invocationId, { message, percent })` and the
+   host shows the `message`; `percent` is optional. A call with an invocation id that is unknown
+   or already finished is dropped silently. When neither progress nor an answer arrives for 120
+   seconds, the progress dialog shows a **Close** button; pressing it finishes with an unknown
+   result and drops what arrives later.
+5. **Re-read.** After a successful run, the host re-reads the screen once, unless `refreshAfter`
+   is `"none"` (the only value it can be set to; when omitted, the place decides). A failed run
+   is not followed by a re-read. Pressing **Close** on a run that stopped answering is followed
+   by the same re-read.
 
 ## Sources
 
@@ -87,6 +99,10 @@ dialog) or `mapImage` (the map image picker). It offers `list({ q?, cursor?, loc
 - A picker picks once: a second pick while one is waiting is dropped.
 - **The host does not limit the number or the size of list answers.** A plugin should keep them
   small by itself.
+- A list item needs `id` (a non-empty string), `title`, `width`, `height` and `publishable`. The
+  `title` of an item is one plain string, not a set of per-language strings; choose the language
+  from the `locale` given to `list`. When any item lacks one of these or has the wrong type, the
+  whole answer is dropped and that question shows no list.
 - Keep titles short: up to 500 characters pass through (longer ones are cut with an ellipsis),
   and a long title breaks the tab it is shown in.
 
@@ -106,9 +122,11 @@ resolve against), and anything else show as no image.
 
 `pick` of a `mapImage` source answers either an error (`err` with a text) or a result with
 `delivery`, `width`, `height` and optional `warnings`. The answer is shape-checked before it is
-used. Only the `type` and the `url` of `delivery` are written to the map (the url must be an
-allowed `https:` address). `warnings` are sentences for people and are shown as they are, in the
-order of the answer (there is no limit on their number; keep them short and few). `pick` has no
+used. Of `delivery`, only its `type` and its `url` are written to the map (the url must be an
+allowed `https:` address); `width` and `height` are used as the size of the image. `warnings` are
+sentences for people. The host turns each one into one string for the current language, drops
+repeated ones, and shows the first as a notice with the rest as its details, in the order of the
+answer (there is no limit on their number; keep them short and few). `pick` has no
 progress port. When no answer arrives, after 120 seconds the dialog shows **Close**, and pressing
 it drops the answer. When the source is withdrawn while an answer is pending, the pick is
 cancelled.
@@ -116,9 +134,10 @@ cancelled.
 ## Plugin texts
 
 Plugin texts (titles, reasons, confirm messages, warnings, errors) are given either as one
-string or as a set of per-language strings. The host turns them into one string for the current
-language and shows that string **as plain text** — it is never interpreted as HTML. A text longer
-than 500 characters is cut with an ellipsis.
+string or as a set of per-language strings. The titles of list items are the exception: they are
+plain strings (see Sources). The host turns them into one string for the current language and
+shows that string **as plain text** — it is never interpreted as HTML. A text longer than 500
+characters is cut with an ellipsis.
 
 ## Entitlement verifier
 
