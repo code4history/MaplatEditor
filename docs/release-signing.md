@@ -233,13 +233,13 @@ v1.0.0 は Setup.exe しか署名していなかったため、Windows 11 の**�
 
 ### 署名されるもの（1 アーキテクチャあたり）
 
-| 種類 | ファイル | 毎回署名か |
+| 種類 | ファイル | 署名 |
 |---|---|---|
 | アプリ本体 | `MaplatEditor.exe` | 毎回（中身が毎リリース変わる） |
-| Electron の DLL | `ffmpeg.dll`・`libEGL.dll`・`libGLESv2.dll`・`vk_swiftshader.dll`・`vulkan-1.dll`・`dxcompiler.dll` | 署名対象 |
-| 昇格ヘルパー | `resources/elevate.exe`（x64/arm64 で同じファイル） | 署名対象 |
-| ネイティブモジュール | `resources/app.asar.unpacked/node_modules/extract-zip/index.win32-<arch>-msvc.node`（その CPU 向けだけを同梱） | 署名対象 |
-| NSIS プラグイン | `StdUtils.dll`・`System.dll`・`UAC.dll`・`WinShell.dll`・`nsDialogs.dll`・`nsExec.dll`・`nsis7z.dll`（x64/arm64 で共通） | 署名対象 |
+| Electron の DLL | `ffmpeg.dll`・`libEGL.dll`・`libGLESv2.dll`・`vk_swiftshader.dll`・`vulkan-1.dll`・`dxcompiler.dll` | 毎回（全 PE を署名する） |
+| 昇格ヘルパー | `resources/elevate.exe`（x64/arm64 で同じファイル） | 毎回（全 PE を署名する） |
+| ネイティブモジュール | `resources/app.asar.unpacked/node_modules/extract-zip/index.win32-<arch>-msvc.node`（その CPU 向けだけを同梱） | 毎回（全 PE を署名する） |
+| NSIS プラグイン | `StdUtils.dll`・`System.dll`・`UAC.dll`・`WinShell.dll`・`nsDialogs.dll`・`nsExec.dll`・`nsis7z.dll`（x64/arm64 で共通） | 毎回（全 PE を署名する） |
 | アンインストーラー | `Uninstall MaplatEditor.exe` | 毎回 |
 | インストーラー | `MaplatEditor-Windows-<版>-<arch>-Setup.exe` | 毎回 |
 
@@ -389,7 +389,7 @@ gh run view <run の ID> -R code4history/MaplatEditor --json jobs --jq '.jobs[] 
 
 ### 残るリスク（セキュリティレビューの入力）
 
-- **(c) アンインストーラーの再現性が成り立たないときの縮退（段 3〜5 を 1 つのジョブ `pack-sign-win` にまとめる）を選んだ場合**、そのジョブは electron-builder の依存を入れたまま
+- **アンインストーラーの再現性が成り立たないときの縮退（段 3〜5 を 1 つのジョブ `pack-sign-win` にまとめる）を選んだ場合**、そのジョブは electron-builder の依存を入れたまま
   `id-token: write` を持つ ＝ 依存が乗っ取られると署名トークンを取られうる。2026-10-17 の時点では縮退していない（`build.yml` に
   `pack-sign-win` は無い）
 - 署名専用ジョブの拒否語（`signing-job-rules.mjs`）は完全にはできない（文字列の連結・別名で組み立てた呼び出し等）。shell を pwsh に絞り、

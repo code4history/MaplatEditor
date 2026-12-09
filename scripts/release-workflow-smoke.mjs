@@ -218,11 +218,12 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
   assert.ok(rehearsal, 'Windows の署名前ビルドがある');
   assert.equal(rehearsal.env.WIN_SIGN_MODE, 'collect', '署名前ビルドは収集だけを行う');
   assert.equal(rehearsal.if, undefined, '署名前ビルドは全経路で走る');
+  const rehearsalAt = winSteps.indexOf(rehearsal);
   const codecAt = winSteps.findIndex((st) => (st.run ?? '').includes('verify:win-payload-codec'));
   const coverageAt = winSteps.findIndex((st) => (st.run ?? '').includes('verify-win-sign-coverage.mjs') && (st.run ?? '').includes('--record'));
   const payloadAt = winSteps.findIndex((st) => (st.name ?? '').includes('Collect the payload to sign'));
-  assert.ok(codecAt >= 0 && coverageAt > codecAt && payloadAt > coverageAt,
-    'コーデック・網羅検査の後に署名用 payload を集める');
+  assert.ok(rehearsalAt < codecAt && codecAt >= 0 && coverageAt > codecAt && payloadAt > coverageAt,
+    'Build Windows の後にコーデック・網羅検査、その後に署名用 payload を集める');
   assert.equal(winSteps[coverageAt].if, undefined, '署名網羅の検査は全経路で走る');
   const FULL_COND = /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'full'/;
   const macSteps = wf.jobs['build-mac'].steps;

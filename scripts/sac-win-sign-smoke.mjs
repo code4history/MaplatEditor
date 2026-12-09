@@ -34,7 +34,9 @@ const loadFresh = (p) => {
   assert.equal(ws.getMode(), 'off', '[1] 未設定は off');
   process.env.WIN_SIGN_MODE = 'collect';
   assert.equal(ws.getMode(), 'collect', '[1] collect（署名専用ジョブへ渡すために集める）');
-  assert.deepEqual(ws.MODES, ['off', 'collect'], '[1] モードは 3 つ（C-1）');
+  assert.deepEqual(ws.MODES, ['off', 'collect'], '[1] モードは 2 つ（off・collect）');
+  process.env.WIN_SIGN_MODE = ' Collect ';
+  assert.equal(ws.getMode(), 'collect', '[1] 大文字・前後の空白を許す');
   process.env.WIN_SIGN_MODE = 'sign';
   assert.throws(() => ws.getMode(), /WIN_SIGN_MODE/, '[1] 不正値は落とす（黙って off にしない）');
   delete process.env.WIN_SIGN_MODE;
@@ -187,7 +189,7 @@ const work = mkdtempSync(path.join(tmpdir(), 'sac-win-sign-'));
       assert.equal(existsSync(path.join(work, 'collect', hash + '.pe')), true, '[4] collect に SHA-256.pe がある: ' + path.basename(f));
     }
   } else {
-    console.log('  （[5] は Windows では Authenticode を引くため省略。CI の smoke は macOS で走る）');
+    console.log('  （[4] は Windows では Authenticode を引くため省略。CI の smoke は macOS で走る）');
   }
 
   console.log('  [4/4] collect モードの判断・記録・複写: PASS');

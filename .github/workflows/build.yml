@@ -155,7 +155,6 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           EXPECTED_EDITOR_SHA: ${{ inputs.expected_editor_sha }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-          WIN_SIGNER: ${{ inputs.win_signer }}
           NOTARIZE: ${{ inputs.notarize }}
         run: node scripts/release/check-release-guard.mjs
 

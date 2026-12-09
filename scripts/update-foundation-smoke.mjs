@@ -426,7 +426,7 @@ function mainExternal(src) {
   const yml = (names) => serializeToYaml({ owner: 'code4history', repo: 'MaplatEditor', provider: 'github', releaseType: 'release',
     ...(names == null ? {} : { publisherName: names }), updaterCacheDirName: 'maplateditor-updater' });
   // 依存を入れない最小の読み取り（readPublisherNames）が js-yaml の読み取りと同じ値を返す
-  for (const names of [[pubSubj], [identity['artifact-signing'].publisherSubject], ["a'b: c"], ['"x" y'], ['#hash', ' lead', 'tail '], ['- dash', 'k: v', '@at', 'null', '123', 'true'], [pubSubj, 'CN=extra']]) {
+  for (const names of [[pubSubj], ['CN=Ōmi Example, L=Ōtsu, C=JP'], ["a'b: c"], ['"x" y'], ['#hash', ' lead', 'tail '], ['- dash', 'k: v', '@at', 'null', '123', 'true'], [pubSubj, 'CN=extra']]) {
     const text = yml(names);
     assert.deepEqual(vwiMod.readPublisherNames(text), yaml.load(text).publisherName, `readPublisherNames が js-yaml と違う: ${text}`);
   }
