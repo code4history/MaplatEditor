@@ -132,7 +132,8 @@ const scan = (dirs, suffixes) =>
   const expected = ['src/plugins/hostPort.ts', 'src/plugins/install.ts'];
   for (const file of holders) {
     if (!expected.includes(file)) {
-      fail(title, file, 'getEditorPluginTable', protects, addition);
+      const first = findWord(read(file), 'getEditorPluginTable')[0];
+      fail(title, `${file}:${first.line}`, first.text, protects, addition);
     }
   }
   for (const file of expected) {
@@ -187,7 +188,8 @@ const scan = (dirs, suffixes) =>
   ];
   for (const file of holders) {
     if (!expected.includes(file)) {
-      fail(title, file, 'exportHooks', protects, addition);
+      const first = findWord(read(file), 'exportHooks')[0];
+      fail(title, `${file}:${first.line}`, first.text, protects, addition);
     }
   }
   for (const file of expected) {
@@ -217,7 +219,7 @@ const scan = (dirs, suffixes) =>
 if (failures.length > 0) {
   for (const failure of failures) {
     console.error(failure.title);
-    console.error(`  ${failure.where}: found ${JSON.stringify(failure.text)}`);
+    console.error(`  ${failure.where}: found ${JSON.stringify(failure.found)}`);
     console.error(`  ${failure.protects} ${failure.addition}`);
   }
   const titles = new Set(failures.map((failure) => failure.title));
