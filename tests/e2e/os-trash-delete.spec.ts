@@ -152,6 +152,6 @@ test('地図削除で originals が本物の OS ゴミ箱に入り、live から
     if (app) {
       await quitElectronApplication(app).catch(() => {});
     }
-    await rm(e2eRoot, { recursive: true, force: true });
+    await rm(e2eRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
 });

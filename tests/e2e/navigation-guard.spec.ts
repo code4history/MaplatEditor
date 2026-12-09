@@ -28,7 +28,7 @@ const EXTERNAL_URL = 'https://example.invalid/';
 // 遷移が起きるなら起ききるまで待つ時間（.invalid の名前解決失敗はすぐ返る）
 const SETTLE_MS = 2_000;
 
-// main process で、全 webContents の will-navigate（main frame の遷移要求）と新規ウィンドウ生成を記録する。
+// main process で、全 webContents の will-frame-navigate のうち main frame の遷移要求と新規ウィンドウ生成を記録する。
 // 記録は「遷移要求がガードの位置まで届いたこと」を示すためのもので、止めるかどうかには関与しない。
 async function installRecorder(app: ElectronApplication): Promise<void> {
   await evalMain<void>(app, ({ app: electronApp, webContents }) => {
@@ -104,7 +104,7 @@ test.describe('main window・About ウィンドウの遷移ガード', () => {
       expect(page.mainFrame().url()).toBe('app://bundle/index.html#/settings');
 
       await page.evaluate((url) => { setTimeout(() => { location.href = url; }, 0); }, EXTERNAL_URL);
-      // 遷移要求がガードの位置（will-navigate）まで届いたことを確かめてから、止まったかを見る
+      // 遷移要求がガードの位置（main frame の will-frame-navigate）まで届いたことを確かめてから、止まったかを見る
       await expect.poll(async () => (await recorded(app)).willNavigate).toContain(EXTERNAL_URL);
       await settle(page);
       expect(page.mainFrame().url()).toBe('app://bundle/index.html#/settings');
@@ -186,7 +186,6 @@ test.describe('main window・About ウィンドウの遷移ガード', () => {
             target: (link as HTMLAnchorElement).target,
             isTrusted: event.isTrusted,
             defaultPrevented: event.defaultPrevented,
-            userActivation: navigator.userActivation.isActive,
           };
         }, { capture: true, once: true });
       });
@@ -199,17 +198,14 @@ test.describe('main window・About ウィンドウの遷移ガード', () => {
         isTrusted: true,
         defaultPrevented: false,
       });
-      const willNavigate = (await recorded(app)).willNavigate;
+      // 信頼された操作による子フレームからの _top 遷移が、ガードの位置（main frame の will-frame-navigate）まで
+      // 届いたことを必須で確かめてから、止まったかを見る（macOS・Linux とも記録が届くことを実測済み）
+      await expect
+        .poll(async () => (await recorded(app)).willNavigate, {
+          message: `子フレームの _top 遷移がガードに届かない（Chromium の拒否: ${chromiumNavigationRefusals.join(' | ') || 'なし'}）`,
+        })
+        .toContain(EXTERNAL_URL);
       await settle(page);
-      // Chromium が遷移を Electron へ渡す場合は will-frame-navigate に記録される。
-      // Linux で届かない場合は Chromium の拒否メッセージを必須にし、要求が消えた理由を観測する。
-      if (!willNavigate.includes(EXTERNAL_URL)) {
-        expect(chromiumNavigationRefusals, '遷移記録も Chromium の拒否記録も観測されない').not.toEqual([]);
-        console.info(`[G3] Chromium rejected the top-frame navigation: ${chromiumNavigationRefusals.join(' | ')}`);
-      } else {
-        expect(willNavigate).toContain(EXTERNAL_URL);
-        console.info(`[G3] Electron recorded the top-frame navigation request: ${EXTERNAL_URL}`);
-      }
       expect(externalRequests).toEqual([]);
       expect(page.mainFrame().url()).toBe(mainUrl);
       expect(await page.evaluate(() => typeof window.settings)).toBe('object');
