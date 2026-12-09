@@ -29,8 +29,8 @@ export interface PluginActionsOptions {
   isClean(uid: string): boolean;
   /** 押したときの対象が、今もこの画面の対象か */
   isSameTarget(uid: string): boolean;
-  /** 置き場の既定の読み直し。読み直せなかったら拒否で終わる */
-  refresh(uid: string): Promise<void>;
+  /** 置き場の既定の読み直し。読み直せなかったら拒否で終わる。"kept" は、編集中の状態を残すために読み直さなかった */
+  refresh(uid: string): Promise<"reloaded" | "kept">;
   /** 省けば getEditorPluginHostPort()。試験が自分で作った表を渡す */
   port?: EditorPluginHostPort;
   /** 省けば PLUGIN_LIMITS。値のある欄だけを渡す */
@@ -646,9 +646,10 @@ export function usePluginActions(options: PluginActionsOptions): {
       }
       // 実行の間に画面を離れていたら、読み直しも成功の知らせもしない（成功を別の画面へ持ち越さない）
       if (disposed) return true;
+      let kept = false;
       if (declaration.refreshAfter !== "none") {
         try {
-          await options.refresh(uid);
+          kept = (await options.refresh(uid)) === "kept";
         } catch (error) {
           console.error("[pluginActions] refresh after the action failed:", error);
           if (!disposed) notifyOperation({ type: "error", message: t("plugin_action.reload_failed", { label: title }) });
@@ -656,7 +657,9 @@ export function usePluginActions(options: PluginActionsOptions): {
         }
         if (disposed) return true;
       }
-      notifyOperation({ type: "success", message: t("plugin_action.done", { label: title }) });
+      // 編集中の状態を残したままでも実行は済んでいる。読み直していないことを知らせる
+      if (kept) notifyOperation({ type: "warning", message: t("plugin_action.done_not_reloaded", { label: title }) });
+      else notifyOperation({ type: "success", message: t("plugin_action.done", { label: title }) });
       return true;
     } finally {
       // 打ち切られた実行では、ロックを下ろすのも、後の聞き直しも、打ち切った側が 1 回だけ行う

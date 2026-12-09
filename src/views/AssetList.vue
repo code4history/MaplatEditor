@@ -213,9 +213,10 @@ const assetActions = usePluginActions({
   isSameTarget: () => true,
   refresh: async () => {
     // 実行の間に画面を離れたら、離れた先で読み直さない
-    if (isUnmounted) return;
+    if (isUnmounted) return 'reloaded';
     await masterList.value?.reload();
     await refreshDraftsNow();
+    return 'reloaded';
   },
 });
 // 行ごとの、メニューに足す操作。1 件を実行している間（確かめの答えを待つ間も）は、どの行にも出さない

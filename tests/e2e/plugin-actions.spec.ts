@@ -96,6 +96,46 @@ async function openAssetsWithOne(session: Session): Promise<string> {
 const headerButtons = (page: Page) => page.getByTestId('plugin-action');
 const assetRow = (page: Page) => page.getByTestId(`asset-row-${ASSET_SLUG}`);
 
+/** 保存の確かめは main で「はい」を選び、題を変えて保存する */
+async function changeTitleAndSave(page: Page, value: string): Promise<void> {
+  const title = page.getByTestId('map-title');
+  await title.fill(value);
+  await title.press('Tab');
+  await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+  await page.getByTestId('editor-save').click();
+  await expect(page.getByTestId('editor-save-state')).toHaveText(/保存済み/, { timeout: 30_000 });
+}
+
+/** main の dialog.showMessageBox を、いつも「はい」に答える作り物に替える（保存の確かめを通すため） */
+async function autoAnswerDialogs(app: ElectronApplication): Promise<void> {
+  await evalMain(app, async ({ dialog }) => {
+    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
+  });
+}
+
+/** main の mapedit:request の handler を、数えて包む */
+async function countMapeditRequests(app: ElectronApplication): Promise<() => Promise<number>> {
+  await evalMain(app, ({ ipcMain }) => {
+    const state = globalThis as any;
+    const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+    const original = handlers.get('mapedit:request');
+    if (!original) throw new Error('mapedit:request の handler がない');
+    state.__mapeditRequestReads = 0;
+    ipcMain.removeHandler('mapedit:request');
+    ipcMain.handle('mapedit:request', async (...args: unknown[]) => {
+      state.__mapeditRequestReads += 1;
+      return original(...args);
+    });
+  });
+  return () => evalMain(app, () => (globalThis as any).__mapeditRequestReads as number);
+}
+
+/** 入力欄の外に焦点を移してから、「元に戻す」を押す（入力欄の中では画面の受け口が動かないため） */
+async function undoWithKeyboard(page: Page): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('ControlOrMeta+z');
+}
+
 async function openRowMenu(page: Page) {
   await assetRow(page).locator('[data-resource-action-trigger]').click();
   const menu = page.locator('ul.resource-action-menu');
@@ -437,6 +477,147 @@ test.describe('plugin actions', () => {
       await expect(progress).toHaveCount(0);
       expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」の結果を確かめられませんでした。');
       await expect(button).toBeEnabled();
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('an undo made while the run is going survives the re-read after a successful run', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await changeTitleAndSave(page, '題を変えた字');
+      const requestReads = await countMapeditRequests(app);
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      const button = headerButtons(page);
+      await expect(button).toBeEnabled();
+      const readsBefore = await requestReads();
+      await button.click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+
+      // 進み具合の画面が出ている間に「元に戻す」。保存の revision 書き込みが履歴を 1 つ使うので、
+      // 題の変更まで 2 回戻す。題は前の字に戻り、保存の状態は「未保存」
+      await undoWithKeyboard(page);
+      await undoWithKeyboard(page);
+      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図', { timeout: 30_000 });
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(
+        '「外の置き場へ移す」は済みましたが、保存していない変更があるため、表示を読み直していません。',
+      );
+      await takeScreenshot(page, testInfo.outputPath('kept-notice.png'));
+
+      // 編集中の状態はそのまま。保存版の読み直しは走らない
+      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図');
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+      expect(await requestReads()).toBe(readsBefore);
+
+      // 「やり直す」で、変えた字に戻る
+      await expect(page.getByTestId('editor-redo')).toBeEnabled();
+      await page.getByTestId('editor-redo').click();
+      await expect(page.getByTestId('map-title')).toHaveValue('題を変えた字', { timeout: 30_000 });
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('a title typed after the progress dialog closes survives the saved version arriving', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-typed-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await evalMain(app, ({ ipcMain }) => {
+        const state = globalThis as any;
+        const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+        const original = handlers.get('mapedit:request');
+        if (!original) throw new Error('mapedit:request の handler がない');
+        ipcMain.removeHandler('mapedit:request');
+        ipcMain.handle('mapedit:request', async (...args: unknown[]) => {
+          const hold = state.__mapeditRequestHold;
+          if (hold) {
+            state.__mapeditRequestHold = null;
+            await hold;
+          }
+          return original(...args);
+        });
+      });
+      // 保存版の答えを、放すまで止める
+      await evalMain(app, () => {
+        const state = globalThis as any;
+        state.__mapeditRequestHold = new Promise((resolve) => {
+          state.__mapeditRequestRelease = resolve;
+        });
+      });
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+
+      // 進み具合の画面が閉じてから、保存版が届くまでの間に入れる
+      const title = page.getByTestId('map-title');
+      await title.fill('待つ間に入れた字');
+      await title.press('Tab');
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+      await evalMain(app, () => {
+        (globalThis as any).__mapeditRequestRelease?.();
+        (globalThis as any).__mapeditRequestRelease = null;
+      });
+
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(
+        '「外の置き場へ移す」は済みましたが、保存していない変更があるため、表示を読み直していません。',
+      );
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-typed.png'));
+      await expect(title).toHaveValue('待つ間に入れた字');
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('closing a run that stopped answering keeps an undo made during the wait', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-close-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await changeTitleAndSave(page, '題を変えた字');
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'never' } });
+      const button = headerButtons(page);
+      await expect(button).toBeEnabled();
+      await page.clock.install();
+      await button.click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+
+      // 待つ間に「元に戻す」。保存の revision 書き込みが履歴を 1 つ使うので、題の変更まで 2 回戻す
+      await undoWithKeyboard(page);
+      await undoWithKeyboard(page);
+      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図', { timeout: 30_000 });
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+
+      await page.clock.fastForward(119_000);
+      await expect(progress.getByRole('button')).toBeDisabled();
+      await page.clock.fastForward(2_000);
+      await expect(progress.getByRole('button')).toBeEnabled();
+      await progress.getByRole('button').click();
+      await expect(progress).toHaveCount(0);
+      expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」の結果を確かめられませんでした。');
+      await takeScreenshot(page, testInfo.outputPath('close-kept-undo.png'));
+
+      // 戻した題はそのまま
+      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図');
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
     } finally {
       await quitElectronApplication(app);
     }

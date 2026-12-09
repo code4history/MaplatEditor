@@ -541,7 +541,7 @@ function mount(table, options = {}) {
       isSameTarget: (uid) => (typeof env.same === 'function' ? env.same(uid) : env.same),
       refresh: async (uid) => {
         env.refreshCalls.push(uid);
-        await env.refresh(uid);
+        return await env.refresh(uid);
       },
       port: table.port,
       ...options,
@@ -1186,6 +1186,22 @@ scenario('a refresh that throws is told as done but not reloaded', async () => {
   assert.equal(await ui.run(NAME, 'a'), true);
   assert.deepEqual(notices(), [['danger', 'plugin_action.reload_failed{"label":"実行"}']]);
   assert.equal(ui.busy.value, false);
+});
+
+scenario('a refresh that keeps unsaved work tells that the run is done but the view was not reloaded', async () => {
+  const { p, ui, env } = await setup();
+  env.refresh = async () => 'kept';
+  const from = p.log.canRun.length;
+  assert.equal(await ui.run(NAME, 'a'), true);
+  assert.deepEqual(notices(), [['warning', 'plugin_action.done_not_reloaded{"label":"実行"}']]);
+  assert.deepEqual(env.refreshCalls, ['a']);
+  assert.equal(ui.busy.value, false);
+  await flush();
+  assert.deepEqual(
+    p.log.canRun.slice(from).map((call) => [call.targets, call.locked]),
+    [[[{ kind: 'map', uid: 'a' }], false]],
+    'the question after the run is asked once, after the lock is released',
+  );
 });
 
 scenario('older answers are dropped, and an answer for earlier targets is kept while later ones are asked', async () => {
@@ -2007,6 +2023,19 @@ scenario('Close with refreshAfter none does not refresh; a refresh that throws k
   second.result.resolve({ err: 'late failure' });
   await flush();
   assert.deepEqual(notices(), [['warning', UNKNOWN]]);
+});
+
+scenario('Close after a refresh that keeps unsaved work tells only that the result is unknown', async () => {
+  const { p, ui, env } = await setup({ actions: [quiet()], limits: SLOW });
+  const hanging = await startHanging(ui, p);
+  await sleep(130);
+  assert.equal(ui.unresponsive.value, true);
+  env.refresh = async () => 'kept';
+  await ui.closeUnresponsive();
+  assert.equal(await hanging.running, false);
+  assert.deepEqual(notices(), [['warning', UNKNOWN]]);
+  assert.deepEqual(env.refreshCalls, ['a']);
+  assert.equal(ui.busy.value, false);
 });
 
 scenario('a run that never answers after the screen left gives the lock back by itself', async () => {
@@ -2877,11 +2906,28 @@ check('the map editing screen is wired to the header place', async () => {
   assert.match(setup, /place: 'mapEdit\.header',\s*targetKind: 'map',/);
   assert.match(setup, /isClean: \(\) => !\(isDirty\.value \|\| saving\.value\),/, 'unsaved changes and a save in progress are not clean');
   assert.match(setup, /isSameTarget: \(uid\) => mapUid\.value === uid,/);
-  // 読み直しの中の順: 画面 → 読み直せなかったら投げる → 画面と uid を見直してから、下書きの基点を進める
+  // 読み直しの中の順: 「入れてよいか」を読み直しへ渡す。編集中の状態を残した時は rebase せず "kept"、
+  // 読み直せた時は rebase して "reloaded"
   assert.match(
     setup,
-    /refresh: async \(uid\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*\/\/[^\n]*\n\s*if \(!\(await reloadFromStore\(\)\)\) throw new Error\('reload after the action failed'\);\s*(?:\/\/[^\n]*\n\s*)+if \(isUnmounted \|\| mapUid\.value !== uid\) return;\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*\},/,
-    'reload the same way as reopening; re-check the screen and the map before moving the draft base',
+    /refresh: async \(uid\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return 'kept';/,
+    'the screen that left does not reload',
+  );
+  assert.match(
+    setup,
+    /const canInsert = \(\) => \{\s*if \(isUnmounted \|\| mapUid\.value !== uid\) return false;\s*\/\/[^\n]*\n\s*commitHistorySnapshot\(\);\s*return !\(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\);\s*\};/,
+    'the question for the re-read commits pending edits first and refuses while the view is being edited',
+  );
+  assert.match(
+    setup,
+    /const result = await reloadFromStore\(canInsert\);\s*if \(!result\) throw new Error\('reload after the action failed'\);/,
+    'the re-read is asked whether it may load the saved version; a failed reload is thrown',
+  );
+  assert.match(setup, /if \(result === 'kept'\) return 'kept';/, 'a kept view is told apart from a reloaded one');
+  assert.match(
+    setup,
+    /if \(isUnmounted \|\| mapUid\.value !== uid\) return 'reloaded';\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*return 'reloaded';\s*\},/,
+    'the draft base moves only when the view was reloaded',
   );
   // 保存済みの地図（uid がある）だけを聞く
   assert.match(setup, /watch\(mapUid, \(uid\) => mapActions\.setVisible\(uid \? \[uid\] : \[\]\), \{ immediate: true \}\);/);
@@ -2899,9 +2945,19 @@ check('the map editing screen is wired to the header place', async () => {
   const runMapAction = extract(mapEdit, 'const runMapAction = async', 'const discardRestoredDraft', 'runMapAction');
   assert.match(runMapAction, /const uid = mapUid\.value;\s*if \(!uid\) return;\s*await mapActions\.run\(name, uid\);/);
   assert.doesNotMatch(runMapAction, /mapData\.value/, 'the handler must not write map data itself');
-  // 読み直しの道（変えていない域）
+  // 読み直しの道: 「入れてよいか」は、保存版を取りに行く前と、届いた直後の 2 回だけ尋ねる
   const reloadFromStore = extract(mapEdit, 'const reloadFromStore = async', 'const runMapAction', 'reloadFromStore');
-  assert.match(reloadFromStore, /tinResultUpdate\(\);\s*return true;\s*\} catch \(e\) \{\s*console\.error\([^)]*\);\s*return false;/, 'reloadFromStore tells whether it reloaded');
+  assert.match(
+    reloadFromStore,
+    /const reloadFromStore = async \(canInsert\?: \(\) => boolean\): Promise<'reloaded' \| 'kept' \| false>/,
+    'the re-read takes the question as an optional argument and tells kept apart from reloaded',
+  );
+  assert.match(
+    reloadFromStore,
+    /if \(canInsert && !canInsert\(\)\) return 'kept';\s*const data = await \(window as any\)\.mapedit\.request\(mapUid\.value\);\s*if \(!data \|\| isUnmounted\) return false;\s*\/\/[^\n]*\n\s*if \(canInsert && !canInsert\(\)\) return 'kept';/,
+    'the question is asked before the fetch and again right after the saved version arrives',
+  );
+  assert.match(reloadFromStore, /tinResultUpdate\(\);\s*return 'reloaded';\s*\} catch \(e\) \{\s*console\.error\([^)]*\);\s*return false;/, 'reloadFromStore tells whether it reloaded');
   assert.match(reloadFromStore, /const delivery = deliveryForSource\(data\);\s*if \(delivery\) data\.delivery = delivery;\s*else delete data\.delivery;/);
   assert.match(reloadFromStore, /if \(data\.url_ \|\| deliveryForSource\(data\)\) await loadMapTiles\(\);/);
 
@@ -2934,8 +2990,8 @@ check('the asset list is wired to the row place', async () => {
   assert.match(setup, /isSameTarget: \(\) => true,/);
   assert.match(
     setup,
-    /refresh: async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return;\s*await masterList\.value\?\.reload\(\);\s*await refreshDraftsNow\(\);\s*\},/,
-    'reload the list and the draft marks, only while mounted',
+    /refresh: async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return 'reloaded';\s*await masterList\.value\?\.reload\(\);\s*await refreshDraftsNow\(\);\s*return 'reloaded';\s*\},/,
+    'reload the list and the draft marks, only while mounted, and say that it reloaded',
   );
   // 一覧を取り直したら、表示中の行をまとめて聞き直す
   assert.match(extract(assetList, 'function onLoaded', '\n}\n', 'onLoaded'), /assetActions\.requery\(rows\.map\(\(row\) => row\.uid\)\);/);

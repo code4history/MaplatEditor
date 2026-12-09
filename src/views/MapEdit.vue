@@ -2227,14 +2227,25 @@ const mapActions = usePluginActions({
     // 済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す（操作で画像の配り方が変わることがある）
     refresh: async (uid) => {
         // 実行の間に画面を離れたら、離れた先で読み直さない
-        if (isUnmounted) return;
+        if (isUnmounted) return 'kept';
+        // 読み直してよいか。記録を待っている編集を先に履歴へ確定させてから、編集中の状態なら読み直さない
+        const canInsert = () => {
+            if (isUnmounted || mapUid.value !== uid) return false;
+            // 記録を待っている編集を、先に履歴へ確定させる（Undo の前と同じ）
+            commitHistorySnapshot();
+            return !(isDirty.value || saving.value || preparingSave.value || documentEditsBlocked.value);
+        };
         // 読み直せなかったら投げる（usePluginActions が、済んだことと読み直せなかったことを知らせる）
-        if (!(await reloadFromStore())) throw new Error('reload after the action failed');
+        const result = await reloadFromStore(canInsert);
+        if (!result) throw new Error('reload after the action failed');
+        // 編集中の状態を残した時は、下書きの基点も動かさない
+        if (result === 'kept') return 'kept';
         // 操作でホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
         // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
         // （保存の成功の後と同じ rebase。実行の前は保存済みで下書きは無い）
-        if (isUnmounted || mapUid.value !== uid) return;
+        if (isUnmounted || mapUid.value !== uid) return 'reloaded';
         draftLifecycle.rebase(uid, revision.value ?? null);
+        return 'reloaded';
     },
 });
 watch(mapUid, (uid) => mapActions.setVisible(uid ? [uid] : []), { immediate: true });
@@ -5407,13 +5418,18 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
 
 /**
  * revision-conflict 後の「読み直す」: 最新の保存済み状態をuidで再取得して編集状態を置き換える。
- * 読み直せたら true（「外の置き場へ移す」の後に、読み直せなかったことを知らせるため）
+ * 読み直したら 'reloaded'。canInsert が「入れてよいか」でなければ、何も書かずに 'kept'。
+ * 読み直せなかったら false（「外の置き場へ移す」の後に、読み直せなかったことを知らせるため）。
+ * canInsert は、保存版を取りに行く前と、届いた直後の 2 回だけ尋ねる（省けば常に読み直す）。
  */
-const reloadFromStore = async (): Promise<boolean> => {
+const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 'kept' | false> => {
     if (!mapUid.value) return false;
     try {
+        if (canInsert && !canInsert()) return 'kept';
         const data = await (window as any).mapedit.request(mapUid.value);
         if (!data || isUnmounted) return false;
+        // 届いた直後にもう一度尋ね、だめなら何も書かずに残す（ここから書き込みまでの間に await を置かない）
+        if (canInsert && !canInsert()) return 'kept';
         const reloadCompiledTins = extractCompiledTins(data);
         // 開くとき（onMounted）と同じく、配れない配信先は地図の源に渡さない
         const delivery = deliveryForSource(data);
@@ -5438,7 +5454,7 @@ const reloadFromStore = async (): Promise<boolean> => {
         // compiled 種付け済みなら再計算せず描画のみ
         if (!tinObject.value || typeof tinObject.value === 'string') updateTin();
         else tinResultUpdate();
-        return true;
+        return 'reloaded';
     } catch (e) {
         console.error('[reloadFromStore] Failed to reload map data:', e);
         return false;
