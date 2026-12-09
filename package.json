@@ -337,6 +337,7 @@
     "smoke:plugin-sources": "node scripts/plugin-sources-smoke.mjs",
     "smoke:plugin-registry": "node scripts/plugin-registry-smoke.mjs",
     "smoke:plugin-actions": "node scripts/plugin-actions-smoke.mjs",
+    "smoke:plugin-host-boundary": "node scripts/plugin-host-boundary-smoke.mjs",
     "test:e2e:plugin-actions": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-actions.spec.ts",
     "test:e2e:plugin-sources": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-sources.spec.ts",
     "test:e2e:plugin-map-image-source": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-map-image-source.spec.ts",
