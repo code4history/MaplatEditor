@@ -1,8 +1,8 @@
 # 署名付きリリースビルドの手順書
 
-**この文書の読者**: SSL.com も Apple Developer も初めて操作する人。画面のどこを開き、何をコピーし、どこへ貼るかまで書いてある。エージェント（AI）との伴走作業を前提に、1項目ずつ進めればよい構成にしてある。
+**この文書の読者**: Apple Developer と Azure Artifact Signing を使った署名付きビルドを運用する人。
 
-**全体像**: 署名付きビルドは GitHub Actions の `Build and Release` ワークフローを手動実行（release チェック ON）して作る。そのために「Apple の資格情報5点」「SSL.com の資格情報4点」を一度だけ取得し、GitHub の environment `release` に登録する。以後のリリースは Part D の実行だけで済む。証明書の有効期限が切れたときだけ Part A/B をやり直す。
+**全体像**: 署名付きビルドは GitHub Actions の `Build and Release` ワークフローを手動実行（release チェック ON）して作る。Apple の資格情報を取得し、GitHub の environment `release` に登録する。以後のリリースは Part D の実行だけで済む。
 
 | # | secret 名 | 何か | 取得先 |
 |---|---|---|---|
@@ -11,12 +11,8 @@
 | 3 | `APPLE_ID` | Apple ID のメールアドレス | Part A |
 | 4 | `APPLE_APP_SPECIFIC_PASSWORD` | アプリ用パスワード（Apple ID の設定で発行） | Part A |
 | 5 | `APPLE_TEAM_ID` | 10桁の Team ID | Part A |
-| 6 | `ES_USERNAME` | SSL.com アカウントのユーザー名（メール） | Part B |
-| 7 | `ES_PASSWORD` | SSL.com アカウントのパスワード | Part B |
-| 8 | `ES_CREDENTIAL_ID` | eSigner の署名証明書 ID（UUID 形式） | Part B |
-| 9 | `ES_TOTP_SECRET` | eSigner 2FA の TOTP シークレット（base32 文字列） | Part B |
 
-> ⚠️ この9点はすべて秘密情報である。チャットやリポジトリに貼らないこと。登録先は Part C の environment secrets のみ。
+> ⚠️ 資格情報をチャットやリポジトリに貼らないこと。登録先は Part C の environment secrets のみ。
 
 ---
 
@@ -68,91 +64,14 @@
 
 ---
 
-## Part B: SSL.com eSigner の資格情報4点
-
-前提知識: eSigner は**クラウド署名**。証明書ファイル（p12）は存在せず、SSL.com のサーバ上の鍵で署名する（2023年以降のコード署名は秘密鍵の HSM 保管が必須のため）。CI はアカウント情報 + 証明書 ID + ワンタイムパスワードの種で署名する。
-
-### B-1. ユーザー名とパスワード（secrets 6・7）
-
-- `ES_USERNAME` / `ES_PASSWORD` = SSL.com にログインするときのメールアドレスとパスワードそのもの
-
-### B-2. Credential ID を確認する（secret 8）
-
-1. [https://www.ssl.com](https://www.ssl.com) にログイン → ダッシュボードの **Orders**（注文）一覧
-2. コード署名証明書（EV/OV Code Signing）の注文をクリックして詳細を開く
-3. 詳細ページ内の **「eSigner」タブ（またはセクション）**を開く
-
-> **実測メモ（2026-08-07）**: 注文一覧の行末に出る `[activate eSigner cloud signing]` リンクは
-> **ヘルプ記事へ飛ぶだけ**で有効化画面ではなかった。正しい入口は、注文行の下の小さなリンク群
-> `open : details : documents : seal` の **`details`** から注文詳細を開き、ページ内の
-> **eSigner Cloud Signing Enrollment パネル**（PIN 入力欄と `create OTP and issue certificate`
-> ボタンがある枠）である。有効化には**継続課金の同意ダイアログ**が出るので、料金条件を確認してから
-> `Enroll` を押すこと。
-4. **Credential ID**（`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` 形式の UUID）をコピー → `ES_CREDENTIAL_ID`
-   - 見つからない場合、eSigner への証明書の enrollment（登録）がまだの可能性がある。その場合同ページに「eSigner に登録」する案内が出るので、案内に従って登録すると 2FA 設定（B-3）に進む
-
-### B-3. TOTP シークレットを控える（secret 9）
-
-eSigner の署名には 2FA（ワンタイムパスワード）が必須で、CI は **TOTP シークレット文字列**から OTP を自動生成する。
-
-1. eSigner の 2FA 設定画面（B-2 の enrollment 時、または SSL.com ダッシュボードの eSigner 設定）で QR コードが表示される
-2. QR コードの**すぐ下にある `secret code:` 欄**に base32 の文字列（例: `JBSWY3DPEHPK3PXP...`）が
-   表示される。**これが `ES_TOTP_SECRET`**
-   - **実測メモ（2026-08-07）**: 初回 enrollment 直後は `secret code:` 欄が**空のまま表示された**。
-     この状態で別経路（QR のデコード等）から取った値を登録すると、CI の署名が
-     `Error: The OTP is invalid` で失敗する。**欄が空なら値を取らず `get new QR Code` で再発行する**こと
-     （再発行後は欄に値が入ることを実測）。QR をデコードして `otpauth://` URL から取る場合は
-     `secret=` の直後から `&` の直前までが正しい範囲だが、eSigner の URL はこの形式でないことが
-     あるため **`secret code:` 欄を正とする**
-   - 登録前の検証（推奨）: 認証アプリにも同じ QR を登録し、下記で計算した6桁が一致することを確かめる。
-     一致しなければ署名を実行する前に気づける
-
-     ```bash
-     python3 -c "
-     import base64,hmac,struct,time
-     s=input('secret: ').strip().upper().replace(' ','')
-     k=base64.b32decode(s+'='*(-len(s)%8))
-     c=struct.pack('>Q',int(time.time())//30)
-     h=hmac.new(k,c,'sha1').digest(); o=h[19]&15
-     print(str((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000).zfill(6))
-     "
-     ```
-3. ⚠️ **既に認証アプリで設定済みで文字列を控えていない場合**: ダッシュボードから eSigner の 2FA を**リセット**して再設定し、そのとき表示される文字列を保存する（リセットしても証明書自体には影響しない）
-
-### B-4. 知っておくべき注意2点
-
-- CI は **production 環境**（`environment_name: PROD`）で署名する。SSL.com の sandbox はテスト用で、本物の署名にならない
-- **署名は1回ごとに課金**される。本ワークフローは**配布物に入る全 Windows PE** を署名する（Part H）。
-  依存の版が変わらないリリースは **6 署名**（MaplatEditor.exe・アンインストーラー・インストーラー × x64/arm64）、
-  Electron 等の依存を上げたリリースは最大 **28 署名**（DLL 等を署名し直し、以後はキャッシュから使い回す）。
-  当初（v1.0.0〜v1.1.0-rc.1）は Setup.exe 2 本だけを署名していたが、Windows 11 のスマート アプリ コントロール（SAC）が
-  未署名のアプリ本体と DLL を止めたため（2026-10-03）、全 PE へ広げた
-- もし CI の署名ステップが「hash needs to be scanned first」で失敗したら、eSigner の Malware Blocker が有効になっている。build.yml の eSigner ステップに `malware_block: 'true'` を追加するか、SSL.com 側で Malware Blocker を無効化する
-
-### B-5. TOTP の作り直し
-
-`ES_TOTP_SECRET` が漏れた疑いがあるとき・控えを失ったときに行う（外部アカウントの操作なので、必要になったときに人間が行う）。
-SSL.com の公式の手順: [View and Reset eSigner QR Code or Reset PIN](https://www.ssl.com/how-to/view-reset-esigner-qr-code-reset-pin/)（2026-10-17 に確認）。
-
-1. SSL.com のアカウントにログインし、eSigner の証明書の注文（Orders）を開く
-2. 注文の `download` のリンクから証明書の画面を開き、QR コードのリセットの欄に PIN を入れて送る
-   → **新しい QR コードと `secret code:` が出る。古い TOTP シークレットはこの時点で無効になる**
-3. B-3 の手順で新しい `secret code:` の値を控え、B-3 の Python の 6 桁が認証アプリと一致することを確かめる
-4. GitHub の environment `release` の `ES_TOTP_SECRET` を新しい値に差し替える（Part C）
-5. 古い値を控えた場所（パスワード管理ツール等）から消す
-
-**注意**: 2 で古い値は無効になる。eSigner の経路（`win_signer=esigner`）を使う予定の実行がある日に行うときは、4 まで続けて行う。
-
----
-
 ## Part C: GitHub に environment `release` を作って secrets を登録する
 
 1. [https://github.com/code4history/MaplatEditor/settings/environments](https://github.com/code4history/MaplatEditor/settings/environments) を開く（Settings → Environments）
 2. **New environment** → 名前は正確に **`release`** → Configure environment
 3. **Deployment protection rules** で **Required reviewers** にチェック → 自分（kochizufan）を追加 → Save protection rules
    - これで release ビルドは**実行のたびに承認ボタンを押す**流れになる（誤爆と署名回数の浪費を防ぐ）
-4. 同じ画面の **Environment secrets** → **Add environment secret** で、冒頭の表の9点を1つずつ登録する
-   - ⚠️ **repo 全体の secrets（Settings → Secrets and variables → Actions）には置かない**こと。公証・eSigner 系（表の3〜9）は `release` のみに置く。Mac 証明書2点（表の1・2）は push ビルドでも署名するため `ci` にも置く（下記 C-2。2026-08-21 から）
+4. 同じ画面の **Environment secrets** → **Add environment secret** で、冒頭の表の5点を1つずつ登録する
+   - ⚠️ **repo 全体の secrets（Settings → Secrets and variables → Actions）には置かない**こと。Apple の公証用資格情報は `release` のみに置く。Mac 証明書2点（表の1・2）は push ビルドでも署名するため `ci` にも置く（下記 C-2。2026-08-21 から）
 
 ### C-2. environment `ci` に Mac 証明書2点を登録する（push ビルドの署名用・2026-08-21）
 
@@ -173,13 +92,13 @@ push（master / glm52 / foss4g-hiroshima）ビルドでも Mac の Developer ID 
 
 ## Part D: 署名付きビルドの実行
 
-実行は **`mode`（署名レベル）** と **`platforms`（対象）** の2軸で指定し、Windows の署名者を **`win_signer`** で選ぶ。
+実行は **`mode`（署名レベル）** と **`platforms`（対象）** の2軸で指定し、Windows の署名者は Azure Artifact Signing（`win_signer=artifact-signing`）を使う。
 
 | mode | Mac | Win | draft Release | 課金 | 使えるバージョン |
 |---|---|---|---|---|---|
 | **`verify`**（既定・動作確認用） | 署名のみ（公証なし） | **署名なし** | 作らない | **ゼロ** | **全部**（alpha / beta も可）。ただし **master の祖先の commit だけ**（`expected_editor_sha` を省いたときは dispatch した ref の先端で確かめる） |
 | **`sign-check`**（署名の確認） | 署名のみ（既定 `notarize=false`）／ **署名 + 公証**（`notarize=true`） | **Artifact Signing で全 PE 署名** | 作らない | **定額**（月 5,000 署名の枠の中） | 全部。ただし `expected_editor_sha`・`expected_version` が必須で、**master の祖先の SHA だけ** |
-| **`full`**（完全） | 署名 + 公証 | 全 PE 署名（`win_signer`） | 作る | `artifact-signing`: **定額** / `esigner`: **eSigner 通常 6 回**（依存更新時は最大 28 回） | **rc 以降**（下記） |
+| **`full`**（完全） | 署名 + 公証 | Azure Artifact Signing で全 PE 署名 | 作る | 定額（月 5,000 署名の枠の中） | **rc 以降**（下記） |
 
 **`notarize`**: `false`（既定）/ `true`（`mode=sign-check` のとき macOS の公証・staple・`latest-mac.yml` 再生成・`--expect notarized` 検証まで実行する。`mode=full` はこの入力に関わらず常に公証し、`mode=verify` で `true` を渡すと `prepare` の `Guard build mode` が拒否する）
 
@@ -190,7 +109,6 @@ push（master / glm52 / foss4g-hiroshima）ビルドでも Mac の Developer ID 
 | win_signer | 署名 | 使える mode |
 |---|---|---|
 | **`artifact-signing`**（既定） | Azure Artifact Signing（`nayutasigning`・プロファイル `maplateditor`）。依存を入れない署名専用ジョブ 3 つが署名する | `full`・`sign-check` |
-| `esigner`（退路） | SSL.com eSigner（署名ごとに課金）。build-win の中で署名し、署名済みキャッシュを使い回す | `full` だけ（`sign-check` では prepare が拒む） |
 
 `mode=full`・`sign-check` は、`expected_editor_sha` が **origin/master の祖先**でなければ prepare の最初の step で止まる（#140）。
 `mode=verify` も同じく止まる（Mac の署名を行うため）。`expected_editor_sha` を省いた verify は dispatch した ref の先端を確かめるので、
@@ -252,14 +170,14 @@ spctl -a -t open --context context:primary-signature -v "<配布物>.dmg"
 | Windows の Artifact Signing の経路だけを本番の前に確かめる（SAC の確認用の Setup.exe を作る） | `sign-check`（`notarize=false`） | `all` |
 | RC 前に Mac の公証・staple まで確かめる（または Windows の Artifact Signing と同じ run で確かめる） | `sign-check`（`notarize=true`） | `mac`（または `all`） |
 
-**`platforms` を絞れることの意味**: eSigner は署名ごとに課金されるため、Mac の都合で全体を焼き直すと Windows の署名代が無駄になる。Apple の公証待ちが発生したときは `mac` + `full` で Mac だけ作り直し、Windows は前回の Artifacts を流用すればよい。
+**`platforms` を絞れることの意味**: Apple の公証待ちが発生したときは `mac` + `full` で Mac だけ作り直し、Windows は前回の Artifacts を流用すればよい。
 
 ## Part E: 仕様メモ（運用者向け）
 
 - **push（master / glm52 / foss4g-hiroshima）は Mac のみ Developer ID 署名（公証なし）・Win / Linux は無署名**。最初の署名の導入時の「push は全プラットフォーム無署名」は 2026-08-21 に部分差し戻しした（Mac 証明書2点を `ci` にも配置 — Part C-2）。glm52 のみ Hardened Runtime なしの署名プロファイルになる（設計で受容済みの差。公証経路の無いテストビルドのため利用上の差はない）
 - Windows の署名は electron-builder のフックで行うため、latest.yml と .exe.blockmap は**署名済みのバイナリから**作られる（electron-builder はインストーラーを署名してから blockmap と latest.yml を計算する）。`scripts/` の下の `resign-update-metadata.mjs` による再計算は冪等な安全網として残している
 - Linux（AppImage）は署名なし（現行方針）
-- 証明書の期限が切れたら: Apple → Part A をやり直して secrets 1・2 を **`release` と `ci` の両方**で更新する（push ビルドでも Mac を署名するために2箇所へ置いた運用コスト）/ SSL.com → 証明書更新後、Credential ID が変わっていないか B-2 で確認
+- 証明書の期限が切れたら: Apple → Part A をやり直して secrets 1・2 を **`release` と `ci` の両方**で更新する（push ビルドでも Mac を署名するために2箇所へ置いた運用コスト）
 - `ci` 側の誤登録・期限切れ後の未更新は **push ビルド（build-mac）を毎回失敗させる（意図された fail-fast — 無署名で黙って続行しない）**。復旧 = Part A で .p12 を書き出し直し → `ci` と `release` の両方へ再登録 → 失敗した run を `gh run rerun`
 
 ## Part F: 公証が終わらないとき（2026-08-07 に実際に遭遇）
@@ -305,62 +223,7 @@ Apple Developer の規約への同意や証明書の期限・失効への対処�
 DMG の公証 step が失敗すると「Upload macOS artifacts」は走らず、build-mac が失敗した run では
 release も走らない。未 staple の DMG を手元で処理して差し替える手順は使わず、上記の再実行を使う。
 
-## Part G: 証明書の有効期限と SmartScreen の評判（2026-08-10 実測）
-
-### 期限
-
-**Windows のコード署名証明書は 2027-08-07 14:34:06 UTC に失効する**（購入は1年分）。
-配布済みインストーラから実測した値である。
-
-```
-Subject: C=JP, ST=Ōsaka Prefecture, L=Osaka, O=NAYUTA, INC., CN=NAYUTA, INC.
-Issuer : SSL.com Code Signing Intermediate CA RSA R1
-Serial : 69:0f:5c:58:a3:3b:d5:e7:12:e2:02:d9:e8:8c:50:2f
-Policy : 2.23.140.1.4.1   ← OV（EV は 2.23.140.1.3）
-Not Before: Aug  7 14:34:06 2026 GMT
-Not After : Aug  7 14:34:06 2027 GMT
-```
-
-自分で確かめる手順（`<setup>` は署名済み Setup.exe）:
-
-```bash
-python3 - <<'PY'
-f='<setup>'
-d=open(f,'rb').read(0x1000)
-pe=int.from_bytes(d[0x3c:0x40],'little'); opt=pe+24
-magic=int.from_bytes(d[opt:opt+2],'little')
-base=opt+(112 if magic==0x20b else 96); sec=base+4*8
-rva=int.from_bytes(d[sec:sec+4],'little'); size=int.from_bytes(d[sec+4:sec+8],'little')
-h=open(f,'rb'); h.seek(rva); open('sig.p7b','wb').write(h.read(size)[8:])
-PY
-openssl pkcs7 -inform DER -in sig.p7b -print_certs -noout
-```
-
-### 期限が切れても既存の配布物は生き続ける（タイムスタンプ済み）
-
-署名には Microsoft のタイムスタンプ（OID `1.3.6.1.4.1.311.3.3.1`）が入っている。
-∴ **証明書が失効しても、失効前に署名した成果物の検証は通り続ける**。
-1年で失われるのは「**新しく署名する能力**」だけである。
-
-### 更新すると SmartScreen の評判がリセットされる
-
-- SmartScreen の警告は署名の不備ではなく**評判（reputation）**による。新しい発行者は必ず警告を受ける
-- **EV 証明書に上げても解決しない。** Microsoft は 2024 年に「EV は即座に評判を得る」挙動を廃止した。
-  現在は OV / EV とも実際のダウンロード実績で積む方式である（∴ 課金で近道は買えない）
-- 評判は **(a) 証明書** と **(b) ファイルのハッシュ** の両方に紐づく。
-  **ビルドが変わればファイル側の評判はリセットされる**（rc2 → rc3 で引き継がれない）
-- **証明書を再発行すると証明書側の評判もリセットされる**。これが更新時の実質的なコストである
-
-### 更新時にやること
-
-1. **期限切れ前に余裕をもって更新する。** 旧証明書が有効なうちに新証明書で何本かリリースを出しておくと移行が滑らかになる
-2. **Microsoft へ解析申請を出す**（無料・[提出フォーム](https://www.microsoft.com/en-us/wdsi/filesubmission)）。
-   開発者として誤検知を申告すると人手のレビューが入る。証明書の更新とは独立に効くので、更新直後にもう一度出せる
-3. eSigner は**クラウド署名で証明書は HSM に置かれたまま**である。`ES_CREDENTIAL_ID` はその証明書を指す ID で、
-   **署名のたびに証明書が変わることはない**（実測: rc2 と rc3 のシリアルが一致）。毎回変わるのは TOTP から生成する OTP だけ。
-   登録画面の `create OTP and issue certificate` は初回登録の操作であって、署名ごとの動作ではない
-
-## Part H: Windows の全 PE 署名と署名済みキャッシュ（2026-10-03）
+## Part H: Windows の全 PE 署名（2026-10-03）
 
 ### なぜ
 
@@ -370,54 +233,31 @@ v1.0.0 は Setup.exe しか署名していなかったため、Windows 11 の**�
 
 ### 署名されるもの（1 アーキテクチャあたり）
 
-| 種類 | ファイル | 毎回署名か |
+| 種類 | ファイル | 署名 |
 |---|---|---|
 | アプリ本体 | `MaplatEditor.exe` | 毎回（中身が毎リリース変わる） |
-| Electron の DLL | `ffmpeg.dll`・`libEGL.dll`・`libGLESv2.dll`・`vk_swiftshader.dll`・`vulkan-1.dll`・`dxcompiler.dll` | キャッシュ |
-| 昇格ヘルパー | `resources/elevate.exe`（x64/arm64 で同じファイル） | キャッシュ |
-| ネイティブモジュール | `resources/app.asar.unpacked/node_modules/extract-zip/index.win32-<arch>-msvc.node`（その CPU 向けだけを同梱） | キャッシュ |
-| NSIS プラグイン | `StdUtils.dll`・`System.dll`・`UAC.dll`・`WinShell.dll`・`nsDialogs.dll`・`nsExec.dll`・`nsis7z.dll`（x64/arm64 で共通・1 回だけ署名） | キャッシュ |
+| Electron の DLL | `ffmpeg.dll`・`libEGL.dll`・`libGLESv2.dll`・`vk_swiftshader.dll`・`vulkan-1.dll`・`dxcompiler.dll` | 毎回（全 PE を署名する） |
+| 昇格ヘルパー | `resources/elevate.exe`（x64/arm64 で同じファイル） | 毎回（全 PE を署名する） |
+| ネイティブモジュール | `resources/app.asar.unpacked/node_modules/extract-zip/index.win32-<arch>-msvc.node`（その CPU 向けだけを同梱） | 毎回（全 PE を署名する） |
+| NSIS プラグイン | `StdUtils.dll`・`System.dll`・`UAC.dll`・`WinShell.dll`・`nsDialogs.dll`・`nsExec.dll`・`nsis7z.dll`（x64/arm64 で共通） | 毎回（全 PE を署名する） |
 | アンインストーラー | `Uninstall MaplatEditor.exe` | 毎回 |
 | インストーラー | `MaplatEditor-Windows-<版>-<arch>-Setup.exe` | 毎回 |
 
 ### 仕組み
 
 - `electron-builder.config.cjs` が `win.signtoolOptions.sign` に `scripts/win-sign/win-sign.cjs` の関数を渡す。
-  electron-builder はファイルごとにこれを呼ぶ（`signExts: ['.dll', '.node']`・`signingHashAlgorithms: ['sha256']` で 1 ファイル 1 回）
+  electron-builder はファイルごとにこれを呼ぶ（`signExts: ['.dll', '.node']`・`signingHashAlgorithms: ['sha256']` で 1 ファイル 1 回）。署名ジョブが各 PE に署名する
 - NSIS プラグインは makensis が埋め込むためフックを通らない。`beforePack` で NSIS ツールセットを複写し、
-  使うプラグインだけ署名してから `ELECTRON_BUILDER_NSIS_DIR` / `ELECTRON_BUILDER_NSIS_RESOURCES_DIR` で使わせる
-- 環境変数 `WIN_SIGN_MODE`: `off`（既定・何もしない）/ `record`（署名せず記録だけ・課金ゼロ）/ `esigner`（本番）
-- build.yml は全経路でまず `record` でビルドし、コーデック検査と**署名の網羅検査**
-  （`scripts/win-sign/verify-win-sign-coverage.mjs`。インストーラーを入れ子まで展開し、全 PE がフックに渡ったかを照合）を
-  **課金の前に**通す。`mode=full` のときだけ、その後 `esigner` でもう一度ビルドし、全 PE の Authenticode を検査する
-- CodeSignTool は SSL.com 公式リリースの v1.3.0（Windows 版 zip。Java 同梱）を SHA-256 で固定して取得する
+  使うプラグインを用意してから `ELECTRON_BUILDER_NSIS_DIR` / `ELECTRON_BUILDER_NSIS_RESOURCES_DIR` で使わせ、署名ジョブへ渡す
+- 環境変数 `WIN_SIGN_MODE`: `off`（既定・何もしない）/ `collect`（署名せず記録し、署名対象を `<SHA-256>.pe` として複写）
+- build.yml は全経路でまず `collect` でビルドし、コーデック検査と**署名の網羅検査**
+  （`scripts/win-sign/verify-win-sign-coverage.mjs`。インストーラーを入れ子まで展開し、全 PE がフックに渡ったかを照合）を通す。
+  署名対象は Azure Artifact Signing の専用ジョブへ渡し、後続の pack ジョブが署名済みファイルへ差し替えて成果物を組み立てる
 
-### 署名済みキャッシュ
-
-- 依存の版が同じなら DLL 等はバイト単位で同じなので、署名済みファイルを GitHub Release **`win-signed-cache`**
-  （prerelease・配布物ではない）の asset に保管し、次のリリースで使い回す。asset 名は `<署名前の SHA-256>--<ファイル名>.signed`
-- 取り込む前に「署名を除いた中身が署名前ファイルと一致」「Authenticode が Valid」「署名者が `scripts/win-sign/signer-identity.json` の `esigner`」を確かめる。
-  1 つでも外れたら使わずに署名し直す（改ざんされた asset は取り込まれない）
-- 書き込みは `publish-win-sign-cache` ジョブ（`contents: write`・checkout も依存導入もしない）だけが行う。
-  build-win は新しく署名したものを artifact で渡すだけ（build ジョブに write を与えない — セキュリティレビューの指摘）
-- **上げる前の検査**（#140）: `publish-win-sign-cache` は eSigner の退路（`mode=full`・`win_sign_path=esigner`・
-  prepare が成功）でだけ走り（Artifact Signing の経路はキャッシュを読まない・書かない）、upload の前の
-  「Check cache candidates」step で候補を絞る。名前が `^[0-9a-f]{64}--[A-Za-z0-9._-]{1,200}\.signed$`（`win-sign.cjs` の
-  `assetName` の形）で `..` を含まない・通常のファイル（symlink・ディレクトリでない）・64 バイト以上 64 MiB 以下・先頭が `MZ`・
-  1〜64 件。1 つでも外れたら step が落ちて**何も上げない**（上げなかった分は次の eSigner の実行で署名し直す＝課金が増えるだけ）。
-  outbox へ置く前の署名者の照合は `win-sign.cjs` の esigner の署名直後の `checkSigner(…, 'esigner')` で、
-  外れたら throw して outbox へ届かない。検査の振る舞いは `scripts/cache-publish-guard-smoke.mjs` が
-  run: を抜き出して実行して確かめる
-- **この経路が 11 月に初めて走るのは eSigner の退路を使ったときで、RC 以降になりうる**。受け入れる根拠: 検査は
-  抜き出した shell を smoke で実行して確かめており、壊れても上げる前に落ちる（配布物は変わらず、キャッシュに上がらないだけ）。
-  正当な候補が上限（64 件・64 MiB）を超えて赤になったら、超えた事実を見て上限を上げる
-- 証明書を更新したら古い asset は署名者が変わるだけで検証は通る（期限切れでもタイムスタンプ済みなら Valid）。
-  作り直したいときは Release `win-signed-cache` の asset を消せば、次の `mode=full` で署名し直して足される
-
-### 手元での確かめ方（課金ゼロ）
+### 手元での確かめ方
 
 ```bash
-WIN_SIGN_MODE=record WIN_SIGN_RECORD_FILE=$PWD/release/win-sign-record.jsonl pnpm run dist:win
+WIN_SIGN_MODE=collect WIN_SIGN_RECORD_FILE=$PWD/release/win-sign-record.jsonl WIN_SIGN_COLLECT_DIR=$PWD/release/win-sign-collect pnpm run dist:win
 node scripts/win-sign/verify-win-sign-coverage.mjs --record release/win-sign-record.jsonl \
   release/<版>/MaplatEditor-Windows-<版>-x64-Setup.exe release/<版>/MaplatEditor-Windows-<版>-arm64-Setup.exe
 ```
@@ -430,13 +270,12 @@ Apple Silicon の Mac で Rosetta が無い場合、既定の NSIS（3.0.4.1）�
 
 ### 何が変わったか
 
-- Windows の既定の署名者を SSL.com eSigner から **Azure Artifact Signing** に替えた（`win_signer=artifact-signing`）。
+- Windows の署名は **Azure Artifact Signing** を使う（`win_signer=artifact-signing`）。
   定額（Basic・**月 5,000 署名**）で、署名ごとの課金が無い。アカウント `nayutasigning`（Japan East・エンドポイント
   `https://jpe.codesigning.azure.net`）・証明書プロファイル `maplateditor`。証明書の Subject は
   `CN="Nayuta, Inc.", O="Nayuta, Inc.", L=Osaka-shi, S=Osaka-fu, C=JP`（2026-10 の確認の実行・run 38271126518）
 - 葉の証明書は **3 日ごとに替わる**（有効期間 3 日）。タイムスタンプ（`http://timestamp.acs.microsoft.com`）があるので、
   期限が切れても署名は有効なまま。∴ 署名者の照合は葉の thumbprint ではなく、DN の属性と上位（PCA・ルート）の thumbprint で行う
-- eSigner の経路は退路として残す（`win_signer=esigner`。`mode=full` だけ）
 
 ### 署名専用ジョブの構成
 
@@ -462,7 +301,7 @@ OIDC の要求口（`id-token: write`）はジョブの間ずっと開いてい�
   electron-builder の前の step（`scripts/win-sign/prepare-nsis-toolset.mjs`）が行う。用意が無いまま NSIS の出力を署名しようとすると
   `win-sign.cjs` が落ちる（fail-closed）
 - 署名済みを戻すときは「署名と TimeDateStamp を除いた中身が署名前と一致」「Authenticode が Valid」「署名者が
-  `scripts/win-sign/signer-identity.json` の `artifact-signing`」を確かめる。Artifact Signing の経路は署名済みキャッシュを使わない
+  `scripts/win-sign/signer-identity.json` の `artifact-signing`」を確かめる。Artifact Signing の署名結果は各ジョブの artifact で引き継ぐ
 - 承認の回数: 1 回の実行で最大 4 回（開始時の build-mac＋build-win・署名専用 3 つ）
 - 受け渡しの artifact の保持は 1 日。`win-artifacts`（Setup.exe・blockmap・`latest.yml`）と署名の記録の積み直し
   `win-signing-records-{payload,uninstaller,installer}`（中身は `signing-record.json` 1 つ）は `sign-check` で 3 日・`full` で 30 日
@@ -550,29 +389,9 @@ gh run view <run の ID> -R code4history/MaplatEditor --json jobs --jq '.jobs[] 
 
 ### 残るリスク（セキュリティレビューの入力）
 
-- **(a) eSigner の退路の資格情報は、フックの読み込みより前に動くコードからは読める。** `ES_*` は従来どおり eSigner の本番 step の
-  `env:` で渡し、`scripts/win-sign/win-sign.cjs` が**読み込み時に** `process.env` から外して閉じた変数へ移す。外した後に読み込まれる
-  コードと、CodeSignTool 以外の子プロセス（Authenticode を確かめる pwsh 等）には渡らない。しかし electron-builder の
-  プロセスの中で `electron-builder.config.cjs` がフックを読み込むより前に動く依存のコード（electron-builder 本体とその依存）は値を読める。
-  また、同じ job の**前の step**（依存を実行する予行の electron-builder 等）が `$GITHUB_ENV` へ `NODE_OPTIONS=--require …`・
-  `CODESIGNTOOL_JAVA`・`CODE_SIGN_TOOL_PATH` を書けば、eSigner の step でフックより前にコードを動かす、または資格情報の引数を
-  別の実行ファイルへ渡すことができる。`pnpm exec` の親プロセス（pnpm 自身）は step の間ずっと `ES_*` を env に持つ
-  （外すのは electron-builder のプロセスの中だけ）。対策は退路を使う日に検討する（eSigner の経路は live 未走。(d)）
-- **(b) CodeSignTool には資格情報をコマンドライン引数で渡している。** CodeSignTool v1.3.0 は資格情報を環境変数で受け取れない
-  （SSL.com の [CodeSignTool Command Guide](https://www.ssl.com/guide/esigner-codesigntool-command-guide/) の `sign` の引数は
-  `-username`・`-password`・`-credential_id`・`-totp_secret` だけで、環境変数の記載が無い。SSL.com 自身の
-  [esigner-codesign](https://github.com/SSLcom/esigner-codesign) action も `src/util.ts` の `setCommand` で引数として渡している。
-  2026-10-17 に確認）。Windows では同じ利用者の他のプロセスが CodeSignTool のコマンドラインを読める。
-  なお CodeSignTool の失敗の文言（`Missing required option`・`Unmatched argument`）は picocli のもので、picocli の `@ファイル`
-  （引数をファイルから読む）が効く見込みがあるが、実走で確かめていないので採っていない
-- **(c) アンインストーラーの再現性が成り立たないときの縮退（段 3〜5 を 1 つのジョブ `pack-sign-win` にまとめる）を選んだ場合**、そのジョブは electron-builder の依存を入れたまま
+- **アンインストーラーの再現性が成り立たないときの縮退（段 3〜5 を 1 つのジョブ `pack-sign-win` にまとめる）を選んだ場合**、そのジョブは electron-builder の依存を入れたまま
   `id-token: write` を持つ ＝ 依存が乗っ取られると署名トークンを取られうる。2026-10-17 の時点では縮退していない（`build.yml` に
   `pack-sign-win` は無い）
-- **(d) eSigner の退路は 11 月の Windows の署名付きビルドでは走らない**（そのビルドは Artifact Signing の経路）。Artifact Signing への組み替えと
-  資格情報の閉じ込めの後の eSigner の経路は、**退路を実際に使うまで live では未走**である。確かめているのは smoke だけ
-  （`scripts/credential-exposure-smoke.mjs`: 偽の CodeSignTool で起動の形・子の env・ログの伏せ字を、
-  `scripts/ci/eval-gh-if.mjs` で eSigner の step の `if:` が `win_sign_path=esigner` のときだけ真になることを確かめる）。
-  課金を伴う eSigner の実走は求めていない。退路を使う日は、最初の 1 ファイルの署名のログで CodeSignTool が資格情報を受け取れたことを見る
 - 署名専用ジョブの拒否語（`signing-job-rules.mjs`）は完全にはできない（文字列の連結・別名で組み立てた呼び出し等）。shell を pwsh に絞り、
   `&` の対象と GITHUB_ENV へ書ける名前を許可リストにしたうえでの残り。step の列の SHA-256 固定は今後の課題として残す
 
@@ -581,7 +400,7 @@ gh run view <run の ID> -R code4history/MaplatEditor --json jobs --jq '.jobs[] 
 - アプリは `electron-updater` を持つ（`electron/services/UpdateService.ts`）。確認の起動・知らせる UI・設定の項目は別の作業で足す
 - 更新元は GitHub の `code4history/MaplatEditor` の Releases だけ（`electron-builder.config.cjs` の `publish`。ビルドは
   `--publish never` のままで、この設定は electron-builder が `resources/app-update.yml` を書くために要る）。
-  `allowPrerelease: false` なので「最新のリリース」（prerelease を含まない）だけを見る ＝ RC・`win-signed-cache` を拾わない。
+  `allowPrerelease: false` なので「最新のリリース」（prerelease を含まない）だけを見る。
   `allowDowngrade: false` なので古い版へは戻さない。製品では更新元を環境変数・設定・引数で替えられない
 - mac: Squirrel.Mac は zip を要るので、`mac.target` に zip（x64・arm64）を足した。`latest-mac.yml` は両 arch の zip を指す
 - Windows: `latest.yml` に x64 と arm64 の Setup.exe が名前に arch を含んで載り、electron-updater が `process.arch` で選ぶ
@@ -592,5 +411,3 @@ gh run view <run の ID> -R code4history/MaplatEditor --json jobs --jq '.jobs[] 
   （electron-updater と同じ `powershell.exe` のコマンドで取る）を文字列で比べ、job summary に並べて出す
 - **署名者の名義を変えるとき**: 配布済みのアプリの `publisherName` は古いまま ∴ 新しい名義で署名した版への更新は旧版で拒まれる。
   名義を変える前に、旧名義と新名義の両方を `publisherName` の配列に入れた版を 1 つ出す
-- **eSigner で出すことになった場合**（Artifact Signing で署名した版が SAC に止められたとき）: 作業者（エージェント）の判断で
-  `electron-builder.config.cjs` の `publisherName` を `signerIdentity.esigner.publisherSubject` へ替える 1 行の変更を足す

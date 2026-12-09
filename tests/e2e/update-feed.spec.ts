@@ -2,6 +2,7 @@
 // 実 main の electron-updater（macOS では MacUpdater）を、試験用の注入点（MAPLAT_E2E_ROOT と MAPLAT_E2E_UPDATE_FEED・
 // app.isPackaged が偽のときだけ有効）で模擬の更新元へ向け、globalThis.__maplatUpdateTest から確認・ダウンロードを呼ぶ。
 //   (a) 正式版 v9.0.0・RC v9.1.0-rc.1・win-signed-cache がある GitHub 形の更新元で、結果が 9.0.0。RC と win-signed-cache の資産への要求が 0 件
+//       win-signed-cache は過去の署名キャッシュ Release。削除するまで GitHub に実在する
 //   (b) latest-mac.yml の sha512 を壊した zip は downloadUpdate() が sha512 の不一致で拒む
 //   (c) 現在より古い版（0.9.0）だけの更新元では更新なし
 // 実行: node scripts/ensure-electron.mjs && pnpm run build && node_modules/.bin/playwright test tests/e2e/update-feed.spec.ts
@@ -76,7 +77,7 @@ async function startFeed() {
     const older = state.scenario === 'older-only';
     const latestTag = older ? 'v0.9.0' : 'v9.0.0';
     if (url.pathname === `${RELEASES}.atom`) {
-      // GitHub の releases.atom は新しい順。win-signed-cache（prerelease）と RC が正式版より上に来る
+      // GitHub の releases.atom は新しい順。過去の署名キャッシュ Release と RC が正式版より上に来る
       return send(200, atom(base, older ? ['v0.9.0'] : ['win-signed-cache', 'v9.1.0-rc.1', 'v9.0.0']), 'application/atom+xml');
     }
     if (url.pathname === `/api/v3/repos/${OWNER}/${REPO}/releases/latest`) {

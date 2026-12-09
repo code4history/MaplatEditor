@@ -6,6 +6,7 @@
 //   case 1 (iii)    「更新する」→ zip を取りに行き「更新してMaplatEditorを再起動」が出る（「後で」を選ぶ）。その後に失敗のダイアログが出ない
 //   case 1 (iv)     updateCheckEnabled=false で起動すると更新元への要求が 0 件
 //   case 2          正式版が現在の版（RC と win-signed-cache だけが新しい）なら起動時は何も出ない。メニュー「更新を確認…」で「最新です」
+//                   win-signed-cache は過去の署名キャッシュ Release。削除するまで GitHub に実在する
 //   設定画面     基本設定の「起動時に更新を確認する」を切って保存すると updateCheckEnabled が false になる
 //   macOS        入れ替え（before-quit-for-update）のときは × の「隠す」に入らず終わる（最後の段）
 // 実行: node scripts/ensure-electron.mjs && pnpm run build && node_modules/.bin/playwright test tests/e2e/update-ux.spec.ts
@@ -57,7 +58,7 @@ async function startFeed(scenario: Scenario) {
   const state = { paths: [] as string[] };
   let base = '';
   const latestTag = scenario === 'new' ? `v${NEW_VERSION}` : `v${CURRENT}`;
-  // GitHub の releases.atom は新しい順。win-signed-cache（prerelease）と RC が正式版より上に来る
+  // GitHub の releases.atom は新しい順。過去の署名キャッシュ Release と RC が正式版より上に来る
   const tags = ['win-signed-cache', 'v9.1.0-rc.1', latestTag];
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', base);

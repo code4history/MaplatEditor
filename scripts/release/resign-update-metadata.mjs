@@ -1,7 +1,7 @@
 /**
  * post-build 署名後の auto-update メタデータ整合。
  *
- * eSigner による署名で Setup.exe のバイナリが変わるため、そのままだと
+ * 署名で Setup.exe のバイナリが変わった場合、そのままだと
  *   (1) latest.yml の sha512/size 不一致 → electron-updater が更新自体に失敗する
  *   (2) .exe.blockmap が未署名バイナリ由来のまま → 差分更新が常時
  *       全量ダウンロードへフォールバックする（設計レビュー r1-m-2）

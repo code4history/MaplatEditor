@@ -304,7 +304,6 @@
     "smoke:slug-case-fold": "node scripts/slug-case-fold-smoke.mjs",
     "smoke:tmp-folder": "node --experimental-strip-types scripts/tmp-folder-smoke.mjs",
     "smoke:progress-phase-end": "node scripts/progress-phase-end-smoke.mjs",
-    "smoke:cache-publish-guard": "node scripts/cache-publish-guard-smoke.mjs",
     "test:e2e:draft-discard": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/draft-discard-no-rewrite.spec.ts tests/e2e/discard-then-single-edit.spec.ts",
     "smoke:update-foundation": "node scripts/update-foundation-smoke.mjs",
     "test:e2e:update-feed": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/update-feed.spec.ts",

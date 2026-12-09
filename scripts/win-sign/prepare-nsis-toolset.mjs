@@ -8,7 +8,7 @@
 // electron-builder がプラグインの置き場を読むのは呼ばれた時点（out/toolsets/windows.js:232）なので、環境変数で足りる。
 // 用意した印（<root>/.win-sign-prepared.json）は、collect の sign() が NSIS の出力を署名する前に確かめる（fail-closed）。
 //
-// WIN_SIGN_MODE が collect 以外なら何もしない（record・esigner・off は従来どおり beforePack が用意する）。
+// WIN_SIGN_MODE が collect 以外なら何もしない（off は beforePack も何もしない）。
 // プラグインの記録（kind: nsis-plugin）は WIN_SIGN_RECORD_FILE に、electron-builder の記録と同じファイルへ書く。
 //
 // 実行: WIN_SIGN_MODE=collect node scripts/win-sign/prepare-nsis-toolset.mjs

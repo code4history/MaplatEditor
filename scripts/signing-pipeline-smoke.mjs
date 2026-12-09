@@ -49,20 +49,6 @@ const AS_CHAIN = [
   { subject: 'CN=Microsoft ID Verified Code Signing PCA 2021, O=Microsoft Corporation, C=US', thumbprint: '8E750F459DAF9A79D6370DB747AD2226866AD818' },
   { subject: 'CN=Microsoft Identity Verification Root Certificate Authority 2020, O=Microsoft Corporation, C=US', thumbprint: 'F40042E2E5F7E8EF8189FED15519AECE42C3BFA2' },
 ];
-// eSigner（SSL.com）の fixture。値は docs/release-signing.md Part G の記録の DN を .NET の形にしたもの・チェーンは架空
-const ES_SUBJECT = 'CN="NAYUTA, INC.", O="NAYUTA, INC.", L=Osaka, S=Ōsaka Prefecture, C=JP';
-const ES_ROOT = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-const ES_CHAIN = [
-  { subject: ES_SUBJECT, thumbprint: '1111111111111111111111111111111111111111' },
-  { subject: 'CN=SSL.com Code Signing Intermediate CA RSA R1, O=SSL Corp, C=US', thumbprint: '2222222222222222222222222222222222222222' },
-  { subject: 'CN=SSL.com Root Certification Authority RSA, O=SSL Corporation, L=Houston, S=Texas, C=US', thumbprint: ES_ROOT },
-];
-// eSigner の実物（実測した署名チェーン・run 38369214775 の artifact u1-esigner-identity/esigner-identity.json の chain）
-const ES_REAL_CHAIN = [
-  { subject: 'CN="NAYUTA, INC.", O="NAYUTA, INC.", L=Osaka, S=Ōsaka Prefecture, C=JP', thumbprint: '7625D11EF2D21CB8133CF1E60A2DBEC2B33938B6' },
-  { subject: 'CN=SSL.com Code Signing Intermediate CA RSA R1, O=SSL Corp, L=Houston, S=Texas, C=US', thumbprint: 'BC1E0FF366EEAD57F872622A0A5903706B7420F4' },
-  { subject: 'CN=SSL.com Root Certification Authority RSA, O=SSL Corporation, L=Houston, S=Texas, C=US', thumbprint: 'B7AB3308D1EA4477BA1480125A6FBDA936490CBB' },
-];
 const FIXTURE_IDENTITY = {
   'artifact-signing': {
     publisherSubject: AS_SUBJECT,
@@ -71,11 +57,6 @@ const FIXTURE_IDENTITY = {
       { subject: 'CN=Microsoft ID Verified Code Signing PCA 2021, O=Microsoft Corporation, C=US', thumbprint: '8E750F459DAF9A79D6370DB747AD2226866AD818' },
       { subject: 'CN=Microsoft Identity Verification Root Certificate Authority 2020, O=Microsoft Corporation, C=US', thumbprint: 'F40042E2E5F7E8EF8189FED15519AECE42C3BFA2' },
     ],
-  },
-  esigner: {
-    publisherSubject: ES_SUBJECT,
-    subject: { CN: 'NAYUTA, INC.', O: 'NAYUTA, INC.', L: 'Osaka', ST: 'Ōsaka Prefecture', C: 'JP' },
-    issuerAllow: [{ subject: 'CN=SSL.com Root Certification Authority RSA', thumbprint: ES_ROOT }],
   },
 };
 
@@ -96,12 +77,9 @@ const FIXTURE_IDENTITY = {
   assert.equal(si.parseDn('CN="a ""b"""').CN, 'a "b"', '[1] parseDn: 引用符の中の "" は " 1 つ');
   assert.throws(() => si.parseDn('CN="unterminated'), /DN/, '[1] parseDn: 閉じない引用符は落とす');
 
-  // (d) 照合（fixture の正本）: 各モードの DN＋チェーンはそのモードで通り、他のモードで落ちる
+  // (d) 照合（fixture の正本）: Artifact Signing の DN＋チェーンを検証する
   const check = (subject, chain, mode) => si.checkSigner({ subject, chain }, mode, FIXTURE_IDENTITY);
   assert.equal(check(AS_SUBJECT, AS_CHAIN, 'artifact-signing'), null, '[1](d) Artifact Signing の DN＋チェーンは artifact-signing で通る');
-  assert.match(check(AS_SUBJECT, AS_CHAIN, 'esigner') ?? '', /署名者/, '[1](d) Artifact Signing の DN は esigner で落ちる');
-  assert.equal(check(ES_SUBJECT, ES_CHAIN, 'esigner'), null, '[1](d) eSigner の DN＋SSL.com のチェーンは esigner で通る');
-  assert.match(check(ES_SUBJECT, ES_CHAIN, 'artifact-signing') ?? '', /署名者/, '[1](d) eSigner の DN は artifact-signing で落ちる');
   // 表記の揺れ（RFC 4514・ST=・順序）は通る。属性の過不足は落ちる
   assert.equal(check('C=JP, ST=Osaka-fu, L=Osaka-shi, O=Nayuta\\, Inc., CN=Nayuta\\, Inc.', AS_CHAIN, 'artifact-signing'), null,
     '[1](d) 順序・ST=・エスケープの揺れは通る');
@@ -121,12 +99,12 @@ const FIXTURE_IDENTITY = {
   const allowAtOne = [AS_CHAIN[0], AS_CHAIN[2]];
   assert.match(check(AS_SUBJECT, allowAtOne, 'artifact-signing') ?? '', /上位/, '[1](e) 許可の thumbprint が index 1 にしか無ければ落ちる');
   assert.match(check(AS_SUBJECT, [], 'artifact-signing') ?? '', /上位/, '[1](e) チェーンが無ければ落ちる');
-  // 許可リストが空のモードは必ず落ちる（未測定の値で通さない）
-  const emptyAllow = { esigner: { ...FIXTURE_IDENTITY.esigner, issuerAllow: [] } };
-  assert.match(si.checkSigner({ subject: ES_SUBJECT, chain: ES_CHAIN }, 'esigner', emptyAllow) ?? '', /issuerAllow/, '[1](e) issuerAllow が空なら落ちる');
+  const emptyAllow = { 'artifact-signing': { ...FIXTURE_IDENTITY['artifact-signing'], issuerAllow: [] } };
+  assert.match(si.checkSigner({ subject: AS_SUBJECT, chain: AS_CHAIN }, 'artifact-signing', emptyAllow) ?? '', /issuerAllow/,
+    '[1](e) artifact-signing の issuerAllow が空なら落ちる');
 
   // (d) 正本の 2 つの形が食い違わない: publisherSubject（electron-updater 用の生の文字列）を parseDn で読むと subject と一致
-  for (const mode of ['artifact-signing', 'esigner']) {
+  for (const mode of ['artifact-signing']) {
     const id = identity[mode];
     assert.ok(id, `[1](d) 正本に ${mode} がある`);
     assert.equal(typeof id.publisherSubject, 'string', `[1](d) ${mode}.publisherSubject は文字列`);
@@ -142,29 +120,18 @@ const FIXTURE_IDENTITY = {
   assert.deepEqual(as.issuerAllow.map((a) => a.thumbprint).sort(), [AS_CHAIN[2].thumbprint, AS_CHAIN[3].thumbprint].sort(),
     '[1] artifact-signing.issuerAllow は H-B1 の chain の index ≥ 2（PCA とルート）');
   assert.equal(si.checkSigner({ subject: AS_SUBJECT, chain: AS_CHAIN }, 'artifact-signing'), null, '[1] 正本で H-B1 の実物が通る');
-  // 値の実在（署名チェーンの実測）: eSigner は run 38369214775 の measure-esigner-identity（v1.1.0 の x64 Setup.exe）の
-  // 葉の Subject と chain の index 2（SSL.com Root）。index 1（Intermediate）は 規則で issuerAllow に入れない
-  const es = identity.esigner;
-  assert.equal(es.publisherSubject, ES_REAL_CHAIN[0].subject, '[1] esigner.publisherSubject は実物の SignerCertificate.Subject そのもの');
-  assert.deepEqual(es.issuerAllow.map((a) => a.thumbprint), [ES_REAL_CHAIN[2].thumbprint],
-    '[1] esigner.issuerAllow は実物の chain の index 2（SSL.com Root Certification Authority RSA）だけ');
-  assert.match(es.source, /38369214775/, '[1] esigner.source は 実測の run を指す');
-  assert.equal(si.checkSigner({ subject: ES_REAL_CHAIN[0].subject, chain: ES_REAL_CHAIN }, 'esigner'), null,
-    '[1] 正本の esigner で実測した署名者（SSL.com のチェーン）が通る');
-  assert.match(si.checkSigner({ subject: ES_REAL_CHAIN[0].subject, chain: ES_REAL_CHAIN.slice(0, 2) }, 'esigner') ?? '', /上位/,
-    '[1] 正本の esigner でも Root が無いチェーンは落ちる');
 
-  // (c) 署名者の文字列・WIN_SIGN_EXPECTED_CN は正本と smoke の fixture にしか無い
+  // (c) 署名者の文字列・WIN_SIGN_EXPECTED_CN は正本と smoke fixture に限る
   const r = spawnSync('git', ['grep', '-n', '--untracked', 'NAYUTA, INC\\|WIN_SIGN_EXPECTED_CN', '--', 'scripts', 'electron-builder.config.cjs'],
     { cwd: projectRoot, encoding: 'utf8' });
   const files = [...new Set(r.stdout.split('\n').filter(Boolean).map((l) => l.split(':')[0]))].sort();
-  const allowed = ['scripts/win-sign/signer-identity.json', 'scripts/sac-win-sign-smoke.mjs', 'scripts/signing-pipeline-smoke.mjs'];
+  const allowed = ['scripts/win-sign/signer-identity.json', 'scripts/signing-pipeline-smoke.mjs', 'scripts/sac-win-sign-smoke.mjs'];
   for (const f of files) assert.ok(allowed.includes(f), `[1](c) 署名者の文字列が正本・smoke の fixture 以外にある: ${f}`);
   console.log('  [1/6] 署名者の正本（parseDn・checkSigner・2 つの形の整合）: PASS');
 }
 
 // ───────────────────────────────────────────────
-// 合成 PE（scripts/sac-win-sign-smoke.mjs と同じ形・TimeDateStamp を指定できる）
+// 合成 PE（TimeDateStamp を指定できる）
 // ───────────────────────────────────────────────
 function makePe({ body = 'hello', magic = 0x20b, timeDateStamp = 0 } = {}) {
   const peOff = 0x80;
@@ -249,7 +216,7 @@ const VALID_AS = () => ({ status: 'Valid', subject: AS_SUBJECT, chain: AS_CHAIN 
 const work = mkdtempSync(path.join(tmpdir(), 'signing-pipeline-'));
 const resetEnv = () => {
   for (const k of ['WIN_SIGN_MODE', 'WIN_SIGN_WORK_DIR', 'WIN_SIGN_RECORD_FILE', 'WIN_SIGN_COLLECT_DIR', 'WIN_SIGN_SIGNED_DIR',
-    'WIN_SIGN_CACHE_URL', 'WIN_SIGN_CACHE_DIR', 'WIN_SIGN_CACHE_SIMULATE_DIR', 'ELECTRON_BUILDER_NSIS_DIR', 'ELECTRON_BUILDER_NSIS_RESOURCES_DIR']) {
+    'ELECTRON_BUILDER_NSIS_DIR', 'ELECTRON_BUILDER_NSIS_RESOURCES_DIR']) {
     delete process.env[k];
   }
 };
@@ -260,40 +227,28 @@ const OLD = new Date('2020-01-02T03:04:05Z');
 // [2] win-sign.cjs の collect・差し替え・fail-closed
 // ───────────────────────────────────────────────
 {
-  // (f) collect はキャッシュを引かない（WIN_SIGN_CACHE_URL・CACHE_DIR・SIMULATE_DIR があっても見ない）
+  // (f) collect は SHA-256.pe へ複写し、元成果物と記録を保つ。eSigner の経路が無いことも検査する
   {
     resetEnv();
-    const d = path.join(work, 'f');
-    mkdirSync(d, { recursive: true });
-    const dll = path.join(d, 'ffmpeg.dll');
-    const u = makePe({ body: 'ffmpeg' });
-    writeFileSync(dll, u);
-    const key = sha256(u);
-    mkdirSync(path.join(d, 'cache'), { recursive: true });
-    writeFileSync(path.join(d, 'cache', `${key}--ffmpeg.dll.signed`), fakeSign(u));
-    mkdirSync(path.join(d, 'sim'), { recursive: true });
-    writeFileSync(path.join(d, 'sim', `${key}--ffmpeg.dll.signed`), '');
-    Object.assign(process.env, {
-      WIN_SIGN_MODE: 'collect', WIN_SIGN_WORK_DIR: path.join(d, 'ws'), WIN_SIGN_RECORD_FILE: path.join(d, 'rec.jsonl'),
-      WIN_SIGN_COLLECT_DIR: path.join(d, 'collect'), WIN_SIGN_CACHE_URL: 'https://example.invalid/cache',
-      WIN_SIGN_CACHE_DIR: path.join(d, 'cache'), WIN_SIGN_CACHE_SIMULATE_DIR: path.join(d, 'sim'),
-    });
+    process.env.WIN_SIGN_MODE = 'collect';
+    process.env.WIN_SIGN_WORK_DIR = path.join(work, 'collect-runtime');
+    process.env.WIN_SIGN_RECORD_FILE = path.join(work, 'collect-runtime.jsonl');
+    process.env.WIN_SIGN_COLLECT_DIR = path.join(work, 'collect-payload');
     const ws = loadFresh(WIN_SIGN);
-    const realFetch = globalThis.fetch;
-    let fetches = 0;
-    globalThis.fetch = async () => { fetches++; throw new Error('collect がキャッシュを引いた'); };
-    try {
-      assert.equal(await ws.signFile(dll), 'would-sign', '[2](f) collect: キャッシュに当たらず would-sign');
-      assert.equal(await ws.signFile(dll), 'would-sign', '[2](f) collect: 同じ中身の 2 回目も session のキャッシュを使わない');
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-    assert.equal(fetches, 0, '[2](f) collect: WIN_SIGN_CACHE_URL を引かない（呼び出し 0）');
-    const rec = readRecord(process.env.WIN_SIGN_RECORD_FILE);
-    assert.ok(rec.every((e) => e.decision === 'would-sign' && e.mode === 'collect'), '[2](f) 記録は would-sign・mode collect');
-    assert.equal(rec[0].collected, `${key}.pe`, '[2] 記録に collected: <SHA-256>.pe');
-    assert.deepEqual(readFileSync(path.join(d, 'collect', `${key}.pe`)), u, '[2] collect: 署名前の中身を <SHA-256>.pe で複写する');
-    assert.deepEqual(readFileSync(dll), u, '[2] collect: 成果物を変えない');
+    const input = path.join(work, 'collect-source.exe');
+    const original = makePe({ body: 'collect runtime' });
+    writeFileSync(input, original);
+    assert.equal(await ws.signFile(input), 'would-sign', '[2](f) collect は署名対象を記録する');
+    const sha = sha256(original);
+    assert.deepEqual(readFileSync(input), original, '[2](f) collect は成果物を変えない');
+    assert.deepEqual(readFileSync(path.join(process.env.WIN_SIGN_COLLECT_DIR, `${sha}.pe`)), original,
+      '[2](f) collect は <SHA-256>.pe へ複写する');
+    const [entry] = readRecord(process.env.WIN_SIGN_RECORD_FILE);
+    assert.equal(entry.decision, 'would-sign', '[2](f) 記録の判断が collected 対象として残る');
+    assert.equal(entry.collected, `${sha}.pe`, '[2](f) 記録に collected 名が残る');
+    const source = readFileSync(WIN_SIGN, 'utf8');
+    assert.doesNotMatch(source, /WIN_SIGN_CACHE_URL|WIN_SIGN_CACHE_DIR|WIN_SIGN_CACHE_OUTBOX|CodeSignTool|esigner/i,
+      '[2](f) eSigner と永続キャッシュの字面が無い');
   }
 
   // (o) 同じ実行の署名済みでの差し替え（NSIS プラグイン 7 つ・Windows の偽物の下）
@@ -364,7 +319,7 @@ const OLD = new Date('2020-01-02T03:04:05Z');
     for (const [what, depsOverride, re] of [
       ['Windows でない', { platform: 'darwin' }, /Windows でしか/],
       ['Valid でない', { platform: 'win32', authenticode: () => ({ ...VALID_AS(), status: 'HashMismatch' }) }, /Valid でない/],
-      ['署名者が eSigner', { platform: 'win32', authenticode: () => ({ status: 'Valid', subject: ES_SUBJECT, chain: ES_CHAIN }) }, /署名者/],
+      ['異なる署名者', { platform: 'win32', authenticode: () => ({ status: 'Valid', subject: 'CN=Other, O=Other, C=US', chain: AS_CHAIN }) }, /署名者/],
     ]) {
       const fx = prepareFixture(`o-no-${what.length}-${Math.random().toString(16).slice(2, 8)}`);
       const ws = loadFresh(WIN_SIGN);
@@ -434,7 +389,7 @@ const OLD = new Date('2020-01-02T03:04:05Z');
     await assert.rejects(() => ws.sign({ path: uninst }), /祖先に/, '[2](p) 印が無ければ落ちる（アンインストーラー）');
     await assert.rejects(() => ws.sign({ path: setup }), /祖先に/, '[2](p) 印が無ければ落ちる（インストーラー）');
     assert.equal(existsSync(path.join(d, 'collect')), false, '[2](p) 落ちたとき収集しない');
-    writeFileSync(path.join(d, 'nsis-collect', '.win-sign-prepared.json'), JSON.stringify({ mode: 'record' }));
+    writeFileSync(path.join(d, 'nsis-collect', '.win-sign-prepared.json'), JSON.stringify({ mode: 'off' }));
     await assert.rejects(() => ws.sign({ path: uninst }), /モード/, '[2](p) 印の mode が違えば落ちる');
     writeFileSync(path.join(d, 'nsis-collect', '.win-sign-prepared.json'), JSON.stringify({ mode: 'collect' }));
     await ws.sign({ path: uninst });
@@ -442,12 +397,9 @@ const OLD = new Date('2020-01-02T03:04:05Z');
     // NSIS の出力でないファイルは確かめない（印が無くても落ちない）
     delete process.env.ELECTRON_BUILDER_NSIS_RESOURCES_DIR;
     await ws.sign({ path: app });
-    // collect 以外のモードでは確かめない（record・esigner は beforePack が用意する従来の経路）
-    process.env.WIN_SIGN_MODE = 'record';
-    await ws.sign({ path: uninst });
     ws.__setDepsForTest(null);
     const rec = readRecord(process.env.WIN_SIGN_RECORD_FILE);
-    assert.deepEqual(rec.map((e) => e.decision), ['would-sign', 'would-sign', 'would-sign', 'would-sign'], '[2](p) 印があれば収集する');
+    assert.deepEqual(rec.map((e) => e.decision), ['would-sign', 'would-sign', 'would-sign'], '[2](p) 印があれば収集する');
   }
   resetEnv();
   console.log('  [2/6] win-sign.cjs の collect・差し替え・fail-closed: PASS');
@@ -552,7 +504,7 @@ const OLD = new Date('2020-01-02T03:04:05Z');
     releaseDir: rel, signedDir: signedDirOut, cwd: d, deps: { platform: 'win32', authenticode: VALID_AS }, ...over,
   });
   assert.ok(apply({ deps: { platform: 'darwin' } }).errors.some((x) => /Windows/.test(x)), '[3] apply: Windows でなければ赤（署名者を確かめられない）');
-  assert.ok(apply({ deps: { platform: 'win32', authenticode: () => ({ status: 'Valid', subject: ES_SUBJECT, chain: ES_CHAIN }) } })
+  assert.ok(apply({ deps: { platform: 'win32', authenticode: () => ({ status: 'Valid', subject: 'CN=Other, O=Other, C=US', chain: AS_CHAIN }) } })
     .errors.some((x) => /署名者/.test(x)), '[3] apply: 署名者が artifact-signing でなければ赤');
   assert.deepEqual(readFileSync(files.appX[0]), files.appX[1], '[3] apply: 赤のときは書き戻さない');
   const res = apply();
@@ -605,13 +557,13 @@ const OLD = new Date('2020-01-02T03:04:05Z');
   const judged = judgeSigners(new Map([
     ['ok', VALID_AS()],
     ['ms', { status: 'Valid', subject: 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US', chain: [] }],
-    ['es', { status: 'Valid', subject: ES_SUBJECT, chain: ES_CHAIN }],
+    ['other', { status: 'Valid', subject: 'CN=Other, O=Other, C=US', chain: AS_CHAIN }],
     ['bad', { ...VALID_AS(), status: 'NotSigned' }],
   ]), 'artifact-signing');
-  assert.deepEqual(judged.map((r) => [r.file, r.ok]), [['ok', true], ['ms', true], ['es', false], ['bad', false]],
+  assert.deepEqual(judged.map((r) => [r.file, r.ok]), [['ok', true], ['ms', true], ['other', false], ['bad', false]],
     '[3] verify-win-install: artifact-signing か Microsoft だけを通す');
   // prepare-nsis-toolset.mjs: collect 以外では何もしない（$GITHUB_ENV に書かない）
-  for (const m of ['off', 'record', 'esigner']) {
+  for (const m of ['off']) {
     const envFile = path.join(d, `github-env-${m}`);
     writeFileSync(envFile, '');
     const r = spawnSync(process.execPath, [path.join(projectRoot, 'scripts/win-sign/prepare-nsis-toolset.mjs')],
@@ -637,7 +589,7 @@ const { checkSigningJob, checkPnpmPin, ENDPOINT } = await import('./win-sign/sig
 const SIGN_JOBS = { 'sign-win-payload': '26', 'sign-win-uninstaller': '2', 'sign-win-installer': '2' };
 const PACK_JOBS = ['pack-win-1', 'pack-win-2'];
 const RUN_NAME = "${{ github.event_name == 'workflow_dispatch' && format('dispatch mode={0} signer={1} sha={2} ver={3}', inputs.mode, inputs.win_signer, inputs.expected_editor_sha, inputs.expected_version) || format('push {0}', github.sha) }}";
-const RELEASE_IF = "${{ !cancelled() && needs.prepare.result == 'success' && needs.build-mac.result == 'success' && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && ((needs.finalize-win.result == 'success' && needs.verify-win-install.result == 'success') || (needs.prepare.outputs.win_sign_path == 'esigner' && needs.finalize-win.result == 'skipped' && needs.verify-win-install.result == 'skipped')) && github.event_name == 'workflow_dispatch' && inputs.mode == 'full' && inputs.platforms == 'all' }}";
+const RELEASE_IF = "${{ !cancelled() && needs.prepare.result == 'success' && needs.build-mac.result == 'success' && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && needs.finalize-win.result == 'success' && needs.verify-win-install.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.mode == 'full' && inputs.platforms == 'all' }}";
 const AS_COND = "needs.prepare.outputs.win_sign_path == 'artifact-signing'";
 const runOf = (st) => (typeof st?.run === 'string' ? st.run : '');
 const usesOf = (st) => (typeof st?.uses === 'string' ? st.uses : '');
@@ -706,45 +658,36 @@ function checkBuildWorkflow(wf) {
     if (co && name !== 'prepare' && !reaches(name)) v.push(`(h) ${name} は expected_editor_sha で checkout するが prepare に依存しない`);
     const cond = String(job?.if ?? '');
     if (/always\(\)|!cancelled\(\)/.test(cond)) {
-      const ok = cond.includes("needs.prepare.result == 'success'")
-        || (name === 'publish-win-sign-cache' && cond.includes("needs.build-win.outputs.win_sign_cache_new != ''") && needsOf(job).includes('build-win'));
+      const ok = cond.includes("needs.prepare.result == 'success'");
       if (!ok) v.push(`(h) ${name} の if: が always()/!cancelled() を持つのに prepare の成功を要らない`);
     }
   }
 
-  // (f) Artifact Signing の経路の step にキャッシュが無い
-  const asJobs = [...Object.keys(SIGN_JOBS), ...PACK_JOBS, 'finalize-win', 'verify-win-install'];
-  for (const [name, job] of Object.entries(jobs)) {
-    (job?.steps ?? []).forEach((st, i) => {
-      const onPath = asJobs.includes(name) || String(st.if ?? '').includes(AS_COND);
-      if (onPath && /WIN_SIGN_CACHE_URL|WIN_SIGN_CACHE_DIR|win-signed-cache/.test(JSON.stringify(st))) {
-        v.push(`(f) Artifact Signing の経路の ${name}.steps[${i}] がキャッシュを参照する`);
-      }
-    });
-    if (asJobs.includes(name) && /WIN_SIGN_CACHE_URL|WIN_SIGN_CACHE_DIR|win-signed-cache/.test(JSON.stringify(job?.env ?? {}))) {
-      v.push(`(f) ${name} のジョブ env がキャッシュを参照する`);
-    }
+  // (f) 削除済み経路が YAML 全体に戻っていないことを検査する。
+  if (/esigner|CodeSignTool|WIN_SIGN_CACHE_URL|WIN_SIGN_CACHE_DIR|WIN_SIGN_CACHE_OUTBOX|win-signed-cache|secrets\.ES_|WIN_SIGN_MODE:\s*record/i.test(JSON.stringify(wf))) {
+    v.push('(f) build.yml に削除済みの署名経路が残っている');
   }
+  const asJobs = [...Object.keys(SIGN_JOBS), ...PACK_JOBS, 'finalize-win', 'verify-win-install'];
   for (const name of asJobs) {
     if (!jobs[name]) v.push(`(f) ジョブ ${name} が無い`);
     else if (jobs[name].if !== AS_COND) v.push(`(f) ${name} の if が Artifact Signing の経路でない`);
   }
 
-  // (g) sign-check（notarize=true 含む）で release・キャッシュの公開・eSigner の step が走らない。
+  // (g) sign-check（notarize=true 含む）で Release を作らない。
   //     build-mac の公証 3 ステップは mode=full または (mode=sign-check && notarize=true) のときだけ走る。
   const FULL = "inputs.mode == 'full'";
-  const gate = [['release', jobs.release?.if], ['publish-win-sign-cache', jobs['publish-win-sign-cache']?.if]];
+  const gate = [['release', jobs.release?.if]];
   for (const st of jobs['build-win']?.steps ?? []) {
     if (/esigner|CodeSignTool|cache-outbox|resign-update-metadata|--authenticode|signed build/i.test(`${st.name ?? ''} ${runOf(st)} ${JSON.stringify(st.env ?? {})}`)
       && !String(st.if ?? '').includes(AS_COND) && st.name !== 'Build Windows') gate.push([`build-win「${st.name}」`, st.if]);
   }
   const signCheckNotarizeCtx = {
     github: { event_name: 'workflow_dispatch' },
-    inputs: { mode: 'sign-check', notarize: true, platforms: 'all', win_signer: 'artifact-signing' },
+    inputs: { mode: 'sign-check', notarize: true, platforms: 'all' },
     needs: {
-      prepare: { result: 'success', outputs: { win_sign_path: 'esigner' } },
+      prepare: { result: 'success', outputs: { win_sign_path: 'artifact-signing' } },
       'build-mac': { result: 'success' },
-      'build-win': { result: 'success', outputs: { win_sign_cache_new: '3' } },
+      'build-win': { result: 'success' },
       'build-linux': { result: 'success' },
       'finalize-win': { result: 'success' },
       'verify-win-install': { result: 'success' },
@@ -945,7 +888,7 @@ const wf = yaml.load(wfText);
       steps(w, 'pack-win-2')[i].run = runOf(steps(w, 'pack-win-2')[i]).replace('--publish never ', '');
     }],
     // 以下は設計の変異に加えた分（各項が効くこと）
-    ['準備の step の WIN_SIGN_MODE を record にする', (w) => { steps(w, 'pack-win-1')[prepAt(w, 'pack-win-1')].env.WIN_SIGN_MODE = 'record'; }],
+    ['準備の step の WIN_SIGN_MODE を off にする', (w) => { steps(w, 'pack-win-1')[prepAt(w, 'pack-win-1')].env.WIN_SIGN_MODE = 'off'; }],
     ['祖先の確認を checkout の直後から動かす', (w) => {
       const s = steps(w, 'prepare');
       const i = s.findIndex((st) => /merge-base --is-ancestor/.test(runOf(st)));
@@ -970,8 +913,8 @@ const wf = yaml.load(wfText);
     ['release の if から verify-win-install の success を外す', (w) => {
       w.jobs.release.if = w.jobs.release.if.replace(" && needs.verify-win-install.result == 'success'", '');
     }],
-    ['Artifact Signing の経路の step にキャッシュの URL を渡す', (w) => {
-      steps(w, 'finalize-win')[0].env = { WIN_SIGN_CACHE_URL: 'https://github.com/x/releases/download/win-signed-cache' };
+    ['build.yml に削除済みの署名ステップを戻す', (w) => {
+      w.jobs['build-win'].steps.push({ name: 'SSL.com CodeSignTool eSigner', run: 'CodeSignTool sign' });
     }],
     ['入力の検査から ReparsePoint を外す', (w) => {
       const i = at(w, 'sign-win-payload', (st) => st.name === 'Check the input');
@@ -989,9 +932,6 @@ const wf = yaml.load(wfText);
     ['公証の env の if: から sign-check の限定を外し verify でも notarize=true で真にする', (w) => {
       const i = at(w, 'build-mac', (st) => /notarization/.test(st.name ?? ''));
       steps(w, 'build-mac')[i].if = "github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || inputs.notarize)";
-    }],
-    ['publish-win-sign-cache の if: に || inputs.notarize を混ぜる', (w) => {
-      w.jobs['publish-win-sign-cache'].if = `${w.jobs['publish-win-sign-cache'].if} || inputs.notarize`;
     }],
     ['always() のジョブを prepare の成功なしで足す', (w) => { w.jobs.late = { needs: ['prepare'], if: 'always()', steps: [] }; }],
   ];

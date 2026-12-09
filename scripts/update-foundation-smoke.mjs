@@ -166,30 +166,28 @@ const identity = JSON.parse(read('scripts/win-sign/signer-identity.json'));
   assert.ok(keys.length >= 2 && keys.some((k) => k !== 'CN'), `publisherName のキーが CN だけ（${keys.join(',')}）`);
   // (iii) electron-updater の判定そのもの
   assert.equal(realJudge(pub.publisherName, want), true, 'publisherName と publisherSubject が electron-updater の判定で一致しない');
-  // .NET 形で S= を含む fixture は eSigner の名義（signer-identity.json の esigner.publisherSubject・署名チェーンの実測）。
-  // 署名者の文字列は正本にだけ置く（smoke [1](c)）ので、ここでは正本から読む
-  const esignerLike = identity.esigner.publisherSubject;
-  assert.match(esignerLike, /, S=/, 'eSigner の名義の fixture が S= を含まない（S／ST の罠を確かめられない）');
-  const esignerCn = realParseDn(esignerLike).get('CN');
-  // O= の値の最後の 1 文字だけを変える
-  const oneCharOff = esignerLike.replace(/O="([^"]*)(.)"/, (_m, a, b) => `O="${a}${b === 'X' ? 'Y' : 'X'}"`);
-  assert.notEqual(oneCharOff, esignerLike);
-  assert.equal(realJudge([esignerLike], esignerLike), true, '.NET 形の fixture が自分自身と一致しない');
-  assert.equal(realJudge([esignerLike.replace('S=', 'ST=')], esignerLike), false, 'S= を ST= に書き換えても一致してしまう（罠を検出できない）');
-  assert.equal(realJudge([oneCharOff], esignerLike), false, 'O= を 1 文字変えても一致してしまう');
+  // .NET 形で S= を含む合成 Subject で S／ST と全属性照合を確かめる。
+  const netFixture = 'CN="Example, Inc.", O="Example, Inc.", L=Seattle, S=Washington, C=US';
+  assert.match(netFixture, /, S=/, '合成 Subject に S= が無い');
+  const fixtureCn = realParseDn(netFixture).get('CN');
+  const oneCharOff = netFixture.replace(/O="([^"]*)(.)"/, (_m, a, b) => `O="${a}${b === 'X' ? 'Y' : 'X'}"`);
+  assert.notEqual(oneCharOff, netFixture);
+  assert.equal(realJudge([netFixture], netFixture), true, '.NET 形の合成 Subject が自分自身と一致しない');
+  assert.equal(realJudge([netFixture.replace('S=', 'ST=')], netFixture), false, 'S= を ST= に書き換えても不一致を検出できない');
+  assert.equal(realJudge([oneCharOff], netFixture), false, 'O= を 1 文字変えても不一致を検出できない');
   assert.equal(realJudge([want.replace(/(^|, )S=/, '$1ST=')], want), want.includes('S=') ? false : true, 'artifact-signing の S= を ST= にした値で判定が変わらない');
   assert.equal(realJudge(['CN="Nayuta, Inc."'], want), true, '（参考）CN だけなら通る＝CN だけに落とすと照合が弱まる');
   assert.equal(realJudge(['Nayuta, Inc.'], want), true, '（参考）= の無い名前は CN と文字列で比べる');
   // (iv) 写し（updater-publisher-match.cjs）と本物の突き合わせ
   const subjects = [
-    want, esignerLike,
+    want, netFixture,
     'CN=a\\, b, O=x',
     'CN="quoted \\"x\\"", O=y',
     'CN=hex\\41\\42, O=z',
     'CN=multi+O=plus, C=JP',
     'CN=semi; O=colon',
     '  CN = spaced ,  O = val  ',
-    esignerLike.replace('S=', 'ST='),
+    netFixture.replace('S=', 'ST='),
     oneCharOff,
     'CN="Nayuta, Inc.", O="Nayuta, Inc.", L=Osaka-shi, S=Osaka-fu, C=US',
     'CN=,O=empty',
@@ -198,9 +196,9 @@ const identity = JSON.parse(read('scripts/win-sign/signer-identity.json'));
     '',
   ];
   const names = [
-    [want], [esignerLike], [esignerLike.replace('S=', 'ST=')], [`CN="${esignerCn}"`], ['CN=a\\, b'], ['CN="a, b"'],
+    [want], [netFixture], [netFixture.replace('S=', 'ST=')], [`CN="${fixtureCn}"`], ['CN=a\\, b'], ['CN="a, b"'],
     ['CN="quoted \\"x\\""'], ['CN=hexAB'], ['CN=multi', 'O=nomatch'], ['O=plus'], ['CN=semi'], ['CN=spaced, O=val'],
-    [''], ['O=zzz'], [want, esignerLike], [], [esignerCn], ['Nayuta, Inc.'], ['spaced'],
+    [''], ['O=zzz'], [want, netFixture], [], [fixtureCn], ['Nayuta, Inc.'], ['spaced'],
   ];
   let compared = 0;
   for (const s of subjects) {
@@ -413,7 +411,7 @@ function mainExternal(src) {
       `Upload macOS artifacts の path に ${glob} が無い`);
   }
   assert.ok(!wf.includes('アプリは electron-updater を使わない'), 'build.yml に「アプリは electron-updater を使わない」が残っている');
-  assert.ok(wf.includes('アプリの自動更新（electron-updater）は `allowPrerelease: false` で prerelease を見ない（#141）'), 'build.yml の注記が直っていない');
+  assert.ok(read('electron/services/UpdateService.ts').includes('allowPrerelease が偽なので GitHub の更新元は「最新のリリース」（prerelease を含まない）だけを見る'), 'UpdateService の prerelease 方針コメントが無い');
   // verify-win-install に app-update.yml の publisherName の検査がある
   const vwi = read('scripts/win-sign/verify-win-install.mjs');
   assert.match(vwi, /app-update\.yml/, 'verify-win-install が app-update.yml を読まない');
@@ -428,7 +426,7 @@ function mainExternal(src) {
   const yml = (names) => serializeToYaml({ owner: 'code4history', repo: 'MaplatEditor', provider: 'github', releaseType: 'release',
     ...(names == null ? {} : { publisherName: names }), updaterCacheDirName: 'maplateditor-updater' });
   // 依存を入れない最小の読み取り（readPublisherNames）が js-yaml の読み取りと同じ値を返す
-  for (const names of [[pubSubj], [identity.esigner.publisherSubject], ["a'b: c"], ['"x" y'], ['#hash', ' lead', 'tail '], ['- dash', 'k: v', '@at', 'null', '123', 'true'], [pubSubj, 'CN=extra']]) {
+  for (const names of [[pubSubj], ['CN=Ōmi Example, L=Ōtsu, C=JP'], ["a'b: c"], ['"x" y'], ['#hash', ' lead', 'tail '], ['- dash', 'k: v', '@at', 'null', '123', 'true'], [pubSubj, 'CN=extra']]) {
     const text = yml(names);
     assert.deepEqual(vwiMod.readPublisherNames(text), yaml.load(text).publisherName, `readPublisherNames が js-yaml と違う: ${text}`);
   }

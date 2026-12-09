@@ -3,12 +3,11 @@
  *
  * case 1: build.yml が YAML として妥当 + secrets 参照が 契約表と1対1 + action の SHA ピン
  * case 3: release ガード（P3 スクリプト）の4ケース
- * case 4: eSigner / 公証 / Release が release=false で発火しない（ワークフロー式の静的検査）
+ * case 4: 公証 / Release が release=false で発火しない（ワークフロー式の静的検査）
  * case 5: latest.yml 再計算 + blockmap 再生成（P4 スクリプト）
  * case 6: 旧 WIN_CSC_LINK 参照が残存しない
  * 証明書インポートは if: を持たない（push でも実行 — 2026-08-21 に以前の dispatch 限定を撤廃）
- * SAC（2026-10-03）: Windows は配布物の全 PE を electron-builder の署名フック（scripts/win-sign/win-sign.cjs）で
- *   署名する。esigner-codesign action（Setup.exe 2 本だけ）は撤去し、CodeSignTool を版とハッシュで固定して取得する
+ * SAC（2026-10-03）: Windows は配布物の全 PE を Azure Artifact Signing の専用ジョブで署名する
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync, existsSync } from 'node:fs';
@@ -32,7 +31,7 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
 //
 // 2軸モデル（人間の決定・2026-08-08）:
 //   mode=verify … Mac 署名のみ / Win 署名なし / Release 作らない → 課金ゼロ → 全バージョン許可
-//   mode=full   … Mac 署名+公証 / Win eSigner 署名 / draft Release → 課金あり → rc 以降に限定
+//   mode=full   … Mac 署名+公証 / Win Azure Artifact Signing / draft Release → rc 以降に限定
 // 「rc 以降」の定義: prerelease 識別子が rc 始まり（alpha/beta は拒否）、
 //   または正式版（prerelease なし）で ref が master
 // ───────────────────────────────────────────────
@@ -49,7 +48,6 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
         VERSION,
         EXPECTED_EDITOR_SHA: opts.sha ?? '',
         EXPECTED_VERSION: opts.version ?? '',
-        WIN_SIGNER: opts.signer ?? '',
         NOTARIZE: opts.notarize ?? '',
       },
       encoding: 'utf8',
@@ -80,37 +78,33 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
   ok(run('verify', 'refs/heads/wip/anything', '0.1.0-alpha1'), 'case 3(h) verify + alpha → 許可');
   ok(run('verify', 'refs/heads/master', '1.0.0-rc1'), 'case 3(i) verify + master + rc → 許可');
 
-  // --- mode=sign-check（Mac 署名のみ・Win は Artifact Signing・draft Release なし。定額 ∴ rc の制限なし）---
-  ok(run('sign-check', 'refs/heads/master', '1.2.0-alpha.1', { sha: SHA, version: '1.2.0-alpha.1', signer: 'artifact-signing' }),
+  // --- mode=sign-check（Mac 署名と Win Artifact Signing・draft Release なし。定額 ∴ rc の制限なし）---
+  ok(run('sign-check', 'refs/heads/master', '1.2.0-alpha.1', { sha: SHA, version: '1.2.0-alpha.1' }),
     'sign-check + alpha + 宣言 → 許可（rc の制限を課さない）');
-  ok(run('sign-check', 'refs/heads/foss4g-hiroshima', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'artifact-signing' }),
+  ok(run('sign-check', 'refs/heads/foss4g-hiroshima', '1.2.0', { sha: SHA, version: '1.2.0' }),
     'sign-check + 非 master + 正式版 → 許可（配布物を作らない）');
-  ng(run('sign-check', 'refs/heads/master', '1.2.0', { version: '1.2.0', signer: 'artifact-signing' }),
+  ng(run('sign-check', 'refs/heads/master', '1.2.0', { version: '1.2.0' }),
     'sign-check + expected_editor_sha 欠落 → 拒否', /expected_editor_sha/);
-  ng(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.1', signer: 'artifact-signing' }),
+  ng(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.1' }),
     'sign-check + expected_version 不一致 → 拒否', /expected_version/);
-  ng(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'esigner' }),
-    'sign-check + win_signer=esigner → 拒否（課金の退路を検査用途に使わない）', /esigner/);
-  // --- mode=full の win_signer（artifact-signing・esigner のどちらか。既定は artifact-signing）---
-  ok(run('full', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'esigner' }), 'full + esigner → 許可（Artifact Signing が使えないときの退路）');
-  ng(run('full', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'bogus' }), 'full + 不正な win_signer → 拒否', /win_signer/);
+  ok(run('full', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0' }), 'full + 宣言済み正式版 → 許可');
   ng(run('nonsense', 'refs/heads/master', '1.2.0'), '未知の mode → 拒否', /mode/);
   ok(run('', 'refs/heads/master', '1.2.0'), 'push（mode が空）→ 制約なし');
   // --- notarize 入力の検証 ---
-  ok(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'artifact-signing', notarize: 'true' }),
+  ok(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', notarize: 'true' }),
     'sign-check + notarize=true → 許可');
-  ok(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'artifact-signing', notarize: 'false' }),
+  ok(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', notarize: 'false' }),
     'sign-check + notarize=false → 許可');
-  ok(run('full', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'artifact-signing', notarize: 'false' }),
+  ok(run('full', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', notarize: 'false' }),
     'full + notarize=false → 許可（full は入力を無視して常に公証する）');
   ng(run('verify', 'refs/heads/master', '1.2.0', { notarize: 'true' }),
     'verify + notarize=true → 拒否', /notarize=true/);
   ng(run('', 'refs/heads/master', '1.2.0', { notarize: 'true' }),
     'push（mode 空）+ notarize=true → 拒否', /notarize=true/);
-  ng(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', signer: 'artifact-signing', notarize: 'yes' }),
+  ng(run('sign-check', 'refs/heads/master', '1.2.0', { sha: SHA, version: '1.2.0', notarize: 'yes' }),
     'sign-check + 不正な notarize 値 → 拒否', /notarize/);
 
-  console.log('  [1/7] case 3 リリースガード 22ケース（2軸モデル + #104 exact SHA 宣言 + sign-check・win_signer）: PASS');
+  console.log('  [1/7] case 3 リリースガード（2軸モデル + #104 exact SHA 宣言 + sign-check）: PASS');
 }
 
 // ───────────────────────────────────────────────
@@ -170,107 +164,68 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
   const EXPECTED_SECRETS = [
     'APPLE_CERT_BASE64', 'APPLE_CERT_PASSWORD',
     'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID',
-    'ES_USERNAME', 'ES_PASSWORD', 'ES_CREDENTIAL_ID', 'ES_TOTP_SECRET',
-    // Artifact Signing の署名専用ジョブの azure/login だけが参照する（規則は signing-job-rules.mjs）
     'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID',
   ].sort();
   const referenced = [...new Set([...src.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]))].sort();
   assert.deepEqual(referenced, EXPECTED_SECRETS, 'case 1: secrets 参照が契約表と完全一致');
+  assert.doesNotMatch(src, /ES_USERNAME|ES_PASSWORD|ES_CREDENTIAL_ID|ES_TOTP_SECRET|CodeSignTool|win-signed-cache|WIN_SIGN_CACHE_URL|WIN_SIGN_MODE:\s*record/i,
+    'case 1: 廃止した署名経路・資格情報・キャッシュ参照が無い');
 
-  // case 1/D4: action は first-party の actions/* も含めてすべて 40桁 SHA ピン（全 workflow の検査は workflow-action-pinning-smoke.mjs）
   const uses = [...src.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
   for (const u of uses) {
     const [, ref] = u.split('@');
-    assert.match(ref ?? '', /^[0-9a-f]{40}$/, `case 1: action が SHA ピンされている: ${u}`);
+    assert.match(ref ?? '', /^[0-9a-f]{40}$/, `action が SHA ピンされている: ${u}`);
   }
-  // SAC（2026-10-03）: 署名は electron-builder のフック経由に一本化。esigner-codesign action は使わない
-  assert.ok(!uses.some((u) => u.startsWith('SSLcom/esigner-codesign@')),
-    'SAC: esigner-codesign action（Setup.exe だけを署名）を使わない（署名はフック経由で全 PE）');
 
-  // case 4: 課金・公証を伴う経路が mode=full のときだけ発火する（2軸モデル）
-  const FULL_COND = /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'full'/;
+  // case 1/D4: action は first-party の actions/* も含めてすべて 40 桁 SHA ピン
+  //（全 workflow の検査は workflow-action-pinning-smoke.mjs）
+  const expectedRunName = "${{ github.event_name == 'workflow_dispatch' && format('dispatch mode={0} signer={1} sha={2} ver={3}', inputs.mode, inputs.win_signer, inputs.expected_editor_sha, inputs.expected_version) || format('push {0}', github.sha) }}";
+  assert.match(src, new RegExp(`^run-name: \\${expectedRunName.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&')}$`, 'm'),
+    'run-name の表示名と入力書式は親スクリプト互換');
 
-  // 入力が mode / platforms の2軸（+ #104 の exact SHA 宣言 expected_editor_sha / expected_version）であり、既定が課金ゼロ側であること
   const inputs = wf.on.workflow_dispatch.inputs;
-  assert.deepEqual(
-    Object.keys(inputs).sort(),
+  assert.deepEqual(Object.keys(inputs).sort(),
     ['expected_editor_sha', 'expected_version', 'mode', 'notarize', 'platforms', 'win_signer'],
-    '入力は mode / platforms + #104 の expected_editor_sha / expected_version + Windows の署名者の win_signer'
-  );
+    '入力は mode / platforms / win_signer と exact SHA 宣言');
   assert.equal(inputs.notarize.type, 'boolean', 'notarize は boolean 入力');
   assert.equal(inputs.notarize.required, false, 'notarize は任意');
-  assert.equal(inputs.notarize.default, false, 'notarize の既定は false（公証なし）');
-  assert.deepEqual(inputs.mode.options, ['verify', 'sign-check', 'full'], 'mode の選択肢（sign-check は署名の確認用）');
-  assert.deepEqual(inputs.win_signer.options, ['artifact-signing', 'esigner'], 'win_signer の選択肢');
-  assert.equal(inputs.win_signer.default, 'artifact-signing', 'win_signer の既定は artifact-signing（定額）');
-  assert.equal(inputs.mode.default, 'verify', 'mode の既定は課金ゼロ側（verify）');
+  assert.equal(inputs.notarize.default, false, 'notarize の既定は false');
+  assert.deepEqual(inputs.mode.options, ['verify', 'sign-check', 'full'], 'mode の選択肢');
+  assert.equal(inputs.mode.default, 'verify', 'mode の既定は verify');
+  assert.deepEqual(inputs.win_signer.options, ['artifact-signing'], 'win_signer は Azure Artifact Signing だけ');
+  assert.equal(inputs.win_signer.default, 'artifact-signing', 'win_signer の既定は artifact-signing');
+  assert.match(inputs.win_signer.description, /Azure Artifact Signing/, 'win_signer の説明は Azure Artifact Signing');
+  const signerDecision = wf.jobs.prepare.steps.find((st) => st.name === 'Decide the Windows signing path');
+  assert.match(signerDecision?.run ?? '', /workflow_dispatch:sign-check:artifact-signing\|workflow_dispatch:full:artifact-signing/,
+    'prepare は artifact-signing の場合だけ署名経路を有効化する');
+  assert.match(signerDecision?.run ?? '', /workflow_dispatch:sign-check:\*\|workflow_dispatch:full:\*/,
+    'prepare は artifact-signing 以外を拒否する');
   assert.deepEqual(inputs.platforms.options, ['all', 'mac', 'win', 'linux'], 'platforms の選択肢');
   assert.equal(inputs.platforms.default, 'all', 'platforms の既定は all');
   assert.equal(inputs.expected_editor_sha.type, 'string', 'expected_editor_sha は string 入力');
-  assert.equal(inputs.expected_editor_sha.required, false, 'expected_editor_sha は任意（push では空でフォールバック）');
+  assert.equal(inputs.expected_editor_sha.required, false, 'expected_editor_sha は任意');
   assert.equal(inputs.expected_version.type, 'string', 'expected_version は string 入力');
   assert.equal(inputs.expected_version.required, false, 'expected_version は任意');
 
-  // platforms フィルタが各ビルドジョブに掛かる（push では常に全部走る）
   for (const [job, key] of [['build-mac', 'mac'], ['build-win', 'win'], ['build-linux', 'linux']]) {
     const cond = wf.jobs[job].if ?? '';
     assert.match(cond, /github\.event_name != 'workflow_dispatch'/, `${job} は push で常に走る`);
-    assert.ok(
-      cond.includes("inputs.platforms == 'all'") && cond.includes(`inputs.platforms == '${key}'`),
-      `${job} が platforms フィルタを持つ`
-    );
+    assert.ok(cond.includes("inputs.platforms == 'all'") && cond.includes(`inputs.platforms == '${key}'`),
+      `${job} が platforms フィルタを持つ`);
   }
   const winSteps = wf.jobs['build-win'].steps;
-  const stepIndex = (pred, what) => {
-    const i = winSteps.findIndex(pred);
-    assert.ok(i >= 0, `SAC: build-win に ${what} がある`);
-    return i;
-  };
-  const envOf = (st) => st.env ?? {};
-  // SAC: 予行（record・課金ゼロ）→ コーデック検査 → 署名網羅の検査 → 本番署名（esigner）の順。
-  // 検査は課金の前に置く（「壊れた成果物へ課金つきの署名をしない」を引き継ぐ）
-  const rehearsalAt = stepIndex((st) => st.name === 'Build Windows', '予行ビルド（Build Windows）');
-  const rehearsal = winSteps[rehearsalAt];
-  // eSigner の経路だけ record（キャッシュを引いて課金の見込みを出す）、それ以外は collect（署名しない・集める）
-  assert.equal(envOf(rehearsal).WIN_SIGN_MODE, "${{ needs.prepare.outputs.win_sign_path == 'esigner' && 'record' || 'collect' }}",
-    'SAC: Build Windows は署名しない（eSigner の経路は record・それ以外は collect）');
-  assert.equal(rehearsal.if, undefined, 'SAC: 予行は全経路（push / verify / full）で走る');
-  const codecAt = stepIndex((st) => (st.run ?? '').includes('verify:win-payload-codec'), 'コーデック検査');
-  const coverageAt = stepIndex((st) => (st.run ?? '').includes('verify-win-sign-coverage.mjs') && (st.run ?? '').includes('--record'), '署名網羅の検査（record）');
-  assert.equal(winSteps[coverageAt].if, undefined, 'SAC: 署名網羅の検査は全経路で走る（日常の回帰の番人）');
-  const ESIGNER_PATH = "needs.prepare.outputs.win_sign_path == 'esigner'";
-  const esignerSteps = winSteps.filter((st) => envOf(st).WIN_SIGN_MODE === 'esigner');
-  assert.equal(esignerSteps.length, 1, 'SAC: 本番署名（WIN_SIGN_MODE=esigner）のビルドは 1 ステップ');
-  const esignerAt = winSteps.indexOf(esignerSteps[0]);
-  assert.ok(rehearsalAt < codecAt && codecAt < coverageAt && coverageAt < esignerAt,
-    'SAC: 予行 → コーデック検査 → 署名網羅の検査 → 本番署名 の順（検査を課金の前に置く）');
-  const esigner = esignerSteps[0];
-  assert.ok(FULL_COND.test(esigner.if ?? ''), 'case 4: eSigner 署名は mode=full 限定（verify では Win 署名なし）');
-  assert.ok((esigner.if ?? '').includes(ESIGNER_PATH), 'eSigner 署名は win_sign_path=esigner のときだけ');
-  for (const k of ['ES_USERNAME', 'ES_PASSWORD', 'ES_CREDENTIAL_ID', 'ES_TOTP_SECRET']) {
-    assert.equal(envOf(esigner)[k], `\${{ secrets.${k} }}`, `SAC: 本番署名ステップが ${k} を env で受け取る`);
-  }
-  // secrets（ES_*）を受け取るのは本番署名ステップだけ
-  for (const st of winSteps) {
-    if (st === esigner) continue;
-    assert.ok(!JSON.stringify(st).includes('secrets.ES_'), `SAC: 本番署名以外のステップが eSigner の secrets を参照しない: ${st.name ?? st.uses}`);
-  }
-  // CodeSignTool は公式リリースから版とハッシュを固定して取得し、本番署名の前に用意する
-  const cstAt = stepIndex((st) => (st.name ?? '').includes('CodeSignTool'), 'CodeSignTool の取得');
-  const cst = winSteps[cstAt];
-  assert.ok(FULL_COND.test(cst.if ?? '') && (cst.if ?? '').includes(ESIGNER_PATH), 'SAC: CodeSignTool の取得は mode=full・eSigner の経路限定');
-  assert.match(envOf(cst).CODESIGNTOOL_URL ?? '', /^https:\/\/github\.com\/SSLcom\/CodeSignTool\/releases\/download\/v[0-9.]+\//,
-    'SAC: CodeSignTool は SSL.com の公式リリースから版を固定して取得');
-  assert.match(envOf(cst).CODESIGNTOOL_SHA256 ?? '', /^[0-9a-f]{64}$/, 'SAC: CodeSignTool の SHA-256 を固定');
-  assert.ok((cst.run ?? '').includes('Get-FileHash') && (cst.run ?? '').includes('CODESIGNTOOL_SHA256'),
-    'SAC: 取得した zip の SHA-256 を照合する');
-  assert.ok(cstAt < esignerAt, 'SAC: CodeSignTool の取得は本番署名の前');
-  // 本番署名の成果物を Authenticode で検査する
-  const acAt = stepIndex((st) => (st.run ?? '').includes('verify-win-sign-coverage.mjs') && (st.run ?? '').includes('--authenticode'), 'Authenticode の検査');
-  assert.ok(FULL_COND.test(winSteps[acAt].if ?? '') && esignerAt < acAt, 'SAC: Authenticode の検査は mode=full で本番署名の後');
-  assert.ok((winSteps[acAt].run ?? '').includes('--signer esigner'), 'eSigner の経路の Authenticode の検査は --signer esigner');
-  const resign = winSteps.find((s) => (s.run ?? '').includes('resign-update-metadata'));
-  assert.ok(resign && FULL_COND.test(resign.if ?? ''), 'case 4: metadata 再計算は mode=full 限定');
+  const rehearsal = winSteps.find((st) => st.name === 'Build Windows');
+  assert.ok(rehearsal, 'Windows の署名前ビルドがある');
+  assert.equal(rehearsal.env.WIN_SIGN_MODE, 'collect', '署名前ビルドは収集だけを行う');
+  assert.equal(rehearsal.if, undefined, '署名前ビルドは全経路で走る');
+  const rehearsalAt = winSteps.indexOf(rehearsal);
+  const codecAt = winSteps.findIndex((st) => (st.run ?? '').includes('verify:win-payload-codec'));
+  const coverageAt = winSteps.findIndex((st) => (st.run ?? '').includes('verify-win-sign-coverage.mjs') && (st.run ?? '').includes('--record'));
+  const payloadAt = winSteps.findIndex((st) => (st.name ?? '').includes('Collect the payload to sign'));
+  assert.ok(rehearsalAt < codecAt && codecAt >= 0 && coverageAt > codecAt && payloadAt > coverageAt,
+    'Build Windows の後にコーデック・網羅検査、その後に署名用 payload を集める');
+  assert.equal(winSteps[coverageAt].if, undefined, '署名網羅の検査は全経路で走る');
+  const FULL_COND = /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'full'/;
   const macSteps = wf.jobs['build-mac'].steps;
   const NOTARIZE_COND = /^github\.event_name == 'workflow_dispatch' && \(inputs\.mode == 'full' \|\| \(inputs\.mode == 'sign-check' && inputs\.notarize\)\)$/;
   const notarize = macSteps.find((s) => (s.name ?? '').includes('notarization'));
@@ -413,26 +368,12 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
     wf.jobs.release.permissions?.contents, 'write',
     'contents: write は Release を作る release ジョブにのみ与える'
   );
-  // SAC: 署名済みキャッシュの asset を足すジョブにも write が要る。ただし checkout も依存の導入もせず、
-  // リポジトリのコードを実行しない（依存ツリーの汚染が write トークンに届かない）
-  const cacheJob = wf.jobs['publish-win-sign-cache'];
-  assert.ok(cacheJob, 'SAC: publish-win-sign-cache ジョブがある');
-  assert.equal(cacheJob.permissions?.contents, 'write', 'SAC: publish-win-sign-cache は contents: write');
-  assert.match(cacheJob.if ?? '', /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'full'/,
-    'SAC: キャッシュの書き込みは mode=full 限定');
-  for (const st of cacheJob.steps) {
-    const u = st.uses ?? '';
-    const r = st.run ?? '';
-    assert.ok(!u.startsWith('actions/checkout@') && !u.startsWith('pnpm/') && !u.startsWith('actions/setup-node'),
-      `SAC: publish-win-sign-cache はリポジトリを checkout しない・依存を入れない: ${u}`);
-    // コマンド位置の pnpm / npm / npx / node を禁じる（本文中の「.node」等の語は対象外）
-    assert.ok(!/(^|[\s;&|(])(pnpm|npm|npx|node)\s/m.test(r), 'SAC: publish-win-sign-cache はリポジトリのコードを実行しない');
-  }
+  assert.equal(wf.jobs.release.if.includes("inputs.mode == 'full'"), true, 'Release 作成は mode=full 限定');
   for (const [name, job] of Object.entries(wf.jobs)) {
-    if (name === 'release' || name === 'publish-win-sign-cache') continue;
+    if (name === 'release') continue;
     assert.notEqual(job.permissions?.contents, 'write', `${name} に contents: write を与えない`);
   }
-  // release ジョブは配布物の artifact だけを Release に載せる（署名の記録・キャッシュ候補を載せない）
+  // release ジョブは配布物の artifact だけを Release に載せる（署名の記録を載せない）
   const dl = wf.jobs.release.steps.find((st) => (st.uses ?? '').startsWith('actions/download-artifact'));
   assert.equal(dl?.with?.pattern, '{build-meta,mac-artifacts,win-artifacts,linux-artifacts}',
     'SAC: release は配布物の artifact だけを落とす');
