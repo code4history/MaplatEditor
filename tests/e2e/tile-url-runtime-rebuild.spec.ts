@@ -328,4 +328,34 @@ test.describe('編集済みタイルURLのランタイムタイル源再構築',
       await quitElectronApplication(app);
     }
   });
+
+  test('確定前の入力は、ほかの編集が着地しても消えない', async () => {
+    test.setTimeout(300_000);
+    const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fx-pending-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      // 既存の保存済み地図を開いて、空のタイル URL の欄に打つ（プラグインは登録しない）
+      const { uid } = await seedSavedMap(page);
+      await openHash(page, `#/mapedit?uid=${uid}`, '[data-testid="map-title"]');
+      await expect.poll(async () => (await mapUrlPair(page)).url, { timeout: 15_000 }).toBe('');
+
+      await urlInput(page).click();
+      await page.keyboard.type(EXT_URL);
+
+      // 別の項目の編集を着地させて、画面の描き直しを起こす
+      await page.evaluate(() => { (window as any).testDebug.mapData.value.reference = 'x'; });
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+
+      // 欄は打った字のまま、焦点も欄のまま、地図の文書にはまだ入らない
+      await expect(urlInput(page)).toHaveValue(EXT_URL);
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('map-tile-url');
+      expect((await mapUrlPair(page)).url).toBe('');
+
+      // 欄を出ると確定する
+      await urlInput(page).blur();
+      await expect.poll(async () => (await mapUrlPair(page)).url, { timeout: 15_000 }).toBe(EXT_URL);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });

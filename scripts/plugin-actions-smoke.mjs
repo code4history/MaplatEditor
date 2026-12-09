@@ -400,6 +400,30 @@ check('without a timeout the call waits', async () => {
   assert.deepEqual(await pending, { kind: 'answer', value: { ok: true } });
 });
 
+check('the pending field entry question sees uncommitted typing and writes nothing', async () => {
+  const mod = await bundle(
+    'pendingFieldEntry',
+    `export { PENDING_ENTRY_ATTRIBUTE, hasPendingFieldEntry } from ${src('utils/pendingFieldEntry.ts')};\n`,
+  );
+  const { PENDING_ENTRY_ATTRIBUTE, hasPendingFieldEntry } = mod;
+  assert.equal(PENDING_ENTRY_ATTRIBUTE, 'data-pending-entry');
+  // 作り物の要素。読むのは getAttribute と value だけ
+  const fakeField = (attr, value) => ({
+    value,
+    getAttribute: (name) => (name === PENDING_ENTRY_ATTRIBUTE ? attr : null),
+  });
+  const texts = { tileUrl: () => 'committed' };
+  assert.equal(hasPendingFieldEntry(null, texts), false, 'no element is not a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField(null, 'typing'), texts), false, 'a field without the mark is not a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField('', 'typing'), texts), false, 'an empty mark is the same as no mark');
+  assert.equal(hasPendingFieldEntry(fakeField('tileUrl', 'committed'), texts), false, 'the committed text is not a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField('tileUrl', 'typing'), texts), true, 'text that differs from the committed one is a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField('otherField', 'typing'), texts), true, 'a name that is not in the table is kept as a pending entry');
+  const written = fakeField('tileUrl', 'typing');
+  hasPendingFieldEntry(written, texts);
+  assert.equal(written.value, 'typing', 'the helper must not write to the element');
+});
+
 await runCases('Part 1 (the call wrapper)');
 
 // ---------------------------------------------------------------------------
@@ -947,6 +971,30 @@ scenario('the re-ask is checked again when it returns: entry gone, screen gone, 
     assert.deepEqual(notices(), expected);
     scope.stop();
   }
+});
+
+scenario('a re-ask answer for a target that left the view is not taken', async () => {
+  const { table, p, ui, scope } = await setup();
+  const pending = deferred();
+  dialog.answer = pending.promise;
+  const running = ui.run(NAME, 'a');
+  await flush();
+  p.off();
+  const reAsk = deferred();
+  let calls = 0;
+  const next = plugin(table, { canRun: () => ((calls += 1) === 1 ? { a: true } : reAsk.promise) });
+  await flush();
+  pending.resolve(0);
+  await flush();
+  assert.equal(calls, 2, 'the re-ask is in flight');
+  // 聞き直しの答えが待っている間に、その対象を表示から外す
+  ui.setVisible([]);
+  await flush();
+  reAsk.resolve({ a: true });
+  assert.equal(await running, false);
+  assert.equal(next.log.run.length, 0, 'the plugin run must not be called');
+  assert.deepEqual(notices(), [['danger', 'plugin_action.unavailable']]);
+  scope.stop();
 });
 
 scenario('an answer replaced by a newer question never runs the action, whatever it says', async () => {
@@ -2973,8 +3021,8 @@ check('the map editing screen is wired to the header place', async () => {
   );
   assert.match(
     setup,
-    /const canInsert = \(\) => \{\s*if \(isUnmounted \|\| mapUid\.value !== uid\) return false;\s*\/\/[^\n]*\n\s*commitHistorySnapshot\(\);\s*return !\(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\);\s*\};/,
-    'the question for the re-read commits pending edits first and refuses while the view is being edited',
+    /const canInsert = \(\) => \{\s*if \(isUnmounted \|\| mapUid\.value !== uid\) return false;\s*(?:\/\/[^\n]*\n\s*)?commitHistorySnapshot\(\);\s*(?:\/\/[^\n]*\n\s*)?if \(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(newGcp\.value !== undefined \|\| newlyAddEdge\.value !== undefined\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(pendingTileUrlCommits > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?return !hasPendingFieldEntry\(document\.activeElement, committedFieldText\);\s*\};/,
+    'the question for the re-read commits pending edits first, then refuses while the view is being edited, a point or line is half-placed, a tile URL is still landing, or a field is still being typed in',
   );
   assert.match(
     setup,
@@ -3037,6 +3085,70 @@ check('the map editing screen is wired to the header place', async () => {
   );
   // 操作の側は、focus・pointerover で読み直さない（表の知らせで届く）
   assert.doesNotMatch(mapEdit, /refreshMoveTarget/);
+});
+
+check('the fields that commit on leaving are marked, and the tile URL field commits on change', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  const templateStart = mapEdit.indexOf('\n<template>');
+  const templateEnd = mapEdit.lastIndexOf('</template>');
+  assert.ok(templateStart >= 0 && templateEnd > templateStart, 'the template block is found');
+  const templateSource = mapEdit.slice(templateStart, templateEnd);
+  // 欄を出た時に確定する欄: v-model.lazy を持つか、「:value= と @change= の両方を持ち、
+  // チェックボックス・ラジオでない」input/textarea の開始タグを全部挙げる
+  const startTags = [...templateSource.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map((match) => match[0]);
+  const outsideNames = [
+    'csvUploadUiValue.pixXColumn',
+    'csvUploadUiValue.pixYColumn',
+    'csvUploadUiValue.lngColumn',
+    'csvUploadUiValue.latColumn',
+    'csvUploadUiValue.ignoreHeader',
+  ];
+  const commitTags = startTags.filter(
+    (tag) =>
+      /\bv-model\.lazy\b/.test(tag)
+      || (/:value=/.test(tag) && /@change=/.test(tag) && !/type="checkbox"/.test(tag) && !/type="radio"/.test(tag)),
+  );
+  assert.equal(commitTags.length, 10, 'ten fields commit on leaving the field');
+  const markedNames = [];
+  for (const tag of commitTags) {
+    const mark = tag.match(/data-pending-entry="([^"]*)"/);
+    if (mark) {
+      markedNames.push(mark[1]);
+    } else {
+      const bound = tag.match(/v-model\.lazy(?:\.number)?="([^"]+)"/) ?? tag.match(/:value="([^"]+)"/);
+      assert.ok(bound, 'a field that commits on leaving is bound with v-model.lazy or :value');
+      assert.ok(outsideNames.includes(bound[1]), `a field without the mark must be outside the map document: ${bound[1]}`);
+    }
+  }
+  assert.deepEqual(
+    [...markedNames].sort(),
+    ['editingLat', 'editingLong', 'editingX', 'editingY', 'tileUrl'],
+    'the five marks name the five fields of the map document',
+  );
+  // 結びついた値の表の鍵は、印の名前とちょうど同じ
+  const table = extract(mapEdit, 'const committedFieldText', 'const mapActions = usePluginActions(', 'committedFieldText');
+  const tableKeys = [...table.matchAll(/(?:^|\n)\s*(\w+):\s*\(\)\s*=>/g)].map((match) => match[1]);
+  assert.deepEqual([...tableKeys].sort(), [...markedNames].sort(), 'the table keys are exactly the marked names');
+  // 印を持つ欄は、どれも v-model.lazy で結び、:value は併用しない
+  const markedTags = startTags.filter((tag) => /data-pending-entry=/.test(tag));
+  assert.equal(markedTags.length, 5, 'five inputs carry the mark');
+  for (const tag of markedTags) {
+    assert.match(tag, /v-model\.lazy/, 'a marked field is bound with v-model.lazy');
+    assert.doesNotMatch(tag, /:value=/, 'a marked field must not also bind :value');
+  }
+  // 地図タイル URL の欄は、確定の受け口（@change）を持つ
+  const tileUrlTag = startTags.find((tag) => /data-testid="map-tile-url"/.test(tag));
+  assert.ok(tileUrlTag, 'the tile URL field is found');
+  assert.match(tileUrlTag, /@change="onTileUrlCommitted"/, 'the tile URL field commits on change');
+  // 確定して着地を待っている数は、IIIF の早い戻りの後ろで 1 足し、finally で 1 引く
+  const committed = extract(mapEdit, 'const onTileUrlCommitted = async', 'const loadMapTiles', 'onTileUrlCommitted');
+  assert.match(
+    committed,
+    /if \(iiifDeliveryMap\.value\) return;\s*pendingTileUrlCommits \+= 1;/,
+    'the count is taken right after the IIIF early return',
+  );
+  assert.match(committed, /try \{[\s\S]*?\} finally \{\s*pendingTileUrlCommits -= 1;\s*\}/, 'the count is always given back');
+  assert.match(committed, /refreshRuntimeTileUrl\(next, \{ applyUrl: true, exchange: true \}\)/);
 });
 
 check('the asset list is wired to the row place', async () => {

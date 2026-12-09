@@ -29,6 +29,9 @@ import { takeScreenshot } from './helpers/screenshot';
 const PLUGIN = '@example/storage';
 const ACTION_NAME = `${PLUGIN}/move`;
 const TITLE = { ja: '外の置き場へ移す', en: 'Move to external storage' };
+// 編集中の状態を残して読み直さなかった時に出す知らせ（label は操作の題）
+const KEPT_NOTICE =
+  '「外の置き場へ移す」は済みましたが、編集中の内容を残すため、表示を読み直していません。保存するときに、保存済みの内容が変わっていれば、どちらを残すかを尋ねます。';
 const CONFIRM = { ja: 'この画像を外の置き場へ移します。よろしいですか。', en: 'Move this image to external storage?' };
 const MAP_SLUG = 'plugin-actions-map';
 const ASSET_SLUG = 'plugin-actions-asset';
@@ -48,24 +51,24 @@ interface Session {
   mapUid: string;
 }
 
-/** 隔離した root で起動し、日本語にして、保存済みの地図を 1 件用意する */
-async function start(prefix: string): Promise<Session> {
+/** 隔離した root で起動し、日本語にして、保存済みの地図を 1 件用意する（タイルの URL と対応点の初期値は省ける） */
+async function start(prefix: string, seed: { url?: string; gcps?: unknown[] } = {}): Promise<Session> {
   const e2eRoot = await mkdtemp(path.join(os.tmpdir(), prefix));
   const { app, page } = await launch(e2eRoot);
   await page.evaluate(() => window.settings.set('lang', 'ja'));
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
-  const mapUid = await page.evaluate(async (slug) => {
+  const mapUid = await page.evaluate(async ({ slug, mapUrl, mapGcps }) => {
     const saved = await window.mapedit.save({ slug, mapObject: {
       mapID: slug, title: { ja: '試験用の地図' }, label: {},
       officialTitle: {}, author: {}, era: {}, createdAt: {}, contributor: {}, mapper: {},
       attr: { ja: '© 試験' }, dataAttr: {}, description: {}, license: 'PD', dataLicense: 'CC BY-SA',
-      reference: '', url: '', lang: 'ja', imageExtension: 'png', width: 400, height: 300,
-      gcps: [], edges: [], sub_maps: [], strictMode: 'loose', vertexMode: 'plain', status: 'New',
+      reference: '', url: mapUrl, lang: 'ja', imageExtension: 'png', width: 400, height: 300,
+      gcps: mapGcps, edges: [], sub_maps: [], strictMode: 'loose', vertexMode: 'plain', status: 'New',
     } as any, tins: [] });
     if (!saved || saved.result !== 'Success') throw new Error(`map seed failed: ${JSON.stringify(saved)}`);
     return saved.uid as string;
-  }, MAP_SLUG);
+  }, { slug: MAP_SLUG, mapUrl: seed.url ?? '', mapGcps: seed.gcps ?? [] });
   return { app, page, e2eRoot, mapUid };
 }
 
@@ -151,6 +154,91 @@ async function closeRowMenu(page: Page): Promise<void> {
 const menuKeys = (page: Page) =>
   page.locator('ul.resource-action-menu [data-testid="resource-menu-action"]').evaluateAll((items) =>
     items.map((item) => item.getAttribute('data-resource-action')));
+
+/**
+ * main の IPC の handler を、答えを止めてから放せる形に替える。
+ * arm で止めを作る（呼んだ後の 1 回目の答えが、放すまで届かない）。release で放す
+ */
+async function holdMainHandler(
+  app: ElectronApplication,
+  channel: string,
+): Promise<{ arm: () => Promise<void>; release: () => Promise<void> }> {
+  await evalMain(app, ({ ipcMain }, name) => {
+    const state = globalThis as any;
+    const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+    const original = handlers.get(name);
+    if (!original) throw new Error(`${name} の handler がない`);
+    state[`holdOriginal_${name}`] = original;
+    ipcMain.removeHandler(name);
+    ipcMain.handle(name, async (...args: unknown[]) => {
+      const hold = state[`holdWait_${name}`];
+      if (hold) {
+        state[`holdWait_${name}`] = null;
+        await hold;
+      }
+      return state[`holdOriginal_${name}`](...args);
+    });
+  }, channel);
+  return {
+    arm: () =>
+      evalMain(app, (_electron, name) => {
+        const state = globalThis as any;
+        state[`holdWait_${name}`] = new Promise((resolve) => {
+          state[`holdRelease_${name}`] = resolve;
+        });
+      }, channel),
+    release: () =>
+      evalMain(app, (_electron, name) => {
+        const state = globalThis as any;
+        state[`holdRelease_${name}`]?.();
+        state[`holdRelease_${name}`] = null;
+      }, channel),
+  };
+}
+
+/** illst 面の画像座標へ視点を寄せてから押す（dyPx はマーカーのアイコン本体を狙うための補正） */
+async function pressIllstXy(
+  page: Page,
+  xy: [number, number],
+  button: 'left' | 'right' = 'left',
+  dyPx = 0,
+): Promise<void> {
+  const point = await page.evaluate(({ target, dy }) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    const coord = info.source.xy2SysCoord(target);
+    info.map.getView().setCenter(coord);
+    info.map.renderSync();
+    const pixel = info.map.getPixelFromCoordinate(coord);
+    const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+    return { x: rect.left + pixel[0], y: rect.top + pixel[1] + dy };
+  }, { target: xy, dy: dyPx });
+  await page.mouse.click(point.x, point.y, button === 'right' ? { button: 'right' } : undefined);
+}
+
+const illstMenuItems = '#illstMap .ol-ctx-menu-container:not(.ol-ctx-menu-hidden) > ul > li';
+
+/** 出ているコンテキストメニューの項目の文 */
+const illstMenuTexts = (page: Page) =>
+  page.locator(illstMenuItems).evaluateAll((items) => items.map((item) => (item as HTMLElement).innerText.trim()));
+
+async function clickIllstMenuItem(page: Page, label: string): Promise<void> {
+  const clicked = await page.evaluate(({ css, text }) => {
+    const items = Array.from(document.querySelectorAll(css)) as HTMLElement[];
+    const target = items.find((el) => el.innerText.trim() === text);
+    if (!target) return false;
+    target.click();
+    return true;
+  }, { css: illstMenuItems, text: label });
+  expect(clicked, `メニュー項目「${label}」が見つからない`).toBe(true);
+}
+
+/** 片側だけ置いた対応点（マーカーの gcpIndex が 'new' の物）の数 */
+const pendingNewMarkerCount = (page: Page) =>
+  page.evaluate(() => {
+    const map = (window as any).testDebug.illstMapInfo().map;
+    const src = map?.getSource('marker');
+    return src ? src.getFeatures().filter((ft: any) => ft.get('gcpIndex') === 'new').length : 0;
+  });
 
 test.describe('plugin actions', () => {
   test.describe.configure({ timeout: 180_000 });
@@ -508,9 +596,7 @@ test.describe('plugin actions', () => {
       expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
       await expect(progress).toHaveCount(0);
       const notice = await readOperationNotice(page);
-      expect(notice.message).toBe(
-        '「外の置き場へ移す」は済みましたが、保存していない変更があるため、表示を読み直していません。',
-      );
+      expect(notice.message).toBe(KEPT_NOTICE);
       await takeScreenshot(page, testInfo.outputPath('kept-notice.png'));
 
       // 編集中の状態はそのまま。保存版の読み直しは走らない
@@ -574,9 +660,7 @@ test.describe('plugin actions', () => {
       });
 
       const notice = await readOperationNotice(page);
-      expect(notice.message).toBe(
-        '「外の置き場へ移す」は済みましたが、保存していない変更があるため、表示を読み直していません。',
-      );
+      expect(notice.message).toBe(KEPT_NOTICE);
       await takeScreenshot(page, testInfo.outputPath('kept-notice-typed.png'));
       await expect(title).toHaveValue('待つ間に入れた字');
       await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
@@ -618,6 +702,207 @@ test.describe('plugin actions', () => {
       // 戻した題はそのまま
       await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図');
       await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('text typed into the tile URL field behind the progress dialog survives the run finishing', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-behind-type-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      // ボタンに焦点を置いて Enter で実行する（ポインタは動かさない）
+      await headerButtons(page).focus();
+      await page.keyboard.press('Enter');
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+
+      // 進み具合の画面が出ている間に、Tab で背後の「地図タイル URL」へ進む（欄へ直に移らない）
+      let reached = false;
+      for (let i = 0; i < 60; i += 1) {
+        await page.keyboard.press('Tab');
+        const active = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '');
+        if (active === 'map-tile-url') {
+          reached = true;
+          break;
+        }
+      }
+      expect(reached, 'Tab で map-tile-url に届く').toBe(true);
+
+      await page.keyboard.type('https://example.com/behind/{z}/{x}/{y}.png');
+      await expect(page.getByTestId('map-tile-url')).toHaveValue('https://example.com/behind/{z}/{x}/{y}.png');
+
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(KEPT_NOTICE);
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-behind-progress.png'));
+
+      // 打った字は欄に残り、欄を出ると保存の状態が「未保存」になる
+      await expect(page.getByTestId('map-tile-url')).toHaveValue('https://example.com/behind/{z}/{x}/{y}.png');
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('a tile URL typed after the progress dialog closes survives the saved version arriving', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-url-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      // 保存版の答えを、放すまで止める
+      const requestHold = await holdMainHandler(app, 'mapedit:request');
+      await requestHold.arm();
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+
+      // 進み具合の画面が閉じてから、保存版が届くまでの間に入れる（欄から出ない）
+      await page.getByTestId('map-tile-url').click();
+      await page.keyboard.type('https://example.com/typed/{z}/{x}/{y}.png');
+      await requestHold.release();
+
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(KEPT_NOTICE);
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-tile-url-typed.png'));
+      await expect(page.getByTestId('map-tile-url')).toHaveValue('https://example.com/typed/{z}/{x}/{y}.png');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('a tile URL still landing when the saved version arrives is kept and lands afterwards', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-landing-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      const requestHold = await holdMainHandler(app, 'mapedit:request');
+      const deriveHold = await holdMainHandler(app, 'mapedit:deriveRuntimeTileUrl');
+      await requestHold.arm();
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+
+      // 進み具合の画面が消えた後、欄に打って Tab で確定する（タイルの URL の着地を待たせる）
+      await deriveHold.arm();
+      const field = page.getByTestId('map-tile-url');
+      await field.click();
+      await page.keyboard.type('https://example.com/landing/{z}/{x}/{y}.png');
+      await page.keyboard.press('Tab');
+
+      // 保存版が届いても、着地待ちの確定を残す
+      await requestHold.release();
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(KEPT_NOTICE);
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-landing.png'));
+
+      // 着地が済むと、打った字が地図の文書に入り、欄にも戻る
+      await deriveHold.release();
+      await expect(field).toHaveValue('https://example.com/landing/{z}/{x}/{y}.png', { timeout: 30_000 });
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('text typed into a coordinate field after the progress dialog closes survives the saved version arriving', async ({}, testInfo) => {
+    // 対応点を 3 つ置いた地図。タイルは 1 枚の画像で代用し、対応点のタブを開けるようにする
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-xy-', { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', gcps });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+
+      // 対応点を選ぶ（右クリックでメニューが出る時に、その対応点が選ばれる）
+      await pressIllstXy(page, [50, 250], 'right', -8);
+      await expect.poll(async () => (await illstMenuTexts(page)).length, { timeout: 10_000 }).toBeGreaterThan(0);
+      await page.locator('select:has(option[value="coordinate"])').selectOption('coordinate');
+      const xField = page.locator('div.col-md-2', { has: page.locator('label:text-is("X")') }).locator('input');
+      await expect(xField).toBeEnabled();
+      await expect(xField).toHaveValue('50');
+
+      // 操作のボタンはメタデータのタブの中にあるので、そこへ戻ってから実行する
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      const requestHold = await holdMainHandler(app, 'mapedit:request');
+      await requestHold.arm();
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+
+      // 進み具合の画面が閉じてから、保存版が届くまでの間に入れる（欄から出ない）
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(xField).toBeEnabled();
+      await xField.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('999');
+      await requestHold.release();
+
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(KEPT_NOTICE);
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-coordinate-typed.png'));
+      await expect(xField).toHaveValue('999');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('a half-placed control point keeps the view from reloading after a successful run', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-half-point-', { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==' });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+
+      // 空き部分を押して「マーカー追加」で、片側だけ置く
+      await pressIllstXy(page, [200, 150], 'right');
+      await expect.poll(async () => (await illstMenuTexts(page)).join('|'), { timeout: 10_000 }).toContain('マーカー追加');
+      await clickIllstMenuItem(page, 'マーカー追加');
+      await expect.poll(async () => pendingNewMarkerCount(page), { timeout: 10_000 }).toBe(1);
+
+      // 操作のボタンはメタデータのタブの中にあるので、そこへ戻ってから実行する
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(KEPT_NOTICE);
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-half-point.png'));
+      // 片側だけ置いた対応点は残る
+      await expect.poll(async () => pendingNewMarkerCount(page), { timeout: 10_000 }).toBe(1);
     } finally {
       await quitElectronApplication(app);
     }
