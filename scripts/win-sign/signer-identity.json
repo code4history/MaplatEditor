@@ -3,22 +3,10 @@
   "artifact-signing": {
     "source": "H-B1（run 38271126518・probe-result.json の signerCertificate.Subject と chain の index 2・3）",
     "publisherSubject": "CN=\"Nayuta, Inc.\", O=\"Nayuta, Inc.\", L=Osaka-shi, S=Osaka-fu, C=JP",
-    "subject": {
-      "CN": "Nayuta, Inc.",
-      "O": "Nayuta, Inc.",
-      "L": "Osaka-shi",
-      "ST": "Osaka-fu",
-      "C": "JP"
-    },
+    "subject": { "CN": "Nayuta, Inc.", "O": "Nayuta, Inc.", "L": "Osaka-shi", "ST": "Osaka-fu", "C": "JP" },
     "issuerAllow": [
-      {
-        "subject": "CN=Microsoft ID Verified Code Signing PCA 2021, O=Microsoft Corporation, C=US",
-        "thumbprint": "8E750F459DAF9A79D6370DB747AD2226866AD818"
-      },
-      {
-        "subject": "CN=Microsoft Identity Verification Root Certificate Authority 2020, O=Microsoft Corporation, C=US",
-        "thumbprint": "F40042E2E5F7E8EF8189FED15519AECE42C3BFA2"
-      }
+      { "subject": "CN=Microsoft ID Verified Code Signing PCA 2021, O=Microsoft Corporation, C=US", "thumbprint": "8E750F459DAF9A79D6370DB747AD2226866AD818" },
+      { "subject": "CN=Microsoft Identity Verification Root Certificate Authority 2020, O=Microsoft Corporation, C=US", "thumbprint": "F40042E2E5F7E8EF8189FED15519AECE42C3BFA2" }
     ]
   }
 }

@@ -177,15 +177,29 @@ const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
     assert.match(ref ?? '', /^[0-9a-f]{40}$/, `action が SHA ピンされている: ${u}`);
   }
 
+  // case 1/D4: action は first-party の actions/* も含めてすべて 40 桁 SHA ピン
+  //（全 workflow の検査は workflow-action-pinning-smoke.mjs）
+  const expectedRunName = "${{ github.event_name == 'workflow_dispatch' && format('dispatch mode={0} signer={1} sha={2} ver={3}', inputs.mode, inputs.win_signer, inputs.expected_editor_sha, inputs.expected_version) || format('push {0}', github.sha) }}";
+  assert.match(src, new RegExp(`^run-name: \\${expectedRunName.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&')}$`, 'm'),
+    'run-name の表示名と入力書式は親スクリプト互換');
+
   const inputs = wf.on.workflow_dispatch.inputs;
   assert.deepEqual(Object.keys(inputs).sort(),
-    ['expected_editor_sha', 'expected_version', 'mode', 'notarize', 'platforms'],
-    '入力は mode / platforms と exact SHA 宣言だけ');
+    ['expected_editor_sha', 'expected_version', 'mode', 'notarize', 'platforms', 'win_signer'],
+    '入力は mode / platforms / win_signer と exact SHA 宣言');
   assert.equal(inputs.notarize.type, 'boolean', 'notarize は boolean 入力');
   assert.equal(inputs.notarize.required, false, 'notarize は任意');
   assert.equal(inputs.notarize.default, false, 'notarize の既定は false');
   assert.deepEqual(inputs.mode.options, ['verify', 'sign-check', 'full'], 'mode の選択肢');
   assert.equal(inputs.mode.default, 'verify', 'mode の既定は verify');
+  assert.deepEqual(inputs.win_signer.options, ['artifact-signing'], 'win_signer は Azure Artifact Signing だけ');
+  assert.equal(inputs.win_signer.default, 'artifact-signing', 'win_signer の既定は artifact-signing');
+  assert.match(inputs.win_signer.description, /Azure Artifact Signing/, 'win_signer の説明は Azure Artifact Signing');
+  const signerDecision = wf.jobs.prepare.steps.find((st) => st.name === 'Decide the Windows signing path');
+  assert.match(signerDecision?.run ?? '', /workflow_dispatch:sign-check:artifact-signing\|workflow_dispatch:full:artifact-signing/,
+    'prepare は artifact-signing の場合だけ署名経路を有効化する');
+  assert.match(signerDecision?.run ?? '', /workflow_dispatch:sign-check:\*\|workflow_dispatch:full:\*/,
+    'prepare は artifact-signing 以外を拒否する');
   assert.deepEqual(inputs.platforms.options, ['all', 'mac', 'win', 'linux'], 'platforms の選択肢');
   assert.equal(inputs.platforms.default, 'all', 'platforms の既定は all');
   assert.equal(inputs.expected_editor_sha.type, 'string', 'expected_editor_sha は string 入力');

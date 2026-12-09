@@ -1,7 +1,7 @@
 name: Build and Release
 # 親の作業場所にある承認スクリプトは
 # この表示名で自分の起動であることを照合する ∴ 書式を 1 文字も変えない（smoke が式を断言する）
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('dispatch mode={0} sha={1} ver={2}', inputs.mode, inputs.expected_editor_sha, inputs.expected_version) || format('push {0}', github.sha) }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('dispatch mode={0} signer={1} sha={2} ver={3}', inputs.mode, inputs.win_signer, inputs.expected_editor_sha, inputs.expected_version) || format('push {0}', github.sha) }}
 
 on:
   # 署名ポリシー（2026-08-08）。2軸で指定する:
@@ -40,7 +40,7 @@ on:
         options:
           - verify   # 動作確認用: Mac 署名のみ / Win 署名なし / Release 作らない（課金ゼロ・全バージョン可・master の祖先だけ）
           - sign-check # 署名確認:  Mac 署名（notarize=true で公証も実行）/ Win Artifact Signing で全 PE 署名 / Release 作らない（定額・宣言した master の SHA だけ）
-          - full     # 完全:       Mac 署名+公証 / Win 全 PE 署名 / draft Release（rc 以降限定）
+          - full     # 完全:       Mac 署名+公証 / Win 全 PE 署名（win_signer）/ draft Release（rc 以降限定）
       notarize:
         description: 'macOS の公証と staple も行う（mode=sign-check のとき有効。mode=full は常に公証、mode=verify では true 指定不可）'
         type: boolean
@@ -62,6 +62,12 @@ on:
         description: '期待する配布バージョン（mode=full では必須。package.json の version と一致すること）'
         type: string
         required: false
+      # 親側リリース用スクリプトとの入力互換を保つ。署名経路は Azure Artifact Signing のみ。
+      win_signer:
+        description: 'Windows の署名者（Azure Artifact Signing）'
+        type: choice
+        default: artifact-signing
+        options: [artifact-signing]
 
 # GITHUB_TOKEN は既定を read に絞り、contents: write は Release を作る release ジョブへ
 # job 単位で与える（セキュリティレビューの指摘・2026-08-08）。
@@ -125,14 +131,17 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           MODE: ${{ inputs.mode }}
+          SIGNER: ${{ inputs.win_signer }}
         run: |
           set -euo pipefail
-          case "${EVENT}:${MODE}" in
-            workflow_dispatch:sign-check|workflow_dispatch:full) p=artifact-signing ;;
+          signer="${SIGNER:-artifact-signing}"
+          case "${EVENT}:${MODE}:${signer}" in
+            workflow_dispatch:sign-check:artifact-signing|workflow_dispatch:full:artifact-signing) p=artifact-signing ;;
+            workflow_dispatch:sign-check:*|workflow_dispatch:full:*) echo "::error::win_signer が不正（${signer}）"; exit 1 ;;
             *) p=none ;;
           esac
           echo "path=$p" >> "$GITHUB_OUTPUT"
-          echo "Windows の署名の経路: $p（${EVENT}:${MODE}）"
+          echo "Windows の署名の経路: $p（${EVENT}:${MODE}:${signer}）"
 
       - name: Get version from package.json
         id: ver
@@ -146,6 +155,7 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           EXPECTED_EDITOR_SHA: ${{ inputs.expected_editor_sha }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
+          WIN_SIGNER: ${{ inputs.win_signer }}
           NOTARIZE: ${{ inputs.notarize }}
         run: node scripts/release/check-release-guard.mjs
 
@@ -320,7 +330,7 @@ jobs:
     # platforms で対象を絞る（push は常に全プラットフォーム）
     if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'win'
     runs-on: windows-latest
-    # 予行ビルドと Azure Artifact Signing の署名済み成果物を組み立てる。早期失敗のため上限は残す
+    # 署名前の予行ビルドと Azure Artifact Signing の署名済み成果物を組み立てる。早期失敗のため上限は残す
     timeout-minutes: 90
     environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode != '') && 'release' || 'ci' }}
     env:
@@ -365,9 +375,10 @@ jobs:
       # electron-builder のファイルごとの署名フックに、配布物に入る全 PE（アプリ本体 exe・DLL・Windows 用 .node・
       # elevate.exe・アンインストーラー・インストーラー・NSIS プラグイン DLL）を渡す。WIN_SIGN_MODE で切り替える:
       #   collect … 署名しない。全ファイルを記録し、署名するものを <SHA-256>.pe で集める（push・verify・
-      #             Artifact Signing の経路）
+      #             Artifact Signing の経路）。<SHA-256>.pe の名前で、collect ディレクトリへ複写する
       # どの経路でも先に署名なしで 1 回作り、下の検査（コーデック・署名の網羅）を**署名の前に**通す。
-      # 集めたものを署名専用ジョブ（sign-win-payload）へ渡し、pack-win-1 → … → finalize-win が署名済みに差し替えて作り直す
+      # build-win → sign-win-payload → pack-win-1 → … → finalize-win → verify-win-install の順で署名済みデータを受け渡す。
+      # 署名専用ジョブは受け取ったペイロードを署名し、pack-win-1 → … → finalize-win が署名済みに差し替えて作り直す。
       - name: Build Windows
         env:
           WIN_SIGN_MODE: collect
@@ -382,7 +393,7 @@ jobs:
       # （v1.0.0-rc2 の arm64 で実際に起きた。MaplatEditor.exe と DLL 8 本が展開されなかった）。
       # ∴ 終了コードやビルド緑では原理的に捕まらず、成果物の中身を直接見るしかない。
       #
-      # 位置が要件である: 署名の **前** に置くことで、コーデック不正で落ちたときに
+      # 位置が要件である: 署名の **前** に置くことで、コーデック不正で落ちたときに署名専用ジョブへ進ませない。
       # if: を付けないのは、署名のない mode=verify と push ビルドでも走らせて日常の回帰の番人にするため。
       # ファイル名は electron-builder.config.cjs の artifactName から決定的（署名ステップと同じ）。
       #
@@ -392,10 +403,10 @@ jobs:
       - name: Verify Windows payload codec
         run: pnpm run verify:win-payload-codec release/${{ env.VERSION }}/MaplatEditor-Windows-${{ env.VERSION }}-x64-Setup.exe release/${{ env.VERSION }}/MaplatEditor-Windows-${{ env.VERSION }}-arm64-Setup.exe
 
-      # 署名の網羅の機械照合（課金の前）: インストーラーを展開し（$PLUGINSDIR/app-*.7z・アンインストーラーの中まで）、
+      # 署名の網羅の機械照合: インストーラーを展開し（$PLUGINSDIR/app-*.7z・アンインストーラーの中まで）、
       # 中身で判定した全 PE が署名フックに渡った（または Microsoft 署名済み）ことを記録と SHA-256 で照らし合わせる。
-      # 漏れが 1 つでもあれば落ち、本番の署名へ進まない。記録の末尾に本番での署名回数の見込みが出る
-      - name: Verify Windows signing coverage (rehearsal, no billing)
+      # 漏れが 1 つでもあれば落ち、署名専用ジョブへ進まない。署名前の記録と成果物を照合する。
+      - name: Verify Windows signing coverage (rehearsal)
         run: node scripts/win-sign/verify-win-sign-coverage.mjs --record release/win-sign/record-rehearsal.jsonl --summary release/win-sign/coverage-rehearsal.json release/${{ env.VERSION }}/MaplatEditor-Windows-${{ env.VERSION }}-x64-Setup.exe release/${{ env.VERSION }}/MaplatEditor-Windows-${{ env.VERSION }}-arm64-Setup.exe
 
       # ── Artifact Signing の経路: 署名専用ジョブへ渡すものを並べる ──
@@ -467,6 +478,8 @@ jobs:
   # 署名専用ジョブ（payload: unpacked の PE・NSIS プラグイン・elevate.exe）。3 つの署名専用ジョブは step の列が完全に同じで、違いは下の env: のリテラル 3 つだけ
   # （smoke が step の一致を断言する）。OIDC の要求口（id-token: write）はジョブの間ずっと開いているので、リポジトリの
   # コード・依存を一切実行しない（checkout・pnpm・setup-node を持たない）。規則の正本は scripts/win-sign/signing-job-rules.mjs
+  # Windows Artifact Signing の全体像: build-win で PE を検査し、署名対象を <SHA-256>.pe で渡す。
+  # sign-win-payload → pack-win-1 → sign-win-uninstaller → pack-win-2 → sign-win-installer → finalize-win → verify-win-install
   sign-win-payload:
     needs: [prepare, build-win]
     if: needs.prepare.outputs.win_sign_path == 'artifact-signing'

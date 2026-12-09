@@ -8,7 +8,8 @@
 //
 // 設定（updaterSettings）: autoDownload・autoInstallOnAppQuit・allowPrerelease・allowDowngrade・fullChangelog
 // はすべて偽。allowPrerelease が偽なので GitHub の更新元は「最新のリリース」（prerelease を含まない）だけを見る
-// ＝ prerelease を拾わない。allowDowngrade が偽なので古い版へは戻さない。
+// ＝ RC と過去の署名キャッシュ Release win-signed-cache（削除するまで実在）を拾わない。
+// allowDowngrade が偽なので古い版へは戻さない。
 //
 // macOS（electron-updater 6.8.10 で確かめた）: autoInstallOnAppQuit が偽なので、downloadUpdate() の後に
 // Squirrel.Mac（nativeUpdater.checkForUpdates）は動かない（MacUpdater.js 220〜227 行）。Squirrel が取得と入れ替えを

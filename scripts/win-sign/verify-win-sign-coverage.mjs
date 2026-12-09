@@ -7,7 +7,7 @@
 //
 // 2 つの照合方式:
 //   --record <jsonl>（署名前の収集ビルド。どの OS でも可）:
-//       各 PE の SHA-256 が署名フックの記録（would-sign / signed / cache-hit / signed-substituted /
+//       各 PE の SHA-256 が署名フックの記録（would-sign / signed-substituted /
 //       skip-already-signed）にあること。skip-already-signed は埋め込み署名の証明書に Microsoft Corporation があること（openssl）。
 //       記録に無い PE は「漏れ」。
 //   --authenticode --signer artifact-signing（署名済みの最終成果物。Windows のみ）:
@@ -127,7 +127,7 @@ function embeddedSubjects(buf, workRoot) {
 const authenticodeMany = (files) => authenticodeFiles(files);
 
 // ── 照合 ──
-const COVERED = new Set(['would-sign', 'signed', 'cache-hit', 'signed-substituted', 'skip-already-signed']);
+const COVERED = new Set(['would-sign', 'signed-substituted', 'skip-already-signed']);
 const recordBySha = new Map();
 let recordEntries = [];
 if (recordPath != null) {
@@ -190,12 +190,11 @@ for (const installer of installers) {
 if (recordPath != null) {
   const count = (d) => recordEntries.filter((e) => e.decision === d).length;
   summary.record = {
-    wouldSign: count('would-sign'), signed: count('signed'), cacheHit: count('cache-hit'),
+    wouldSign: count('would-sign'), signedSubstituted: count('signed-substituted'),
     skipAlreadySigned: count('skip-already-signed'), skipNotPe: count('skip-not-pe'),
   };
-  console.log(`\n記録: 署名 ${summary.record.wouldSign + summary.record.signed} 回`
-    + `（would-sign ${summary.record.wouldSign} / signed ${summary.record.signed}）・キャッシュ ${summary.record.cacheHit}`
-    + `・署名済みで省略 ${summary.record.skipAlreadySigned}・PE でない ${summary.record.skipNotPe}`);
+  console.log(`\n記録: 署名対象 ${summary.record.wouldSign} 件・署名済みに差し替え ${summary.record.signedSubstituted} 件`
+    + `・署名済みで省略 ${summary.record.skipAlreadySigned} 件・PE でない ${summary.record.skipNotPe} 件`);
 }
 if (summaryPath) writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
 
