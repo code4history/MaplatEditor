@@ -49,8 +49,8 @@ const SIGNATURE =
 // （HEAD~1 の MaplatCore/dist）には SIGNATURE が **一致しない**ことを確認済み。
 
 const HOPS = [
-  { ac: "case 26-1", rel: "../MaplatCore/dist/maplat_core.umd.js", required: true },
-  { ac: "case 26-2", rel: "../MaplatCore/dist/maplat_core.js", required: true },
+  { ac: "case 26-1", rel: "node_modules/@maplat/core/dist/maplat_core.umd.js", required: true },
+  { ac: "case 26-2", rel: "node_modules/@maplat/core/dist/maplat_core.js", required: true },
   { ac: "case 26-3", rel: "node_modules/@maplat/ui/dist/maplat_ui.umd.js", required: true },
   { ac: "case 26-4", rel: "public/preview/maplat_ui.umd.js", required: true },
   { ac: "case 26-5", rel: "dist/preview/maplat_ui.umd.js", required: false },
@@ -68,7 +68,7 @@ for (const hop of HOPS) {
       throw new Error(
         `${hop.ac}: 検査対象が存在しません: ${hop.rel}\n` +
           `  伝搬鎖の再生成が必要です:\n` +
-          `    pnpm -C ../MaplatCore run build && pnpm -C ../Maplat run build && pnpm run sync:preview-bundle`,
+          `    （@maplat/core は node_modules の先＝CI では上流つなぎの clone）pnpm -C <MaplatCore> run build && pnpm -C <Maplat> run build && pnpm run sync:preview-bundle`,
       );
     }
     console.log(`skip: ${hop.ac} ${hop.rel}（未ビルド。pnpm build 後に再実行すると検査される）`);

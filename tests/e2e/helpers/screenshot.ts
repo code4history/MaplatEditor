@@ -41,5 +41,29 @@ export async function takeScreenshot(
   options?: { fullPage?: boolean },
 ): Promise<void> {
   await waitForTabHighlight(page);
+  await page.evaluate(async () => {
+    await Promise.race([
+      document.fonts?.ready ?? Promise.resolve(),
+      new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+    ]);
+    const localImages = Array.from(document.images).filter((image) =>
+      /^(app:|file:|data:)/.test(image.currentSrc || image.src),
+    );
+    await Promise.race([
+      Promise.all(localImages.map(async (image) => {
+        if (!image.complete) {
+          await new Promise<void>((resolve) => {
+            const finish = () => resolve();
+            image.addEventListener('load', finish, { once: true });
+            image.addEventListener('error', finish, { once: true });
+            setTimeout(finish, 5000);
+          });
+        }
+        await image.decode().catch(() => undefined);
+      })),
+      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+    ]);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
   await page.screenshot({ path: filePath, fullPage: options?.fullPage });
 }

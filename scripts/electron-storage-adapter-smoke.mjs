@@ -32,19 +32,23 @@ try {
     `
       import assert from 'node:assert/strict';
       import { app } from 'electron';
-      import { access, appendFile } from 'node:fs/promises';
+      import { appendFile } from 'node:fs/promises';
       import path from 'node:path';
 
+      let phase = 'start';
       const timeout = setTimeout(() => {
-        console.error('Electron StorageAdapter smoke timed out');
+        console.error('Electron StorageAdapter smoke timed out at ' + phase);
         app.exit(1);
-      }, 15000);
+      }, 45000);
 
-      try {
-        await app.whenReady();
+      app.whenReady().then(async () => {
+        let exitCode = 0;
+        try {
+        phase = 'SettingsService import';
 
         const { default: SettingsService } = await import(${JSON.stringify(settingsPath)});
         SettingsService.set('saveFolder', ${JSON.stringify(smokeDataDir)});
+        phase = 'write NeDB fixture';
 
         const existingMap = {
           _id: 'fx-existing-map',
@@ -82,19 +86,23 @@ try {
         );
 
         const { default: StorageAdapter } = await import(${JSON.stringify(adapterPath)});
+        phase = 'StorageAdapter import';
 
         assert.equal(await StorageAdapter.isSlugAvailable(existingMap._id), false);
 
+        phase = 'listMaps';
         const listed = await StorageAdapter.listMaps({ query: 'Existing', page: 1, pageSize: 20 });
         assert.equal(listed.docs.length, 1);
         assert.equal(listed.docs[0].mapID, existingMap._id);
 
+        phase = 'readMapForEdit';
         const loaded = await StorageAdapter.readMapForEdit(existingMap._id);
         assert.equal(loaded.mapID, existingMap._id);
         assert.equal(loaded.status, 'Update');
         assert.equal(loaded.onlyOne, true);
 
         const edited = { ...loaded, title: 'Smoke Map Edited', status: 'Update' };
+        phase = 'saveMapForEdit';
         const saveResult = await StorageAdapter.saveMapForEdit({
           mapObject: edited,
           tins: ['tooLessGcps'],
@@ -106,17 +114,23 @@ try {
         assert.equal(saveResult.uid, loaded.uid);
         assert.equal(saveResult.revision, loaded.revision + 1);
         const reloaded = await StorageAdapter.readMapForEdit(existingMap._id);
-        assert.equal(reloaded.title, 'Smoke Map Edited');
+        assert.deepEqual(reloaded.title, { ja: 'Smoke Map Edited' });
 
+        phase = 'deleteMap';
         await StorageAdapter.deleteMap(existingMap._id);
+        // nedb.db は移行入力で、SqliteDataService は取込後に _nedb.db へ退避する。
+        // 旧 nedb.db の path が残るかではなく、公開 API から対象が消えたことを検査する。
         assert.equal((await StorageAdapter.listMaps({ page: 1 })).docs.length, 0);
-        await access(${JSON.stringify(path.join(smokeDataDir, 'nedb.db'))});
-
+        phase = 'passed';
         console.log('Electron StorageAdapter smoke passed');
-      } finally {
+        } catch (error) {
+          console.error(error);
+          exitCode = 1;
+        } finally {
         clearTimeout(timeout);
-        app.exit(0);
-      }
+          app.exit(exitCode);
+        }
+      });
     `
   );
 
@@ -146,9 +160,16 @@ try {
     }
   }
 
-  const { stdout, stderr } = await execFileAsync(electronBin, ['--disable-crash-reporter', bundledFile], {
-    cwd: projectRoot,
-    timeout: 20000,
+  const electronArgs = [
+    '--disable-crash-reporter',
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    `--user-data-dir=${path.join(workDir, 'electron-user-data')}`,
+    bundledFile,
+  ];
+  const { stdout, stderr } = await execFileAsync(electronBin, electronArgs, {
+    // entry は絶対パスで指定し、アプリの package.json に依存しない作業専用フォルダを cwd にする。
+    cwd: workDir,
+    timeout: 60000,
     env: {
       ...childEnv,
       ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
@@ -161,5 +182,9 @@ try {
     console.log('Electron StorageAdapter smoke passed');
   }
 } finally {
-  await rm(workDir, { recursive: true, force: true });
+  if (process.env.KEEP_SMOKE_TMP !== '1') {
+    await rm(workDir, { recursive: true, force: true });
+  } else {
+    console.log(`Electron StorageAdapter smoke retained: ${workDir}`);
+  }
 }

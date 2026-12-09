@@ -162,7 +162,7 @@
                 {{ t("settings.incremental_edits") }}
                 <ContextHelp
                   :text="t('settings.incremental_edits_desc')"
-                  :ariaLabel="t('settings.incremental_edits_desc')"
+                  :ariaLabel="t('editor_ui.help_about', { name: t('settings.incremental_edits') })"
                   data-testid="settings-incremental-edits-help"
                 />
               </label>

@@ -261,8 +261,13 @@ test.describe('MapLibre / Mapbox GL の注入と描画', () => {
     const from = consoleLines.length;
     const { frame } = await openPreview(mlApp.uid);
     const state = await waitPreviewMap(frame, 60_000);
-    await page.waitForTimeout(1_500);
-    const sample = await sampleWindow(page, await iframeRect());
+    let sample = await sampleWindow(page, await iframeRect());
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline && (sample.bgHits < COLOR_HITS_MIN || sample.fillHits < COLOR_HITS_MIN
+      || sample.lineOnFillHits < LINE_HITS_MIN || sample.lineOnBgHits < LINE_HITS_MIN)) {
+      await page.waitForTimeout(1_000);
+      sample = await sampleWindow(page, await iframeRect());
+    }
     await saveShot('case 1-preview', sample.png);
     const styleErrors = consoleLines.slice(from).filter((l) => STYLE_ERROR.test(l.text));
     console.log(`case 1: state=${JSON.stringify(state)} distinct6=${sample.distinct6} bgHits=${sample.bgHits} fillHits=${sample.fillHits} lineOnFillHits=${sample.lineOnFillHits} lineOnBgHits=${sample.lineOnBgHits} styleErrors=${JSON.stringify(styleErrors.map((l) => l.text.slice(0, 200)))}`);

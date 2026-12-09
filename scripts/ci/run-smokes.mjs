@@ -25,6 +25,13 @@ import { parseArgs, listSmokeNames, loadExclusions, SMOKE_PREFIX } from './judge
 
 const TAIL_BYTES = 64 * 1024;
 const GRACE_MS = 5000;
+// 重い fixture 系はスクリプト内で複数の CLI / 巨大画像処理を順に実行する。
+// 600 秒では混雑した Linux VM で最後まで届かないため、実測の負荷に合わせて個別に待つ。
+const TIMEOUT_SEC_BY_SMOKE = {
+  'editor-glossary-fixtures': 900,
+  'large-image-decode-limits': 1800,
+  'export-zip-writer': 1800,
+};
 
 /** ps から pid → 子 pid の表を作り、root の子孫（root 自身を除く）を返す */
 export function listDescendants(rootPid) {
@@ -173,6 +180,7 @@ export async function main(argv) {
     excludedNames: [...excluded].sort(),
     expectedRunCount: toRun.length,
     timeoutSec,
+    timeoutSecBySmoke: TIMEOUT_SEC_BY_SMOKE,
     results: {},
     finished: false,
   };
@@ -184,7 +192,7 @@ export async function main(argv) {
   for (const [i, name] of toRun.entries()) {
     const r = await runOne(scripts[SMOKE_PREFIX + name], {
       cwd: root,
-      timeoutMs: timeoutSec * 1000,
+      timeoutMs: (TIMEOUT_SEC_BY_SMOKE[name] ?? timeoutSec) * 1000,
       logFile: logDir ? path.join(logDir, `${name}.log`) : null,
     });
     report.results[name] = r;

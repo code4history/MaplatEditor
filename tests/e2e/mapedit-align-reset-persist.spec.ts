@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { routeOfflineBaseMapTiles } from './helpers/offlineBaseMapTiles';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -28,6 +29,7 @@ async function launch(e2eRoot: string): Promise<{ app: ElectronApplication; page
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
+  await routeOfflineBaseMapTiles(page);
   await page.evaluate((next) => window.settings.set('lang', next), 'ja');
   await page.reload();
   await page.waitForLoadState('domcontentloaded');

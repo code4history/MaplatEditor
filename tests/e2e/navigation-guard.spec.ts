@@ -28,7 +28,7 @@ const EXTERNAL_URL = 'https://example.invalid/';
 // 遷移が起きるなら起ききるまで待つ時間（.invalid の名前解決失敗はすぐ返る）
 const SETTLE_MS = 2_000;
 
-// main process で、全 webContents の will-navigate（main frame の遷移要求）と新規ウィンドウ生成を記録する。
+// main process で、全 webContents の will-frame-navigate のうち main frame の遷移要求と新規ウィンドウ生成を記録する。
 // 記録は「遷移要求がガードの位置まで届いたこと」を示すためのもので、止めるかどうかには関与しない。
 async function installRecorder(app: ElectronApplication): Promise<void> {
   await evalMain<void>(app, ({ app: electronApp, webContents }) => {
@@ -41,7 +41,9 @@ async function installRecorder(app: ElectronApplication): Promise<void> {
     const hook = (wc: Electron.WebContents) => {
       if (g.__fxHooked!.has(wc)) return;
       g.__fxHooked!.add(wc);
-      wc.on('will-navigate', (_e: unknown, url: string) => { g.__fx!.willNavigate.push(url); });
+      wc.on('will-frame-navigate', (event) => {
+        if (event.isMainFrame) g.__fx!.willNavigate.push(event.url);
+      });
       wc.on('did-create-window', (_w: unknown, details: { url: string }) => {
         g.__fx!.createdWindows.push(details.url);
       });
@@ -102,7 +104,7 @@ test.describe('main window・About ウィンドウの遷移ガード', () => {
       expect(page.mainFrame().url()).toBe('app://bundle/index.html#/settings');
 
       await page.evaluate((url) => { setTimeout(() => { location.href = url; }, 0); }, EXTERNAL_URL);
-      // 遷移要求がガードの位置（will-navigate）まで届いたことを確かめてから、止まったかを見る
+      // 遷移要求がガードの位置（main frame の will-frame-navigate）まで届いたことを確かめてから、止まったかを見る
       await expect.poll(async () => (await recorded(app)).willNavigate).toContain(EXTERNAL_URL);
       await settle(page);
       expect(page.mainFrame().url()).toBe('app://bundle/index.html#/settings');
@@ -140,6 +142,20 @@ test.describe('main window・About ウィンドウの遷移ガード', () => {
       const mainUrl = 'app://bundle/index.html#/maplist';
       await expect.poll(() => page.mainFrame().url()).toBe(mainUrl);
       const before = await windowCount(app);
+      const externalRequests: string[] = [];
+      const chromiumNavigationRefusals: string[] = [];
+      page.on('console', (message) => {
+        const text = message.text();
+        if (/not allowed to navigate|unsafe attempt to initiate navigation|navigation.*(blocked|denied|refused)/i.test(text)) {
+          chromiumNavigationRefusals.push(text);
+        }
+      });
+      page.on('request', (request) => {
+        if (request.url() === EXTERNAL_URL) externalRequests.push(`request:${request.url()}`);
+      });
+      page.on('requestfailed', (request) => {
+        if (request.url() === EXTERNAL_URL) externalRequests.push(`failed:${request.failure()?.errorText}`);
+      });
 
       await page.evaluate((src) => {
         const iframe = document.createElement('iframe');
@@ -158,16 +174,45 @@ test.describe('main window・About ウィンドウの遷移ガード', () => {
       const frame = page.frameLocator('#fx-frame');
       await expect(frame.locator('#top')).toBeVisible();
 
-      // target="_top"（ユーザー操作のクリック。cross-origin の子フレームからでも top の遷移は許される）。
-      // 指摘の本筋なので最初に確かめる（ガードが無いとここで main window が外部へ遷移する）
-      await frame.locator('#top').click();
-      await expect.poll(async () => (await recorded(app)).willNavigate).toContain(EXTERNAL_URL);
+      // target="_top" のリンクをキーボードで有効化する（この Linux E2E では frame 内の mouse click が
+      // DOM click を発生させなかったため、Enter の実ユーザー入力で既定動作を確かめる）。
+      await frame.locator('#top').evaluate((element) => {
+        (window as any).__fxFrameClick = null;
+        document.addEventListener('click', (event) => {
+          const link = event.target instanceof Element ? event.target.closest('a') : null;
+          if (link?.id !== 'top') return;
+          (window as any).__fxFrameClick = {
+            href: (link as HTMLAnchorElement).href,
+            target: (link as HTMLAnchorElement).target,
+            isTrusted: event.isTrusted,
+            defaultPrevented: event.defaultPrevented,
+          };
+        }, { capture: true, once: true });
+      });
+      await frame.locator('#top').focus();
+      await frame.locator('#top').press('Enter');
+      const browserClick = await frame.locator('#top').evaluate(() => (window as any).__fxFrameClick);
+      expect(browserClick, '子フレームのリンク click が記録されない').toMatchObject({
+        href: EXTERNAL_URL,
+        target: '_top',
+        isTrusted: true,
+        defaultPrevented: false,
+      });
+      // 信頼された操作による子フレームからの _top 遷移が、ガードの位置（main frame の will-frame-navigate）まで
+      // 届いたことを必須で確かめてから、止まったかを見る（macOS・Linux とも記録が届くことを実測済み）
+      await expect
+        .poll(async () => (await recorded(app)).willNavigate, {
+          message: `子フレームの _top 遷移がガードに届かない（Chromium の拒否: ${chromiumNavigationRefusals.join(' | ') || 'なし'}）`,
+        })
+        .toContain(EXTERNAL_URL);
       await settle(page);
+      expect(externalRequests).toEqual([]);
       expect(page.mainFrame().url()).toBe(mainUrl);
       expect(await page.evaluate(() => typeof window.settings)).toBe('object');
 
       // target="_blank"（ユーザー操作のクリック）
-      await frame.locator('#blank').click();
+      await frame.locator('#blank').focus();
+      await frame.locator('#blank').press('Enter');
       await settle(page);
       expect((await recorded(app)).createdWindows).toEqual([]);
       expect(await windowCount(app)).toBe(before);

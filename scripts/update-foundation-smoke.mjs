@@ -244,14 +244,14 @@ function mainExternal(src) {
   // 不在の断言の needle は packaging-smoke と同じく分割して書く（同 smoke の scripts/ の残骸検査に当たらないため）
   const DUCK = '@' + 'duckdb';
   for (const x of head) assert.ok(!x.includes(DUCK), `external に ${DUCK} が残っている（${x}）`);
-  const hasBase = git('rev-parse', '--verify', '--quiet', 'origin/master').status === 0;
-  if (hasBase) {
-    const base = mainExternal(git('show', 'origin/master:vite.config.ts').stdout);
+  const mergeBase = git('merge-base', 'HEAD', 'origin/master');
+  if (mergeBase.status === 0) {
+    const base = mainExternal(git('show', `${mergeBase.stdout.trim()}:vite.config.ts`).stdout);
     // jimp/fonts: kept external with jimp so the font files are found next to the module (maps.render_region)
     // J6-T2（#314）が CRS 推定の utilityProcess のために足した external（実行時に node_modules から解決する）
     const want = new Set([...base, 'electron-updater', 'jimp/fonts', ...CRS_ESTIMATION_EXTERNALS]);
-    assert.deepEqual([...head].sort(), [...want].sort(), 'external(HEAD) が external(origin/master) ∪ {electron-updater, CRS 推定の external} でない');
-    pass(`case 1 vite external = origin/master ∪ {electron-updater}（${[...head].join(', ')}）`);
+    assert.deepEqual([...head].sort(), [...want].sort(), 'external(HEAD) が merge-base ∪ {electron-updater, CRS 推定の external} でない');
+    pass(`case 1 vite external = merge-base ∪ {electron-updater}（${[...head].join(', ')}）`);
   } else {
     // CI の浅い checkout には origin/master が無い。Electron 43 への更新の後の master の期待値で比べる
     const want = new Set(['node:sqlite', 'jimp', 'jimp/fonts', '@jsquash/webp', 'pwa-asset-generator', 'electron-updater', ...CRS_ESTIMATION_EXTERNALS]);

@@ -7,7 +7,8 @@
 //           zip 仕様上エントリ順は任意で、既存検査の getEntries 全 20 箇所に順序依存 assert は
 //           0 件（実測）∴ 集合一致を契約とする。検査入力は本番
 //           listTileFiles と同じ**未ソート** stack DFS 順で与える）
-//   case 3  (a) adm-zip で読める・展開できる (b) unzip -t OK (c) ditto -x -k OK
+//   case 3  (a) adm-zip で読める・展開できる (b) unzip -t OK
+//           (c) macOS は ditto、Linux は unzip で展開でき、原本とバイト一致
 //           (d) 展開結果が原本とバイト一致。70,000 エントリの ZIP64 経路では
 //               両方向の再帰一覧一致 + 件数 70,000 + getEntries().length===70000
 //           (e) ヘッダエンコーダ単体検査（offset=5GiB 飽和 / EOCD64 定数 / entryCount 飽和）
@@ -177,6 +178,15 @@ try {
           const b = await sha256(nodePath.join(extractedDir, rel));
           assert.equal(b, a, label + ': バイト一致するはず: ' + rel);
         }
+      }
+      // ditto は macOS 固有。Linux では同じ ZIP を unzip で展開して原本と照合する。
+      async function extractZip(zipPath: string, destination: string): Promise<string> {
+        if (process.platform === 'darwin') {
+          await execFileAsync('ditto', ['-x', '-k', zipPath, destination]);
+          return 'ditto';
+        }
+        await execFileAsync('unzip', ['-q', zipPath, '-d', destination]);
+        return 'unzip';
       }
       function entryNameOf(rel: string): string {
         return rel.split(nodePath.sep).filter((s) => s && s !== '.').join('/');
@@ -397,11 +407,11 @@ try {
         const unzipRes = await execFileAsync('unzip', ['-t', ourZip]);
         assert.match(unzipRes.stdout, /No errors detected/, 'case 3(b): unzip -t OK');
 
-        // --- case 3(c)(d): ditto -x -k 展開 + バイト一致 ---
-        const dittoExtract = nodePath.join(WORK, 'small-extract-ditto');
-        await execFileAsync('ditto', ['-x', '-k', ourZip, dittoExtract]);
-        await assertTreeEqual(srcDir, dittoExtract, 'case 3(c)(d) ditto 展開');
-        console.log('ok: case 3(a-d) 小規模合成ツリー（adm-zip/unzip -t/ditto + バイト一致）');
+        // --- case 3(c)(d): OS 標準の ZIP 展開ツールで展開 + バイト一致 ---
+        const systemExtract = nodePath.join(WORK, 'small-extract-system');
+        const extractionTool = await extractZip(ourZip, systemExtract);
+        await assertTreeEqual(srcDir, systemExtract, 'case 3(c)(d) ' + extractionTool + ' 展開');
+        console.log('ok: case 3(a-d) 小規模合成ツリー（adm-zip/unzip -t/' + extractionTool + ' + バイト一致）');
       }
 
       // ============================================================
@@ -503,7 +513,9 @@ try {
         const { ProgressReporter } = await import(${JSON.stringify(progressReporterPath)});
         await SqliteDataService.getDb();
 
-        const { uid: mapUid } = await SqliteDataService.createMap('zipmap', { title: { ja: '書き出し地図' } });
+        const { uid: mapUid } = await SqliteDataService.createMap('zipmap', {
+          title: { ja: '書き出し地図' }, attr: { ja: '出典: ZIP smoke fixture' },
+        });
         assert.ok(mapUid, '地図 fixture の作成');
         // tiles: 85 ファイル（上の規模検算のとおり N=102 に合わせる）
         const TILES = 85;
@@ -648,17 +660,17 @@ try {
         const unzipRes = await execFileAsync('unzip', ['-t', zipPath], { maxBuffer: 64 * 1024 * 1024 });
         assert.match(unzipRes.stdout, /No errors detected/, 'case 3: unzip -t OK (ZIP64)');
 
-        // ditto -x -k 展開 → 両方向一覧一致 + 件数 70,000 + バイト一致
-        const dittoExtract = nodePath.join(WORK, 'zip64-extract-ditto');
-        await execFileAsync('ditto', ['-x', '-k', zipPath, dittoExtract]);
-        await assertTreeEqual(srcDir, dittoExtract, 'case 3 ZIP64 ditto 展開', N);
+        // OS 標準の展開ツール → 両方向一覧一致 + 件数 70,000 + バイト一致
+        const systemExtract = nodePath.join(WORK, 'zip64-extract-system');
+        const extractionTool = await extractZip(zipPath, systemExtract);
+        await assertTreeEqual(srcDir, systemExtract, 'case 3 ZIP64 ' + extractionTool + ' 展開', N);
 
         // adm-zip extractAllTo → 両方向一覧一致 + バイト一致
         const admExtract = nodePath.join(WORK, 'zip64-extract-admzip');
         new AdmZip(zipPath).extractAllTo(admExtract, true);
         await assertTreeEqual(srcDir, admExtract, 'case 3 ZIP64 adm-zip 展開', N);
 
-        console.log('ok: case 3 ZIP64 70,000 エントリ（unzip -t / ditto / adm-zip / 両方向一覧一致 / バイト一致）');
+        console.log('ok: case 3 ZIP64 70,000 エントリ（unzip -t / ' + extractionTool + ' / adm-zip / 両方向一覧一致 / バイト一致）');
       }
 
       console.log('T1 export zip writer smoke passed');

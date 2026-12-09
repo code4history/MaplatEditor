@@ -1,10 +1,11 @@
 // UI保存往復・任意欄・viewer情報ダイアログを実物で確認する。
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
 import { openViewerMapInfo, waitViewerSplashHidden } from './helpers/viewerDom';
+import { routeOsmTilesToFixture } from './helpers/exportedApp';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 const keys = ['createdAt', 'era', 'contributor', 'mapper', 'reference', 'description'];
@@ -20,17 +21,15 @@ async function launch() {
   const saveFolder = await page.evaluate(() => window.settings.get('saveFolder'));
   expect(path.resolve(saveFolder).startsWith(e2eRoot + path.sep)).toBe(true);
   await page.evaluate(() => window.settings.set('lang', 'ja'));
-  const tile = await readFile(path.join(projectRoot, 'tests/e2e/fixtures/fake-osm-tile.png'));
-  await page.route('https://metadata.example.test/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: tile }));
   return { app, page };
 }
-async function seed(page: Page, metadata = false) {
+async function seed(page: Page, metadata = false, tileUrl = 'https://metadata.example.test/{z}/{x}/{y}.png') {
   const slug = `basemap-metadata-${Date.now()}`;
-  const result = await page.evaluate(async ({ slug, meta }) => (window as any).baseMaps.saveUser({
+  const result = await page.evaluate(async ({ slug, meta, tileUrl }) => (window as any).baseMaps.saveUser({
     create: true, uid: crypto.randomUUID(), slug,
     tms: { kind: 'tms', lang: 'ja', title: { ja: slug }, label: { ja: slug }, attr: { ja: '出典' },
-      url: 'https://metadata.example.test/{z}/{x}/{y}.png', minZoom: 0, maxZoom: 18, thumbnail: '', coverageLngLats: null, ...meta },
-  }), { slug, meta: metadata ? values : {} });
+      url: tileUrl, minZoom: 0, maxZoom: 18, thumbnail: '', coverageLngLats: null, ...meta },
+  }), { slug, meta: metadata ? values : {}, tileUrl });
   expect(result.result).toBe('Success');
   return { uid: result.uid as string, slug };
 }
@@ -119,8 +118,9 @@ test('未設定では閉じて始まりビルトインには任意欄がない',
 test('最初に表示するベースマップの6項目がプレビュー情報ダイアログへ届く', async () => {
  test.setTimeout(180000);
  const { app, page } = await launch();
+ const tiles = await routeOsmTilesToFixture(app);
  try {
-  const item = await seed(page, true);
+  const item = await seed(page, true, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
   const appSlug = `basemap-metadata-${Date.now()}`;
   const saved = await page.evaluate(async ({ item, appSlug }) => window.appedit.save({ slug: appSlug, document: {
     appID: appSlug, appName: { ja: '出典プレビュー' }, title: { ja: '出典プレビュー' }, lang: 'ja',
@@ -138,9 +138,16 @@ test('最初に表示するベースマップの6項目がプレビュー情報�
   if (!frame) throw new Error('プレビューiframeなし');
   await frame.waitForFunction(() => !!(window as any).__maplatPreview, undefined, { timeout: 90000 });
   await waitViewerSplashHidden(frame);
+  // スプラッシュが消えても UI の app-ready 通知が後から届くことがある。
+  // 地図情報ボタンは app-ready 後に有効になるため、その状態まで待つ。
+  await frame.waitForFunction(() => {
+    const host = document.querySelector('maplat-ui');
+    const info = host?.shadowRoot?.querySelector('[part~="info"]');
+    return Boolean(info && !(info as HTMLElement).hidden);
+  }, undefined, { timeout: 30000 });
   // @maplat/ui 1.3: 地図情報の窓は <maplat-ui> の part="map-info-modal"、項目の値は dd[part="map-meta-<キー>"]
   // （1.2 までは .ol-copyright button で開く .modal_map の .<キー>_div）
   const info = await openViewerMapInfo(frame);
   for (const key of keys) await expect(info.locator(`dd[part~="map-meta-${key}"]`)).toContainText(values[key].ja);
- } finally { await quitElectronApplication(app); }
+ } finally { await tiles.unroute(); await quitElectronApplication(app); }
 });

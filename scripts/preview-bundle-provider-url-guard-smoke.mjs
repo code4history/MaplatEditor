@@ -54,7 +54,7 @@ const checks = [
   {
     id: "case 1",
     label: "MaplatCore/dist/maplat_core.umd.js",
-    filePath: path.join(projectRoot, "../MaplatCore/dist/maplat_core.umd.js"),
+    filePath: path.join(projectRoot, "node_modules/@maplat/core/dist/maplat_core.umd.js"),
   },
   {
     id: "case 2",
@@ -74,7 +74,7 @@ const checks = [
   {
     id: "case 5",
     label: "MaplatCore/dist/maplat_core.js（ESM・空白保持ビルド）",
-    filePath: path.join(projectRoot, "../MaplatCore/dist/maplat_core.js"),
+    filePath: path.join(projectRoot, "node_modules/@maplat/core/dist/maplat_core.js"),
   },
 ];
 

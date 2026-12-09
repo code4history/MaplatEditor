@@ -70,6 +70,17 @@ test.describe('説明事項・エラー出力 UI 文法統一', () => {
       await titleLabel.locator('[data-editor-help]').first().click();
       await expect(page.locator('.popover')).toContainText('地図のタイトルを入力', { timeout: 5000 });
       await page.keyboard.press('Escape');
+      await expect(page.locator('.popover')).toHaveCount(0);
+      // 吹き出しが閉じた後も i にフォーカスが残る。次の Escape が親のモーダル処理へ届くことを確認する。
+      await expect(titleLabel.locator('[data-editor-help]').first()).toBeFocused();
+      await page.evaluate(() => {
+        (window as any).__parentModalOpen = true;
+        window.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') (window as any).__parentModalOpen = false;
+        }, { once: true });
+      });
+      await page.keyboard.press('Escape');
+      await expect.poll(() => page.evaluate(() => (window as any).__parentModalOpen)).toBe(false);
 
       // case 1: ベースマップ設定タブの見出しにも (i) ボタン（追加要件: エディタ設定の説明）
       await page.getByTestId('map-tab-settings').click();

@@ -926,11 +926,15 @@ watch(
 );
 
 // 新規 asset の slug 予約成功時に初期 draft を即時保存し、予約のGC保護を確立する。
-const { initialPersisted: _initialPersisted, reset: resetInitialDraftPersist } = useInitialDraftPersist({
+const { reset: resetInitialDraftPersist } = useInitialDraftPersist({
   slugState: slugFieldState,
   isNewAsset: () => revision.value === null,
   flushDraft: () => draftLifecycle.flush(),
 });
+
+function scheduleDraft(immediate: boolean): void {
+  draftLifecycle.schedule(immediate);
+}
 
 // document.slug の外部変化(Undo/Redo/draft 復元/セッション切替)を SlugField の live 値へ同期する。
 // 元 slug へ復帰した場合は SlugField 内部の予約 release が発火する。
@@ -945,7 +949,7 @@ function commit(next: BaseMapEditDocument): void {
   document.value = clone(next);
   history.push(clone(next));
   historyVersion.value++;
-  draftLifecycle.schedule(true);
+  scheduleDraft(true);
   emit("changed");
 }
 
@@ -975,7 +979,7 @@ function applyHistory(): void {
   error.value = "";
   document.value = clone(history.current());
   historyVersion.value++;
-  draftLifecycle.schedule(dirty.value);
+  scheduleDraft(dirty.value);
 }
 function undo(): void { history.undo(); applyHistory(); }
 function redo(): void { history.redo(); applyHistory(); }
@@ -1297,7 +1301,7 @@ function rebaseThumbnailPointer(next: string): void {
   history.markDirty();
   document.value = clone(history.current());
   historyVersion.value++;
-  draftLifecycle.schedule(true); // 下書きにも新しい指し先を載せる
+  scheduleDraft(true); // 下書きにも新しい指し先を載せる
   emit("changed");
 }
 

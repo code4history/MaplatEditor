@@ -373,7 +373,7 @@
     "test:e2e:map-cache-exclusion": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/map-cache-exclusion.spec.ts",
     "smoke:editor-ui-grammar": "node scripts/editor-ui-grammar-check.mjs --report editor-ui-grammar-report.json",
     "smoke:editor-ui-grammar-fixtures": "node scripts/editor-ui-grammar-check-smoke.mjs",
-    "smoke:editor-operation-notice": "node --experimental-strip-types scripts/editor-operation-notice-smoke.mjs",
+    "smoke:editor-operation-notice": "node scripts/editor-operation-notice-smoke.mjs",
     "test:e2e:editor-ui-grammar": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/editor-ui-grammar.spec.ts --grep after",
     "smoke:editor-native-confirm": "node scripts/editor-native-confirm-smoke.mjs",
     "smoke:poisource-path-token": "node scripts/poisource-path-token-smoke.mjs",
