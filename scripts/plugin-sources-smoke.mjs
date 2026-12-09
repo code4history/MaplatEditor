@@ -733,6 +733,24 @@ bothPlaces('a list answer from a source that never went away is passed on unchan
   assert.deepEqual(Object.keys(bare.value), ['items'], 'next and truncated are left out when the plugin left them out');
 });
 
+check('a list item title passes up to 500 code points and is cut with an ellipsis beyond', async () => {
+  const titleOf = async (title) => {
+    const { port } = opened('asset', { list: () => Promise.resolve({ items: [item('t', { title })] }) });
+    const shown = track(port.list({ q: '' }));
+    await flush();
+    assert.equal(shown.ok, true);
+    return shown.value.items[0].title;
+  };
+  const at500 = 'a'.repeat(500);
+  assert.equal(await titleOf(at500), at500, 'exactly 500 code points pass through');
+  assert.equal(await titleOf('a'.repeat(501)), `${at500}…`, '501 code points are cut to 500 and an ellipsis');
+  // サロゲート対の字（𠮷）は、符号位置 1 つで数える
+  const pair = '\u{20BB7}';
+  const pair500 = pair.repeat(500);
+  assert.equal(await titleOf(pair500), pair500, 'a surrogate pair counts as one code point');
+  assert.equal(await titleOf(pair.repeat(501)), `${pair500}…`, '501 surrogate-pair code points are cut the same way');
+});
+
 bothPlaces('a list that does not answer in time fails, and its late answer is not passed on', async (place) => {
   const d = deferred();
   const timersBefore = pendingTimers();

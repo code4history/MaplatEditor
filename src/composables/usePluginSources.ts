@@ -5,7 +5,7 @@ import type { EditorSourceDeclaration, EditorSourceItem } from "../plugins/contr
 import { activeContributions, foldPluginId, sameContribution } from "../plugins/contributions";
 import { getEditorPluginHostPort, type EditorPluginHostPort } from "../plugins/hostPort";
 import { PLUGIN_LIMITS, type PluginLimits } from "../plugins/limits";
-import { resolveLocalized } from "../plugins/localize";
+import { resolveLocalized, truncateText } from "../plugins/localize";
 import { checkedThumbnailUrl } from "../plugins/thumbnailUrl";
 import { isAllowedDeliveryUrl } from "../utils/ipClassify";
 
@@ -187,7 +187,8 @@ function readListAnswer(value: unknown, pageHref: string | undefined): ListAnswe
     if (typeof entry.publishable !== "boolean") return null;
     items.push({
       id: entry.id,
-      title: entry.title,
+      // 題は短く切って出す（上限は PLUGIN_LIMITS.textMaxLength）
+      title: truncateText(entry.title),
       thumbnailUrl: checkedThumbnailUrl(entry.thumbnailUrl, pageHref),
       width: entry.width,
       height: entry.height,
