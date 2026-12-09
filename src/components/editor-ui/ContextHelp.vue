@@ -6,7 +6,7 @@
     data-editor-help
     :aria-label="ariaLabel"
     :title="fallbackTitle"
-    @keydown.esc.stop.prevent="hide"
+    @keydown.esc="onEscape"
   >
     <i class="bi bi-info-circle" aria-hidden="true"></i>
   </button>
@@ -30,7 +30,14 @@ const props = withDefaults(defineProps<{
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const fallbackTitle = ref<string>("");
 let instance: Popover | null = null;
-const hide = () => instance?.hide();
+let popoverVisible = false;
+// Escape は吹き出しが表示中のときだけ消費し、未表示なら親のモーダルへ通す。
+const onEscape = (event: KeyboardEvent) => {
+  if (!instance || !popoverVisible) return;
+  event.stopPropagation();
+  event.preventDefault();
+  instance.hide();
+};
 const setPopoverContent = (content: { ".popover-body": string; ".popover-header": string }) => {
   // Bootstrap implements setContent at runtime, but its public Popover declaration omits the method.
   (instance as (Popover & { setContent: (content: Record<string, string>) => void }) | null)?.setContent(content);
@@ -54,6 +61,8 @@ onMounted(() => {
       // customClass は Bootstrap の型定義に未収録だが実行時に有効なオプション。
       customClass: "editor-ui-help-popover",
     } as ConstructorParameters<typeof Popover>[1]);
+    el.addEventListener("shown.bs.popover", () => { popoverVisible = true; });
+    el.addEventListener("hidden.bs.popover", () => { popoverVisible = false; });
   } catch (cause) {
     // 初期化失敗時は title 属性へフォールバック（表示欠落で操作を止めない）
     console.warn("ContextHelp init failed; falling back to title attribute", cause);

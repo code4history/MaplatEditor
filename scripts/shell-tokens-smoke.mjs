@@ -181,7 +181,9 @@ assert.doesNotMatch(help, /bi-question-circle/);
 // v3: Tooltip/Popover の 2 mode を廃止し、Popover を trigger 'hover focus' で単一化する
 assert.doesNotMatch(help, /\bTooltip\b/, "ContextHelp v3 must not use Tooltip");
 assert.doesNotMatch(help, /mode\s*[:?]/, "ContextHelp v3 must not declare a mode prop");
-assert.doesNotMatch(help, /Escape/, "ContextHelp v3 must not have an Escape handler");
+assert.match(help, /@keydown\.esc="onEscape"/, "ContextHelp must route Escape through its visibility-aware handler");
+assert.match(help, /if \(!instance \|\| !popoverVisible\) return;/, "ContextHelp must let Escape pass through when the popover is hidden");
+assert.match(help, /event\.stopPropagation\(\);\s*event\.preventDefault\(\);\s*instance\.hide\(\);/, "ContextHelp must consume Escape only when hiding a visible popover");
 assert.doesNotMatch(help, /onOutsideClick|outsideClick/, "ContextHelp v3 must not have an outside-click handler");
 assert.match(help, /new Popover\(/, "ContextHelp v3 must wrap Bootstrap Popover");
 assert.match(help, /trigger:\s*["']hover focus["']/, "ContextHelp v3 Popover must use trigger 'hover focus'");
