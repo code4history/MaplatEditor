@@ -69,7 +69,10 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
    answers. There are three kinds of answer per target uid: `true` (runnable), `false` (hidden),
    and `{ disabled: <text> }` (shown, but disabled with that reason).
 2. **Confirm.** When the declaration has `confirm`, show its `message` before running
-   (`destructive: true` marks it as a warning). Without `confirm`, nothing is asked.
+   (`destructive: true` marks it as a warning). Without `confirm`, nothing is asked. When a
+   registration is replaced while the confirmation is up, the host asks `canRun` again for the
+   one target. When that answer is taken over by a newer question, the action does not run;
+   the person presses it again.
 3. **Run.** Call `run` with the invocation id, the targets and the locale. With `requireClean`
    not `false` (the default), the action is shown but disabled for a target with unsaved
    changes, with a reason asking to save first; `requireClean: false` is only for actions that
@@ -84,7 +87,9 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
 5. **Re-read.** After a successful run, the host re-reads the screen once, unless `refreshAfter`
    is `"none"` (the only value it can be set to; when omitted, the place decides). A failed run
    is not followed by a re-read. Pressing **Close** on a run that stopped answering is followed
-   by the same re-read.
+   by the same re-read. The map editing screen, when it re-reads, does not load the saved
+   version while that map has unsaved changes (including ones made by Undo during the wait); it
+   keeps the work in progress and says so.
 
 ## Sources
 
@@ -148,6 +153,10 @@ the verifier's `subscribe` listener; the table then verifies again without closi
 When a plugin with an entitlement is registered again, its actions stay hidden until the new
 answers arrive, and its sources are withdrawn until the verification finishes — an open picker
 closes then.
+There is one verifier per window, and every plugin registered in that window shares it (a
+verifier set later applies to all registrations). Set it in one place in the host's startup
+code. The verifier decides only what the editor shows; authorization for reading and writing
+data is also enforced by the host's services.
 
 ## Not in this version
 
