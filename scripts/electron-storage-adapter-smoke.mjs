@@ -118,6 +118,8 @@ try {
 
         phase = 'deleteMap';
         await StorageAdapter.deleteMap(existingMap._id);
+        // nedb.db は移行入力で、SqliteDataService は取込後に _nedb.db へ退避する。
+        // 旧 nedb.db の path が残るかではなく、公開 API から対象が消えたことを検査する。
         assert.equal((await StorageAdapter.listMaps({ page: 1 })).docs.length, 0);
         phase = 'passed';
         console.log('Electron StorageAdapter smoke passed');
