@@ -1,36 +1,39 @@
 // ホストとプラグインの境界の smoke。木を歩いて、ソースの字を正規表現と語で照らす。
-// 束ねない・Electron を起動しない（node:assert と node:fs だけ）。
+// 束ねない・Electron を起動しない（node:assert と node:fs と node:path と node:url だけ）。
 // 引数 --root <dir> で、見る木を替える（既定はリポジトリの根）。試験を、作業場所の外の写しで行うため。
 // 落ちた時は、当たったファイルと行に加えて、何を守っているかと、正しく要る時の足し方を 1 文ずつ出す。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-let root = new URL('..', import.meta.url).pathname;
+let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === '--root') {
     assert.ok(i + 1 < args.length, '--root needs a directory');
-    root = args[i + 1];
+    assert.ok(args[i + 1] !== '', '--root needs a directory');
+    root = path.resolve(args[i + 1]);
     i += 1;
   } else if (args[i].startsWith('--root=')) {
-    root = args[i].slice('--root='.length);
-    i += 1;
+    const value = args[i].slice('--root='.length);
+    assert.ok(value !== '', '--root needs a directory');
+    root = path.resolve(value);
   } else {
     assert.fail(`unknown argument: ${args[i]}`);
   }
 }
-root = root.replace(/\/+$/, '');
 
-const read = (file) => fs.readFileSync(`${root}/${file}`, 'utf8');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 /** ディレクトリを、リポジトリの根からの / で結んだ相対のパスで全部拾う */
 function walk(dir) {
-  const abs = `${root}/${dir}`;
+  const abs = path.join(root, dir);
   if (!fs.existsSync(abs)) return [];
   return fs
     .readdirSync(abs, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
-    .map((entry) => `${entry.parentPath}/${entry.name}`.slice(root.length + 1).split('\\').join('/'));
+    .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split('\\').join('/'));
 }
 
 const SOURCE_SUFFIXES = /\.(ts|vue|js|mjs|cjs|json|md|html|css)$/;
@@ -68,12 +71,20 @@ function findPattern(text, pattern) {
 // 外から持ち込んだ地図の部品で、プラグインの文を受けない所だけを名前で置く。
 // HTML を書く必要が本当に在る時は、この一覧にファイルを名前で 1 つ足し、理由をコメントに書く（レビューで見る）。
 // ディレクトリを足す形・正規表現で広げる形にはしない。
+// この一覧は、`.vue` の中の 2 つの形（`v-html` と束ねて渡す形）には効かない。
 const htmlSinkExclusions = ['src/libs/'];
 const excludedFromHtmlSinks = (file) =>
   htmlSinkExclusions.some((entry) => file === entry || (entry.endsWith('/') && file.startsWith(entry)));
 
 const scan = (dirs, suffixes) =>
-  dirs.flatMap((dir) => walk(dir).filter((file) => suffixes.test(file)));
+  dirs.flatMap((dir) => {
+    const files = walk(dir).filter((file) => suffixes.test(file));
+    assert.ok(
+      files.length > 0,
+      `There are no files to read under \`${dir}\`; a check that reads nothing verifies nothing.`,
+    );
+    return files;
+  });
 
 // ---------------------------------------------------------------------------
 // 1. 消した口の語は、どこにも無い（前の版の選ぶ側の口の名前）
@@ -85,9 +96,13 @@ const scan = (dirs, suffixes) =>
   const addition =
     'There is no exclusion list; use a different name, and if it is truly needed, submit a change that modifies this check itself.';
   const files = [...scan(['src', 'electron', 'electrobun', 'tests', 'docs', 'public/locales'], SOURCE_SUFFIXES), 'package.json'];
+  assert.ok(
+    fs.existsSync(path.join(root, 'package.json')),
+    'There is no `package.json` to read; a check that reads nothing verifies nothing.',
+  );
   let scanned = 0;
   for (const file of files) {
-    if (!fs.existsSync(`${root}/${file}`)) continue;
+    if (!fs.existsSync(path.join(root, file))) continue;
     scanned += 1;
     const text = read(file);
     for (const hit of [...findWord(text, 'externalSource'), ...findWord(text, 'ExternalSource')]) {
@@ -144,18 +159,26 @@ const scan = (dirs, suffixes) =>
 }
 
 // ---------------------------------------------------------------------------
-// 4. プラグインの文を HTML として出す道が無い（見ているのは字の形 3 つで、別の書き方は見ない）
+// 4. プラグインの文を HTML として出す道が無い（見ているのは字の形 4 つで、別の書き方は見ない）
 // ---------------------------------------------------------------------------
 {
   const title =
-    'plugin-supplied text is never written into HTML sinks (this check looks at three textual forms; other spellings are not seen)';
+    'plugin-supplied text is never written into HTML sinks (this check looks at four textual forms; other spellings are not seen)';
   const protects =
-    'This check keeps plugin-supplied text from being interpreted as HTML. It looks at three textual forms; other spellings are not seen.';
+    'This check keeps plugin-supplied text from being interpreted as HTML. It looks at four textual forms; other spellings are not seen.';
   const addition =
     'When HTML is truly needed, add one file by name to this check\'s exclusion list and write the reason in a comment (checked in review).';
-  for (const file of walk('src').filter((file) => file.endsWith('.vue'))) {
-    for (const hit of findWord(read(file), 'v-html')) {
-      fail(title, `${file}:${hit.line}`, hit.text, protects, addition);
+  const additionInVue =
+    'There is no exclusion list for these forms inside `.vue` files; the text is output as text. When HTML is truly needed, submit it for review as a change that modifies this check itself.';
+  const bindForm = /(?::|v-bind:)(?:innerHTML|inner-html|outerHTML|outer-html)\b/g;
+  const vueFiles = walk('src').filter((file) => file.endsWith('.vue'));
+  assert.ok(
+    vueFiles.length > 0,
+    'There are no files to read under `src`; a check that reads nothing verifies nothing.',
+  );
+  for (const file of vueFiles) {
+    for (const hit of [...findWord(read(file), 'v-html'), ...findPattern(read(file), bindForm)]) {
+      fail(title, `${file}:${hit.line}`, hit.text, protects, additionInVue);
     }
   }
   const writeForm = /\.(innerHTML|outerHTML)\s*(?:\+|\?\?|\|\||&&)?=(?!=)/g;
