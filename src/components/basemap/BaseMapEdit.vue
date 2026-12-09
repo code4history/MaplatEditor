@@ -926,16 +926,13 @@ watch(
 );
 
 // 新規 asset の slug 予約成功時に初期 draft を即時保存し、予約のGC保護を確立する。
-const { initialPersisted: _initialPersisted, reset: resetInitialDraftPersist } = useInitialDraftPersist({
+const { reset: resetInitialDraftPersist } = useInitialDraftPersist({
   slugState: slugFieldState,
   isNewAsset: () => revision.value === null,
   flushDraft: () => draftLifecycle.flush(),
 });
 
-// 新規資産は、最初の slug 予約が成立するまで draft を新規作成しない。
-// 編集中に入力・Undo が debounce の期限を越えると、最新予約前に draft が作られる race を防ぐ。
 function scheduleDraft(immediate: boolean): void {
-  if (revision.value === null && !_initialPersisted.value && slugFieldState.value !== "available") return;
   draftLifecycle.schedule(immediate);
 }
 
