@@ -932,6 +932,13 @@ const { initialPersisted: _initialPersisted, reset: resetInitialDraftPersist } =
   flushDraft: () => draftLifecycle.flush(),
 });
 
+// 新規資産は、最初の slug 予約が成立するまで draft を新規作成しない。
+// 編集中に入力・Undo が debounce の期限を越えると、最新予約前に draft が作られる race を防ぐ。
+function scheduleDraft(immediate: boolean): void {
+  if (revision.value === null && !_initialPersisted.value && slugFieldState.value !== "available") return;
+  draftLifecycle.schedule(immediate);
+}
+
 // document.slug の外部変化(Undo/Redo/draft 復元/セッション切替)を SlugField の live 値へ同期する。
 // 元 slug へ復帰した場合は SlugField 内部の予約 release が発火する。
 watch(() => document.value.slug, (slug) => {
@@ -945,7 +952,7 @@ function commit(next: BaseMapEditDocument): void {
   document.value = clone(next);
   history.push(clone(next));
   historyVersion.value++;
-  draftLifecycle.schedule(true);
+  scheduleDraft(true);
   emit("changed");
 }
 
@@ -975,7 +982,7 @@ function applyHistory(): void {
   error.value = "";
   document.value = clone(history.current());
   historyVersion.value++;
-  draftLifecycle.schedule(dirty.value);
+  scheduleDraft(dirty.value);
 }
 function undo(): void { history.undo(); applyHistory(); }
 function redo(): void { history.redo(); applyHistory(); }
@@ -1297,7 +1304,7 @@ function rebaseThumbnailPointer(next: string): void {
   history.markDirty();
   document.value = clone(history.current());
   historyVersion.value++;
-  draftLifecycle.schedule(true); // 下書きにも新しい指し先を載せる
+  scheduleDraft(true); // 下書きにも新しい指し先を載せる
   emit("changed");
 }
 

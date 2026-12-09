@@ -5359,8 +5359,8 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
 };
 
 /**
- * revision-conflict 後の「読み直す」: 最新の保存済み状態をuidで再取得して編集状態を置き換える。
- * 読み直せたら true（「外の置き場へ移す」の後に、読み直せなかったことを知らせるため）
+ * 保存済みの地図を uid で再取得し、表示中の編集状態を保存内容に置き換える。
+ * 再読込に成功したかを返し、呼び出し元が失敗を適切に扱えるようにする。
  */
 const reloadFromStore = async (): Promise<boolean> => {
     if (!mapUid.value) return false;

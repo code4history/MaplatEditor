@@ -1,10 +1,31 @@
 import path from 'path';
 import fs from 'fs-extra';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { shell } from 'electron';
 import SettingsService from './SettingsService';
 import SqliteDataService from './SqliteDataService';
 import MapMutationQueue from './MapMutationQueue';
 import { resolveDeletionTargets } from './MapOriginalImageService';
+
+const execFileAsync = promisify(execFile);
+
+async function moveToOsTrash(target: string): Promise<void> {
+    try {
+        await shell.trashItem(target);
+    } catch (electronError) {
+        // Electron's Linux shell.trashItem can reject in headless sessions even when the
+        // FreeDesktop Trash service is available through GLib's gio command.
+        if (process.platform !== 'linux') throw electronError;
+        try {
+            await execFileAsync('gio', ['trash', '--', target]);
+        } catch (gioError) {
+            throw new AggregateError([electronError, gioError], 'Failed to move item to Linux trash', {
+                cause: gioError,
+            });
+        }
+    }
+}
 // 512px の所在は派生規約の単一モジュールから導く（拡張子は THUMB_512_EXT が決める）
 import { thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 
@@ -68,7 +89,7 @@ export async function deleteMapWithTrash(uidOrMapID: string): Promise<void> {
         // 自動後始末機構は作らない
         for (const target of trashTargets) {
             try {
-                await shell.trashItem(target);
+                await moveToOsTrash(target);
             } catch (e) {
                 console.warn(`[MapDeleteTrashService] failed moving original to the OS trash; leaving it in place: ${target}`, e);
             }

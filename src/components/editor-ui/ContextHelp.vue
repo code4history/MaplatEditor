@@ -6,6 +6,7 @@
     data-editor-help
     :aria-label="ariaLabel"
     :title="fallbackTitle"
+    @keydown.esc.stop.prevent="hide"
   >
     <i class="bi bi-info-circle" aria-hidden="true"></i>
   </button>
@@ -14,7 +15,7 @@
 <script setup lang="ts">
 // v3: 同じ i アイコンは同じ挙動（人間決定 2026-07-14。形は 2026-12-05 の決定で ? から i へ）。
 // Bootstrap Popover を trigger 'hover focus' で単一化し、title 有無で見た目の階層だけ変える。
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Popover } from "bootstrap";
 
 const props = withDefaults(defineProps<{
@@ -29,6 +30,11 @@ const props = withDefaults(defineProps<{
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const fallbackTitle = ref<string>("");
 let instance: Popover | null = null;
+const hide = () => instance?.hide();
+const setPopoverContent = (content: { ".popover-body": string; ".popover-header": string }) => {
+  // Bootstrap implements setContent at runtime, but its public Popover declaration omits the method.
+  (instance as (Popover & { setContent: (content: Record<string, string>) => void }) | null)?.setContent(content);
+};
 
 onMounted(() => {
   const el = triggerRef.value;
@@ -54,6 +60,14 @@ onMounted(() => {
     fallbackTitle.value = props.text;
   }
 });
+
+watch(
+  () => [props.text, props.title] as const,
+  ([text, title]) => {
+    fallbackTitle.value = text;
+    setPopoverContent({ ".popover-body": text, ".popover-header": title ?? "" });
+  },
+);
 
 onBeforeUnmount(() => {
   instance?.dispose();

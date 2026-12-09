@@ -98,6 +98,8 @@ watch([slugRef, () => props.originalSlug], async ([slug]) => {
 // 旧 request の finally が新 request の pending を解除しない。
 let onAvailableToken = 0;
 let lastEmittedState: SlugFieldState | null = null;
+// available を親へ通知する前に予約待ちへ移す。通常 flush だと次の tick まで
+// 一瞬 available が漏れ、予約完了前に初期 draft を保存する race があった。
 watch(availability.fieldState, async (s) => {
   const current = slugRef.value.trim();
   if (current === props.originalSlug) {
@@ -116,7 +118,7 @@ watch(availability.fieldState, async (s) => {
   } else {
     reservationState.value = null;
   }
-});
+}, { flush: 'sync' });
 
 watch(state, (s) => {
   if (s !== lastEmittedState) {
