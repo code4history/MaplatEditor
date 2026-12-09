@@ -246,6 +246,26 @@ thumbnailRow('a value that resolves to the page itself or its parent passes on a
   };
   return table[page]?.[value] ?? null;
 });
+thumbnailRow('a space after the type, or before the type, of a raster data URL is refused', [
+  'data:image/png ;base64,AAAA',
+  'data: image/png;base64,AAAA',
+], {});
+thumbnailRow('a raster data URL with parameters after the type is shown whatever the parameters are', [
+  'data:image/png;base64;x=y,AAAA',
+  'data:image/png;,AAAA',
+  'data:image/jpeg;charset=utf-8;base64,AAAA',
+  'data:image/png;image/svg+xml,<svg/>',
+], (value) => value);
+thumbnailRow('an svg data URL is refused even with a raster type in its parameters, and an upper-case type does not hide the svg', [
+  'data:image/svg+xml;image/png,<svg/>',
+  'DATA:IMAGE/SVG+XML,<svg/>',
+], {});
+thumbnailRow('a data URL whose type name is close to a raster one is refused', [
+  'data:image/png+xml,AAAA',
+  'data:image/pngx,AAAA',
+  'data:image/bmp,AAAA',
+  'data:text/html;image/png,AAAA',
+], {});
 check('thumbnail: a page URL that cannot be read counts as no page', async () => {
   assert.equal(checkedThumbnailUrl('/api/thumb/1', 'not a url'), null);
   assert.equal(checkedThumbnailUrl('https://img.example/a.png', 'not a url'), 'https://img.example/a.png');
