@@ -4380,6 +4380,14 @@ const onTileUrlCommitted = async (event: Event) => {
     }
 };
 
+// 欄に出す値。確定は @change の受け口（onTileUrlCommitted）が行うので、ここでは書かない。
+// v-model.lazy は、打ちかけの字を描き直しから守るためだけに使う（:value で結ぶと、
+// 焦点が欄に在っても、描き直しのたびに確定前の字が消える）
+const tileUrlEntry = computed<string>({
+    get: () => mapData.value.url ?? '',
+    set: () => {},
+});
+
 const loadMapTiles = async () => {
     // 旧実装 reflectIllstMap に準拠: mapSourceFactory を使用
     // 非正方形タイル（HistMap）などの設定を適切に処理する
@@ -6443,7 +6451,7 @@ const goBack = async () => {
                         </div>
                          <div v-else class="col-md-8">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_tile") }} <ContextHelp :text="t('mapedit.map_tile_desc')" :ariaLabel="t('mapedit.map_tile_desc')" /></label>
-                             <input type="text" class="form-control form-control-sm" data-testid="map-tile-url" :value="mapData.url" @change="onTileUrlCommitted" :disabled="translationMode" :placeholder="t('mapedit.map_tile_pf')">
+                             <input type="text" class="form-control form-control-sm" data-testid="map-tile-url" v-model.lazy="tileUrlEntry" @change="onTileUrlCommitted" :disabled="translationMode" :placeholder="t('mapedit.map_tile_pf')">
                         </div>
                     </div>
 
