@@ -5,18 +5,32 @@ const transparentTile = Buffer.from(
   'base64',
 );
 
-/** Built-in basemaps in editor E2Es are served locally so point editing never contacts tile providers. */
+/** Built-in basemaps use a transparent local tile; all other HTTP(S) traffic is blocked in these specs. */
 export async function routeOfflineBaseMapTiles(page: Page): Promise<void> {
-  for (const pattern of [
-    '**/tile.openstreetmap.org/**',
-    '**/cyberjapandata.gsi.go.jp/**',
-    '**/t.tilemap.jp/**',
-    '**/basemaps.cartocdn.com/**',
-  ]) {
-    await page.route(pattern, (route) => route.fulfill({
-      status: 200,
-      contentType: 'image/png',
-      body: transparentTile,
-    }));
-  }
+  const builtInTileHosts = new Set([
+    'tile.openstreetmap.org',
+    'cyberjapandata.gsi.go.jp',
+    'maps.gsi.go.jp',
+    't.tilemap.jp',
+    'basemaps.cartocdn.com',
+    'ktgis.net',
+    'aginfo.cgk.affrc.go.jp',
+    'boiledorange73.sakura.ne.jp',
+  ]);
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      await route.continue();
+      return;
+    }
+    if ([...builtInTileHosts].some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: transparentTile,
+      });
+      return;
+    }
+    await route.abort();
+  });
 }
