@@ -262,8 +262,8 @@ export function createEditorPluginRegistry(options: {
     if (unsubscribePrevious) {
       try {
         unsubscribePrevious();
-      } catch (error) {
-        console.error("[plugins] unsubscribing the previous entitlement verifier threw", error);
+      } catch {
+        console.error("[plugins] unsubscribing the previous entitlement verifier threw");
       }
     }
     // 前の検証器の解除の関数の中から別の置き換えが始まっていたら、後から始まった方を採る
@@ -298,8 +298,8 @@ export function createEditorPluginRegistry(options: {
           else releaseStaleSubscription(unsubscribe);
         }
       }
-    } catch (error) {
-      console.error("[plugins] subscribing to the entitlement verifier threw", error);
+    } catch {
+      console.error("[plugins] subscribing to the entitlement verifier threw");
     }
     subscribed = true;
     if (epoch === verifierEpoch) recheckAll();
@@ -309,8 +309,8 @@ export function createEditorPluginRegistry(options: {
   function releaseStaleSubscription(unsubscribe: () => void): void {
     try {
       unsubscribe();
-    } catch (error) {
-      console.error("[plugins] unsubscribing a replaced entitlement verifier threw", error);
+    } catch {
+      console.error("[plugins] unsubscribing a replaced entitlement verifier threw");
     }
   }
 

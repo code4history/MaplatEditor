@@ -1559,6 +1559,82 @@ section('a verifier replaced from inside the previous unsubscribe keeps the late
   }
 });
 
+section('a throw from a verifier is logged as one fixed string, and the thrown value is never read', async () => {
+  /** 読まれたら印が付く欄を持つ、投げる値 */
+  const thrownValue = () => {
+    const marker = { read: false };
+    const value = new Error('the verifier broke');
+    Object.defineProperty(value, 'note', {
+      get() {
+        marker.read = true;
+        return 'read';
+      },
+    });
+    return { value, marker };
+  };
+  const assertLoggedOnce = (logged, text, marker) => {
+    assert.equal(logged.length, 1, 'the throw is logged once');
+    assert.equal(logged[0].length, 1, 'console.error is given one argument only');
+    assert.equal(typeof logged[0][0], 'string', 'the argument is the fixed string');
+    assert.equal(logged[0][0], text);
+    assert.equal(marker.read, false, 'the thrown value is never read');
+  };
+
+  // (あ) subscribe が投げる
+  {
+    const { registry } = makeTable();
+    const thrown = thrownValue();
+    const logged = await quietErrors(async () => {
+      registry.setEntitlementVerifier({
+        verify: () => Promise.resolve(ALLOW),
+        subscribe() {
+          throw thrown.value;
+        },
+      });
+    });
+    assertLoggedOnce(logged, '[plugins] subscribing to the entitlement verifier threw', thrown.marker);
+    registry.setEntitlementVerifier(null);
+  }
+
+  // (い) 前の検証器の解除の関数が投げる
+  {
+    const { registry } = makeTable();
+    const thrown = thrownValue();
+    const first = makeVerifier({
+      onUnsubscribe: () => {
+        throw thrown.value;
+      },
+    });
+    registry.setEntitlementVerifier(first);
+    const second = makeVerifier();
+    const logged = await quietErrors(async () => {
+      registry.setEntitlementVerifier(second);
+    });
+    assertLoggedOnce(logged, '[plugins] unsubscribing the previous entitlement verifier threw', thrown.marker);
+    assert.equal(first.unsubscribed, 1);
+    registry.setEntitlementVerifier(null);
+  }
+
+  // (う) 置き換えられた検証器の解除の関数が投げる
+  {
+    const { registry } = makeTable();
+    const thrown = thrownValue();
+    const second = makeVerifier();
+    const first = makeVerifier({
+      onSubscribe: () => registry.setEntitlementVerifier(second),
+      onUnsubscribe: () => {
+        throw thrown.value;
+      },
+    });
+    const logged = await quietErrors(async () => {
+      registry.setEntitlementVerifier(first);
+    });
+    assertLoggedOnce(logged, '[plugins] unsubscribing a replaced entitlement verifier threw', thrown.marker);
+    assert.equal(first.unsubscribed, 1);
+    registry.setEntitlementVerifier(null);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 席（同じ id の項目が、いつ・どの順で有効になるか）
 // ---------------------------------------------------------------------------
