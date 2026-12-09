@@ -949,6 +949,92 @@ scenario('the re-ask is checked again when it returns: entry gone, screen gone, 
   }
 });
 
+scenario('an answer replaced by a newer question never runs the action, whatever it says', async () => {
+  const table = makeTable();
+  const first = plugin(table, { canRun: () => ({ a: true }) });
+  const { ui } = mount(table);
+  ui.setVisible(['a']);
+  await flush();
+  assert.deepEqual(ui.stateOf(NAME, 'a'), ENABLED);
+  // 確かめの出ている間に、同じ宣言で登録し直す。新しい実装の canRun は、1 つずつ手で返せる
+  const asked = [];
+  const pending = deferred();
+  dialog.answer = pending.promise;
+  const running = ui.run(NAME, 'a');
+  await flush();
+  first.off();
+  const next = plugin(table, {
+    canRun: () => {
+      const answer = deferred();
+      asked.push(answer);
+      return answer.promise;
+    },
+  });
+  await flush();
+  assert.equal(asked.length, 1, 'the table notice asks the new entry once');
+  pending.resolve(0);
+  await flush();
+  assert.equal(asked.length, 2, 'the one question before running is in flight');
+  // 聞き直しの答えが出る前に、画面の読み直しから新しい聞き方が出る
+  ui.requery(['a']);
+  await flush();
+  assert.equal(asked.length, 3, 'the newer question is asked');
+  // 新しいほうに「不可」を先に、古いほう（聞き直し）に「可」を後から
+  asked[2].resolve({ a: false });
+  await flush();
+  asked[1].resolve({ a: true });
+  assert.equal(await running, false, 'the answer that was taken over must not run the action');
+  assert.equal(next.log.run.length, 0);
+  assert.deepEqual(ui.stateOf(NAME, 'a'), HIDDEN, 'the newest answer decides the look');
+  assert.deepEqual(notices(), [['danger', 'plugin_action.unavailable']]);
+  assert.equal(ui.busy.value, false);
+  // 待たせたままの聞き方に答えて、題をまたいで残さない
+  asked[0].resolve({ a: true });
+  asked[3].resolve({ a: true });
+  await flush();
+});
+
+scenario('an old answer that arrives first does not run the action, and a yes brings the button back', async () => {
+  const table = makeTable();
+  const first = plugin(table, { canRun: () => ({ a: true }) });
+  const { ui } = mount(table);
+  ui.setVisible(['a']);
+  await flush();
+  const asked = [];
+  const pending = deferred();
+  dialog.answer = pending.promise;
+  const running = ui.run(NAME, 'a');
+  await flush();
+  first.off();
+  const next = plugin(table, {
+    canRun: () => {
+      const answer = deferred();
+      asked.push(answer);
+      return answer.promise;
+    },
+  });
+  await flush();
+  pending.resolve(0);
+  await flush();
+  assert.equal(asked.length, 2, 'the one question before running is in flight');
+  ui.requery(['a']);
+  await flush();
+  assert.equal(asked.length, 3, 'the newer question is asked');
+  // 古いほう（聞き直し）の「可」を先に返す（新しいほうはまだ）
+  asked[1].resolve({ a: true });
+  assert.equal(await running, false, 'the answer that was taken over must not run the action');
+  assert.equal(next.log.run.length, 0);
+  assert.deepEqual(notices(), [['danger', 'plugin_action.unavailable']]);
+  assert.equal(ui.busy.value, false);
+  // 新しいほうの聞き方に「可」を返すと、出し方は押せる形に戻る
+  asked[2].resolve({ a: true });
+  asked[3].resolve({ a: true });
+  await flush();
+  assert.deepEqual(ui.stateOf(NAME, 'a'), ENABLED);
+  asked[0].resolve({ a: true });
+  await flush();
+});
+
 scenario('the answer changed during the confirmation: the answer at hand decides, and nothing is asked again', async () => {
   for (const [answer, message] of [
     [{ a: false }, 'plugin_action.unavailable'],

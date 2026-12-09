@@ -84,6 +84,14 @@ interface AskJob {
   seq: number;
 }
 
+/** 1 回の canRun の、対象 1 件への答え。実行に使えるのは、帳面に書かれた答えだけ */
+interface AskAnswer {
+  /** 届いた答え（帳面に採られなかった時も、届いた答えそのもの） */
+  availability: Availability;
+  /** この聞き方の答えを帳面に書いたか */
+  recorded: boolean;
+}
+
 /**
  * 実行ごとの印。打ち切り（「閉じる」・画面を離れた後の無応答）は aborted を立てる。打ち切られた印の続き
  * （遅い答え・遅い進み具合・遅いタイマー）は、何も書かず、何も知らせず、何も呼ばない。
@@ -272,7 +280,7 @@ export function usePluginActions(options: PluginActionsOptions): {
    * 1 回の canRun を呼ぶ。呼んでから答えが届くまでの間は、何も書かない。
    * 届いた答えは settleAsk が、見直してから書く。
    */
-  function sendAsk(job: AskJob): Promise<Map<string, Availability> | null> {
+  function sendAsk(job: AskJob): Promise<Map<string, AskAnswer>> {
     const taken = takePluginFunction(port.implOf(job.item.key), "actions", job.item.declaration.id, "canRun");
     const pending: Promise<PluginCallOutcome> = taken
       ? callPlugin(taken, [job.uids.map((uid) => ({ kind: options.targetKind, uid }))], {
@@ -287,22 +295,34 @@ export function usePluginActions(options: PluginActionsOptions): {
    * canRun の答えを書く。対象ごとに、(1) この聞き方がいちばん新しいか (2) 聞いた項目が今の一覧にあるか
    * (3) その対象がまだ表示中か (4) 画面が外れていないか、を見て、1 つでも違えばその対象の答えは書かない。
    * 失敗・時間切れ・形の違う答えは、その回の全件を「出さない」にする（引き継いだ答えもここで終わる）。
+   * 返り値は対象ごとの答えと、その答えを帳面に書いたか（実行に使えるのは書かれた答えだけ）。
    */
-  function settleAsk(job: AskJob, outcome: PluginCallOutcome): Map<string, Availability> | null {
+  function settleAsk(job: AskJob, outcome: PluginCallOutcome): Map<string, AskAnswer> {
     const read = outcome.kind === "answer" ? readAvailabilities(outcome.value, job.uids) : null;
-    if (disposed) return read;
+    const settled = new Map<string, AskAnswer>();
+    const availabilityOf = (uid: string): Availability => (read ? (read.get(uid) ?? "hide") : "hide");
+    if (disposed) {
+      for (const uid of job.uids) settled.set(uid, { availability: availabilityOf(uid), recorded: false });
+      return settled;
+    }
     const current = items.value.find((item) => sameItem(item, job.item));
     const answers = new Map(book.value.answers);
     const asking = new Map(book.value.asking);
     for (const uid of job.uids) {
       const key = answerKey(job.item, uid);
-      if (asking.get(key) !== job.seq) continue;
-      asking.delete(key);
-      if (!current || !book.value.visible.includes(uid)) continue;
-      answers.set(answerKey(current, uid), { own: true, availability: read ? (read.get(uid) ?? "hide") : "hide" });
+      const availability = availabilityOf(uid);
+      let recorded = false;
+      if (asking.get(key) === job.seq) {
+        asking.delete(key);
+        if (current && book.value.visible.includes(uid)) {
+          answers.set(answerKey(current, uid), { own: true, availability });
+          recorded = true;
+        }
+      }
+      settled.set(uid, { availability, recorded });
     }
     writeBook({ visible: book.value.visible, answers, asking });
-    return read;
+    return settled;
   }
 
   /**
@@ -318,11 +338,11 @@ export function usePluginActions(options: PluginActionsOptions): {
   }
 
   /** 1 つの操作に、対象 1 件で聞く（確かめの後の聞き直しと、実行の後の聞き直し） */
-  function askOne(item: ActionItem, uid: string): Promise<Availability> {
+  function askOne(item: ActionItem, uid: string): Promise<AskAnswer> {
     const asking = new Map(book.value.asking);
     const [job] = planAsks(asking, [item], [uid]);
     writeBook({ visible: book.value.visible, answers: book.value.answers, asking });
-    return sendAsk(job).then((read) => read?.get(uid) ?? "hide");
+    return sendAsk(job).then((settled) => settled.get(uid) ?? { availability: "hide" as Availability, recorded: false });
   }
 
   function setVisible(uids: readonly string[]): void {
@@ -570,10 +590,14 @@ export function usePluginActions(options: PluginActionsOptions): {
         availability = atHand.availability;
       } else {
         // 登録し直しがあった（項目が替わった・出ていたのが引き継いだ答えだった）。対象 1 件で 1 回だけ聞き直す
-        availability = await askOne(used, uid);
+        const answer = await askOne(used, uid);
         if (disposed) return false;
+        // この聞き方の答えが帳面に採られなかった時（新しい聞き方に置き換わった・項目が今の一覧に無い・
+        // 対象が表示から外れた）は、答えが何であっても実行しない
+        if (!answer.recorded) return unavailable();
         if (!options.isSameTarget(uid)) return unavailable();
         if (!isActiveKey(used.key)) return unavailable();
+        availability = answer.availability;
       }
       if (availability === "hide") return unavailable();
       if (availability !== "run") {
