@@ -64,7 +64,7 @@ onMounted(() => {
 watch(
   () => [props.text, props.title] as const,
   ([text, title]) => {
-    fallbackTitle.value = text;
+    if (!instance) fallbackTitle.value = text;
     setPopoverContent({ ".popover-body": text, ".popover-header": title ?? "" });
   },
 );
