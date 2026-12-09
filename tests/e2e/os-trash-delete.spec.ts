@@ -3,10 +3,8 @@
 // 実行マシンの実ゴミ箱に使い捨てファイル (数バイト×2・一意 basename) を一時的に通過させ、
 // テスト自身が afterEach で後始末する (残骸ゼロで原状復帰)。
 //
-// プラットフォーム前提: 本 spec は process.platform === 'darwin' を前提とする
-// (ゴミ箱の物理位置 ~/.Trash は darwin 固有。本プロジェクトの開発・検証環境は macOS のみ)。
-// ~/.Trash の readdir は EPERM で拒否され得るため (実測)、列挙は一切使わず、
-// run ごとに一意な basename (randomUUID 由来) の exact path 判定のみを使う。
+// macOS と Linux では OS ごとのゴミ箱配置を検証する。列挙は使わず、run ごとに一意な basename の
+// exact path 判定を行う。Linux は FreeDesktop の Trash/files と Trash/info を確認する。
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -20,7 +18,10 @@ const projectRoot = path.resolve(import.meta.dirname, '../..');
 // --- 手順6: ゴミ箱側パス解決の一元化 ---
 // assert (手順4) と後始末 (手順5, afterEach) が「同一の exact path 集合」を共有する。
 // basename はシード時に registerTrashedBasename() で登録する。
-const OS_TRASH_DIR = path.join(os.homedir(), '.Trash');
+const OS_TRASH_DIR = process.platform === 'darwin' ? path.join(os.homedir(), '.Trash')
+  : path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local', 'share'), 'Trash', 'files');
+const OS_TRASH_INFO_DIR = process.platform === 'linux'
+  ? path.join(path.dirname(OS_TRASH_DIR), 'info') : null;
 const trashedBasenames: string[] = [];
 function registerTrashedBasename(basename: string): string {
   trashedBasenames.push(basename);
@@ -38,6 +39,7 @@ test.afterEach(async () => {
   // 移行の適用時など — では対象がゴミ箱に存在しないため)
   for (const p of osTrashPaths()) {
     await rm(p, { recursive: true, force: true });
+    if (OS_TRASH_INFO_DIR) await rm(path.join(OS_TRASH_INFO_DIR, `${path.basename(p)}.trashinfo`), { force: true });
   }
   // ステップ2: 不在 assert (rm と分離した2ステップ。rm が空振りでも必ず評価される)
   for (const p of osTrashPaths()) {
@@ -47,11 +49,13 @@ test.afterEach(async () => {
 
 test('地図削除で originals が本物の OS ゴミ箱に入り、live から消え、独自 trash/ は生成されない', async () => {
   test.setTimeout(240_000);
-  if (process.platform !== 'darwin') {
-    throw new Error('この E2E は darwin 前提 (ゴミ箱側 assert が ~/.Trash に依存する)');
+  if (process.platform !== 'darwin' && process.platform !== 'linux') {
+    throw new Error(`この E2E のゴミ箱配置を確認していない OS: ${process.platform}`);
   }
 
-  const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-os-trash-delete-os-trash-'));
+  // Linux の同一ファイルシステム用ゴミ箱はボリューム単位のため、ユーザーの XDG ゴミ箱が使える
+  // home ファイルシステムに fixture を置き、マウント直下の .Trash-UID を要求しない。
+  const e2eRoot = await mkdtemp(path.join(os.homedir(), '.maplat-os-trash-delete-'));
   const saveFolder = path.join(e2eRoot, 'save-folder');
 
   // --- 手順1: run ごとに一意な uid/slug (いずれも randomUUID 由来。以前のレビュー) ---
@@ -126,6 +130,12 @@ test('地図削除で originals が本物の OS ゴミ箱に入り、live から
     expect(canonicalStat.isFile(), `canonical が OS ゴミ箱に実在するはず: ${trashedCanonical}`).toBe(true);
     const legacyStat = await stat(trashedLegacy);
     expect(legacyStat.isFile(), `legacy が OS ゴミ箱に実在するはず: ${trashedLegacy}`).toBe(true);
+    if (OS_TRASH_INFO_DIR) {
+      for (const p of [trashedCanonical, trashedLegacy]) {
+        const info = await stat(path.join(OS_TRASH_INFO_DIR, `${path.basename(p)}.trashinfo`));
+        expect(info.isFile(), `Linux ゴミ箱の情報ファイルが実在するはず: ${p}`).toBe(true);
+      }
+    }
 
     // --- DB 側 assert: 終了後に row 消滅を直接確認する ---
     await quitElectronApplication(app);

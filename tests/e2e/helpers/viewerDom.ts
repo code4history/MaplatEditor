@@ -31,8 +31,22 @@ export async function waitViewerSplashHidden(scope: Scope, timeout = 30_000): Pr
 
 /** 地図情報の窓を開き、窓の locator を返す（旧 UI の `.ol-copyright button` → `.modal_map`） */
 export async function openViewerMapInfo(scope: Scope, timeout = 20_000): Promise<Locator> {
-  await viewerPart(scope, 'info').locator('button').click({ timeout });
+  const button = viewerPart(scope, 'info').locator('button');
   const modal = viewerPart(scope, 'map-info-modal');
-  await expect(modal).toBeVisible({ timeout });
-  return modal;
+  const deadline = Date.now() + timeout;
+  let lastError: unknown;
+  // 起動中の viewer が再 bind すると、古い ready 状態で表示されたボタンの click が
+  // 新しい app の ready 前に届いて無視される場合がある。ready 後に再操作し、開いたことを確認する。
+  while (Date.now() < deadline) {
+    await button.click({ timeout: Math.max(1, deadline - Date.now()) });
+    try {
+      await expect(modal).toBeVisible({ timeout: Math.min(3_000, Math.max(1, deadline - Date.now())) });
+      return modal;
+    } catch (error) {
+      lastError = error;
+      if (Date.now() >= deadline) break;
+      await expect(button).toBeVisible({ timeout: Math.min(3_000, Math.max(1, deadline - Date.now())) });
+    }
+  }
+  throw lastError ?? new Error('地図情報ダイアログが開きませんでした');
 }
