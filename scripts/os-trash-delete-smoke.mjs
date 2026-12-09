@@ -70,7 +70,12 @@ function matchesNeedle(content, needle) {
 const TRASH_PATH_NEEDLE = (content) => {
   for (const m of content.matchAll(/['"]trash['"]/g)) {
     const before = content.slice(Math.max(0, m.index - 40), m.index);
-    if (!/\bstage\??\s*:\s*$/.test(before)) return true;
+    const after = content.slice(m.index + m[0].length);
+    if (/\bstage\??\s*:\s*$/.test(before)) continue;
+    // Linux の OS ゴミ箱 fallback は gio のコマンド名にこの literal を使う。
+    // path API の literal 検査には該当しないため許容し、独自 trash path の検出は維持する。
+    if (/\bexecFileAsync\(\s*['"]gio['"]\s*,\s*\[\s*$/.test(before) && /^\s*[,\]]/.test(after)) continue;
+    return true;
   }
   return false;
 };
@@ -400,6 +405,7 @@ try {
     const revivedResolve = 'const dir = path.resolve(dataDir, "trash");';
     const revivedNested = "const dir = path.join(SettingsService.get('saveFolder') as string, 'trash');";
     const revivedNamedImport = "import { join } from 'node:path';\nconst dir = join(saveFolder, 'trash', 'maps');";
+    const osTrashCommand = "await execFileAsync('gio', ['trash', '--', target]);";
     const otherMechanism = [
       "  warning?: { stage: 'trash'; message: string };",
       "    const trashDir = path.join(this.assetsDir, '_trash');",
@@ -409,6 +415,7 @@ try {
     assert.equal(matchesNeedle(revivedResolve, TRASH_PATH_NEEDLE), true, 'T1-1: path.resolve(…, "trash") の復活を検出できない');
     assert.equal(matchesNeedle(revivedNested, TRASH_PATH_NEEDLE), true, 'T1-1: 入れ子の呼び出しを第 1 引数に持つ path.join(…, \'trash\') の復活を検出できない');
     assert.equal(matchesNeedle(revivedNamedImport, TRASH_PATH_NEEDLE), true, 'T1-1: 名前付き import の join(…, \'trash\') の復活を検出できない');
+    assert.equal(matchesNeedle(osTrashCommand, TRASH_PATH_NEEDLE), false, 'T1-1: Linux の gio OS ゴミ箱呼び出しを独自 trash path と誤検出する');
     assert.equal(matchesNeedle(otherMechanism, TRASH_PATH_NEEDLE), false, 'T1-1: 別機構 (stage: \'trash\' / \'_trash\') を誤検出する');
     console.log('ok: (Part E self-check T1-1) trash needle hits revived path.join/resolve/join(…\'trash\') incl. nested first arg and ignores stage:\'trash\' / \'_trash\'');
   }

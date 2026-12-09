@@ -154,14 +154,18 @@ try {
       assert.equal(await classifyDbOpenFailure({ code: 'ENOTDIR' }, presentDir), 'not-found');
       assert.equal(await classifyDbOpenFailure({ code: 'ERR_SQLITE_ERROR', errcode: 8 }, presentDir), 'permission');
       assert.equal(await classifyDbOpenFailure({ code: 'ERR_SQLITE_ERROR', errcode: 1544 }, presentDir), 'permission');
-      // 外付けドライブが外れたパスは ensureDir が EACCES を返すが、「場所が無い」を優先する
+      // OS の外付けドライブ用マウント親が無いときは EACCES でも「場所が無い」を優先する。
+      // macOS は /Volumes、Linux は /mnt を使う。
+      const missingMountPath = process.platform === 'darwin'
+        ? '/Volumes/maplat-db-open-reason-missing-drive'
+        : '/mnt/maplat-db-open-reason-missing-drive';
       assert.equal(
-        await classifyDbOpenFailure({ code: 'EACCES' }, '/Volumes/maplat-db-open-reason-missing-drive/x'),
+        await classifyDbOpenFailure({ code: 'EACCES' }, path.join(missingMountPath, 'x')),
         'not-found',
         'マウント点が外れたパスは場所が無い',
       );
       assert.equal(
-        await classifyDbOpenFailure({ code: 'EACCES' }, '/Volumes/maplat-db-open-reason-missing-drive'),
+        await classifyDbOpenFailure({ code: 'EACCES' }, missingMountPath),
         'not-found',
         '外れたドライブそのものも場所が無い',
       );
@@ -418,7 +422,7 @@ try {
 
       // 外付けドライブが外れた状態のパス: ensureDir は ENOENT ではなく EACCES を返すが、
       // 「場所が無い」を優先する（この名前のドライブは無いので作ろうとしても失敗するだけ）
-      const goneVolume = '/Volumes/maplat-db-open-reason-missing-drive/x';
+      const goneVolume = path.join(missingMountPath, 'x');
       await SqliteDataService.reset();
       SettingsService.set('saveFolder', goneVolume);
       const goneVolumeFailure = await readFailure();
