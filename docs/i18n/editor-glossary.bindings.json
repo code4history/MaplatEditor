@@ -4855,6 +4855,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_adoption_stale_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_candidates_heading": {
       "by": [
         "en",
@@ -5556,12 +5562,6 @@
       ]
     },
     "mapedit.crs_viewpoint_recommend_no_stats": {
-      "by": [
-        "en",
-        "ja"
-      ]
-    },
-    "mapedit.viewpoint_mode_help": {
       "by": [
         "en",
         "ja"

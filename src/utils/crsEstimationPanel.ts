@@ -246,7 +246,11 @@ export interface SetupAdvice {
 }
 
 /** `recommendTransformSetup` を画面のカードへ写す。A〜C を必ず並べ、推奨バッジと無効を付ける。 */
-export function setupAdvice(result: EstimationResult, vertexMode: 'plain' | 'birdeye'): SetupAdvice {
+export function setupAdvice(
+  result: EstimationResult,
+  vertexMode: 'plain' | 'birdeye',
+  demotedSetup: TransformSetupKey | null = null,
+): SetupAdvice {
   const recommendation = recommendTransformSetup(result, { vertexMode });
   const keys: TransformSetupKey[] = ['A', 'B', 'C'];
   const birdeye = recommendation.reason === 'birdeye';
@@ -255,7 +259,11 @@ export function setupAdvice(result: EstimationResult, vertexMode: 'plain' | 'bir
     score: recommendation.score,
     cards: keys.map((key) => ({
       key,
-      recommended: recommendation.setups.length > 0 && setupKeyOf(recommendation.setups[0]) === key,
+      recommended: demotedSetup
+        ? key === demotedSetup
+        : recommendation.reason === 'borderline'
+          ? recommendation.setups.some((setup) => setupKeyOf(setup) === key)
+          : recommendation.setups.length > 0 && setupKeyOf(recommendation.setups[0]) === key,
       disabled: birdeye && key !== 'C',
     })),
     borderlineSetupKey: recommendation.reason === 'borderline' && recommendation.setups.length

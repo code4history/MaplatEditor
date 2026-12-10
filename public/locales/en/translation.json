@@ -652,7 +652,7 @@
     "viewpoint_mode_label": "Viewpoint conversion mode",
     "viewpoint_mode_grid": "Grid",
     "viewpoint_mode_constant": "Fixed for the whole map",
-    "viewpoint_mode_help": "viewpoint conversion mode: How the direction and scale are derived when switching maps. “Grid” uses a value for each location. “Fixed for the whole map” uses one value for the entire map, so the direction and scale do not change as you move. Adopting a CRS replaces this choice with the recommended value.",
+    "viewpoint_mode_help": "How the direction and scale are derived when switching maps. “Grid” uses a value for each location. “Fixed for the whole map” uses one value for the entire map, so the direction and scale do not change as you move. Adopting a CRS replaces this choice with the recommended value.",
     "tin_supplement_toggle": "Use supplement points",
     "picker": {
       "title": "Choose a map image",
@@ -667,12 +667,13 @@
       "thumbnail_unavailable": "The thumbnail could not be created, but the map image was added."
     },
     "crs_result_stale": "GCPs or other data changed, so this estimate is out of date.",
-    "crs_adoption_stale_help": "Re-estimate before adopting this result.",
+    "crs_adoption_stale_help": "Re-estimate the CRS before adopting this result.",
     "crs_candidate_select_failed": "Could not select this candidate. Please try again.",
-    "crs_onshore_reestimate_note": "The change takes effect when you re-estimate the CRS.",
+    "crs_onshore_reestimate_note": "The change takes effect after re-estimating CRS.",
     "crs_candidates_show_all": "Show all",
     "crs_candidates_show_top": "Show top 5",
-    "crs_adopted_fallback_notice": "Adopted {{crs}} (the transform setup changed to {{setup}})."
+    "crs_adopted_fallback_notice": "Adopted {{crs}} (the transform setup changed to {{setup}}).",
+    "crs_result_stale_after_adoption": "This estimate is out of date because it was adopted."
   },
   "mapupload": {
     "map_image": "Map Image",

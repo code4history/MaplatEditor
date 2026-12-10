@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "Mode de conversion de la vue",
     "viewpoint_mode_grid": "Grille",
     "viewpoint_mode_constant": "Fixe pour toute la carte",
-    "viewpoint_mode_help": "mode de conversion de la vue: Façon de déterminer l’orientation et l’échelle lorsque l’on change de carte. « Grille » utilise une valeur pour chaque lieu. « Fixe pour toute la carte » utilise une seule valeur pour toute la carte : l’orientation et l’échelle ne changent pas pendant les déplacements. L’adoption d’un CRS remplace ce choix par la valeur recommandée.",
+    "viewpoint_mode_help": "Façon de déterminer l’orientation et l’échelle lorsque l’on change de carte. « Grille » utilise une valeur pour chaque lieu. « Fixe pour toute la carte » utilise une seule valeur pour toute la carte : l’orientation et l’échelle ne changent pas pendant les déplacements. L’adoption d’un CRS remplace ce choix par la valeur recommandée.",
     "tin_supplement_toggle": "Utiliser les points complémentaires",
     "picker": {
       "title": "Choisir une image de carte",
@@ -687,12 +687,13 @@
       "thumbnail_unavailable": "La vignette n’a pas pu être créée, mais l’image de la carte a été ajoutée."
     },
     "crs_result_stale": "Les GCP ou d’autres données ont changé ; cette estimation est obsolète.",
-    "crs_adoption_stale_help": "Effectuez une nouvelle estimation du CRS avant d’adopter ce résultat.",
+    "crs_adoption_stale_help": "Il faut estimer le CRS avant d’adopter ce résultat.",
     "crs_candidate_select_failed": "Impossible de sélectionner ce candidat. Réessayez.",
-    "crs_onshore_reestimate_note": "La modification sera prise en compte lors d’une nouvelle estimation du CRS.",
+    "crs_onshore_reestimate_note": "La modification prendra effet après une nouvelle estimation du CRS.",
     "crs_candidates_show_all": "Tout afficher",
     "crs_candidates_show_top": "Afficher les 5 premiers",
-    "crs_adopted_fallback_notice": "{{crs}} a été adopté (la forme de transformation est passée à {{setup}})."
+    "crs_adopted_fallback_notice": "{{crs}} a été adopté (la forme de transformation est passée à {{setup}}).",
+    "crs_result_stale_after_adoption": "Cette estimation est obsolète car le résultat a été adopté."
   },
   "mapupload": {
     "map_image": "Image de la carte",

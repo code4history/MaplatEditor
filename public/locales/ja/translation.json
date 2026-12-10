@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "視点の変換モード",
     "viewpoint_mode_grid": "グリッド",
     "viewpoint_mode_constant": "地図全体で固定",
-    "viewpoint_mode_help": "視点の変換モード: 地図を切り替えるときの、向きと縮尺の求め方です。「グリッド」は場所ごとの値を使います。「地図全体で固定」は地図全体で 1 つの値を使うので、移動しても向きと縮尺は変わりません。CRS を採用すると、推奨の値に置き換わります。",
+    "viewpoint_mode_help": "地図を切り替えるときの、向きと縮尺の求め方です。「グリッド」は場所ごとの値を使います。「地図全体で固定」は地図全体で 1 つの値を使うので、移動しても向きと縮尺は変わりません。CRS を採用すると、推奨の値に置き換わります。",
     "tin_supplement_toggle": "補完点を使う",
     "picker": {
       "title": "地図画像を選ぶ",
@@ -687,12 +687,13 @@
       "thumbnail_unavailable": "サムネイルを作れませんでしたが、地図画像は登録しました"
     },
     "crs_result_stale": "GCP などが変わったため、この推定結果は古くなりました。",
-    "crs_adoption_stale_help": "再推定するまで、この結果は採用できません。",
+    "crs_adoption_stale_help": "CRS を再推定するまで、この結果は採用できません。",
     "crs_candidate_select_failed": "候補を選べませんでした。もう一度お試しください。",
-    "crs_onshore_reestimate_note": "変更は CRS を再推定すると反映されます。",
+    "crs_onshore_reestimate_note": "切り替えは、CRS を再推定すると反映されます。",
     "crs_candidates_show_all": "すべて表示",
     "crs_candidates_show_top": "上位 5 件を表示",
-    "crs_adopted_fallback_notice": "{{crs}} を採用しました（変換の形は{{setup}}に切り替え）。"
+    "crs_adopted_fallback_notice": "{{crs}} を採用しました（変換の形は{{setup}}に切り替え）。",
+    "crs_result_stale_after_adoption": "採用したので、この推定結果は古くなりました。"
   },
   "mapupload": {
     "map_image": "地図画像",

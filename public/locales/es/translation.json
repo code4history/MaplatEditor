@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "Modo de conversión de la vista",
     "viewpoint_mode_grid": "Cuadrícula",
     "viewpoint_mode_constant": "Fijo para todo el mapa",
-    "viewpoint_mode_help": "modo de conversión de la vista: Cómo se obtienen la orientación y la escala al cambiar de mapa. «Cuadrícula» usa un valor para cada lugar. «Fijo para todo el mapa» usa un único valor para todo el mapa, por lo que la orientación y la escala no cambian al desplazarse. Al adoptar un CRS, esta opción se sustituye por el valor recomendado.",
+    "viewpoint_mode_help": "Cómo se obtienen la orientación y la escala al cambiar de mapa. «Cuadrícula» usa un valor para cada lugar. «Fijo para todo el mapa» usa un único valor para todo el mapa, por lo que la orientación y la escala no cambian al desplazarse. Al adoptar un CRS, esta opción se sustituye por el valor recomendado.",
     "tin_supplement_toggle": "Usar puntos complementarios",
     "picker": {
       "title": "Elegir una imagen de mapa",
@@ -687,12 +687,13 @@
       "thumbnail_unavailable": "No se pudo crear la miniatura, pero se añadió la imagen del mapa."
     },
     "crs_result_stale": "Los GCP u otros datos cambiaron; esta estimación está desactualizada.",
-    "crs_adoption_stale_help": "Realiza una nueva estimación de CRS antes de adoptar este resultado.",
+    "crs_adoption_stale_help": "Vuelve a estimar CRS antes de adoptar este resultado.",
     "crs_candidate_select_failed": "No se pudo seleccionar este candidato. Inténtalo de nuevo.",
-    "crs_onshore_reestimate_note": "El cambio se aplicará en una nueva estimación de CRS.",
+    "crs_onshore_reestimate_note": "El cambio se aplicará después de reestimar CRS.",
     "crs_candidates_show_all": "Mostrar todos",
     "crs_candidates_show_top": "Mostrar los 5 primeros",
-    "crs_adopted_fallback_notice": "Se adoptó {{crs}} (la forma de transformación cambió a {{setup}})."
+    "crs_adopted_fallback_notice": "Se adoptó {{crs}} (la forma de transformación cambió a {{setup}}).",
+    "crs_result_stale_after_adoption": "Esta estimación está desactualizada porque se adoptó el resultado."
   },
   "mapupload": {
     "map_image": "Imagen del mapa",

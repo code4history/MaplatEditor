@@ -11,7 +11,7 @@
       ></button>
     </div>
 
-    <div v-if="stale" class="px-2 pt-2" data-testid="crs-panel-stale">
+    <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
       <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
         :disabled="estimating" @click="runEstimate()">
@@ -145,23 +145,10 @@
 
         <!-- 推奨（§4.8「推奨のまま採用」は比較切替なしでも押せる） -->
         <div class="d-flex flex-column gap-2" data-testid="crs-panel-recommendation">
-          <div class="d-flex align-items-center gap-2">
-            <ContextHelp
-              v-if="recommendedPlan && recommendedPlan.borderlineSetupLabelKey"
-              :text="t('mapedit.crs_adopt_recommended_borderline_note', { setup: t(recommendedPlan.borderlineSetupLabelKey) })"
-              :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_adopt_recommended_button') })"
-            />
-            <ContextHelp
-              v-if="!recommendedPlan && recommendedDisabledReason"
-              :text="recommendedDisabledHelp"
-              :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_recommended_button') })"
-            />
-          </div>
-
           <div v-if="recommendedRecommendationText" class="small" data-testid="crs-recommended-viewpoint-recommendation">
             <div>{{ recommendedRecommendationText.headline }}</div>
             <div v-if="recommendedRecommendationText.note">{{ recommendedRecommendationText.note }}</div>
-            <div v-if="!recommendedRecommendationText.calculating" class="text-muted">{{ viewpointOverwriteText(recommendedRecommendationText) }}</div>
+            <div v-if="!recommendedRecommendationText.calculating && viewpointOverwriteText(recommendedRecommendationText)" class="text-muted">{{ viewpointOverwriteText(recommendedRecommendationText) }}</div>
           </div>
 
           <DiagnosticFeedback
@@ -189,11 +176,6 @@
             </button>
           </div>
           <ContextHelp
-            v-if="advice && advice.reason === 'borderline' && advice.score !== null"
-            :text="t('mapedit.crs_setup_borderline_note', { score: advice.score.toFixed(6) })"
-            :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_setup_borderline_note') })"
-          />
-          <ContextHelp
             v-if="advice && advice.reason === 'birdeye'"
             :text="birdeyeHelp"
             :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_setup_recommended_badge') })"
@@ -202,7 +184,7 @@
           <div v-if="manualRecommendationText" class="small" data-testid="crs-manual-viewpoint-recommendation">
             <div>{{ manualRecommendationText.headline }}</div>
             <div v-if="manualRecommendationText.note">{{ manualRecommendationText.note }}</div>
-            <div v-if="!manualRecommendationText.calculating" class="text-muted">{{ viewpointOverwriteText(manualRecommendationText) }}</div>
+            <div v-if="!manualRecommendationText.calculating && viewpointOverwriteText(manualRecommendationText)" class="text-muted">{{ viewpointOverwriteText(manualRecommendationText) }}</div>
           </div>
         </div>
       </template>
@@ -290,13 +272,18 @@
     </div>
 
     <div v-if="summary" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
-      <div v-if="stale" class="small" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
+      <div v-if="stale" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
           :disabled="stale || !recommendedPlan" @click="recommendedPlan && emit('adopt', recommendedPlan.selection)">
           {{ t('mapedit.crs_adopt_recommended_button') }}
         </button>
-        <ContextHelp v-if="!recommendedPlan && recommendedDisabledReason" :text="recommendedDisabledHelp"
+        <ContextHelp
+          v-if="advice && advice.reason === 'borderline' && advice.score !== null && !adoptionFallback"
+          :text="t('mapedit.crs_setup_borderline_note', { score: advice.score.toFixed(6) })"
+          :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_setup_borderline_note') })"
+        />
+        <ContextHelp v-else-if="!recommendedPlan && recommendedDisabledReason" :text="recommendedDisabledHelp"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_recommended_button') })" />
         <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
           {{ t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) }) }}
@@ -305,12 +292,15 @@
           :disabled="stale || adoptDisabled || !manual" @click="manual && emit('adopt', manual)">
           {{ t('mapedit.crs_adopt_button') }}
         </button>
+        <span v-if="manualTarget" class="small" data-testid="crs-adopt-manual-target">
+          {{ t('mapedit.crs_adopt_recommended_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) }) }}
+        </span>
         <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
       </div>
-    </div>
-    <div v-if="adoptionFeedbackItems.length" ref="adoptionFeedbackTarget" class="px-2 pt-2" tabindex="-1" data-testid="crs-adoption-feedback-local">
-      <DiagnosticFeedback scope="operation" :items="adoptionFeedbackItems" />
+      <div v-if="adoptionFeedbackItems.length" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback" tabindex="-1" data-testid="crs-adoption-feedback-local">
+        <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
+      </div>
     </div>
   </div>
 </template>
@@ -376,6 +366,9 @@ const props = defineProps<{
   bounds?: number[][];
   currentSetup: string;
   viewpointMode: ViewpointMode;
+  adoptionFeedbackItems: DiagnosticItem[];
+  adoptionFallback: boolean;
+  adoptionNoticePresent: boolean;
   /** ほかの層の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。推奨を計算するときだけ呼ぶ。MaplatEditor#335） */
   computeOtherLayerModes: () => ViewpointMode[];
   /** ほかの層の「推奨に使ってよい三角網」の並び。清書・三角網の完成で変わる（編集の世代は進まない）。MaplatEditor#335 */
@@ -387,6 +380,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   estimating: [boolean];
+  'estimate-start': [];
   adopt: [CrsAdoptionSelection];
   residuals: [payload: { rows: ResidualRow[]; scaleMode: ResidualScaleMode }];
   preview: [payload: CrsPreviewEventPayload];
@@ -412,7 +406,6 @@ const onshoreOnly = ref(true);
 const selectedCandidate = ref<SelectedCrsCandidate | null>(null);
 const candidateCache = new Map<string, SelectedCrsCandidate>();
 const base3857Selected = ref<SelectedCrsCandidate | null>(null);
-const adoptionFeedbackItems = ref<DiagnosticItem[]>([]);
 const adoptionFeedbackTarget = ref<HTMLElement | null>(null);
 const previewMode = ref<PreviewMode>('original');
 const previewOpacity = ref(0.7);
@@ -428,9 +421,11 @@ const failureItems = computed<DiagnosticItem[]>(() => {
   return [{ key: 'crs-failed', severity: 'danger', message: failureMessage.value }];
 });
 const failureMessage = computed(() => t('mapedit.crs_estimate_failed'));
-const staleItems = computed<DiagnosticItem[]>(() => [
-  { key: 'crs-result-stale', severity: 'warning', message: t('mapedit.crs_result_stale') },
-]);
+const staleItems = computed<DiagnosticItem[]>(() => [{
+  key: props.adoptionNoticePresent ? 'crs-result-stale-after-adoption' : 'crs-result-stale',
+  severity: 'warning',
+  message: t(props.adoptionNoticePresent ? 'mapedit.crs_result_stale_after_adoption' : 'mapedit.crs_result_stale'),
+}]);
 const candidateSelectionErrorItems = computed<DiagnosticItem[]>(() => [
   { key: 'crs-candidate-selection-failed', severity: 'danger', message: t('mapedit.crs_candidate_select_failed') },
 ]);
@@ -444,6 +439,19 @@ const warningItems = computed<DiagnosticItem[]>(() => {
 const setupUnavailableItems = computed<DiagnosticItem[]>(() => [
   { key: 'crs-setup-unavailable', severity: 'warning', message: t('mapedit.crs_setup_unavailable') },
 ]);
+const adoptionFeedbackLineItems = computed<DiagnosticItem[]>(() => {
+  if (!props.adoptionFeedbackItems.length) return [];
+  const severityRank = { info: 0, success: 1, warning: 2, danger: 3 } as const;
+  const severity = props.adoptionFeedbackItems.reduce<DiagnosticItem['severity']>(
+    (top, item) => severityRank[item.severity] > severityRank[top] ? item.severity : top,
+    'info',
+  );
+  return [{
+    key: 'crs-adoption-feedback-line',
+    severity,
+    message: props.adoptionFeedbackItems.map((item) => item.message).join(' '),
+  }];
+});
 const previewFallbackItems = computed<DiagnosticItem[]>(() => [
   { key: 'crs-preview-fallback', severity: 'warning', message: t('mapedit.crs_preview_fallback_notice') },
 ]);
@@ -472,7 +480,7 @@ const candidateSelectionError = ref(false);
 const advice = computed(() => {
   const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
   if (!candidate) return null;
-  return setupAdvice(estimationResultFor(candidate), props.vertexMode);
+  return setupAdvice(estimationResultFor(candidate), props.vertexMode, props.adoptionFallback ? 'C' : null);
 });
 const setupCards = computed(() => advice.value?.cards ?? []);
 const stale = computed(() => isEstimationStale(resultGeneration.value, props.editGeneration));
@@ -481,6 +489,9 @@ const manual = computed<CrsAdoptionSelection | null>(() => {
   const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
   return candidate ? manualSelection(candidate, selectedSetup.value) : null;
 });
+const manualTarget = computed(() => (manual.value
+  ? { crsLabel: `${manual.value.selected.authority}:${manual.value.selected.code}`, setupLabelKey: setupLabelKey(manual.value.setup) }
+  : null));
 const adoptDisabled = computed(() => {
   if (!manual.value) return true;
   if (!manual.value.selected.coreCompatible) return true;
@@ -591,10 +602,10 @@ function recommendationTextFor(target: { candidate: SelectedCrsCandidate; setup:
 
 function viewpointOverwriteText(recommendation: { modeKey: string | null }) {
   if (!recommendation.modeKey) return '';
-  return t('mapedit.crs_viewpoint_recommend_overwrite', {
-    current: t(`mapedit.viewpoint_mode_${props.viewpointMode}`),
-    replacement: t(recommendation.modeKey),
-  });
+  const current = t(`mapedit.viewpoint_mode_${props.viewpointMode}`);
+  const replacement = t(recommendation.modeKey);
+  if (current === replacement) return '';
+  return t('mapedit.crs_viewpoint_recommend_overwrite', { current, replacement });
 }
 const sameRecommendationTarget = computed(() => {
   const plan = recommendedPlan.value;
@@ -633,6 +644,11 @@ function previewModeLabelKey(mode: PreviewMode): string {
   return setupLabelKey(mode);
 }
 
+function cloneGcpsForIpc(gcps: GcpPair[]): GcpPair[] {
+  // toRaw は最上位しか剥がさないため、JSON 化で nested Proxy も IPC 用の素の値にする。
+  return JSON.parse(JSON.stringify(toRaw(gcps))) as GcpPair[];
+}
+
 function onOpacityInput(event: Event) {
   const value = Number((event.target as HTMLInputElement).value);
   if (Number.isFinite(value)) previewOpacity.value = value / 100;
@@ -667,12 +683,13 @@ async function settleInFlight() {
 
 async function runEstimate() {
   if (!crsApi) return;
+  emit('estimate-start');
   await settleInFlight();
   estimateSessionToken.value += 1;
   const session = estimateSessionToken.value;
   const busy = beginBusy();
   // 推定開始時点の入力を凍結する（推定後の GCP 編集を同じ推定の残差・再推定に混ぜない）
-  const gcpsSnapshot = structuredClone(toRaw(props.gcps));
+  const gcpsSnapshot = cloneGcpsForIpc(props.gcps);
   const onshoreSnapshot = onshoreOnly.value;
   estimatedGcps.value = gcpsSnapshot;
   estimatedOnshoreOnly.value = onshoreSnapshot;
@@ -730,7 +747,7 @@ async function selectCandidate(candidateId: string) {
   const busy = beginBusy();
   try {
     const result = await trackRequest(crsApi.estimateCandidate({
-      gcps: structuredClone(toRaw(estimatedGcps.value)), onshoreOnly: estimatedOnshoreOnly.value ?? undefined, candidateId,
+      gcps: cloneGcpsForIpc(estimatedGcps.value), onshoreOnly: estimatedOnshoreOnly.value ?? undefined, candidateId,
     }));
     if (session !== estimateSessionToken.value || result.status === 'canceled') return;
     const single = usableEstimation(result);
@@ -763,7 +780,7 @@ async function ensureBase3857Selected(session: number) {
     return;
   }
   const result = await trackRequest(crsApi.estimateCandidate({
-    gcps: structuredClone(toRaw(estimatedGcps.value)), onshoreOnly: estimatedOnshoreOnly.value ?? undefined, candidateId,
+    gcps: cloneGcpsForIpc(estimatedGcps.value), onshoreOnly: estimatedOnshoreOnly.value ?? undefined, candidateId,
   }));
   if (session !== estimateSessionToken.value || result.status === 'canceled') return;
   const single = usableEstimation(result);
@@ -883,10 +900,9 @@ onBeforeUnmount(() => {
   emit('preview', { mode: 'original', opacity: previewOpacity.value, geojson: null, rasterSpec: null });
 });
 
-async function focusAdoptionFeedback(items: DiagnosticItem[]) {
-  adoptionFeedbackItems.value = [...items];
+async function focusAdoptionFeedback() {
   await nextTick();
-  adoptionFeedbackTarget.value?.focus();
+  if (props.adoptionFeedbackItems.length) adoptionFeedbackTarget.value?.focus();
 }
 
 defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
@@ -900,11 +916,52 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
 }
 
 .crs-estimation-panel__body {
-  min-height: 0;
+  min-height: 8rem;
+}
+
+.crs-estimation-panel__stale {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.crs-estimation-panel__stale :deep(.editor-diagnostic) {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.crs-estimation-panel__stale :deep(.editor-diagnostic__item),
+.crs-estimation-panel__stale :deep(.editor-diagnostic__message) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crs-estimation-panel__stale > button {
+  flex: 0 0 auto;
 }
 
 .crs-estimation-panel__actions {
   flex: 0 0 auto;
+  min-width: 0;
+}
+
+.crs-estimation-panel__feedback {
+  min-width: 0;
+  max-height: 1.5rem;
+  overflow: hidden;
+}
+
+.crs-estimation-panel__feedback :deep(.editor-diagnostic),
+.crs-estimation-panel__feedback :deep(.editor-diagnostic__item),
+.crs-estimation-panel__feedback :deep(.editor-diagnostic__message) {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .crs-estimation-panel table {

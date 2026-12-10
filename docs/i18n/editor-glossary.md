@@ -37,7 +37,7 @@
 | [preview](#preview) | エクスポートする前の確認表示 | `editor_ui.tabs.preview` | 20 |
 | [publish-key](#publish-key) | エクスポートしたアプリが使う API キー（公開用キー） | `settings.default_publish_api_key_heading` | 5 |
 | [server](#server) | MCP サーバー・タイルサーバー等 | `settings.mcp_tab` | 4 |
-| [crs](#crs) | 座標参照系（CRS）。定義データを指して「設定」とは呼ばない | `mapedit.crs_estimate_button` | 20 |
+| [crs](#crs) | 座標参照系（CRS）。定義データを指して「設定」とは呼ばない | `mapedit.crs_estimate_button` | 21 |
 | [crs-estimation](#crs-estimation) | GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない | `mapedit.crs_estimate_button` | 9 |
 | [crs-candidate](#crs-candidate) | 推定結果として比較する候補の CRS。採用済みの CRS とは区別する | `mapedit.crs_candidates_heading` | 9 |
 | [crs-score](#crs-score) | 相似の当てはめの残差 RMS を GCP の bbox の対角で割った、小さいほど良い当てはまりの指標（score） | `mapedit.crs_setup_borderline_note` | 9 |
@@ -59,7 +59,7 @@
 | [recommendation](#recommendation) | score と閾値から示す推奨。採用を強制するものではない | `mapedit.crs_setup_recommended_badge` | 3 |
 | [adoption](#adoption) | 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する | `mapedit.crs_adopt_button` | 4 |
 | [fan-fallback](#fan-fallback) | 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する | `mapedit.crs_setup_fallback_notice` | 2 |
-| [viewpoint-mode](#viewpoint-mode) | 地図を切り替えるときの向きと縮尺の求め方。視点の変換モードとしてグリッドまたは地図全体で固定を選ぶ | `mapedit.viewpoint_mode_label` | 6 |
+| [viewpoint-mode](#viewpoint-mode) | 地図を切り替えるときの向きと縮尺の求め方。視点の変換モードとしてグリッドまたは地図全体で固定を選ぶ | `mapedit.viewpoint_mode_label` | 5 |
 
 ## asset
 

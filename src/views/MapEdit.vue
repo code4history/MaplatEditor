@@ -1096,6 +1096,7 @@ const crsPanelEstimating = ref(false);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
 const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode; fallback?: boolean } | null>(null);
+let crsAdoptedNoticeGeneration: number | null = null;
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1162,6 +1163,9 @@ function layerEditFingerprint(layerId: string): string {
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
 watch(editGeneration, () => {
+    if (crsAdoptedNotice.value && crsAdoptedNoticeGeneration !== editGeneration.value) {
+        clearCrsAdoptionFeedback();
+    }
     const layerId = planAAdoptedLayerId.value;
     if (!layerId) {
         planAEditNotice.value = false;
@@ -1175,6 +1179,13 @@ watch(editGeneration, () => {
     planAEditNotice.value = planAFingerprint.value !== null
         && layerEditFingerprint(layerId) !== planAFingerprint.value;
 });
+
+function clearCrsAdoptionFeedback() {
+    crsAdoptedNotice.value = null;
+    crsAdoptionDiagnostic.value = null;
+    crsAdoptedNoticeGeneration = null;
+    clearOperationNotice('crs-adoption');
+}
 
 const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     const items: DiagnosticItem[] = [];
@@ -1223,6 +1234,10 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     }
     return items;
 });
+// パネル内には採用の結果だけを置く。読み込み時の y 軸警告や GCP 編集の案内は全体欄に残す。
+const crsPanelAdoptionFeedbackItems = computed(() => crsDiagnosticItems.value.filter((item) =>
+    item.key.startsWith('crs-adopted') || item.key === 'crs-fallback'
+        || item.key === 'crs-core' || item.key === 'crs-reproject'));
 
 function drawCrsResiduals() {
     if (!crsResidualSource || !mercMap) return;
@@ -1493,6 +1508,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
     clearOperationNotice('crs-adoption');
     crsAdoptionDiagnostic.value = null;
     crsAdoptedNotice.value = null;
+    crsAdoptedNoticeGeneration = null;
     commitPendingBeforeNavigate();
     const targetLayerId = layerIds.value[currentEditingLayer.value];
     const viewpointModeBefore = viewpointModeSelected.value;
@@ -1508,7 +1524,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
             cause: outcome.error,
         };
         await nextTick();
-        crsPanelRef.value?.focusAdoptionFeedback(crsDiagnosticItems.value);
+        crsPanelRef.value?.focusAdoptionFeedback();
         return outcome;
     }
     if (outcome.status === 'adopted') {
@@ -1518,6 +1534,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
             ...(viewpointModeSelected.value !== viewpointModeBefore
                 ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
+        crsAdoptedNoticeGeneration = editGeneration.value;
         if (selection.setup === 'A') {
             planAAdoptedLayerId.value = targetLayerId;
             planAFingerprint.value = layerEditFingerprint(targetLayerId);
@@ -1537,7 +1554,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
             };
         }
         await nextTick();
-        crsPanelRef.value?.focusAdoptionFeedback(crsDiagnosticItems.value);
+        crsPanelRef.value?.focusAdoptionFeedback();
     }
     return outcome;
 }
@@ -6625,11 +6642,15 @@ const goBack = async () => {
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
                             :viewpoint-mode="viewpointModeSelected"
+                            :adoption-feedback-items="crsPanelAdoptionFeedbackItems"
+                            :adoption-fallback="Boolean(crsAdoptedNotice?.fallback)"
+                            :adoption-notice-present="Boolean(crsAdoptedNotice)"
                             :compute-other-layer-modes="crsOtherLayerModes"
                             :other-layers-mark="crsOtherLayersMark"
                             :supplement-pairs="supplementPairsEnabled"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
+                            @estimate-start="clearCrsAdoptionFeedback"
                             @adopt="adoptCrsEstimation"
                             @residuals="onCrsResiduals"
                             @preview="onCrsPreview"
@@ -6727,7 +6748,7 @@ const goBack = async () => {
                 <!-- Footer Status Bar -->
                 <div class="bg-light p-2 border-top">
                     <div class="container-fluid">
-                         <div class="row g-2 align-items-center small">
+                         <div class="row g-2 align-items-center small gcp-status-grid">
                             <!-- Column 1: Map Outline -->
                              <div class="col-md-3">
                                  <div class="d-flex flex-column">
@@ -6787,13 +6808,13 @@ const goBack = async () => {
 
                              <!-- Column 4: Error Status (footer 素表示から DF section バナーへ。
                                   「エラーなし」(strict) は非表示) -->
-                             <div class="col-md-2">
+                             <div class="col-md-1">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
                              </div>
 
                              <!-- Column 5: View Error Button -->
-                             <div class="col-md-1 text-end">
-                                 <button class="btn btn-sm btn-outline-danger" v-show="errorStatus === 'strict_error'" @click="viewError">
+                             <div class="col-md-2 text-end">
+                                 <button class="btn btn-sm btn-outline-danger text-nowrap" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
                              </div>
@@ -7157,6 +7178,19 @@ const goBack = async () => {
 .map-container {
     width: 100%;
     height: 100%;
+}
+@media (min-width: 768px) {
+    .gcp-status-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 0.3fr) minmax(200px, 1fr);
+        gap: 0.5rem;
+        margin: 0;
+    }
+    .gcp-status-grid > * {
+        width: auto;
+        max-width: none;
+        padding: 0;
+    }
 }
 .z-index-10 {
     z-index: 10;

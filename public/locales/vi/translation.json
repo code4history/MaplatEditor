@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "Chế độ chuyển đổi khung nhìn",
     "viewpoint_mode_grid": "Lưới",
     "viewpoint_mode_constant": "Cố định cho toàn bản đồ",
-    "viewpoint_mode_help": "chế độ chuyển đổi khung nhìn: Cách xác định hướng và tỷ lệ khi chuyển bản đồ. “Lưới” dùng giá trị riêng cho từng vị trí. “Cố định cho toàn bản đồ” dùng một giá trị cho toàn bản đồ nên hướng và tỷ lệ không đổi khi di chuyển. Khi áp dụng một CRS, lựa chọn này được thay bằng giá trị đề xuất.",
+    "viewpoint_mode_help": "Cách xác định hướng và tỷ lệ khi chuyển bản đồ. “Lưới” dùng giá trị riêng cho từng vị trí. “Cố định cho toàn bản đồ” dùng một giá trị cho toàn bản đồ nên hướng và tỷ lệ không đổi khi di chuyển. Khi áp dụng một CRS, lựa chọn này được thay bằng giá trị đề xuất.",
     "tin_supplement_toggle": "Dùng điểm bổ sung",
     "picker": {
       "title": "Chọn ảnh bản đồ",
@@ -687,12 +687,13 @@
       "thumbnail_unavailable": "Không thể tạo ảnh thu nhỏ nhưng đã thêm ảnh bản đồ."
     },
     "crs_result_stale": "GCP hoặc dữ liệu khác đã thay đổi nên kết quả ước tính này đã cũ.",
-    "crs_adoption_stale_help": "Hãy ước tính lại trước khi áp dụng kết quả này.",
+    "crs_adoption_stale_help": "Hãy ước tính lại CRS trước khi áp dụng kết quả này.",
     "crs_candidate_select_failed": "Không thể chọn ứng viên này. Vui lòng thử lại.",
-    "crs_onshore_reestimate_note": "Thay đổi có hiệu lực khi ước tính lại CRS.",
+    "crs_onshore_reestimate_note": "Thay đổi sẽ có hiệu lực sau khi ước tính lại CRS.",
     "crs_candidates_show_all": "Hiển thị tất cả",
     "crs_candidates_show_top": "Hiển thị 5 mục đầu",
-    "crs_adopted_fallback_notice": "Đã áp dụng {{crs}} (dạng biến đổi đã chuyển sang {{setup}})."
+    "crs_adopted_fallback_notice": "Đã áp dụng {{crs}} (dạng biến đổi đã chuyển sang {{setup}}).",
+    "crs_result_stale_after_adoption": "Ước tính này đã cũ vì kết quả đã được áp dụng."
   },
   "mapupload": {
     "map_image": "Ảnh bản đồ",

@@ -162,7 +162,9 @@ test('推奨 4 種（clear / borderline / birdeye / unavailable）', () => {
   assert.deepEqual(clearB.cards.filter((c) => c.recommended).map((c) => c.key), ['B']);
   const borderline = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain');
   assert.equal(borderline.reason, 'borderline');
-  assert.deepEqual(borderline.cards.filter((c) => c.recommended).map((c) => c.key), ['B']);
+  assert.deepEqual(borderline.cards.filter((c) => c.recommended).map((c) => c.key), ['B', 'C']);
+  assert.deepEqual(setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain', 'C').cards
+    .filter((c) => c.recommended).map((c) => c.key), ['C']);
   assert.equal(borderline.borderlineSetupKey, 'B');
   const birdeye = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'birdeye');
   assert.equal(birdeye.reason, 'birdeye');
@@ -518,7 +520,7 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
     'isEstimationStale',
     'data-testid="crs-adopt-recommended"',
     "t('mapedit.crs_adopt_recommended_button')",
-    "t('mapedit.crs_adopt_recommended_borderline_note'",
+    "t('mapedit.crs_setup_borderline_note'",
     'data-testid="crs-adopt-button"',
     "t('mapedit.crs_adopt_button')",
     'crsApi.cancel()',

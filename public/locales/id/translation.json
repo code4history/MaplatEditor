@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "Mode konversi tampilan",
     "viewpoint_mode_grid": "Kisi",
     "viewpoint_mode_constant": "Tetap untuk seluruh peta",
-    "viewpoint_mode_help": "mode konversi tampilan: Cara menentukan arah dan skala saat berpindah peta. “Kisi” memakai nilai untuk tiap lokasi. “Tetap untuk seluruh peta” memakai satu nilai untuk seluruh peta, sehingga arah dan skala tidak berubah saat digeser. Mengadopsi CRS akan mengganti pilihan ini dengan nilai yang direkomendasikan.",
+    "viewpoint_mode_help": "Cara menentukan arah dan skala saat berpindah peta. “Kisi” memakai nilai untuk tiap lokasi. “Tetap untuk seluruh peta” memakai satu nilai untuk seluruh peta, sehingga arah dan skala tidak berubah saat digeser. Mengadopsi CRS akan mengganti pilihan ini dengan nilai yang direkomendasikan.",
     "tin_supplement_toggle": "Gunakan titik pelengkap",
     "picker": {
       "title": "Pilih gambar peta",
@@ -687,12 +687,13 @@
       "thumbnail_unavailable": "Gambar mini tidak dapat dibuat, tetapi gambar peta berhasil ditambahkan."
     },
     "crs_result_stale": "GCP atau data lain berubah, sehingga hasil estimasi ini sudah kedaluwarsa.",
-    "crs_adoption_stale_help": "Lakukan estimasi ulang sebelum menerapkan hasil ini.",
+    "crs_adoption_stale_help": "Hasil CRS ini belum dapat diadopsi sebelum estimasi ulang.",
     "crs_candidate_select_failed": "Kandidat ini tidak dapat dipilih. Silakan coba lagi.",
-    "crs_onshore_reestimate_note": "Perubahan akan diterapkan saat estimasi CRS ulang.",
+    "crs_onshore_reestimate_note": "Perubahan berlaku setelah estimasi ulang CRS.",
     "crs_candidates_show_all": "Tampilkan semua",
     "crs_candidates_show_top": "Tampilkan 5 teratas",
-    "crs_adopted_fallback_notice": "{{crs}} diterapkan (bentuk transformasi dialihkan ke {{setup}})."
+    "crs_adopted_fallback_notice": "Mengadopsi {{crs}} (bentuk transformasi dialihkan ke {{setup}}).",
+    "crs_result_stale_after_adoption": "Estimasi ini sudah usang karena hasilnya telah diadopsi."
   },
   "mapupload": {
     "map_image": "Gambar peta",
