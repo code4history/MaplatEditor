@@ -4849,12 +4849,6 @@
     }
   },
   "crs": {
-    "mapedit.crs_adopt_recommended_target": {
-      "by": [
-        "en",
-        "ja"
-      ]
-    },
     "mapedit.crs_adoption_stale_help": {
       "by": [
         "en",
@@ -5152,6 +5146,12 @@
       ]
     },
     "mapedit.crs_adopt_recommended_target": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_adopt_selected_target": {
       "by": [
         "en",
         "ja"

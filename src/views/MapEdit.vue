@@ -6666,7 +6666,7 @@ const goBack = async () => {
                     data-testid="map-crs-diagnostics" />
 
                 <!-- Maps Container -->
-                <div class="row g-2 flex-grow-1 border-bottom px-2" style="min-height: 0; overflow: hidden">
+                <div class="row gx-2 gy-0 flex-grow-1 border-bottom px-2" style="min-height: 0; overflow: hidden">
                     <!-- Left: Illustrated Map (Source) / CRS 推定パネル -->
                     <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <CrsEstimationPanel
@@ -6685,6 +6685,7 @@ const goBack = async () => {
                             :current-setup="crsCurrentSetup"
                             :viewpoint-mode="viewpointModeSelected"
                             :adoption-feedback-items="crsPanelAdoptionFeedbackItems"
+                            :adoption-succeeded="crsAdoptedNoticeVisible && crsAdoptedNotice?.generation === editGeneration"
                             :adoption-fallback="crsAdoptedNoticeVisible && Boolean(crsAdoptedNotice?.fallback)"
                             :adoption-fallback-crs="crsAdoptedNoticeVisible ? crsAdoptedNotice?.crs ?? null : null"
                             :adoption-notice-present="crsAdoptedNoticeVisible && crsAdoptedNotice?.generation === editGeneration"
