@@ -1055,6 +1055,50 @@ scenario('a re-ask answer for a target that left the view is not taken', async (
   scope.stop();
 });
 
+scenario('a re-ask answer recorded just before the target leaves the view does not run the action', async () => {
+  for (const kind of ['setVisible', 'requery']) {
+    for (let d = 0; d <= 12; d += 1) {
+      noticeApi.clearOperationNotice();
+      const { table, p, ui, scope } = await setup();
+      let removed = false;
+      let ranAfterRemove = false;
+      const runProbe = async () => {
+        if (removed) ranAfterRemove = true;
+        return { ok: true };
+      };
+      p.state.run = runProbe;
+      const pending = deferred();
+      dialog.answer = pending.promise;
+      const running = ui.run(NAME, 'a');
+      await flush();
+      p.off();
+      const reAsk = deferred();
+      let calls = 0;
+      const next = plugin(table, { canRun: () => ((calls += 1) === 1 ? { a: true } : reAsk.promise) });
+      next.state.run = runProbe;
+      await flush();
+      pending.resolve(0);
+      await flush();
+      // queueMicrotask で d 個のマイクロタスクの後に setVisible/requery を呼ぶ
+      // （await Promise.resolve() では run の続きより前に走らない）
+      const remove = () => {
+        removed = true;
+        if (kind === 'setVisible') ui.setVisible([]);
+        else ui.requery([]);
+      };
+      const afterMicrotasks = (n, fn) => {
+        if (n === 0) { fn(); return; }
+        queueMicrotask(() => afterMicrotasks(n - 1, fn));
+      };
+      afterMicrotasks(d, remove);
+      reAsk.resolve({ a: true });
+      await running;
+      assert.equal(ranAfterRemove, false, kind + ' d=' + d + ': the plugin run must not be called after the target left the view');
+      scope.stop();
+    }
+  }
+});
+
 scenario('an answer replaced by a newer question never runs the action, whatever it says', async () => {
   const table = makeTable();
   const first = plugin(table, { canRun: () => ({ a: true }) });
@@ -2994,6 +3038,120 @@ scenario('a screen callback that throws rejects run, and the lock is released', 
   assert.equal(p.log.run.length, 0);
 });
 
+
+scenario('a target label shows the name in the confirmation and in the notices, and is left out when not given', async () => {
+  // 名前を渡した時: 確かめの引数に detail、知らせにも detail
+  {
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { p, ui } = await setup({ mount: { targetLabel: () => 'MyAsset' } });
+    dialog.answer = 0;
+    console.log('[T26] calling run...');
+    const runResult = await ui.run(NAME, 'a');
+    console.log('[T26] run returned', runResult);
+    assert.equal(runResult, true);
+    assert.equal(dialog.calls.length, 1);
+    console.log('[T26] dialog detail:', dialog.calls[0].detail);
+    assert.equal(dialog.calls[0].detail, 'MyAsset', 'the confirmation carries the target name as detail');
+    const seen = notices();
+    console.log('[T26] notices:', JSON.stringify(seen));
+    console.log('[T26] expected:', JSON.stringify([['success', DONE], ['success', 'MyAsset']]));
+    assert.deepEqual(seen, [['success', DONE], ['success', 'MyAsset']], 'the done notice carries the name as detail');
+    console.log('[T26] first block done');
+  }
+  // 名前を渡さない時: 確かめの引数にも知らせにも detail の鍵が無い
+  {
+    console.log('[T26] second block start');
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    console.log('[T26] calling setup...');
+    const { p, ui } = await setup();
+    console.log('[T26] setup done');
+    dialog.answer = 0;
+    console.log('[T26] calling run (no targetLabel)...');
+    const r2 = await ui.run(NAME, 'a');
+    console.log('[T26] run returned', r2);
+    assert.equal(r2, true);
+    console.log('[T26] dialog.calls.length:', dialog.calls.length);
+    assert.equal(dialog.calls.length, 1);
+    console.log('[T26] detail in dialog.calls[0]:', 'detail' in dialog.calls[0]);
+    assert.equal('detail' in dialog.calls[0], false, 'the confirmation has no detail key');
+    console.log('[T26] notices:', JSON.stringify(notices()));
+    assert.deepEqual(notices(), [['success', DONE]], 'the done notice has no detail line');
+    console.log('[T26] second block done');
+  }
+  // 失敗の知らせにも detail
+  {
+    console.log('[T26] third block start');
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { p, ui } = await setup({ mount: { targetLabel: () => 'MyAsset' } });
+    p.state.run = async () => ({ err: { ja: 'だめでした', en: 'It failed' } });
+    dialog.answer = 0;
+    assert.equal(await ui.run(NAME, 'a'), false);
+    assert.deepEqual(notices(), [['danger', 'だめでした'], ['danger', 'MyAsset']]);
+  }
+  // 結果を確かめられませんでした の知らせにも detail
+  {
+    console.log('[T26] fourth block start');
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { table, p, ui, scope } = await setup({ mount: { targetLabel: () => 'MyAsset' }, limits: { unresponsiveMs: 30 } });
+    p.state.run = () => new Promise(() => {});
+    dialog.answer = 0;
+    const running = ui.run(NAME, 'a');
+    await flush();
+    await sleep(50);
+    await ui.closeUnresponsive();
+    assert.equal(await running, false);
+    const seen = notices();
+    assert.deepEqual(seen, [['warning', UNKNOWN], ['warning', 'MyAsset']]);
+    scope.stop();
+  }
+});
+
+scenario('a kept detail is appended after the name in the notice, and is left out when not given', async () => {
+  // keptDetail を渡して残した時: 「名前」「2 行目」の順
+  {
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { p, ui, env } = await setup({
+      mount: {
+        targetLabel: () => 'MyAsset',
+        keptDetail: () => 'kept line',
+        refresh: async () => 'kept',
+      },
+    });
+    dialog.answer = 0;
+    assert.equal(await ui.run(NAME, 'a'), true);
+    assert.deepEqual(notices(), [['warning', 'plugin_action.done_not_reloaded{"label":"実行"}'], ['warning', 'MyAsset'], ['warning', 'kept line']]);
+  }
+  // keptDetail を渡さない時: 名前だけ
+  {
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { p, ui } = await setup({
+      mount: {
+        targetLabel: () => 'MyAsset',
+        refresh: async () => 'kept',
+      },
+    });
+    dialog.answer = 0;
+    assert.equal(await ui.run(NAME, 'a'), true);
+    assert.deepEqual(notices(), [['warning', 'plugin_action.done_not_reloaded{"label":"実行"}'], ['warning', 'MyAsset']]);
+  }
+  // 名前も keptDetail も無い時: detail の鍵が無い
+  {
+    noticeApi.clearOperationNotice();
+    dialog.calls = [];
+    const { p, ui } = await setup({
+      mount: { refresh: async () => 'kept' },
+    });
+    dialog.answer = 0;
+    assert.equal(await ui.run(NAME, 'a'), true);
+    assert.deepEqual(notices(), [['warning', 'plugin_action.done_not_reloaded{"label":"実行"}']]);
+  }
+});
 await runCases('Part 2 (usePluginActions behaviour)');
 
 // ---------------------------------------------------------------------------
@@ -3035,13 +3193,13 @@ check('the row menu: the reason is a help mark, a translated reason comes first,
   assert.match(read('src/components/resource-list/ResourceMasterRow.vue'), /extraActions: \(\) => \[\]/, 'rows have no extra action by default');
 });
 
-check('all eleven languages have the nine texts of plugin actions', async () => {
+check('all eleven languages have the texts of plugin actions', async () => {
   const locales = fs
     .readdirSync(path.join(root, 'public/locales'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
   assert.equal(locales.length, 11);
-  const keys = ['save_first', 'progress', 'done', 'failed', 'reload_failed', 'done_not_reloaded', 'unavailable', 'unresponsive', 'result_unknown'];
+  const keys = ['save_first', 'progress', 'done', 'failed', 'reload_failed', 'done_not_reloaded', 'kept_pending_placement', 'conflict_after_kept', 'unavailable', 'unresponsive', 'result_unknown'];
   for (const locale of locales) {
     const texts = JSON.parse(read(`public/locales/${locale}/translation.json`)).plugin_action;
     assert.deepEqual(Object.keys(texts ?? {}), keys, `${locale}: plugin_action must have exactly these keys, in this order`);
@@ -3068,7 +3226,7 @@ check('the map editing screen is wired to the header place', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
   const setup = extract(mapEdit, 'const mapActions = usePluginActions({', 'const gcpsEditReady', 'mapActions');
   assert.match(setup, /place: 'mapEdit\.header',\s*targetKind: 'map',/);
-  assert.match(setup, /isClean: \(\) => !\(isDirty\.value \|\| saving\.value\),/, 'unsaved changes and a save in progress are not clean');
+  assert.match(setup, /isClean: \(\) => !\(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| pendingTileUrlCommits\.value > 0\),/, 'unsaved changes and a save in progress are not clean');
   assert.match(setup, /isSameTarget: \(uid\) => mapUid\.value === uid,/);
   // 読み直しの中の順: 「入れてよいか」を読み直しへ渡す。編集中の状態を残した時は rebase せず "kept"、
   // 読み直せた時は rebase して "reloaded"
@@ -3079,7 +3237,7 @@ check('the map editing screen is wired to the header place', async () => {
   );
   assert.match(
     setup,
-    /const canInsert = \(\) => \{\s*if \(isUnmounted \|\| mapUid\.value !== uid\) return false;\s*(?:\/\/[^\n]*\n\s*)?commitHistorySnapshot\(\);\s*(?:\/\/[^\n]*\n\s*)?if \(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(newGcp\.value !== undefined \|\| newlyAddEdge\.value !== undefined\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(pendingTileUrlCommits > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?return !hasPendingFieldEntry\(document\.activeElement, committedFieldText\);\s*\};/,
+    /const canInsert = \(\) => \{\s*if \(isUnmounted \|\| mapUid\.value !== uid\) return false;\s*(?:\/\/[^\n]*\n\s*)?commitHistorySnapshot\(\);\s*(?:\/\/[^\n]*\n\s*)?if \(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(newGcp\.value !== undefined \|\| newlyAddEdge\.value !== undefined\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(activeMapGestures\.size > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(pendingTileUrlCommits\.value > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?return !hasPendingFieldEntry\(document\.activeElement, committedFieldText\);\s*\};/,
     'the question for the re-read commits pending edits first, then refuses while the view is being edited, a point or line is half-placed, a tile URL is still landing, or a field is still being typed in',
   );
   assert.match(
@@ -3089,7 +3247,7 @@ check('the map editing screen is wired to the header place', async () => {
   );
   assert.match(
     setup,
-    /if \(result === 'kept'\) \{\s*(?:\/\/[^\n]*\n\s*)?setTimeout\(\(\) => \{\s*(?:\/\/[^\n]*\n\s*)?if \(!isUnmounted\) revealInScroller\(document\.activeElement\);\s*\}, 0\);\s*(?:\/\/[^\n]*\n\s*)?return 'kept';/,
+    /if \(result === 'kept'\) \{\s*keptSinceAction = true;\s*(?:\/\/[^\n]*\n\s*)*setTimeout\(\(\) => \{\s*const focused = document\.activeElement;\s*if \(!isUnmounted && isEditableElement\(focused\)\) revealInScroller\(focused\);\s*\}, 0\);\s*return 'kept';/,
     'a kept view scrolls the focused field back into view after the notice is painted, and is told apart from a reloaded one',
   );
   // scrollIntoView は overflow: hidden の祖先まで送ってしまう。道具と画面のどちらにも置かない
@@ -3154,6 +3312,84 @@ check('the map editing screen is wired to the header place', async () => {
   assert.doesNotMatch(mapEdit, /refreshMoveTarget/);
 });
 
+
+check('a map gesture in progress keeps the view from reloading, and the gesture is tracked at the edges', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  const setup = extract(mapEdit, 'const mapActions = usePluginActions({', 'const gcpsEditReady', 'mapActions');
+  // canInsert が activeMapGestures.size > 0 で残す
+  assert.match(
+    setup,
+    /if \(activeMapGestures\.size > 0\) return false;/,
+    'a map gesture in progress keeps the view from reloading',
+  );
+  // Drag.handleUpEvent の先頭で外す（早い return より前）
+  const dragUp = extract(mapEdit, 'handleUpEvent(evt: MapBrowserEvent<any>) {', 'this.coordinate_ = null', 'Drag.handleUpEvent');
+  assert.match(
+    dragUp,
+    /handleUpEvent\(evt: MapBrowserEvent<any>\) \{\s*activeMapGestures\.delete\(this\);/,
+    'the marker drag removes itself from the gesture set at the very start of handleUpEvent',
+  );
+  // edgeModifyEnd の先頭で外す（documentEditsBlocked の return より前）
+  const edgeEnd = extract(mapEdit, 'const edgeModifyEnd = (evt: any) => {', 'const edgeModifyCondition', 'edgeModifyEnd');
+  assert.match(
+    edgeEnd,
+    /const edgeModifyEnd = \(evt: any\) => \{\s*activeMapGestures\.delete\(evt\.target\);/,
+    'the edge modify removes itself from the gesture set at the very start',
+  );
+  // boundsModifyEnd の先頭で外す
+  const boundsEnd = extract(mapEdit, 'const boundsModifyEnd = (evt: any) => {', 'const onMapClick', 'boundsModifyEnd');
+  assert.match(
+    boundsEnd,
+    /const boundsModifyEnd = \(evt: any\) => \{\s*activeMapGestures\.delete\(evt\.target\);/,
+    'the bounds modify removes itself from the gesture set at the very start',
+  );
+  // 枠に modifystart の受け口が在る
+  assert.match(
+    mapEdit,
+    /illstBoundsModify\.on\('modifystart',\s*\(evt: any\) => \{\s*activeMapGestures\.add\(evt\.target\);\s*\}\);/,
+    'the bounds modify registers a modifystart handler that adds to the gesture set',
+  );
+  // edgeModifyStart の先頭で足す
+  const edgeStart = extract(mapEdit, 'const edgeModifyStart = (evt: any) => {', 'const edgeModifyEnd', 'edgeModifyStart');
+  assert.match(
+    edgeStart,
+    /const edgeModifyStart = \(evt: any\) => \{\s*activeMapGestures\.add\(evt\.target\);/,
+    'the edge modify adds itself to the gesture set at the start',
+  );
+  // Drag.handleDownEvent の掴む相手が決まった分かれで足す
+  assert.match(
+    mapEdit,
+    /this\.feature_ = feature;\s*activeMapGestures\.add\(this\);/,
+    'the marker drag adds itself to the gesture set when a feature is grabbed',
+  );
+});
+
+check('the kept notice carries a second line only for a pending placement, and the conflict text switches after a kept run', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  const setup = extract(mapEdit, 'const mapActions = usePluginActions({', 'const gcpsEditReady', 'mapActions');
+  // keptDetail は、保存していない変更が無く、置きかけの対応点・対応線だけの時に返す
+  assert.match(
+    setup,
+    /keptDetail: \(\) =>\s*!isDirty\.value && !saving\.value && \(newGcp\.value !== undefined \|\| newlyAddEdge\.value !== undefined\)\s*\? t\('plugin_action\.kept_pending_placement', \{ tab: t\('editor_ui\.tabs\.gcps'\) \}\)\s*: undefined,/,
+    'the kept detail is shown only when a pending point or line is the only thing left',
+  );
+  // get conflict() は、印が無い時は t('common.revision_conflict') を返す
+  const saveHandle = extract(mapEdit, 'const saveHandle = useRevisionedAssetSave<MapSaveResult>({', '// 既存の参照箇所', 'saveHandle');
+  assert.match(
+    saveHandle,
+    /get conflict\(\) \{\s*return keptSinceAction\s*\? t\('plugin_action\.conflict_after_kept', \{ reload: t\('common\.reload'\), overwrite: t\('common\.overwrite'\) \}\)\s*: t\('common\.revision_conflict'\);\s*\},/,
+    'the conflict text switches to the kept-run text while the flag is set',
+  );
+  // 印を立てる所 1 つ
+  const setCount = (mapEdit.match(/keptSinceAction = true;/g) ?? []).length;
+  assert.equal(setCount, 1, 'the kept flag is set in exactly one place');
+  // 下ろす所 2 つ
+  const clearCount = (mapEdit.match(/(?<!let )keptSinceAction = false;/g) ?? []).length;
+  assert.equal(clearCount, 2, 'the kept flag is cleared in exactly two places');
+  // useRevisionedAssetSave.ts に plugin_action を読んでいない
+  const saveComposable = read('src/composables/useRevisionedAssetSave.ts');
+  assert.doesNotMatch(saveComposable, /plugin_action/, 'the save composable must not read plugin action texts');
+});
 check('the fields that commit on leaving are marked, and the tile URL field commits on change', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
   const templateStart = mapEdit.indexOf('\n<template>');
@@ -3211,10 +3447,10 @@ check('the fields that commit on leaving are marked, and the tile URL field comm
   const committed = extract(mapEdit, 'const onTileUrlCommitted = async', 'const loadMapTiles', 'onTileUrlCommitted');
   assert.match(
     committed,
-    /if \(iiifDeliveryMap\.value\) return;\s*pendingTileUrlCommits \+= 1;/,
+    /if \(iiifDeliveryMap\.value\) return;\s*pendingTileUrlCommits\.value \+= 1;/,
     'the count is taken right after the IIIF early return',
   );
-  assert.match(committed, /try \{[\s\S]*?\} finally \{\s*pendingTileUrlCommits -= 1;\s*\}/, 'the count is always given back');
+  assert.match(committed, /try \{[\s\S]*?\} finally \{\s*pendingTileUrlCommits\.value -= 1;\s*\}/, 'the count is always given back');
   assert.match(committed, /refreshRuntimeTileUrl\(next, \{ applyUrl: true, exchange: true \}\)/);
 });
 
@@ -3227,7 +3463,7 @@ check('the asset list is wired to the row place', async () => {
   assert.match(setup, /isSameTarget: \(\) => true,/);
   assert.match(
     setup,
-    /refresh: async \(\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return 'reloaded';\s*await masterList\.value\?\.reload\(\);\s*await refreshDraftsNow\(\);\s*return 'reloaded';\s*\},/,
+    /refresh: async \(uid\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return 'reloaded';\s*\/\/[^\n]*\n\s*const scroller = masterList\.value\?\.scrollElement \?\? null;\s*const top = scroller\?\.scrollTop \?\? 0;\s*await masterList\.value\?\.reload\(\);\s*await refreshDraftsNow\(\);\s*await nextTick\(\);\s*if \(isUnmounted \|\| !scroller\) return 'reloaded';\s*scroller\.scrollTop = top;\s*\/\/[^\n]*\n\s*const row = \[\.\.\.scroller\.querySelectorAll<HTMLElement>\('\[data-resource-uid\]'\)\]\.find\(\(el\) => el\.dataset\.resourceUid === uid\);\s*if \(row\) revealInScroller\(row\);\s*return 'reloaded';\s*\},/,
     'reload the list and the draft marks, only while mounted, and say that it reloaded',
   );
   // 一覧を取り直したら、表示中の行をまとめて聞き直す
