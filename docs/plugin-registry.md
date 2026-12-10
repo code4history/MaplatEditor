@@ -75,9 +75,11 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
    the person presses it again.
 3. **Run.** Call `run` with the invocation id, the targets and the locale. With `requireClean`
    not `false` (the default), the action is shown but disabled for a target with unsaved
-   changes, with a reason asking to save first; `requireClean: false` is only for actions that
-   do not re-read afterwards. Only `{ ok: true }` is a success; any other result is shown as a
-   failure.
+   changes, with a reason asking to save first. This includes a tile URL that has been committed
+   and is still waiting to land. `requireClean: false` is only for actions that do not re-read
+   afterwards. Only `{ ok: true }` is a success; any other result is shown as a failure.
+   Just before calling `run`, the host reads the current answers again; when the target has left
+   the view and its answer is gone, the action does not run.
 4. **Progress.** While the run is going, the plugin calls
    `window.maplatEditor.plugins.host.reportProgress(invocationId, { message, percent })` and the
    host shows the `message`; `percent` is optional. A call with an invocation id that is unknown
@@ -91,11 +93,16 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
    - If that map has work in progress, the screen does not load the saved version and keeps the
      editing state. Work in progress means unsaved changes (including ones made by Undo during
      the wait), text typed into fields that do not commit until the field is left, a control
-     point placed on one side only or a line being drawn, and a save or a history restore still
-     going.
-   - Then it says that the action is complete but the view was not reloaded. When the person
-     saves later, if the saved version has changed, they are asked which one to keep (choosing
-     overwrite there discards what the action wrote to the saved version).
+     point placed on one side only or a line being drawn, a marker being dragged or a line or
+     frame being reshaped, and a save or a history restore still going.
+   - Then it says that the action is complete but the view was not reloaded. When only a
+     half-placed control point or line is left, the notice carries a second line naming the tab
+     and saying that it can be saved once confirmed. When the person saves later, if the saved
+     version has changed, they are asked which one to keep; the text says what each choice loses
+     (choosing overwrite there discards what the action wrote to the saved version).
+   - In the asset list, a row action shows the row title in the confirmation and in the notice
+     (the confirm `message` itself does not need to name the target). After a re-read, the list
+     keeps its scroll position and brings the pressed row back into view.
    - After pressing **Close** on a run whose answer never arrives, the same check is made, but
      the notice only says that the result could not be verified.
 
