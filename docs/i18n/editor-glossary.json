@@ -3653,7 +3653,9 @@
       "description": "GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない",
       "rootKey": "mapedit.crs_estimate_button",
       "pendingKeys": [
-        "mapedit.crs_estimate_button"
+        "mapedit.crs_estimate_button",
+        "mapedit.crs_adoption_stale_help",
+        "mapedit.crs_onshore_reestimate_note"
       ],
       "requiredLocales": [
         "de",
@@ -7352,6 +7354,104 @@
             "切換為扇形模式",
             "切換為扇形外推",
             "切換為扇形外插"
+          ]
+        }
+      },
+      "additionalBindings": []
+    },
+    {
+      "id": "viewpoint-mode",
+      "description": "地図を切り替えるときの向きと縮尺の求め方。視点の変換モードとしてグリッドまたは地図全体で固定を選ぶ",
+      "rootKey": "mapedit.viewpoint_mode_label",
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "locales": {
+        "de": {
+          "preferred": "Ansichtsumrechnung",
+          "acceptedForms": [
+            "Ansichtsumrechnung",
+            "Ansichtsumrechnungsmodus"
+          ]
+        },
+        "en": {
+          "preferred": "viewpoint conversion mode",
+          "acceptedForms": [
+            "viewpoint conversion mode",
+            "viewpoint conversion"
+          ]
+        },
+        "es": {
+          "preferred": "modo de conversión de la vista",
+          "acceptedForms": [
+            "modo de conversión de la vista",
+            "conversión de la vista"
+          ]
+        },
+        "fr": {
+          "preferred": "mode de conversion de la vue",
+          "acceptedForms": [
+            "mode de conversion de la vue",
+            "conversion de la vue"
+          ]
+        },
+        "id": {
+          "preferred": "mode konversi tampilan",
+          "acceptedForms": [
+            "mode konversi tampilan",
+            "konversi tampilan"
+          ]
+        },
+        "ja": {
+          "preferred": "視点の変換モード",
+          "acceptedForms": [
+            "視点の変換モード",
+            "視点の変換"
+          ]
+        },
+        "ko": {
+          "preferred": "시점 변환 모드",
+          "acceptedForms": [
+            "시점 변환 모드",
+            "시점 변환"
+          ]
+        },
+        "th": {
+          "preferred": "โหมดการแปลงมุมมอง",
+          "acceptedForms": [
+            "โหมดการแปลงมุมมอง",
+            "การแปลงมุมมอง"
+          ]
+        },
+        "vi": {
+          "preferred": "chế độ chuyển đổi khung nhìn",
+          "acceptedForms": [
+            "chế độ chuyển đổi khung nhìn",
+            "chuyển đổi khung nhìn"
+          ]
+        },
+        "zh": {
+          "preferred": "视点转换模式",
+          "acceptedForms": [
+            "视点转换模式",
+            "视点转换"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "視點轉換模式",
+          "acceptedForms": [
+            "視點轉換模式",
+            "視點轉換"
           ]
         }
       },
