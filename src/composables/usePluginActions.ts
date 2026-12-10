@@ -17,6 +17,7 @@ interface NativeDialogWindow {
       defaultId: number;
       cancelId: number;
       message: string;
+      detail?: string;
     }): Promise<{ response: number } | undefined>;
   };
 }
@@ -31,6 +32,13 @@ export interface PluginActionsOptions {
   isSameTarget(uid: string): boolean;
   /** 置き場の既定の読み直し。読み直せなかったら拒否で終わる。"kept" は、編集中の状態を残すために読み直さなかった */
   refresh(uid: string): Promise<"reloaded" | "kept">;
+  /**
+   * 対象の、利用者に見せる名前（一覧の行の題など）。返した時は、確かめの 2 行目と、その実行が出す
+   * 知らせの 2 行目に出す。対象が画面に 1 つだけで名前が見えている所（開いている地図）は、渡さない
+   */
+  targetLabel?: (uid: string) => string | undefined;
+  /** 読み直さずに残した時の知らせの 2 行目（何が残っているか・次に何をするか）。要らない時は返さない */
+  keptDetail?: (uid: string) => string | undefined;
   /** 省けば getEditorPluginHostPort()。試験が自分で作った表を渡す */
   port?: EditorPluginHostPort;
   /** 省けば PLUGIN_LIMITS。値のある欄だけを渡す */
@@ -99,6 +107,8 @@ interface AskAnswer {
  */
 interface RunToken {
   aborted: boolean;
+  /** 対象の名前（確かめと知らせの 2 行目に出す）。無い時は undefined */
+  readonly detail: string | undefined;
   /** 進み具合の受け口が開いているか */
   open: boolean;
   close: (() => void) | null;
@@ -447,12 +457,19 @@ export function usePluginActions(options: PluginActionsOptions): {
 
   // --- 実行 -----------------------------------------------------------------
 
-  function createToken(item: ActionItem, uid: string, title: string): RunToken {
+  function createToken(item: ActionItem, uid: string, title: string, detail: string | undefined): RunToken {
     let settleAborted: () => void = () => {};
     const whenAborted = new Promise<null>((resolve) => {
       settleAborted = () => resolve(null);
     });
-    return { aborted: false, open: false, close: null, timer: null, uid, title, item, whenAborted, settleAborted };
+    return { aborted: false, detail, open: false, close: null, timer: null, uid, title, item, whenAborted, settleAborted };
+  }
+
+  /** 知らせを出す。名前や 2 行目が在る時だけ detail に足す（どちらも無ければ detail の鍵を足さない） */
+  function tell(token: RunToken, type: "info" | "success" | "warning" | "error", message: string, extra?: string): void {
+    const parts = [token.detail, extra].filter((s): s is string => s !== undefined && s !== "");
+    const detail = parts.length > 0 ? parts.join("\n") : undefined;
+    notifyOperation(detail !== undefined ? { type, message, detail } : { type, message });
   }
 
   function disarmTimer(token: RunToken): void {
@@ -510,7 +527,7 @@ export function usePluginActions(options: PluginActionsOptions): {
     disarmTimer(token);
     closeHandle(token);
     writeRunState(token, null);
-    notifyOperation({ type: "warning", message: t("plugin_action.result_unknown", { label: token.title }) });
+    tell(token, "warning", t("plugin_action.result_unknown", { label: token.title }));
     if (mode === "closed" && !disposed && token.item.declaration.refreshAfter !== "none") {
       try {
         await options.refresh(token.uid);
@@ -548,7 +565,8 @@ export function usePluginActions(options: PluginActionsOptions): {
     // 解決）を呼ばない（その中からもう一度押されても、2 つ目が始まらないように）。立てるのは最初の await より
     // 前なので、確かめの答えを待つ間にもう一度押されても、2 つ目は確かめも出さない
     if (lockOwner.value !== null) return false;
-    const token = createToken(pressed, uid, title);
+    const targetName = options.targetLabel?.(uid) || undefined;
+    const token = createToken(pressed, uid, title, targetName);
     raiseLock(token);
     try {
       if (declaration.confirm) {
@@ -560,12 +578,13 @@ export function usePluginActions(options: PluginActionsOptions): {
             defaultId: 1,
             cancelId: 1,
             message: textOf(declaration.confirm.message, title),
+            ...(targetName !== undefined ? { detail: targetName } : {}),
           });
           confirmed = answer?.response === 0;
         } catch (error) {
           // 確かめを出せなかったときは、壊さない側（やめる）を選び、出せなかったことを知らせる
           console.error("[pluginActions] confirmation failed:", error);
-          notifyOperation({ type: "error", message: t("plugin_action.failed") });
+          tell(token, "error", t("plugin_action.failed"));
           return false;
         }
         if (!confirmed) return false;
@@ -574,7 +593,7 @@ export function usePluginActions(options: PluginActionsOptions): {
       // 確かめの後に見直す。順は、画面 → 対象 → 登録 → canRun → 保存していない変更
       if (disposed) return false;
       const unavailable = (): false => {
-        notifyOperation({ type: "error", message: t("plugin_action.unavailable") });
+        tell(token, "error", t("plugin_action.unavailable"));
         return false;
       };
       if (!options.isSameTarget(uid)) return unavailable();
@@ -602,11 +621,11 @@ export function usePluginActions(options: PluginActionsOptions): {
       }
       if (availability === "hide") return unavailable();
       if (availability !== "run") {
-        notifyOperation({ type: "error", message: textOf(availability.disabled, t("plugin_action.unavailable")) });
+        tell(token, "error", textOf(availability.disabled, t("plugin_action.unavailable")));
         return false;
       }
       if (declaration.requireClean !== false && !options.isClean(uid)) {
-        notifyOperation({ type: "error", message: t("plugin_action.save_first") });
+        tell(token, "error", t("plugin_action.save_first"));
         return false;
       }
 
@@ -615,8 +634,13 @@ export function usePluginActions(options: PluginActionsOptions): {
       if (disposed) return false;
       // 取り出しの間にその項目が外されたら、呼ばない
       if (!isActiveKey(used.key)) return unavailable();
+      // 実行の直前に、帳面をもう一度読む。聞き直しの答えを採ってからここまでの間に、対象が表示から
+      // 外れて答えが捨てられる・答えが置き換わることがある。出ている答え（その項目自身の「実行できる」）
+      // でなければ、呼ばない
+      const shownNow = book.value.answers.get(answerKey(used, uid));
+      if (!shownNow?.own || shownNow.availability !== "run") return unavailable();
       if (!taken) {
-        notifyOperation({ type: "error", message: t("plugin_action.failed") });
+        tell(token, "error", t("plugin_action.failed"));
         return false;
       }
       clearOperationNotice();
@@ -644,7 +668,7 @@ export function usePluginActions(options: PluginActionsOptions): {
         // 失敗は、画面を離れていても知らせる。読み直さない
         const fallback = t("plugin_action.failed");
         const failure = isRecord(value) && Object.hasOwn(value, "err") ? textOf(value.err, fallback) : fallback;
-        notifyOperation({ type: "error", message: failure });
+        tell(token, "error", failure);
         return false;
       }
       // 実行の間に画面を離れていたら、読み直しも成功の知らせもしない（成功を別の画面へ持ち越さない）
@@ -655,14 +679,14 @@ export function usePluginActions(options: PluginActionsOptions): {
           kept = (await options.refresh(uid)) === "kept";
         } catch (error) {
           console.error("[pluginActions] refresh after the action failed:", error);
-          if (!disposed) notifyOperation({ type: "error", message: t("plugin_action.reload_failed", { label: title }) });
+          if (!disposed) tell(token, "error", t("plugin_action.reload_failed", { label: title }));
           return true;
         }
         if (disposed) return true;
       }
       // 編集中の状態を残したままでも実行は済んでいる。読み直していないことを知らせる
-      if (kept) notifyOperation({ type: "warning", message: t("plugin_action.done_not_reloaded", { label: title }) });
-      else notifyOperation({ type: "success", message: t("plugin_action.done", { label: title }) });
+      if (kept) tell(token, "warning", t("plugin_action.done_not_reloaded", { label: title }), options.keptDetail?.(uid));
+      else tell(token, "success", t("plugin_action.done", { label: title }));
       return true;
     } finally {
       // 打ち切られた実行では、ロックを下ろすのも、後の聞き直しも、打ち切った側が 1 回だけ行う

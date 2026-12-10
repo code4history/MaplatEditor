@@ -87,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeleteConfirmDialog from "../components/resource-list/DeleteConfirmDialog.vue";
 import ProgressModal from "../components/ProgressModal.vue";
@@ -107,6 +107,7 @@ import type { ImageAssetReference, ImageAssetRow } from "../electron";
 import type { ResourceListAction } from "../components/resource-list/resourceListTypes";
 import { resolveEditorLanguage } from "../utils/editorLanguages";
 import { localizeTitle } from "../utils/langResource";
+import { revealInScroller } from "../utils/revealInScroller";
 
 const { t } = useTranslation();
 const route = useRoute();
@@ -211,12 +212,26 @@ const assetActions = usePluginActions({
   // 保存していない変更（下書き）がある行は、実行で失わせない（確かめの間に下書きができたときも止まる）
   isClean: (uid) => !effectiveDraftUids.value.has(uid),
   isSameTarget: () => true,
-  refresh: async () => {
+  refresh: async (uid) => {
     // 実行の間に画面を離れたら、離れた先で読み直さない
     if (isUnmounted) return 'reloaded';
+    // 一覧は読み直しで先頭へ戻る。送り量を覚えておき、読み直した後に戻す
+    const scroller = masterList.value?.scrollElement ?? null;
+    const top = scroller?.scrollTop ?? 0;
     await masterList.value?.reload();
     await refreshDraftsNow();
+    await nextTick();
+    if (isUnmounted || !scroller) return 'reloaded';
+    scroller.scrollTop = top;
+    // 押した行が見える範囲に無ければ（並びが変わった・行が増減した）、見える所へ送る
+    const row = [...scroller.querySelectorAll<HTMLElement>('[data-resource-uid]')].find((el) => el.dataset.resourceUid === uid);
+    if (row) revealInScroller(row);
     return 'reloaded';
+  },
+  // 行の題を、確かめと知らせの 2 行目に出す（「削除」の確かめと同じ作り方）
+  targetLabel: (uid) => {
+    const row = items.value.find((item) => item.uid === uid);
+    return row ? localizeTitle(row.title, activeLang.value) || row.slug : undefined;
   },
 });
 // 行ごとの、メニューに足す操作。1 件を実行している間（確かめの答えを待つ間も）は、どの行にも出さない

@@ -176,6 +176,10 @@ let pendingSave: {
     sendUid: string | undefined;
     copyFromUid: string | undefined;
 } | null = null;
+// プラグインの操作の後、読み直さずに編集中の内容を残した印。保存か読み直しが済んだら下ろす。
+// 立っている間は、保存の時の「保存済みの内容が変わっています」の確かめを、この道に合う文で出す
+let keptSinceAction = false;
+
 const saveHandle = useRevisionedAssetSave<MapSaveResult>({
     // 保存を始めるときに前の通知を消す（前の成功と今回の失敗が並ばないように。ui-grammar §5.3）
     onStart: clearOperationNotice,
@@ -233,6 +237,7 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         if (result.url) mapData.value.url_ = result.url;
         originalMapData.value = cloneDeep(mapData.value);
         markHistorySaved();
+        keptSinceAction = false;
         await draftLifecycle.markSaved();
         // 複製・新規作成で result.uid が事前採番 draftUid と異なるとき、
         // identity を保存済み行の (uid, revision) へ再構成しないと、その後の編集が
@@ -275,7 +280,11 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
     },
     // ダイアログ表示時点の言語で t() されるよう getter で渡す (旧実装と同じタイミングで翻訳)
     messages: {
-        get conflict() { return t('common.revision_conflict'); },
+        get conflict() {
+            return keptSinceAction
+                ? t('plugin_action.conflict_after_kept', { reload: t('common.reload'), overwrite: t('common.overwrite') })
+                : t('common.revision_conflict');
+        },
         get discard() { return t('mapedit.confirm_no_save'); },
         get reload() { return t('common.reload'); },
         get overwrite() { return t('common.overwrite'); },
@@ -1615,6 +1624,10 @@ const arrayRoundTo = (array: number[], decimal: number) => {
     return array.map((item) => Math.round(item * factor) / factor);
 };
 
+// 地図の上で、掴んで動かしている最中の操作（マーカーの移動・対応線や枠の変形）。掴んでから離すまでは
+// 文書に映らないので、プラグインの操作の後の読み直しは、これが空になるまで待たずに「残す」を選ぶ
+const activeMapGestures = new Set<object>();
+
 // カスタムドラッグインタラクション（旧MaplatEditorの動作を再現）
 class Drag extends Pointer {
     coordinate_: number[] | null = null;
@@ -1651,6 +1664,7 @@ class Drag extends Pointer {
             } else {
                 this.coordinate_ = evt.coordinate;
                 this.feature_ = feature;
+                activeMapGestures.add(this);
                 const gcpIndex = feature.get('gcpIndex');
                 if (gcpIndex !== 'new') {
                     // リアクティブな状態更新を直接行う（旧実装の vueMap プロパティ経由ではなく）
@@ -1704,6 +1718,7 @@ class Drag extends Pointer {
     }
 
     handleUpEvent(evt: MapBrowserEvent<any>) {
+        activeMapGestures.delete(this);
         if (documentEditsBlocked.value || evt.originalEvent.button === 2 || !this.feature_) return false;
         const map = evt.map;
         const isIllst = map === illstMap;
@@ -2232,9 +2247,16 @@ const committedFieldText: Record<string, () => string> = {
 const mapActions = usePluginActions({
     place: 'mapEdit.header',
     targetKind: 'map',
-    // 保存していない変更・保存の途中は、実行で失わせない（先に保存させる）
-    isClean: () => !(isDirty.value || saving.value),
+    // 保存していない変更・保存の用意と途中・確定して着地を待っているタイルの URL が在る間は、
+    // 実行で失わせない（先に保存させる）
+    isClean: () => !(isDirty.value || saving.value || preparingSave.value || pendingTileUrlCommits.value > 0),
     isSameTarget: (uid) => mapUid.value === uid,
+    // 保存していない変更は無く、置きかけの対応点・対応線だけを残した時は、何が残っているかと次の手を言う
+    // （その時、この画面の保存の状態は「保存済み」で、置きかけはほかのタブに在る）
+    keptDetail: () =>
+        !isDirty.value && !saving.value && (newGcp.value !== undefined || newlyAddEdge.value !== undefined)
+            ? t('plugin_action.kept_pending_placement', { tab: t('editor_ui.tabs.gcps') })
+            : undefined,
     // 済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す（操作で画像の配り方が変わることがある）
     refresh: async (uid) => {
         // 実行の間に画面を離れたら、離れた先で読み直さない
@@ -2248,8 +2270,10 @@ const mapActions = usePluginActions({
             if (isDirty.value || saving.value || preparingSave.value || documentEditsBlocked.value) return false;
             // 置きかけの対応点・引きかけの対応線がある時も、読み直さない
             if (newGcp.value !== undefined || newlyAddEdge.value !== undefined) return false;
+            // マーカーを掴んで動かしている・対応線や枠を変形している最中も、読み直さない
+            if (activeMapGestures.size > 0) return false;
             // 確定したタイルの URL が着地するまで待っている間も、読み直さない
-            if (pendingTileUrlCommits > 0) return false;
+            if (pendingTileUrlCommits.value > 0) return false;
             // 欄を出るまで確定しない欄に打っている字がある時も、読み直さない（見るだけで、確定も書き込みもしない）
             return !hasPendingFieldEntry(document.activeElement, committedFieldText);
         };
@@ -2258,9 +2282,12 @@ const mapActions = usePluginActions({
         if (!result) throw new Error('reload after the action failed');
         // 編集中の状態を残した時は、下書きの基点も動かさない
         if (result === 'kept') {
-            // この後に出る知らせは中身を押し下げる。打っていた欄が見える範囲の外へ出たら、知らせが描かれた後に見える所へ戻す
+            keptSinceAction = true;
+            // この後に出る知らせは中身を押し下げる。打っていた欄（字を打てる要素）が見える範囲の外へ出たら、
+            // 知らせが描かれた後に見える所へ戻す。ボタンなどに焦点が在る時は、送らない
             setTimeout(() => {
-                if (!isUnmounted) revealInScroller(document.activeElement);
+                const focused = document.activeElement;
+                if (!isUnmounted && isEditableElement(focused)) revealInScroller(focused);
             }, 0);
             return 'kept';
         }
@@ -3469,6 +3496,7 @@ onBeforeUnmount(() => {
 let edgeRevisionBuffer: number[] = [];
 
 const edgeModifyStart = (evt: any) => {
+    activeMapGestures.add(evt.target);
     edgeRevisionBuffer = [];
     evt.features.forEach((f: any) => {
         edgeRevisionBuffer.push(f.getRevision());
@@ -3476,6 +3504,7 @@ const edgeModifyStart = (evt: any) => {
 };
 
 const edgeModifyEnd = (evt: any) => {
+    activeMapGestures.delete(evt.target);
     if (documentEditsBlocked.value) return;
     const isIllust = evt.target.getMap() === illstMap;
     let feature: any = null;
@@ -3900,6 +3929,7 @@ const updateTin = async (): Promise<boolean> => {
 };
 
 const boundsModifyEnd = (evt: any) => {
+    activeMapGestures.delete(evt.target);
     // 枠は掴んだ形のまま画面に残るので、反映しない（主図・拒否・変化なし）ときは文書の形で描き直す。
     if (documentEditsBlocked.value) { tinResultUpdate(); return; }
     const feature = evt.features.getArray()[0];
@@ -4091,6 +4121,7 @@ const initMaps = async () => {
         source: illstBoundsVSrc,
         style: editSketchStyleFunction('red')
     });
+    illstBoundsModify.on('modifystart', (evt: any) => { activeMapGestures.add(evt.target); });
     illstBoundsModify.on('modifyend', boundsModifyEnd);
     const illstBoundsSnap = new Snap({ source: illstBoundsVSrc });
     illstMap.addInteraction(illstBoundsModify);
@@ -4385,8 +4416,9 @@ const refreshRuntimeTileUrl = async (
     return true;
 };
 
-// 確定したタイルの URL が、main からの導出の答えを待って着地するまでの数（読み直しの「入れてよいか」で見る）
-let pendingTileUrlCommits = 0;
+// 確定したタイルの URL が、main からの導出の答えを待って着地するまでの数（読み直しの「入れてよいか」で見る。
+// ボタンの見え方も読むので反応式）
+const pendingTileUrlCommits = ref(0);
 
 /**
  * タイルURL欄の確定（blur / Enter）。
@@ -4400,7 +4432,7 @@ let pendingTileUrlCommits = 0;
 const onTileUrlCommitted = async (event: Event) => {
     // IIIF のまま配る地図はタイルの URL を持たない（欄は入力できない形で出る）
     if (iiifDeliveryMap.value) return;
-    pendingTileUrlCommits += 1;
+    pendingTileUrlCommits.value += 1;
     try {
         const next = (event.target as HTMLInputElement).value;
         if (await refreshRuntimeTileUrl(next, { applyUrl: true, exchange: true })) {
@@ -4408,7 +4440,7 @@ const onTileUrlCommitted = async (event: Event) => {
             commitHistorySnapshot();
         }
     } finally {
-        pendingTileUrlCommits -= 1;
+        pendingTileUrlCommits.value -= 1;
     }
 };
 
@@ -5481,6 +5513,7 @@ const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 
         adoptLoaded({ uid: data.uid ?? mapUid.value, slug: data.mapID, revision: data.revision });
         mapID.value = data.mapID;
         setMapDocument(data);
+        keptSinceAction = false;
         originalMapData.value = cloneDeep(mapData.value);
         withoutHistory('W4', () => initializeLayerTransformState(reloadCompiledTins));
         editingID.value = '';
