@@ -163,6 +163,8 @@ test('推奨 4 種（clear / borderline / birdeye / unavailable）', () => {
   const borderline = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain');
   assert.equal(borderline.reason, 'borderline');
   assert.deepEqual(borderline.cards.filter((c) => c.recommended).map((c) => c.key), ['B', 'C']);
+  assert.deepEqual(setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain', 'C').cards
+    .filter((c) => c.recommended).map((c) => c.key), ['C']);
   assert.equal(borderline.borderlineSetupKey, 'B');
   const birdeye = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'birdeye');
   assert.equal(birdeye.reason, 'birdeye');
@@ -499,7 +501,8 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
     "t('mapedit.crs_reproject_error')",
     "t('mapedit.crs_yaxis_mismatch_rebuild')",
     "t('mapedit.crs_gcp_edited_after_adopt')",
-    "t('mapedit.crs_adopted_notice'",
+    'crsAdoptedNotice.value.fallback',
+    "'mapedit.crs_adopted_notice'",
     "t('mapedit.crs_residual_label'",
     "'crsResidual'",
     "'crsPreviewVector'",
@@ -517,7 +520,7 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
     'isEstimationStale',
     'data-testid="crs-adopt-recommended"',
     "t('mapedit.crs_adopt_recommended_button')",
-    "t('mapedit.crs_adopt_recommended_borderline_note'",
+    "t('mapedit.crs_setup_borderline_note'",
     'data-testid="crs-adopt-button"',
     "t('mapedit.crs_adopt_button')",
     'crsApi.cancel()',
@@ -561,8 +564,8 @@ test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消
   ]) {
     assert.ok(mapEdit.includes(needle), `MapEdit.vue に ${needle} が無い`);
   }
-  assert.ok(/function restoreHistoryDocuments\(state: MapEditHistoryState\): void \{[\s\S]{0,600}crsAdoptedNotice\.value = null;/.test(mapEdit),
-    'restoreHistoryDocuments で採用済み通知をクリアしていない');
+  assert.ok(/const crsAdoptedNoticeVisible = computed\(\(\) => \{[\s\S]{0,500}JSON\.stringify\(layer\.intent\) === notice\.intentSignature/.test(mapEdit),
+    '採用通知が採用した intent の Undo/Redo 状態に連動していない');
   assert.ok(/function initializeLayerTransformState\(tins: any\[\] \| null\) \{[\s\S]{0,400}crsAdoptedNotice\.value = null;/.test(mapEdit),
     'initializeLayerTransformState で採用済み通知をクリアしていない');
   const panel = await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8');

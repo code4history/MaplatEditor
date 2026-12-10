@@ -3588,6 +3588,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_result_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_setup_fallback_notice": {
       "by": [
         "en",
@@ -4849,6 +4855,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_adoption_stale_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_candidates_heading": {
       "by": [
         "en",
@@ -4909,6 +4921,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_onshore_reestimate_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_panel_heading": {
       "by": [
         "en",
@@ -4959,6 +4977,12 @@
     }
   },
   "crs-estimation": {
+    "mapedit.crs_adoption_stale_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_estimate_button": {
       "by": [
         "en",
@@ -4978,6 +5002,12 @@
       ]
     },
     "mapedit.crs_gcp_edited_after_adopt": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_onshore_reestimate_note": {
       "by": [
         "en",
         "ja"
@@ -5004,6 +5034,12 @@
   },
   "crs-candidate": {
     "mapedit.crs_best_candidate": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_candidate_select_failed": {
       "by": [
         "en",
         "ja"
@@ -5116,6 +5152,12 @@
       ]
     },
     "mapedit.crs_adopt_recommended_target": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_adopted_fallback_notice": {
       "by": [
         "en",
         "ja"

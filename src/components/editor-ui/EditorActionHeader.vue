@@ -159,6 +159,14 @@ const saveStateMeta = computed(() => EDITOR_SAVE_STATE_META[props.saveState]);
   min-width: 0;
 }
 
+.editor-action-header__identity {
+  flex: 1 1 auto;
+}
+
+.editor-action-header__actions {
+  flex: 0 0 auto;
+}
+
 .editor-action-header__language {
   width: auto;
   min-width: 7.5rem;

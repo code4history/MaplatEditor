@@ -700,6 +700,7 @@ type MapEditHistoryState = {
 
 const historyStack = ref<UndoStack<MapEditHistoryState> | null>(null);
 const historyReady = ref(false);
+let restoringHistoryDocuments = false;
 
 // 履歴診断（E2E 専用）。製品実行時はコストを持ち込まない
 // 露出ゲートは testDebug（:987）と同じ window.isE2E に揃える。
@@ -858,13 +859,18 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     sub_maps.value = cloneDeep(state.sub_maps);
     homePosition.value = cloneDeep(state.homePosition);
     mercZoom.value = state.mercZoom;
-    // Undo 復元で前回の採用済み通知・診断を残さない
-    crsAdoptedNotice.value = null;
-    crsAdoptionDiagnostic.value = null;
+    // 採用の Undo 中は通知を保持し、層の intent が採用状態へ戻る Redo で再表示する。
+    if (crsAdoptionDiagnostic.value?.code !== 'setup_fallback') crsAdoptionDiagnostic.value = null;
     const snapshot = layerTransformState.value.capture();
     documentLayerIds = snapshot.map(({ layerId }) => layerId);
     currentEditingLayer.value = Math.min(state.currentEditingLayer, snapshot.length - 1);
     applyLayerSnapshotToDocuments(snapshot);
+    const notice = crsAdoptedNotice.value;
+    const restoredNoticeLayer = notice && layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
+    if (notice && restoredNoticeLayer && JSON.stringify(restoredNoticeLayer.intent) === notice.intentSignature) {
+        notice.geometrySignature = layerEditFingerprint(notice.layerId);
+        notice.generation = editGeneration.value;
+    }
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
@@ -892,9 +898,14 @@ async function syncRestoredTiles() {
 const restoreHistoryState = async (state: MapEditHistoryState) => {
     if (documentEditsBlocked.value) return;
     await withoutHistoryAsync('W1', () => {
-        const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
-        if (!result.restored) return;
-        restoreHistoryDocuments(state);
+        restoringHistoryDocuments = true;
+        try {
+            const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
+            if (!result.restored) return;
+            restoreHistoryDocuments(state);
+        } finally {
+            restoringHistoryDocuments = false;
+        }
     });
     await syncRestoredTiles();
 };
@@ -1095,7 +1106,23 @@ const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
-const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode } | null>(null);
+const crsAdoptedNotice = ref<{
+    crs: string;
+    setupKey: string;
+    changedViewpointMode?: ViewpointMode;
+    fallback?: boolean;
+    layerId: string;
+    intentSignature: string;
+    geometrySignature: string;
+    generation: number;
+} | null>(null);
+const crsAdoptedNoticeVisible = computed(() => {
+    const notice = crsAdoptedNotice.value;
+    if (!notice) return false;
+    const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
+    return !!layer && JSON.stringify(layer.intent) === notice.intentSignature
+        && layerEditFingerprint(notice.layerId) === notice.geometrySignature;
+});
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1162,6 +1189,11 @@ function layerEditFingerprint(layerId: string): string {
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
 watch(editGeneration, () => {
+    const notice = crsAdoptedNotice.value;
+    if (!restoringHistoryDocuments && notice
+        && layerEditFingerprint(notice.layerId) !== notice.geometrySignature) {
+        clearCrsAdoptionFeedback();
+    }
     const layerId = planAAdoptedLayerId.value;
     if (!layerId) {
         planAEditNotice.value = false;
@@ -1174,15 +1206,21 @@ watch(editGeneration, () => {
     }
     planAEditNotice.value = planAFingerprint.value !== null
         && layerEditFingerprint(layerId) !== planAFingerprint.value;
-});
+}, { flush: 'sync' });
+
+function clearCrsAdoptionFeedback() {
+    crsAdoptedNotice.value = null;
+    crsAdoptionDiagnostic.value = null;
+    clearOperationNotice('crs-adoption');
+}
 
 const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     const items: DiagnosticItem[] = [];
-    if (crsAdoptedNotice.value) {
+    if (crsAdoptedNoticeVisible.value && crsAdoptedNotice.value) {
         items.push({
             key: 'crs-adopted',
             severity: 'success',
-            message: t('mapedit.crs_adopted_notice', {
+            message: t(crsAdoptedNotice.value.fallback ? 'mapedit.crs_adopted_fallback_notice' : 'mapedit.crs_adopted_notice', {
                 crs: crsAdoptedNotice.value.crs,
                 setup: t(crsAdoptedNotice.value.setupKey),
             }),
@@ -1199,7 +1237,7 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
         }
     }
     const diagnostic = crsAdoptionDiagnostic.value;
-    if (diagnostic) {
+    if (diagnostic && (diagnostic.code !== 'setup_fallback' || crsAdoptedNoticeVisible.value)) {
         const code = String(diagnostic.code ?? '');
         if (code === 'setup_fallback') {
             items.push({ key: 'crs-fallback', severity: 'warning', message: t('mapedit.crs_setup_fallback_notice') });
@@ -1223,6 +1261,10 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     }
     return items;
 });
+// パネル内には採用の結果だけを置く。読み込み時の y 軸警告や GCP 編集の案内は全体欄に残す。
+const crsPanelAdoptionFeedbackItems = computed(() => crsDiagnosticItems.value.filter((item) =>
+    item.key.startsWith('crs-adopted') || item.key === 'crs-fallback'
+        || item.key === 'crs-core' || item.key === 'crs-reproject'));
 
 function drawCrsResiduals() {
     if (!crsResidualSource || !mercMap) return;
@@ -1507,12 +1549,19 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
                     : 'adoption_failed'),
             cause: outcome.error,
         };
+        await nextTick();
+        crsPanelRef.value?.focusAdoptionFeedback();
         return outcome;
     }
     if (outcome.status === 'adopted') {
+        const adoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
         crsAdoptedNotice.value = {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
+            layerId: targetLayerId,
+            intentSignature: JSON.stringify(adoptedLayer?.intent ?? null),
+            geometrySignature: layerEditFingerprint(targetLayerId),
+            generation: editGeneration.value,
             ...(viewpointModeSelected.value !== viewpointModeBefore
                 ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
@@ -1527,11 +1576,21 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         const volatile = layerTransformState.value.getTinState(targetLayerId);
         const diagnostics = volatile && 'diagnostics' in volatile ? volatile.diagnostics : undefined;
         if (diagnostics?.requestedOuterTransform === 'worldFile' && diagnostics?.outerTransform === 'extrapolate') {
+            crsAdoptedNotice.value.setupKey = setupLabelKey('C');
+            crsAdoptedNotice.value.fallback = true;
             crsAdoptionDiagnostic.value = {
                 code: 'setup_fallback', requestedOuterTransform: 'worldFile',
                 outerTransform: 'extrapolate', fallbackReason: diagnostics.fallbackReason,
             };
         }
+        const finalAdoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
+        if (finalAdoptedLayer && crsAdoptedNotice.value) {
+            crsAdoptedNotice.value.intentSignature = JSON.stringify(finalAdoptedLayer.intent);
+            crsAdoptedNotice.value.geometrySignature = layerEditFingerprint(targetLayerId);
+            crsAdoptedNotice.value.generation = editGeneration.value;
+        }
+        await nextTick();
+        crsPanelRef.value?.focusAdoptionFeedback();
     }
     return outcome;
 }
@@ -2079,12 +2138,18 @@ const restoreHistoryNavigation = async (direction: 'undo' | 'redo') => {
     if (documentEditsBlocked.value || !historyStack.value) return;
     commitPendingBeforeNavigate();
     navigationRestoreState = undefined;
-    const restored = await withoutHistoryAsync('W1', () => {
-        const result = layerTransformState.value[direction]();
-        if (!result.restored || !navigationRestoreState) return false;
-        restoreHistoryDocuments(navigationRestoreState);
-        return true;
-    });
+    let restored: boolean;
+    restoringHistoryDocuments = true;
+    try {
+        restored = await withoutHistoryAsync('W1', () => {
+            const result = layerTransformState.value[direction]();
+            if (!result.restored || !navigationRestoreState) return false;
+            restoreHistoryDocuments(navigationRestoreState);
+            return true;
+        });
+    } finally {
+        restoringHistoryDocuments = false;
+    }
     if (restored) await syncRestoredTiles();
 };
 
@@ -6601,9 +6666,9 @@ const goBack = async () => {
                     data-testid="map-crs-diagnostics" />
 
                 <!-- Maps Container -->
-                <div class="row g-2 flex-grow-1 border-bottom px-2">
+                <div class="row g-2 flex-grow-1 border-bottom px-2" style="min-height: 0; overflow: hidden">
                     <!-- Left: Illustrated Map (Source) / CRS 推定パネル -->
-                    <div class="col-6 h-100 position-relative px-1">
+                    <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <CrsEstimationPanel
                             v-if="crsPanelVisible"
                             ref="crsPanelRef"
@@ -6618,11 +6683,17 @@ const goBack = async () => {
                             :height="crsLayerGeometry.height"
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
+                            :viewpoint-mode="viewpointModeSelected"
+                            :adoption-feedback-items="crsPanelAdoptionFeedbackItems"
+                            :adoption-fallback="crsAdoptedNoticeVisible && Boolean(crsAdoptedNotice?.fallback)"
+                            :adoption-fallback-crs="crsAdoptedNoticeVisible ? crsAdoptedNotice?.crs ?? null : null"
+                            :adoption-notice-present="crsAdoptedNoticeVisible && crsAdoptedNotice?.generation === editGeneration"
                             :compute-other-layer-modes="crsOtherLayerModes"
                             :other-layers-mark="crsOtherLayersMark"
                             :supplement-pairs="supplementPairsEnabled"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
+                            @estimate-start="clearCrsAdoptionFeedback"
                             @adopt="adoptCrsEstimation"
                             @residuals="onCrsResiduals"
                             @preview="onCrsPreview"
@@ -6665,7 +6736,7 @@ const goBack = async () => {
                     </div>
 
                     <!-- Right: Mercator Map (Destination/Reference) -->
-                    <div class="col-6 h-100 position-relative px-1">
+                    <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <div id="mercMap" class="w-100 h-100"></div>
                         <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
                         <div class="map-overlay-tools" data-testid="map-overlay-tools-merc">
@@ -6720,7 +6791,7 @@ const goBack = async () => {
                 <!-- Footer Status Bar -->
                 <div class="bg-light p-2 border-top">
                     <div class="container-fluid">
-                         <div class="row g-2 align-items-center small">
+                         <div class="row g-2 align-items-center small gcp-status-grid">
                             <!-- Column 1: Map Outline -->
                              <div class="col-md-3">
                                  <div class="d-flex flex-column">
@@ -6758,7 +6829,7 @@ const goBack = async () => {
                              <!-- Column 3: 地図全体の項目。視点の変換モード（MaplatEditor#335。map JSON 最上位の
                                   viewpointMode。推定を経ない地図でも選べる）と、補完点の地図ごとの切り替え
                                   （MaplatEditor#321。map JSON 最上位の supplementPairs: false。全層に同じ値） -->
-                             <div class="col-md-2">
+                             <div class="col-md-3">
                                  <div class="d-flex flex-column mb-1">
                                      <span class="d-flex align-items-center gap-1 mb-1">
                                          <label class="fw-bold" for="viewpointModeSelect">{{ t("mapedit.viewpoint_mode_label") }}</label>
@@ -6778,15 +6849,10 @@ const goBack = async () => {
                                  </div>
                              </div>
 
-                             <!-- Column 4: Error Status (footer 素表示から DF section バナーへ。
-                                  「エラーなし」(strict) は非表示) -->
-                             <div class="col-md-2">
+                             <!-- Column 4: Error status and its action share one flexible column. -->
+                             <div class="col-md-3 gcp-error-actions">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                             </div>
-
-                             <!-- Column 5: View Error Button -->
-                             <div class="col-md-2 text-end">
-                                 <button class="btn btn-sm btn-outline-danger" v-show="errorStatus === 'strict_error'" @click="viewError">
+                                 <button class="btn btn-sm btn-outline-danger text-nowrap" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
                              </div>
@@ -7150,6 +7216,35 @@ const goBack = async () => {
 .map-container {
     width: 100%;
     height: 100%;
+}
+@media (min-width: 768px) {
+    .gcp-status-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(240px, 1.6fr);
+        gap: 0.5rem;
+        margin: 0;
+    }
+    .gcp-status-grid > * {
+        width: auto;
+        max-width: none;
+        padding: 0;
+    }
+    .gcp-error-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    .gcp-error-actions :deep(.editor-diagnostic) {
+        flex: 1 1 14rem;
+        min-width: 0;
+        margin: 0;
+    }
+    .gcp-error-actions > button {
+        flex: 0 0 auto;
+    }
 }
 .z-index-10 {
     z-index: 10;
