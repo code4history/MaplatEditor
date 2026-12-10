@@ -632,6 +632,7 @@
     "crs_adopt_button": "この変換の形を採用",
     "crs_adopt_recommended_button": "推奨のまま採用",
     "crs_adopt_recommended_target": "採用する CRS：{{crs}}／変換の形：{{setup}}",
+    "crs_adopt_selected_target": "選択中の CRS：{{crs}}／変換の形：{{setup}}",
     "crs_adopt_recommended_borderline_note": "適合スコアが境界値付近のため、{{setup}} を採ります",
     "crs_adopted_notice": "{{crs}}・{{setup}} を採用しました",
     "crs_adopted_viewpoint_mode": "視点の変換モードを「{{mode}}」に変えました",

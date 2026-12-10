@@ -275,8 +275,8 @@
     </div>
 
     <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
-      <div v-if="stale" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
-      <div class="d-flex flex-wrap align-items-center gap-2">
+      <div v-if="stale && !adoptionFeedbackItems.length" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
+      <div v-if="!adoptionFeedbackItems.length" class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
           :disabled="stale || !recommendedPlan" @click="recommendedPlan && emit('adopt', recommendedPlan.selection)">
           {{ t('mapedit.crs_adopt_recommended_button') }}
@@ -295,12 +295,13 @@
         <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
       </div>
-      <div class="d-flex flex-wrap align-items-center gap-2 small">
+      <div v-if="!adoptionFeedbackItems.length" class="d-flex flex-wrap align-items-center gap-2 small">
         <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
+          <strong v-if="!adoptionTargetsMatch">{{ t('mapedit.crs_setup_recommended_badge') }}:</strong>
           {{ t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) }) }}
         </span>
-        <span v-if="manualTarget" class="small" data-testid="crs-adopt-manual-target">
-          {{ t('mapedit.crs_adopt_recommended_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) }) }}
+        <span v-if="manualTarget && !adoptionTargetsMatch" class="small" data-testid="crs-adopt-manual-target">
+          {{ t('mapedit.crs_adopt_selected_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) }) }}
         </span>
       </div>
       <div v-if="adoptionFeedbackItems.length" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback" tabindex="-1" data-testid="crs-adoption-feedback-local">
@@ -527,6 +528,9 @@ const recommendedPlan = computed(() => recommendedVerdict.value?.plan ?? null);
 const recommendedTarget = computed(() => (recommendedPlan.value
   ? recommendedAdoptionTarget(recommendedPlan.value)
   : null));
+const adoptionTargetsMatch = computed(() => !!recommendedTarget.value && !!manualTarget.value
+  && recommendedTarget.value.crsLabel === manualTarget.value.crsLabel
+  && recommendedTarget.value.setupLabelKey === manualTarget.value.setupLabelKey);
 // 視点の変換モードの推奨（MaplatEditor#335・設計書 §5.3）。採用ボタンの対象（選んだ候補×形、推奨のまま採用の選択）ごとに、
 // 見た目の比較の切り替えとは別に求める。2 つの対象が同じなら、計算も表示も 1 つ。
 // 覚えるのはこの層の推奨（null は三角網を作れなかった）だけ。ほかの層の推奨は、印（otherLayersMark）と世代が変わったときだけ求め直す

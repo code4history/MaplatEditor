@@ -632,6 +632,7 @@
     "crs_adopt_button": "Áp dụng dạng biến đổi này",
     "crs_adopt_recommended_button": "Áp dụng đề xuất",
     "crs_adopt_recommended_target": "CRS sẽ áp dụng: {{crs}} / dạng biến đổi: {{setup}}",
+    "crs_adopt_selected_target": "CRS được chọn: {{crs}} / dạng biến đổi: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score gần ngưỡng; áp dụng {{setup}}",
     "crs_adopted_notice": "Đã áp dụng {{crs}} · {{setup}}",
     "crs_adopted_viewpoint_mode": "Đã đổi chế độ chuyển đổi khung nhìn thành “{{mode}}”",

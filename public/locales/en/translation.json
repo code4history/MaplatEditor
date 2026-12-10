@@ -612,6 +612,7 @@
     "crs_adopt_button": "Adopt this setup",
     "crs_adopt_recommended_button": "Adopt recommendation",
     "crs_adopt_recommended_target": "CRS to adopt: {{crs}} / setup: {{setup}}",
+    "crs_adopt_selected_target": "Selected CRS: {{crs}} / setup: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score is near the threshold; adopting {{setup}}",
     "crs_adopted_notice": "Adopted {{crs}} · {{setup}}",
     "crs_adopted_viewpoint_mode": "Viewpoint conversion mode changed to “{{mode}}”",

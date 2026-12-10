@@ -632,6 +632,7 @@
     "crs_adopt_button": "Adopter cette forme de transformation",
     "crs_adopt_recommended_button": "Adopter la recommandation",
     "crs_adopt_recommended_target": "CRS à adopter : {{crs}} / forme de transformation : {{setup}}",
+    "crs_adopt_selected_target": "CRS sélectionné : {{crs}} / forme de transformation : {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score près du seuil ; {{setup}} est adopté",
     "crs_adopted_notice": "{{crs}} · {{setup}} adopté",
     "crs_adopted_viewpoint_mode": "Mode de conversion de la vue remplacé par « {{mode}} »",

@@ -609,6 +609,12 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
       await expect(page.getByTestId('crs-adopt-button')).toBeDisabled();
       await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeVisible();
+      const disabledReasonWithinActions = await page.evaluate(() => {
+        const reason = document.querySelector('[data-testid="crs-adoption-disabled-reason"]')?.getBoundingClientRect();
+        const actions = document.querySelector('[data-testid="crs-panel-actions"]')?.getBoundingClientRect();
+        return !!reason && !!actions && reason.top >= actions.top && reason.bottom <= actions.bottom;
+      });
+      expect(disabledReasonWithinActions).toBe(true);
       await expect(page.getByTestId('crs-panel-comparison')).toBeHidden();
       await expect(page.getByTestId('crs-panel-stale')).toContainText('GCP などが変わったため');
 
@@ -673,6 +679,8 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const secondCandidate = candidateRows.nth(1);
       await secondCandidate.click();
       await expect(secondCandidate).toHaveClass(/table-primary/, { timeout: 30_000 });
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('推奨:');
+      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('選択中の CRS');
       await expect(page.getByTestId('crs-candidate-error')).toBeHidden();
       const firstCandidate = candidateRows.first();
       await firstCandidate.click();
@@ -792,6 +800,15 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(scrollReachability).toEqual({ scrollable: true, comparisonReachable: true, tableReachable: true });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      const feedbackWithinActions = await page.evaluate(() => {
+        const feedback = document.querySelector('[data-testid="crs-adoption-feedback-local"]')?.getBoundingClientRect();
+        const actions = document.querySelector('[data-testid="crs-panel-actions"]')?.getBoundingClientRect();
+        return !!feedback && !!actions && feedback.top >= actions.top && feedback.bottom <= actions.bottom;
+      });
+      expect(feedbackWithinActions).toBe(true);
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-button')).toBeHidden();
       await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
       await expect(page.getByTestId('map-crs-diagnostics')).toContainText('EPSG:3021');
       const outerRowScrollTop = await page.evaluate(() => {
@@ -807,6 +824,45 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('map-crs-diagnostics')).toContainText('EPSG:3021');
       await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('de 1024×768: 採用後の知らせ全体が操作帯に収まる', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-feedback-de-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await page.evaluate(() => window.settings.set('lang', 'de'));
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1024, 768);
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-feedback-de');
+      await openMapInGcpsTab(page, seeded.uid);
+      await page.getByTestId('map-edit-estimate-crs').click();
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      const feedbackWithinActions = await page.evaluate(() => {
+        const feedback = document.querySelector('[data-testid="crs-adoption-feedback-local"]')?.getBoundingClientRect();
+        const actions = document.querySelector('[data-testid="crs-panel-actions"]')?.getBoundingClientRect();
+        return !!feedback && !!actions && feedback.top >= actions.top && feedback.bottom <= actions.bottom;
+      });
+      expect(feedbackWithinActions).toBe(true);
+      const outerRowScrollTop = await page.evaluate(() => {
+        const panel = document.querySelector('.crs-estimation-panel');
+        return panel?.parentElement?.parentElement?.scrollTop ?? null;
+      });
+      expect(outerRowScrollTop).toBe(0);
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });

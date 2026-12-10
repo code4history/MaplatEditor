@@ -632,6 +632,7 @@
     "crs_adopt_button": "Diesen Aufbau übernehmen",
     "crs_adopt_recommended_button": "Empfehlung übernehmen",
     "crs_adopt_recommended_target": "Zu übernehmendes CRS: {{crs}} / Aufbau: {{setup}}",
+    "crs_adopt_selected_target": "Ausgewähltes CRS: {{crs}} / Aufbau: {{setup}}",
     "crs_adopt_recommended_borderline_note": "Score nahe am Schwellenwert; {{setup}} wird übernommen",
     "crs_adopted_notice": "{{crs}} · {{setup}} übernommen",
     "crs_adopted_viewpoint_mode": "Modus der Ansichtsumrechnung geändert in „{{mode}}“",
