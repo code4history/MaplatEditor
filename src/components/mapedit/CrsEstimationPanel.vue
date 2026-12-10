@@ -275,7 +275,8 @@
     </div>
 
     <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
-      <div v-if="adoptionFailed" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback crs-estimation-panel__feedback--failure" tabindex="-1" data-testid="crs-adoption-feedback-local">
+      <div v-if="adoptionFailed" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback crs-estimation-panel__feedback--failure" tabindex="-1" data-testid="crs-adoption-feedback-local"
+        :title="adoptionFeedbackLineItems.map((item) => item.message).join('\n')">
         <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
       </div>
       <div v-if="stale && !adoptionSucceeded" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
