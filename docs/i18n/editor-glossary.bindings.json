@@ -5561,25 +5561,10 @@
         "ja"
       ]
     },
-    "mapedit.viewpoint_mode_constant": {
-      "by": [
-        "en",
-        "ja",
-        "manual"
-      ]
-    },
-    "mapedit.viewpoint_mode_grid": {
-      "by": [
-        "en",
-        "ja",
-        "manual"
-      ]
-    },
     "mapedit.viewpoint_mode_help": {
       "by": [
         "en",
-        "ja",
-        "manual"
+        "ja"
       ]
     },
     "mapedit.viewpoint_mode_label": {
