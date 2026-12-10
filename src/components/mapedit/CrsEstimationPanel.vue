@@ -1,6 +1,6 @@
 <template>
   <div class="crs-estimation-panel d-flex flex-column h-100 bg-white" data-testid="crs-estimation-panel">
-    <div class="d-flex align-items-center gap-2 p-2 border-bottom">
+    <div class="d-flex align-items-center gap-2 p-2 border-bottom flex-shrink-0">
       <strong class="me-auto">{{ t('mapedit.crs_panel_heading') }}</strong>
       <button
         type="button"
@@ -11,7 +11,7 @@
       ></button>
     </div>
 
-    <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1" data-testid="crs-panel-stale">
+    <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1 flex-shrink-0" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
       <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
         :disabled="estimating" @click="runEstimate()">
@@ -21,7 +21,7 @@
 
     <div class="crs-estimation-panel__body flex-grow-1 overflow-auto p-2 d-flex flex-column gap-2">
       <div class="d-flex align-items-center gap-2">
-        <button
+        <button v-if="!stale"
           type="button"
           class="btn btn-sm btn-outline-secondary"
           data-testid="crs-reestimate-button"
@@ -39,7 +39,7 @@
           />
           {{ t('mapedit.crs_onshore_only') }}
         </label>
-        <span class="small">{{ onshoreReestimateNote }}</span>
+        <span v-if="onshoreFilterChanged" class="small">{{ onshoreReestimateNote }}</span>
         <ContextHelp
           :text="t('mapedit.crs_onshore_only_help')"
           :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_onshore_only') })"
@@ -73,7 +73,7 @@
           <span>{{ t('mapedit.crs_result_current_setup', { setup: t(summary.currentSetupKey) }) }}</span>
         </div>
 
-        <div data-testid="crs-panel-comparison">
+        <div v-if="!stale" data-testid="crs-panel-comparison">
           <span class="small fw-bold me-2">{{ t('mapedit.crs_compare_heading') }}</span>
           <span class="small">{{ comparisonMessage }}</span>
         </div>
@@ -271,7 +271,7 @@
       </div>
     </div>
 
-    <div v-if="summary" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
+    <div v-if="summary" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1 flex-shrink-0" data-testid="crs-panel-actions">
       <div v-if="stale" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
@@ -368,6 +368,7 @@ const props = defineProps<{
   viewpointMode: ViewpointMode;
   adoptionFeedbackItems: DiagnosticItem[];
   adoptionFallback: boolean;
+  adoptionFallbackCrs: string | null;
   adoptionNoticePresent: boolean;
   /** ほかの層の、今の構成での視点の変換モードの推奨（地図全体の推奨を決めるため。推奨を計算するときだけ呼ぶ。MaplatEditor#335） */
   computeOtherLayerModes: () => ViewpointMode[];
@@ -430,6 +431,8 @@ const candidateSelectionErrorItems = computed<DiagnosticItem[]>(() => [
   { key: 'crs-candidate-selection-failed', severity: 'danger', message: t('mapedit.crs_candidate_select_failed') },
 ]);
 const onshoreReestimateNote = computed(() => t('mapedit.crs_onshore_reestimate_note'));
+const onshoreFilterChanged = computed(() => estimatedOnshoreOnly.value !== null
+  && onshoreOnly.value !== estimatedOnshoreOnly.value);
 const adoptionStaleHelp = computed(() => t('mapedit.crs_adoption_stale_help'));
 const warningItems = computed<DiagnosticItem[]>(() => {
   if (!usable.value) return [];
@@ -457,7 +460,7 @@ const previewFallbackItems = computed<DiagnosticItem[]>(() => [
 ]);
 const birdeyeHelp = computed(() => t('mapedit.crs_birdeye_note'));
 const comparisonMessage = computed(() => {
-  if (stale.value) return t('mapedit.crs_result_stale');
+  if (stale.value) return '';
   if (!usable.value) return t('mapedit.crs_compare_unavailable');
   const best = usable.value.selected!;
   const state = compare3857(usable.value.base3857Score, best);
@@ -480,7 +483,8 @@ const candidateSelectionError = ref(false);
 const advice = computed(() => {
   const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
   if (!candidate) return null;
-  return setupAdvice(estimationResultFor(candidate), props.vertexMode, props.adoptionFallback ? 'C' : null);
+  const isFallbackCandidate = props.adoptionFallback && props.adoptionFallbackCrs === `${candidate.authority}:${candidate.code}`;
+  return setupAdvice(estimationResultFor(candidate), props.vertexMode, isFallbackCandidate ? 'C' : null);
 });
 const setupCards = computed(() => advice.value?.cards ?? []);
 const stale = computed(() => isEstimationStale(resultGeneration.value, props.editGeneration));
@@ -902,7 +906,7 @@ onBeforeUnmount(() => {
 
 async function focusAdoptionFeedback() {
   await nextTick();
-  if (props.adoptionFeedbackItems.length) adoptionFeedbackTarget.value?.focus();
+  if (props.adoptionFeedbackItems.length) adoptionFeedbackTarget.value?.focus({ preventScroll: true });
 }
 
 defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });

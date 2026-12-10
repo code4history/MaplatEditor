@@ -858,9 +858,8 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     sub_maps.value = cloneDeep(state.sub_maps);
     homePosition.value = cloneDeep(state.homePosition);
     mercZoom.value = state.mercZoom;
-    // Undo 復元で前回の採用済み通知・診断を残さない
-    crsAdoptedNotice.value = null;
-    crsAdoptionDiagnostic.value = null;
+    // 採用の Undo 中は通知を保持し、層の intent が採用状態へ戻る Redo で再表示する。
+    if (crsAdoptionDiagnostic.value?.code !== 'setup_fallback') crsAdoptionDiagnostic.value = null;
     const snapshot = layerTransformState.value.capture();
     documentLayerIds = snapshot.map(({ layerId }) => layerId);
     currentEditingLayer.value = Math.min(state.currentEditingLayer, snapshot.length - 1);
@@ -1095,8 +1094,20 @@ const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
-const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode; fallback?: boolean } | null>(null);
-let crsAdoptedNoticeGeneration: number | null = null;
+const crsAdoptedNotice = ref<{
+    crs: string;
+    setupKey: string;
+    changedViewpointMode?: ViewpointMode;
+    fallback?: boolean;
+    layerId: string;
+    intentSignature: string;
+} | null>(null);
+const crsAdoptedNoticeVisible = computed(() => {
+    const notice = crsAdoptedNotice.value;
+    if (!notice) return false;
+    const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
+    return !!layer && JSON.stringify(layer.intent) === notice.intentSignature;
+});
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1163,9 +1174,6 @@ function layerEditFingerprint(layerId: string): string {
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
 watch(editGeneration, () => {
-    if (crsAdoptedNotice.value && crsAdoptedNoticeGeneration !== editGeneration.value) {
-        clearCrsAdoptionFeedback();
-    }
     const layerId = planAAdoptedLayerId.value;
     if (!layerId) {
         planAEditNotice.value = false;
@@ -1183,13 +1191,12 @@ watch(editGeneration, () => {
 function clearCrsAdoptionFeedback() {
     crsAdoptedNotice.value = null;
     crsAdoptionDiagnostic.value = null;
-    crsAdoptedNoticeGeneration = null;
     clearOperationNotice('crs-adoption');
 }
 
 const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     const items: DiagnosticItem[] = [];
-    if (crsAdoptedNotice.value) {
+    if (crsAdoptedNoticeVisible.value && crsAdoptedNotice.value) {
         items.push({
             key: 'crs-adopted',
             severity: 'success',
@@ -1210,7 +1217,7 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
         }
     }
     const diagnostic = crsAdoptionDiagnostic.value;
-    if (diagnostic) {
+    if (diagnostic && (diagnostic.code !== 'setup_fallback' || crsAdoptedNoticeVisible.value)) {
         const code = String(diagnostic.code ?? '');
         if (code === 'setup_fallback') {
             items.push({ key: 'crs-fallback', severity: 'warning', message: t('mapedit.crs_setup_fallback_notice') });
@@ -1508,7 +1515,6 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
     clearOperationNotice('crs-adoption');
     crsAdoptionDiagnostic.value = null;
     crsAdoptedNotice.value = null;
-    crsAdoptedNoticeGeneration = null;
     commitPendingBeforeNavigate();
     const targetLayerId = layerIds.value[currentEditingLayer.value];
     const viewpointModeBefore = viewpointModeSelected.value;
@@ -1528,13 +1534,15 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         return outcome;
     }
     if (outcome.status === 'adopted') {
+        const adoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
         crsAdoptedNotice.value = {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
+            layerId: targetLayerId,
+            intentSignature: JSON.stringify(adoptedLayer?.intent ?? null),
             ...(viewpointModeSelected.value !== viewpointModeBefore
                 ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
-        crsAdoptedNoticeGeneration = editGeneration.value;
         if (selection.setup === 'A') {
             planAAdoptedLayerId.value = targetLayerId;
             planAFingerprint.value = layerEditFingerprint(targetLayerId);
@@ -1552,6 +1560,10 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
                 code: 'setup_fallback', requestedOuterTransform: 'worldFile',
                 outerTransform: 'extrapolate', fallbackReason: diagnostics.fallbackReason,
             };
+        }
+        const finalAdoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
+        if (finalAdoptedLayer && crsAdoptedNotice.value) {
+            crsAdoptedNotice.value.intentSignature = JSON.stringify(finalAdoptedLayer.intent);
         }
         await nextTick();
         crsPanelRef.value?.focusAdoptionFeedback();
@@ -2408,6 +2420,7 @@ const canDownPriority = computed(() => {
 let illstMap: any = null;
 let illstSource: any = null;
 let mercMap: any = null;
+let mapSizeObserver: ResizeObserver | null = null;
 // let mercSource: any = null;
 // 地図面の contextmenu とベースマップの切り替えはモード制御で
 // 実行時に enable/disable・renderPanel を呼ぶため、インスタンス参照を保持する
@@ -3381,6 +3394,24 @@ onMounted(async () => {
     removeMainProcessListener = window.appEvents.onMainProcessMessage(onMainProcessMessage);
 
     initMaps();
+    void nextTick(() => {
+        mapSizeObserver?.disconnect();
+        mapSizeObserver = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+                if (entry.contentRect.width <= 0 || entry.contentRect.height <= 0) continue;
+                const map = entry.target.id === 'illstMap' ? illstMap : entry.target.id === 'mercMap' ? mercMap : null;
+                if (!map) continue;
+                const size = map.getSize?.();
+                if (!size || Math.abs(size[0] - entry.contentRect.width) > 1 || Math.abs(size[1] - entry.contentRect.height) > 1) {
+                    map.updateSize?.();
+                }
+            }
+        });
+        const illstElement = document.getElementById('illstMap');
+        const mercElement = document.getElementById('mercMap');
+        if (illstElement) mapSizeObserver.observe(illstElement);
+        if (mercElement) mapSizeObserver.observe(mercElement);
+    });
     if (mapData.value.url_ || deliveryForSource(mapData.value)) {
         setTimeout(() => loadMapTiles(), 100);
     }
@@ -3415,6 +3446,8 @@ onBeforeUnmount(() => {
     isUnmounted = true;
     stopActiveTabWatch?.();
     stopActiveTabWatch = undefined;
+    mapSizeObserver?.disconnect();
+    mapSizeObserver = null;
     // 終端廃棄
     cancelPendingSnapshot();
     window.removeEventListener('focus', onExternalSourceOpportunity);
@@ -6643,8 +6676,9 @@ const goBack = async () => {
                             :current-setup="crsCurrentSetup"
                             :viewpoint-mode="viewpointModeSelected"
                             :adoption-feedback-items="crsPanelAdoptionFeedbackItems"
-                            :adoption-fallback="Boolean(crsAdoptedNotice?.fallback)"
-                            :adoption-notice-present="Boolean(crsAdoptedNotice)"
+                            :adoption-fallback="crsAdoptedNoticeVisible && Boolean(crsAdoptedNotice?.fallback)"
+                            :adoption-fallback-crs="crsAdoptedNoticeVisible ? crsAdoptedNotice?.crs ?? null : null"
+                            :adoption-notice-present="crsAdoptedNoticeVisible"
                             :compute-other-layer-modes="crsOtherLayerModes"
                             :other-layers-mark="crsOtherLayersMark"
                             :supplement-pairs="supplementPairsEnabled"
@@ -6806,14 +6840,9 @@ const goBack = async () => {
                                  </div>
                              </div>
 
-                             <!-- Column 4: Error Status (footer 素表示から DF section バナーへ。
-                                  「エラーなし」(strict) は非表示) -->
-                             <div class="col-md-1">
+                             <!-- Column 4: Error status and its action share one flexible column. -->
+                             <div class="col-md-3 gcp-error-actions">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                             </div>
-
-                             <!-- Column 5: View Error Button -->
-                             <div class="col-md-2 text-end">
                                  <button class="btn btn-sm btn-outline-danger text-nowrap" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
@@ -7182,7 +7211,7 @@ const goBack = async () => {
 @media (min-width: 768px) {
     .gcp-status-grid {
         display: grid;
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 0.3fr) minmax(200px, 1fr);
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(240px, 1.6fr);
         gap: 0.5rem;
         margin: 0;
     }
@@ -7190,6 +7219,22 @@ const goBack = async () => {
         width: auto;
         max-width: none;
         padding: 0;
+    }
+    .gcp-error-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    .gcp-error-actions :deep(.editor-diagnostic) {
+        flex: 1 1 14rem;
+        min-width: 0;
+        margin: 0;
+    }
+    .gcp-error-actions > button {
+        flex: 0 0 auto;
     }
 }
 .z-index-10 {
