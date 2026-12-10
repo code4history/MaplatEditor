@@ -4385,18 +4385,18 @@ const refreshRuntimeTileUrl = async (
     return true;
 };
 
-/**
- * タイルURL欄の確定（blur / Enter）。
- *
- * 入力欄は `v-model` ではなく `:value` + `@change` にしてある。`v-model` の既定は
- * `input` イベントで**キー入力ごとに mapData.url を書く**ため、確定前に履歴エントリが
- * 1つ着地してしまう（そのエントリは url_ が追随する前の中間状態になる）。
- * mapUpload が1回の Undo で戻せるのは、mapData への書き込みが await の後に
- * まとめて起きるからであり、ここも同じ形に揃えた。
- */
 // 確定したタイルの URL が、main からの導出の答えを待って着地するまでの数（読み直しの「入れてよいか」で見る）
 let pendingTileUrlCommits = 0;
 
+/**
+ * タイルURL欄の確定（blur / Enter）。
+ *
+ * 入力欄は `v-model.lazy`（書きは空。下の tileUrlEntry）と `@change` で結んであり、確定はこの
+ * `@change` の受け口だけが行う。既定の `v-model` は `input` イベントで**キー入力ごとに
+ * mapData.url を書く**ため、確定前に履歴エントリが1つ着地してしまう（そのエントリは url_ が
+ * 追随する前の中間状態になる）。mapUpload が1回の Undo で戻せるのは、mapData への書き込みが
+ * await の後にまとめて起きるからであり、ここも同じ形に揃えた。
+ */
 const onTileUrlCommitted = async (event: Event) => {
     // IIIF のまま配る地図はタイルの URL を持たない（欄は入力できない形で出る）
     if (iiifDeliveryMap.value) return;
