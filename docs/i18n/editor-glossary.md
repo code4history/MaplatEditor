@@ -37,7 +37,7 @@
 | [preview](#preview) | エクスポートする前の確認表示 | `editor_ui.tabs.preview` | 20 |
 | [publish-key](#publish-key) | エクスポートしたアプリが使う API キー（公開用キー） | `settings.default_publish_api_key_heading` | 5 |
 | [server](#server) | MCP サーバー・タイルサーバー等 | `settings.mcp_tab` | 4 |
-| [crs](#crs) | 座標参照系（CRS）。定義データを指して「設定」とは呼ばない | `mapedit.crs_estimate_button` | 22 |
+| [crs](#crs) | 座標参照系（CRS）。定義データを指して「設定」とは呼ばない | `mapedit.crs_estimate_button` | 20 |
 | [crs-estimation](#crs-estimation) | GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない | `mapedit.crs_estimate_button` | 9 |
 | [crs-candidate](#crs-candidate) | 推定結果として比較する候補の CRS。採用済みの CRS とは区別する | `mapedit.crs_candidates_heading` | 9 |
 | [crs-score](#crs-score) | 相似の当てはめの残差 RMS を GCP の bbox の対角で割った、小さいほど良い当てはまりの指標（score） | `mapedit.crs_setup_borderline_note` | 9 |

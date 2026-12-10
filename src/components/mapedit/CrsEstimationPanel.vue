@@ -275,8 +275,8 @@
     </div>
 
     <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
-      <div v-if="stale && !adoptionFeedbackItems.length" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
-      <div v-if="!adoptionFeedbackItems.length" class="d-flex flex-wrap align-items-center gap-2">
+      <div v-if="stale && !adoptionSucceeded" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
+      <div v-if="!adoptionSucceeded" class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
           :disabled="stale || !recommendedPlan" @click="recommendedPlan && emit('adopt', recommendedPlan.selection)">
           {{ t('mapedit.crs_adopt_recommended_button') }}
@@ -295,9 +295,8 @@
         <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
       </div>
-      <div v-if="!adoptionFeedbackItems.length" class="d-flex flex-wrap align-items-center gap-2 small">
+      <div v-if="!adoptionSucceeded" class="d-flex flex-wrap align-items-center gap-2 small">
         <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
-          <strong v-if="!adoptionTargetsMatch">{{ t('mapedit.crs_setup_recommended_badge') }}:</strong>
           {{ t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) }) }}
         </span>
         <span v-if="manualTarget && !adoptionTargetsMatch" class="small" data-testid="crs-adopt-manual-target">
@@ -374,6 +373,7 @@ const props = defineProps<{
   currentSetup: string;
   viewpointMode: ViewpointMode;
   adoptionFeedbackItems: DiagnosticItem[];
+  adoptionSucceeded: boolean;
   adoptionFallback: boolean;
   adoptionFallbackCrs: string | null;
   adoptionNoticePresent: boolean;
@@ -995,17 +995,16 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
 
 .crs-estimation-panel__feedback {
   min-width: 0;
-  max-height: 1.5rem;
-  overflow: hidden;
+  max-height: none;
+  overflow: visible;
 }
 
 .crs-estimation-panel__feedback :deep(.editor-diagnostic),
 .crs-estimation-panel__feedback :deep(.editor-diagnostic__item),
 .crs-estimation-panel__feedback :deep(.editor-diagnostic__message) {
   margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .crs-estimation-panel table {

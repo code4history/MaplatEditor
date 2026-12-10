@@ -438,6 +438,39 @@ async function expectRecommendedTarget(page: Page, fixture: J6Fixture): Promise<
   await expect(target).toContainText(`変換の形：${setupLabel}`);
 }
 
+/** 通知が操作帯・画面・祖先の overflow に切られず、本文の 1 行分以上を表示すること。 */
+async function expectAdoptionFeedbackFullyVisible(page: Page): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const feedback = document.querySelector('[data-testid="crs-adoption-feedback-local"]') as HTMLElement | null;
+    const diagnostic = feedback?.querySelector('.editor-diagnostic') as HTMLElement | null;
+    if (!feedback || !diagnostic) return null;
+    const r = diagnostic.getBoundingClientRect();
+    const style = getComputedStyle(diagnostic);
+    const lineHeight = Number.parseFloat(style.lineHeight) || Number.parseFloat(style.fontSize) * 1.2;
+    let visible = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    for (let ancestor = diagnostic.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const css = getComputedStyle(ancestor);
+      const clipsX = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowX);
+      const clipsY = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowY);
+      if (!clipsX && !clipsY) continue;
+      const a = ancestor.getBoundingClientRect();
+      if (clipsX) { visible.left = Math.max(visible.left, a.left); visible.right = Math.min(visible.right, a.right); }
+      if (clipsY) { visible.top = Math.max(visible.top, a.top); visible.bottom = Math.min(visible.bottom, a.bottom); }
+    }
+    return {
+      fullyVisible: r.left >= visible.left && r.right <= visible.right
+        && r.top >= visible.top && r.bottom <= visible.bottom,
+      height: r.height, lineHeight,
+      scrollHeight: diagnostic.scrollHeight, clientHeight: diagnostic.clientHeight,
+    };
+  });
+  expect(metrics).not.toBeNull();
+  expect(metrics!.fullyVisible, JSON.stringify(metrics)).toBe(true);
+  expect(metrics!.height).toBeGreaterThanOrEqual(metrics!.lineHeight);
+  expect(metrics!.clientHeight).toBeGreaterThanOrEqual(metrics!.lineHeight);
+  expect(metrics!.scrollHeight).toBeLessThanOrEqual(metrics!.clientHeight);
+}
+
 async function setRangeValue(slider: Locator, value: number): Promise<void> {
   await slider.evaluate((el, val) => {
     const input = el as HTMLInputElement;
@@ -620,8 +653,13 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
 
       await page.getByTestId('editor-undo').click();
       await expect(page.getByTestId('crs-panel-stale')).toBeVisible();
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
       await page.getByTestId('crs-stale-reestimate').click();
       await expect(page.getByTestId('crs-panel-stale')).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
       await expect(page.getByTestId('crs-adopt-button')).toBeEnabled();
     } finally {
       await quitElectronApplication(app);
@@ -653,6 +691,9 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(page.getByTestId('map-crs-diagnostics')).not.toContainText('採用しました');
       await expect(page.getByTestId('crs-panel-stale')).toContainText('GCP などが変わったため');
       await expect(page.getByTestId('crs-panel-stale')).not.toContainText('採用したので');
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });
@@ -679,8 +720,8 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const secondCandidate = candidateRows.nth(1);
       await secondCandidate.click();
       await expect(secondCandidate).toHaveClass(/table-primary/, { timeout: 30_000 });
-      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('推奨:');
-      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('選択中の CRS');
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('推奨：');
+      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('選択中：');
       await expect(page.getByTestId('crs-candidate-error')).toBeHidden();
       const firstCandidate = candidateRows.first();
       await firstCandidate.click();
@@ -698,6 +739,36 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await evalMain(app, ({ ipcMain }) => ipcMain.removeHandler('crs:estimateCandidate'));
       await candidateRows.nth(1).click();
       await expect(page.getByTestId('crs-candidate-error')).toBeVisible();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('CRS の採用に失敗しても対象と操作ボタンを残し、理由を操作帯に表示する', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-failure-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure');
+      await openMapInGcpsTab(page, seeded.uid);
+      await page.getByTestId('map-edit-estimate-crs').click();
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('ビューアが未対応の CRS 定義のため採用できません');
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toBeVisible();
+      await expectAdoptionFeedbackFullyVisible(page);
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });
@@ -800,12 +871,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(scrollReachability).toEqual({ scrollable: true, comparisonReachable: true, tableReachable: true });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
-      const feedbackWithinActions = await page.evaluate(() => {
-        const feedback = document.querySelector('[data-testid="crs-adoption-feedback-local"]')?.getBoundingClientRect();
-        const actions = document.querySelector('[data-testid="crs-panel-actions"]')?.getBoundingClientRect();
-        return !!feedback && !!actions && feedback.top >= actions.top && feedback.bottom <= actions.bottom;
-      });
-      expect(feedbackWithinActions).toBe(true);
+      await expectAdoptionFeedbackFullyVisible(page);
       await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeHidden();
       await expect(page.getByTestId('crs-adopt-recommended')).toBeHidden();
       await expect(page.getByTestId('crs-adopt-button')).toBeHidden();
@@ -852,12 +918,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
-      const feedbackWithinActions = await page.evaluate(() => {
-        const feedback = document.querySelector('[data-testid="crs-adoption-feedback-local"]')?.getBoundingClientRect();
-        const actions = document.querySelector('[data-testid="crs-panel-actions"]')?.getBoundingClientRect();
-        return !!feedback && !!actions && feedback.top >= actions.top && feedback.bottom <= actions.bottom;
-      });
-      expect(feedbackWithinActions).toBe(true);
+      await expectAdoptionFeedbackFullyVisible(page);
       const outerRowScrollTop = await page.evaluate(() => {
         const panel = document.querySelector('.crs-estimation-panel');
         return panel?.parentElement?.parentElement?.scrollTop ?? null;
