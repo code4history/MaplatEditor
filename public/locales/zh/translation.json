@@ -637,7 +637,7 @@
     "crs_adopted_viewpoint_mode": "视点转换模式已改为“{{mode}}”",
     "crs_viewpoint_recommend": "采用此转换形式后，视点转换模式将变为“{{mode}}”。随位置变化的方向偏差 {{rotationDeg}}°，比例尺偏差 {{scalePercent}}%（地图上 95% 的位置在此值以内；不超过 {{maxRotationDeg}}° 且 {{maxScalePercent}}% 时为“{{constantMode}}”）",
     "crs_viewpoint_recommend_no_stats": "采用此转换形式后，视点转换模式将变为“{{mode}}”。",
-    "crs_viewpoint_recommend_overwrite": "采用后，视点转换模式栏中原先选择的值会被替换。",
+    "crs_viewpoint_recommend_overwrite": "当前“{{current}}”将替换为“{{replacement}}”。",
     "crs_viewpoint_recommend_failed": "无法计算推荐，因此使用“{{gridMode}}”。",
     "crs_viewpoint_recommend_blocked": "仅此图层可以设为“{{constantMode}}”，但其他图层推荐“{{gridMode}}”，因此整张地图为“{{gridMode}}”。",
     "crs_viewpoint_recommend_calculating": "正在计算推荐的视点转换模式…",
@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "视点转换模式",
     "viewpoint_mode_grid": "网格",
     "viewpoint_mode_constant": "整张地图固定",
-    "viewpoint_mode_help": "切换地图时确定方向和比例尺的方式。“网格”按位置分别取值。“整张地图固定”对整张地图使用同一个值，因此移动时方向和比例尺不会改变。采用 CRS 后，此选项会替换为推荐值。",
+    "viewpoint_mode_help": "视点转换模式: 切换地图时确定方向和比例尺的方式。“网格”按位置分别取值。“整张地图固定”对整张地图使用同一个值，因此移动时方向和比例尺不会改变。采用 CRS 后，此选项会替换为推荐值。",
     "tin_supplement_toggle": "使用补全点",
     "picker": {
       "title": "选择地图图像",
@@ -685,7 +685,14 @@
       "load_failed": "无法加载地图图像，请重试。",
       "search_placeholder": "搜索地图图像…",
       "thumbnail_unavailable": "无法生成缩略图，但已添加地图图像。"
-    }
+    },
+    "crs_result_stale": "GCP 等数据已更改，此估算结果已过期。",
+    "crs_adoption_stale_help": "请重新估计 CRS 后再采用此结果。",
+    "crs_candidate_select_failed": "无法选择此候选项，请重试。",
+    "crs_onshore_reestimate_note": "更改会在重新估计 CRS 时生效。",
+    "crs_candidates_show_all": "显示全部",
+    "crs_candidates_show_top": "显示前 5 项",
+    "crs_adopted_fallback_notice": "已采用 {{crs}}（转换形式已切换为 {{setup}}）。"
   },
   "mapupload": {
     "map_image": "地图图像",

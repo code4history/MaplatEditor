@@ -637,7 +637,7 @@
     "crs_adopted_viewpoint_mode": "Modus der Ansichtsumrechnung geändert in „{{mode}}“",
     "crs_viewpoint_recommend": "Bei Übernahme dieses Aufbaus wird der Modus der Ansichtsumrechnung „{{mode}}“. Richtungsabweichung je nach Ort {{rotationDeg}}°, Maßstabsabweichung {{scalePercent}} % (an 95 % der Orte der Karte innerhalb dieser Werte; bei höchstens {{maxRotationDeg}}° und {{maxScalePercent}} % gilt „{{constantMode}}“)",
     "crs_viewpoint_recommend_no_stats": "Bei Übernahme dieses Aufbaus wird der Modus der Ansichtsumrechnung „{{mode}}“.",
-    "crs_viewpoint_recommend_overwrite": "Bei der Übernahme wird der im Feld für den Modus der Ansichtsumrechnung gewählte Wert ersetzt.",
+    "crs_viewpoint_recommend_overwrite": "Der aktuelle Wert „{{current}}“ wird durch „{{replacement}}“ ersetzt.",
     "crs_viewpoint_recommend_failed": "Die Empfehlung konnte nicht berechnet werden, daher wird „{{gridMode}}“ verwendet.",
     "crs_viewpoint_recommend_blocked": "Diese Ebene allein würde „{{constantMode}}“ erlauben, aber eine andere Ebene empfiehlt „{{gridMode}}“; daher gilt für die ganze Karte „{{gridMode}}“.",
     "crs_viewpoint_recommend_calculating": "Der empfohlene Modus der Ansichtsumrechnung wird berechnet …",
@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "Modus der Ansichtsumrechnung",
     "viewpoint_mode_grid": "Raster",
     "viewpoint_mode_constant": "Für die ganze Karte fest",
-    "viewpoint_mode_help": "So werden Ausrichtung und Maßstab beim Wechseln der Karte ermittelt. „Raster“ verwendet für jeden Ort einen eigenen Wert. „Für die ganze Karte fest“ verwendet einen Wert für die gesamte Karte, sodass sich Ausrichtung und Maßstab beim Verschieben nicht ändern. Wird ein CRS übernommen, ersetzt der empfohlene Wert diese Auswahl.",
+    "viewpoint_mode_help": "Modus der Ansichtsumrechnung: So werden Ausrichtung und Maßstab beim Wechseln der Karte ermittelt. „Raster“ verwendet für jeden Ort einen eigenen Wert. „Für die ganze Karte fest“ verwendet einen Wert für die gesamte Karte, sodass sich Ausrichtung und Maßstab beim Verschieben nicht ändern. Wird ein CRS übernommen, ersetzt der empfohlene Wert diese Auswahl.",
     "tin_supplement_toggle": "Ergänzungspunkte verwenden",
     "picker": {
       "title": "Kartenbild auswählen",
@@ -685,7 +685,14 @@
       "load_failed": "Kartenbilder konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
       "search_placeholder": "Kartenbilder suchen…",
       "thumbnail_unavailable": "Das Vorschaubild konnte nicht erstellt werden, aber das Kartenbild wurde hinzugefügt."
-    }
+    },
+    "crs_result_stale": "GCPs oder andere Daten wurden geändert. Dieses Schätzergebnis ist veraltet.",
+    "crs_adoption_stale_help": "Bitte führen Sie vor der Übernahme eine erneute CRS-Schätzung durch.",
+    "crs_candidate_select_failed": "Der Kandidat konnte nicht ausgewählt werden. Bitte versuchen Sie es erneut.",
+    "crs_onshore_reestimate_note": "Die Änderung wird bei einer erneuten CRS-Schätzung übernommen.",
+    "crs_candidates_show_all": "Alle anzeigen",
+    "crs_candidates_show_top": "Die ersten 5 anzeigen",
+    "crs_adopted_fallback_notice": "{{crs}} wurde übernommen (der Transformationsaufbau wurde auf {{setup}} umgestellt)."
   },
   "mapupload": {
     "map_image": "Kartenbild",

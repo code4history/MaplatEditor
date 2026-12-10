@@ -637,7 +637,7 @@
     "crs_adopted_viewpoint_mode": "Mode de conversion de la vue remplacé par « {{mode}} »",
     "crs_viewpoint_recommend": "Si vous adoptez cette forme de transformation, le mode de conversion de la vue deviendra « {{mode}} ». Écart d’orientation selon le lieu {{rotationDeg}}°, écart d’échelle {{scalePercent}} % (dans 95 % des lieux de la carte, ces valeurs ne sont pas dépassées ; à {{maxRotationDeg}}° et {{maxScalePercent}} % ou moins, « {{constantMode}} »)",
     "crs_viewpoint_recommend_no_stats": "Si vous adoptez cette forme de transformation, le mode de conversion de la vue deviendra « {{mode}} ».",
-    "crs_viewpoint_recommend_overwrite": "À l’adoption, la valeur choisie dans le champ du mode de conversion de la vue est remplacée.",
+    "crs_viewpoint_recommend_overwrite": "La valeur actuelle « {{current}} » sera remplacée par « {{replacement}} ».",
     "crs_viewpoint_recommend_failed": "La recommandation n’a pas pu être calculée ; « {{gridMode}} » est donc utilisé.",
     "crs_viewpoint_recommend_blocked": "Cette couche seule permettrait « {{constantMode}} », mais une autre couche recommande « {{gridMode}} » ; toute la carte utilise donc « {{gridMode}} ».",
     "crs_viewpoint_recommend_calculating": "Calcul du mode de conversion de la vue recommandé…",
@@ -672,7 +672,7 @@
     "viewpoint_mode_label": "Mode de conversion de la vue",
     "viewpoint_mode_grid": "Grille",
     "viewpoint_mode_constant": "Fixe pour toute la carte",
-    "viewpoint_mode_help": "Façon de déterminer l’orientation et l’échelle lorsque l’on change de carte. « Grille » utilise une valeur pour chaque lieu. « Fixe pour toute la carte » utilise une seule valeur pour toute la carte : l’orientation et l’échelle ne changent pas pendant les déplacements. L’adoption d’un CRS remplace ce choix par la valeur recommandée.",
+    "viewpoint_mode_help": "mode de conversion de la vue: Façon de déterminer l’orientation et l’échelle lorsque l’on change de carte. « Grille » utilise une valeur pour chaque lieu. « Fixe pour toute la carte » utilise une seule valeur pour toute la carte : l’orientation et l’échelle ne changent pas pendant les déplacements. L’adoption d’un CRS remplace ce choix par la valeur recommandée.",
     "tin_supplement_toggle": "Utiliser les points complémentaires",
     "picker": {
       "title": "Choisir une image de carte",
@@ -685,7 +685,14 @@
       "load_failed": "Impossible de charger les images de carte. Veuillez réessayer.",
       "search_placeholder": "Rechercher des images de carte…",
       "thumbnail_unavailable": "La vignette n’a pas pu être créée, mais l’image de la carte a été ajoutée."
-    }
+    },
+    "crs_result_stale": "Les GCP ou d’autres données ont changé ; cette estimation est obsolète.",
+    "crs_adoption_stale_help": "Effectuez une nouvelle estimation du CRS avant d’adopter ce résultat.",
+    "crs_candidate_select_failed": "Impossible de sélectionner ce candidat. Réessayez.",
+    "crs_onshore_reestimate_note": "La modification sera prise en compte lors d’une nouvelle estimation du CRS.",
+    "crs_candidates_show_all": "Tout afficher",
+    "crs_candidates_show_top": "Afficher les 5 premiers",
+    "crs_adopted_fallback_notice": "{{crs}} a été adopté (la forme de transformation est passée à {{setup}})."
   },
   "mapupload": {
     "map_image": "Image de la carte",

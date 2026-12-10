@@ -249,14 +249,13 @@ export interface SetupAdvice {
 export function setupAdvice(result: EstimationResult, vertexMode: 'plain' | 'birdeye'): SetupAdvice {
   const recommendation = recommendTransformSetup(result, { vertexMode });
   const keys: TransformSetupKey[] = ['A', 'B', 'C'];
-  const recommendedKeys = new Set(recommendation.setups.map(setupKeyOf));
   const birdeye = recommendation.reason === 'birdeye';
   return {
     reason: recommendation.reason,
     score: recommendation.score,
     cards: keys.map((key) => ({
       key,
-      recommended: recommendedKeys.has(key),
+      recommended: recommendation.setups.length > 0 && setupKeyOf(recommendation.setups[0]) === key,
       disabled: birdeye && key !== 'C',
     })),
     borderlineSetupKey: recommendation.reason === 'borderline' && recommendation.setups.length

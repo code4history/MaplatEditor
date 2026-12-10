@@ -617,7 +617,7 @@
     "crs_adopted_viewpoint_mode": "Viewpoint conversion mode changed to “{{mode}}”",
     "crs_viewpoint_recommend": "Adopting this setup changes the viewpoint conversion mode to “{{mode}}”. Direction residual by location {{rotationDeg}}°, scale residual {{scalePercent}}% (95% of the map’s locations are within these values; within {{maxRotationDeg}}° and {{maxScalePercent}}% gives “{{constantMode}}”)",
     "crs_viewpoint_recommend_no_stats": "Adopting this setup changes the viewpoint conversion mode to “{{mode}}”.",
-    "crs_viewpoint_recommend_overwrite": "When you adopt it, the value chosen in the viewpoint conversion mode field is replaced.",
+    "crs_viewpoint_recommend_overwrite": "The current “{{current}}” value will be replaced with “{{replacement}}”.",
     "crs_viewpoint_recommend_failed": "The recommendation could not be calculated, so “{{gridMode}}” is used.",
     "crs_viewpoint_recommend_blocked": "This layer alone would allow “{{constantMode}}”, but another layer recommends “{{gridMode}}”, so the whole map uses “{{gridMode}}”.",
     "crs_viewpoint_recommend_calculating": "Calculating the recommended viewpoint conversion mode…",
@@ -652,7 +652,7 @@
     "viewpoint_mode_label": "Viewpoint conversion mode",
     "viewpoint_mode_grid": "Grid",
     "viewpoint_mode_constant": "Fixed for the whole map",
-    "viewpoint_mode_help": "How the direction and scale are derived when switching maps. “Grid” uses a value for each location. “Fixed for the whole map” uses one value for the entire map, so the direction and scale do not change as you move. Adopting a CRS replaces this choice with the recommended value.",
+    "viewpoint_mode_help": "viewpoint conversion mode: How the direction and scale are derived when switching maps. “Grid” uses a value for each location. “Fixed for the whole map” uses one value for the entire map, so the direction and scale do not change as you move. Adopting a CRS replaces this choice with the recommended value.",
     "tin_supplement_toggle": "Use supplement points",
     "picker": {
       "title": "Choose a map image",
@@ -665,7 +665,14 @@
       "load_failed": "Map images could not be loaded. Please try again.",
       "search_placeholder": "Search map images…",
       "thumbnail_unavailable": "The thumbnail could not be created, but the map image was added."
-    }
+    },
+    "crs_result_stale": "GCPs or other data changed, so this estimate is out of date.",
+    "crs_adoption_stale_help": "Re-estimate before adopting this result.",
+    "crs_candidate_select_failed": "Could not select this candidate. Please try again.",
+    "crs_onshore_reestimate_note": "The change takes effect when you re-estimate the CRS.",
+    "crs_candidates_show_all": "Show all",
+    "crs_candidates_show_top": "Show top 5",
+    "crs_adopted_fallback_notice": "Adopted {{crs}} (the transform setup changed to {{setup}})."
   },
   "mapupload": {
     "map_image": "Map Image",

@@ -1095,7 +1095,7 @@ const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
-const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode } | null>(null);
+const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode; fallback?: boolean } | null>(null);
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1182,7 +1182,7 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
         items.push({
             key: 'crs-adopted',
             severity: 'success',
-            message: t('mapedit.crs_adopted_notice', {
+            message: t(crsAdoptedNotice.value.fallback ? 'mapedit.crs_adopted_fallback_notice' : 'mapedit.crs_adopted_notice', {
                 crs: crsAdoptedNotice.value.crs,
                 setup: t(crsAdoptedNotice.value.setupKey),
             }),
@@ -1507,6 +1507,8 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
                     : 'adoption_failed'),
             cause: outcome.error,
         };
+        await nextTick();
+        crsPanelRef.value?.focusAdoptionFeedback(crsDiagnosticItems.value);
         return outcome;
     }
     if (outcome.status === 'adopted') {
@@ -1527,11 +1529,15 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         const volatile = layerTransformState.value.getTinState(targetLayerId);
         const diagnostics = volatile && 'diagnostics' in volatile ? volatile.diagnostics : undefined;
         if (diagnostics?.requestedOuterTransform === 'worldFile' && diagnostics?.outerTransform === 'extrapolate') {
+            crsAdoptedNotice.value.setupKey = setupLabelKey('C');
+            crsAdoptedNotice.value.fallback = true;
             crsAdoptionDiagnostic.value = {
                 code: 'setup_fallback', requestedOuterTransform: 'worldFile',
                 outerTransform: 'extrapolate', fallbackReason: diagnostics.fallbackReason,
             };
         }
+        await nextTick();
+        crsPanelRef.value?.focusAdoptionFeedback(crsDiagnosticItems.value);
     }
     return outcome;
 }
@@ -6601,9 +6607,9 @@ const goBack = async () => {
                     data-testid="map-crs-diagnostics" />
 
                 <!-- Maps Container -->
-                <div class="row g-2 flex-grow-1 border-bottom px-2">
+                <div class="row g-2 flex-grow-1 border-bottom px-2" style="min-height: 0; overflow: hidden">
                     <!-- Left: Illustrated Map (Source) / CRS 推定パネル -->
-                    <div class="col-6 h-100 position-relative px-1">
+                    <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <CrsEstimationPanel
                             v-if="crsPanelVisible"
                             ref="crsPanelRef"
@@ -6618,6 +6624,7 @@ const goBack = async () => {
                             :height="crsLayerGeometry.height"
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
+                            :viewpoint-mode="viewpointModeSelected"
                             :compute-other-layer-modes="crsOtherLayerModes"
                             :other-layers-mark="crsOtherLayersMark"
                             :supplement-pairs="supplementPairsEnabled"
@@ -6665,7 +6672,7 @@ const goBack = async () => {
                     </div>
 
                     <!-- Right: Mercator Map (Destination/Reference) -->
-                    <div class="col-6 h-100 position-relative px-1">
+                    <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <div id="mercMap" class="w-100 h-100"></div>
                         <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
                         <div class="map-overlay-tools" data-testid="map-overlay-tools-merc">
@@ -6758,7 +6765,7 @@ const goBack = async () => {
                              <!-- Column 3: 地図全体の項目。視点の変換モード（MaplatEditor#335。map JSON 最上位の
                                   viewpointMode。推定を経ない地図でも選べる）と、補完点の地図ごとの切り替え
                                   （MaplatEditor#321。map JSON 最上位の supplementPairs: false。全層に同じ値） -->
-                             <div class="col-md-2">
+                             <div class="col-md-3">
                                  <div class="d-flex flex-column mb-1">
                                      <span class="d-flex align-items-center gap-1 mb-1">
                                          <label class="fw-bold" for="viewpointModeSelect">{{ t("mapedit.viewpoint_mode_label") }}</label>
@@ -6785,7 +6792,7 @@ const goBack = async () => {
                              </div>
 
                              <!-- Column 5: View Error Button -->
-                             <div class="col-md-2 text-end">
+                             <div class="col-md-1 text-end">
                                  <button class="btn btn-sm btn-outline-danger" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>

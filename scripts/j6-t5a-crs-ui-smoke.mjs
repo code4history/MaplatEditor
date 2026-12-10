@@ -162,7 +162,7 @@ test('推奨 4 種（clear / borderline / birdeye / unavailable）', () => {
   assert.deepEqual(clearB.cards.filter((c) => c.recommended).map((c) => c.key), ['B']);
   const borderline = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain');
   assert.equal(borderline.reason, 'borderline');
-  assert.deepEqual(borderline.cards.filter((c) => c.recommended).map((c) => c.key), ['B', 'C']);
+  assert.deepEqual(borderline.cards.filter((c) => c.recommended).map((c) => c.key), ['B']);
   assert.equal(borderline.borderlineSetupKey, 'B');
   const birdeye = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'birdeye');
   assert.equal(birdeye.reason, 'birdeye');
@@ -499,7 +499,8 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
     "t('mapedit.crs_reproject_error')",
     "t('mapedit.crs_yaxis_mismatch_rebuild')",
     "t('mapedit.crs_gcp_edited_after_adopt')",
-    "t('mapedit.crs_adopted_notice'",
+    'crsAdoptedNotice.value.fallback',
+    "'mapedit.crs_adopted_notice'",
     "t('mapedit.crs_residual_label'",
     "'crsResidual'",
     "'crsPreviewVector'",
