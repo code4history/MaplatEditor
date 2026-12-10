@@ -471,6 +471,41 @@ async function expectAdoptionFeedbackFullyVisible(page: Page): Promise<void> {
   expect(metrics!.scrollHeight).toBeLessThanOrEqual(metrics!.clientHeight);
 }
 
+/** 失敗後の採用ボタンがスクロールせず、祖先の overflow を含めて全体表示されること。 */
+async function expectAdoptionButtonsFullyVisible(page: Page): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const actions = document.querySelector('[data-testid="crs-panel-actions"]') as HTMLElement | null;
+    if (!actions) return null;
+    const buttons = ['crs-adopt-recommended', 'crs-adopt-button'].map((testId) => {
+      const element = document.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+      if (!element) return { testId, visible: false };
+      const r = element.getBoundingClientRect();
+      let visible = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const css = getComputedStyle(ancestor);
+        const clipsX = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowX);
+        const clipsY = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowY);
+        if (!clipsX && !clipsY) continue;
+        const a = ancestor.getBoundingClientRect();
+        if (clipsX) { visible.left = Math.max(visible.left, a.left); visible.right = Math.min(visible.right, a.right); }
+        if (clipsY) { visible.top = Math.max(visible.top, a.top); visible.bottom = Math.min(visible.bottom, a.bottom); }
+      }
+      return {
+        testId,
+        visible: r.width > 0 && r.height > 0 && r.left >= visible.left && r.right <= visible.right
+          && r.top >= visible.top && r.bottom <= visible.bottom,
+      };
+    });
+    return { scrollTop: actions.scrollTop, buttons };
+  });
+  expect(metrics).not.toBeNull();
+  expect(metrics!.scrollTop).toBe(0);
+  expect(metrics!.buttons).toEqual([
+    { testId: 'crs-adopt-recommended', visible: true },
+    { testId: 'crs-adopt-button', visible: true },
+  ]);
+}
+
 async function setRangeValue(slider: Locator, value: number): Promise<void> {
   await slider.evaluate((el, val) => {
     const input = el as HTMLInputElement;
@@ -767,7 +802,44 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('ビューアが未対応の CRS 定義のため採用できません');
       await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
       await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
-      await expect(page.getByTestId('crs-adopt-recommended-target')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toBeHidden();
+      await expectAdoptionButtonsFullyVisible(page);
+      await expectAdoptionFeedbackFullyVisible(page);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('de 1024×768: 採用失敗後も操作帯を送らずに両ボタンが見える', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-failure-de-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await page.evaluate(() => window.settings.set('lang', 'de'));
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1024, 768);
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure-de');
+      await openMapInGcpsTab(page, seeded.uid);
+      await page.getByTestId('map-edit-estimate-crs').click();
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('Kann nicht übernommen werden');
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
+      await expectAdoptionButtonsFullyVisible(page);
       await expectAdoptionFeedbackFullyVisible(page);
     } finally {
       await quitElectronApplication(app);

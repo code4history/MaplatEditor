@@ -275,6 +275,9 @@
     </div>
 
     <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
+      <div v-if="adoptionFailed" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback crs-estimation-panel__feedback--failure" tabindex="-1" data-testid="crs-adoption-feedback-local">
+        <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
+      </div>
       <div v-if="stale && !adoptionSucceeded" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
       <div v-if="!adoptionSucceeded" class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
@@ -295,7 +298,7 @@
         <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
       </div>
-      <div v-if="!adoptionSucceeded" class="d-flex flex-wrap align-items-center gap-2 small">
+      <div v-if="!adoptionSucceeded && !adoptionFailed" class="d-flex flex-wrap align-items-center gap-2 small">
         <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
           {{ t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) }) }}
         </span>
@@ -303,7 +306,7 @@
           {{ t('mapedit.crs_adopt_selected_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) }) }}
         </span>
       </div>
-      <div v-if="adoptionFeedbackItems.length" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback" tabindex="-1" data-testid="crs-adoption-feedback-local">
+      <div v-if="adoptionFeedbackItems.length && adoptionSucceeded" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback" tabindex="-1" data-testid="crs-adoption-feedback-local">
         <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
       </div>
     </div>
@@ -384,6 +387,9 @@ const props = defineProps<{
   /** 補完点の地図ごとの切り替え（採用の側の層の buildOptions.supplementPairs と同じ値） */
   supplementPairs: boolean;
 }>();
+
+const adoptionFailed = computed(() => !props.adoptionSucceeded
+  && props.adoptionFeedbackItems.some((item) => item.severity === 'danger'));
 
 const emit = defineEmits<{
   close: [];
@@ -920,6 +926,13 @@ async function focusAdoptionFeedback() {
   if (!props.adoptionFeedbackItems.length) return;
   const target = adoptionFeedbackTarget.value;
   const region = actionRegion.value;
+  if (adoptionFailed.value) {
+    if (region) region.scrollTop = 0;
+    const recoverAction = region?.querySelector<HTMLButtonElement>('[data-testid="crs-adopt-recommended"]:not(:disabled)')
+      ?? region?.querySelector<HTMLButtonElement>('[data-testid="crs-adopt-button"]:not(:disabled)');
+    recoverAction?.focus({ preventScroll: true });
+    return;
+  }
   target?.focus({ preventScroll: true });
   if (!target || !region) return;
   const regionRect = region.getBoundingClientRect();
@@ -1005,6 +1018,23 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
   margin: 0;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.crs-estimation-panel__feedback--failure :deep(.editor-diagnostic) {
+  display: block;
+  height: 1.5rem;
+  padding: 0 0.375rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.crs-estimation-panel__feedback--failure :deep(.editor-diagnostic__body),
+.crs-estimation-panel__feedback--failure :deep(.editor-diagnostic__list),
+.crs-estimation-panel__feedback--failure :deep(.editor-diagnostic__item),
+.crs-estimation-panel__feedback--failure :deep(.editor-diagnostic__message) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .crs-estimation-panel table {
