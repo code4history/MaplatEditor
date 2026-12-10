@@ -11,7 +11,8 @@
       ></button>
     </div>
 
-    <div ref="scrollRegion" class="crs-estimation-panel__scroll d-flex flex-column">
+    <div class="crs-estimation-panel__scroll d-flex flex-column">
+    <div class="crs-estimation-panel__content-scroll">
     <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1 flex-shrink-0" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
       <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
@@ -271,13 +272,18 @@
         </table>
       </div>
     </div>
+    </div>
 
-    <div v-if="summary" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1 flex-shrink-0" data-testid="crs-panel-actions">
+    <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
       <div v-if="stale" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
           :disabled="stale || !recommendedPlan" @click="recommendedPlan && emit('adopt', recommendedPlan.selection)">
           {{ t('mapedit.crs_adopt_recommended_button') }}
+        </button>
+        <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-button"
+          :disabled="stale || adoptDisabled || !manual" @click="manual && emit('adopt', manual)">
+          {{ t('mapedit.crs_adopt_button') }}
         </button>
         <ContextHelp
           v-if="advice && advice.reason === 'borderline' && advice.score !== null && !adoptionFallback"
@@ -286,18 +292,16 @@
         />
         <ContextHelp v-else-if="!recommendedPlan && recommendedDisabledReason" :text="recommendedDisabledHelp"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_recommended_button') })" />
+        <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
+          :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2 small">
         <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
           {{ t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) }) }}
         </span>
-        <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-button"
-          :disabled="stale || adoptDisabled || !manual" @click="manual && emit('adopt', manual)">
-          {{ t('mapedit.crs_adopt_button') }}
-        </button>
         <span v-if="manualTarget" class="small" data-testid="crs-adopt-manual-target">
           {{ t('mapedit.crs_adopt_recommended_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) }) }}
         </span>
-        <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
-          :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
       </div>
       <div v-if="adoptionFeedbackItems.length" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback" tabindex="-1" data-testid="crs-adoption-feedback-local">
         <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
@@ -410,7 +414,7 @@ const selectedCandidate = ref<SelectedCrsCandidate | null>(null);
 const candidateCache = new Map<string, SelectedCrsCandidate>();
 const base3857Selected = ref<SelectedCrsCandidate | null>(null);
 const adoptionFeedbackTarget = ref<HTMLElement | null>(null);
-const scrollRegion = ref<HTMLElement | null>(null);
+const actionRegion = ref<HTMLElement | null>(null);
 const previewMode = ref<PreviewMode>('original');
 const previewOpacity = ref(0.7);
 const previewFallbackNotice = ref(false);
@@ -911,7 +915,7 @@ async function focusAdoptionFeedback() {
   await nextTick();
   if (!props.adoptionFeedbackItems.length) return;
   const target = adoptionFeedbackTarget.value;
-  const region = scrollRegion.value;
+  const region = actionRegion.value;
   target?.focus({ preventScroll: true });
   if (!target || !region) return;
   const regionRect = region.getBoundingClientRect();
@@ -935,6 +939,12 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
 
 .crs-estimation-panel__scroll {
   flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.crs-estimation-panel__content-scroll {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -971,7 +981,12 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
 
 .crs-estimation-panel__actions {
   flex: 0 0 auto;
+  max-height: 40%;
+  min-height: 0;
   min-width: 0;
+  overflow-y: auto;
+  background: var(--bs-body-bg, #fff);
+  box-shadow: 0 -0.25rem 0.5rem rgb(0 0 0 / 8%);
 }
 
 .crs-estimation-panel__feedback {

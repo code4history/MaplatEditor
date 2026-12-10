@@ -741,11 +741,55 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
     try {
       await page.route(/^https?:/, (route) => route.abort());
       await stubMessageBoxAutoOk(app);
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1280, 800);
+      });
       const fixture = await loadFixture('fixture-b.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-undo-b');
       await openMapInGcpsTab(page, seeded.uid);
       await page.getByTestId('map-edit-estimate-crs').click();
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      const adoptionButtons = await page.evaluate(() => {
+        const panel = document.querySelector('.crs-estimation-panel');
+        const scroll = panel?.querySelector('.crs-estimation-panel__scroll');
+        if (!scroll) return null;
+        const visibleRect = scroll.getBoundingClientRect();
+        return ['crs-adopt-recommended', 'crs-adopt-button'].map((testId) => {
+          const button = document.querySelector(`[data-testid="${testId}"]`);
+          if (!button) return { testId, visible: false };
+          const rect = button.getBoundingClientRect();
+          return {
+            testId,
+            visible: rect.width > 0 && rect.height > 0
+              && rect.left >= visibleRect.left && rect.right <= visibleRect.right
+              && rect.top >= visibleRect.top && rect.bottom <= visibleRect.bottom
+              && rect.left >= 0 && rect.right <= window.innerWidth
+              && rect.top >= 0 && rect.bottom <= window.innerHeight,
+          };
+        });
+      });
+      expect(adoptionButtons).toEqual([
+        { testId: 'crs-adopt-recommended', visible: true },
+        { testId: 'crs-adopt-button', visible: true },
+      ]);
+      const scrollReachability = await page.evaluate(() => {
+        const content = document.querySelector('.crs-estimation-panel__content-scroll') as HTMLElement | null;
+        const comparison = document.querySelector('[data-testid="crs-panel-comparison"]') as HTMLElement | null;
+        const residualTable = document.querySelector('[data-testid="crs-panel-residual-table"]') as HTMLElement | null;
+        if (!content || !comparison || !residualTable) return null;
+        const inside = (element: HTMLElement) => {
+          const region = content.getBoundingClientRect();
+          const rect = element.getBoundingClientRect();
+          return rect.top >= region.top && rect.bottom <= region.bottom;
+        };
+        content.scrollTop = 0;
+        const comparisonReachable = inside(comparison);
+        content.scrollTop = content.scrollHeight;
+        const tableReachable = inside(residualTable);
+        content.scrollTop = 0;
+        return { scrollable: content.scrollHeight > content.clientHeight, comparisonReachable, tableReachable };
+      });
+      expect(scrollReachability).toEqual({ scrollable: true, comparisonReachable: true, tableReachable: true });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
