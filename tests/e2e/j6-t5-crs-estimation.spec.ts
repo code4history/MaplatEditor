@@ -623,6 +623,36 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
     }
   });
 
+  test('採用後に GCP を動かすと採用通知が消え、stale の理由が GCP 変更になる', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-gcp-edit-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-gcp-edit');
+      await openMapInGcpsTab(page, seeded.uid);
+      await page.getByTestId('map-edit-estimate-crs').click();
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      await dragMercGcpMarker(page, 0, [merc[0] + 5_000, merc[1] + 2_000]);
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeHidden({ timeout: 15_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).not.toContainText('採用しました');
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('GCP などが変わったため');
+      await expect(page.getByTestId('crs-panel-stale')).not.toContainText('採用したので');
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
   test('候補 2 行目の選択が IPC を通って反映される', async () => {
     test.setTimeout(120_000);
     const scratch = path.join(projectRoot, '.tmp-smoke');
@@ -695,7 +725,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
       await page.getByTestId('editor-redo').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('GCP などが変わったため');
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });

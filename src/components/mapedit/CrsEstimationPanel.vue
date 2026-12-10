@@ -11,6 +11,7 @@
       ></button>
     </div>
 
+    <div class="crs-estimation-panel__scroll d-flex flex-column">
     <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1 flex-shrink-0" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
       <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
@@ -19,7 +20,7 @@
       </button>
     </div>
 
-    <div class="crs-estimation-panel__body flex-grow-1 overflow-auto p-2 d-flex flex-column gap-2">
+    <div class="crs-estimation-panel__body p-2 d-flex flex-column gap-2">
       <div class="d-flex align-items-center gap-2">
         <button v-if="!stale"
           type="button"
@@ -301,6 +302,7 @@
       <div v-if="adoptionFeedbackItems.length" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback" tabindex="-1" data-testid="crs-adoption-feedback-local">
         <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
       </div>
+    </div>
     </div>
   </div>
 </template>
@@ -906,7 +908,9 @@ onBeforeUnmount(() => {
 
 async function focusAdoptionFeedback() {
   await nextTick();
-  if (props.adoptionFeedbackItems.length) adoptionFeedbackTarget.value?.focus({ preventScroll: true });
+  if (!props.adoptionFeedbackItems.length) return;
+  adoptionFeedbackTarget.value?.focus({ preventScroll: true });
+  adoptionFeedbackTarget.value?.scrollIntoView({ block: 'nearest' });
 }
 
 defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
@@ -919,8 +923,15 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
   overflow: hidden;
 }
 
+.crs-estimation-panel__scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .crs-estimation-panel__body {
-  min-height: 8rem;
+  flex: 0 0 auto;
 }
 
 .crs-estimation-panel__stale {

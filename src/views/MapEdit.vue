@@ -700,6 +700,8 @@ type MapEditHistoryState = {
 
 const historyStack = ref<UndoStack<MapEditHistoryState> | null>(null);
 const historyReady = ref(false);
+let restoringHistoryDocuments = false;
+let adoptionNoticeRestoredFromHistory = false;
 
 // 履歴診断（E2E 専用）。製品実行時はコストを持ち込まない
 // 露出ゲートは testDebug（:987）と同じ window.isE2E に揃える。
@@ -864,6 +866,12 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     documentLayerIds = snapshot.map(({ layerId }) => layerId);
     currentEditingLayer.value = Math.min(state.currentEditingLayer, snapshot.length - 1);
     applyLayerSnapshotToDocuments(snapshot);
+    adoptionNoticeRestoredFromHistory = crsAdoptedNotice.value !== null;
+    const notice = crsAdoptedNotice.value;
+    const restoredNoticeLayer = notice && layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
+    if (notice && restoredNoticeLayer && JSON.stringify(restoredNoticeLayer.intent) === notice.intentSignature) {
+        notice.geometrySignature = layerEditFingerprint(notice.layerId);
+    }
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
@@ -891,9 +899,14 @@ async function syncRestoredTiles() {
 const restoreHistoryState = async (state: MapEditHistoryState) => {
     if (documentEditsBlocked.value) return;
     await withoutHistoryAsync('W1', () => {
-        const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
-        if (!result.restored) return;
-        restoreHistoryDocuments(state);
+        restoringHistoryDocuments = true;
+        try {
+            const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
+            if (!result.restored) return;
+            restoreHistoryDocuments(state);
+        } finally {
+            restoringHistoryDocuments = false;
+        }
     });
     await syncRestoredTiles();
 };
@@ -1101,12 +1114,16 @@ const crsAdoptedNotice = ref<{
     fallback?: boolean;
     layerId: string;
     intentSignature: string;
+    geometrySignature: string;
+    generation: number;
 } | null>(null);
 const crsAdoptedNoticeVisible = computed(() => {
     const notice = crsAdoptedNotice.value;
     if (!notice) return false;
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    return !!layer && JSON.stringify(layer.intent) === notice.intentSignature;
+    return !!layer && JSON.stringify(layer.intent) === notice.intentSignature
+        && (adoptionNoticeRestoredFromHistory
+            || layerEditFingerprint(notice.layerId) === notice.geometrySignature);
 });
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
@@ -1169,11 +1186,25 @@ function closeCrsPanel() {
 
 function layerEditFingerprint(layerId: string): string {
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
-    return JSON.stringify({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
+    const normalize = (value: unknown): unknown => {
+        if (typeof value === 'number') return Number.isFinite(value) ? Number(value.toFixed(6)) : String(value);
+        if (Array.isArray(value)) return value.map(normalize);
+        if (value && typeof value === 'object') {
+            const record = value as Record<string, unknown>;
+            return Object.fromEntries(Object.keys(record).sort().map((key) => [key, normalize(record[key])]));
+        }
+        return value;
+    };
+    return JSON.stringify(normalize({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] }));
 }
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
 watch(editGeneration, () => {
+    const notice = crsAdoptedNotice.value;
+    if (!restoringHistoryDocuments && notice
+        && layerEditFingerprint(notice.layerId) !== notice.geometrySignature) {
+        clearCrsAdoptionFeedback();
+    }
     const layerId = planAAdoptedLayerId.value;
     if (!layerId) {
         planAEditNotice.value = false;
@@ -1186,11 +1217,12 @@ watch(editGeneration, () => {
     }
     planAEditNotice.value = planAFingerprint.value !== null
         && layerEditFingerprint(layerId) !== planAFingerprint.value;
-});
+}, { flush: 'sync' });
 
 function clearCrsAdoptionFeedback() {
     crsAdoptedNotice.value = null;
     crsAdoptionDiagnostic.value = null;
+    adoptionNoticeRestoredFromHistory = false;
     clearOperationNotice('crs-adoption');
 }
 
@@ -1515,6 +1547,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
     clearOperationNotice('crs-adoption');
     crsAdoptionDiagnostic.value = null;
     crsAdoptedNotice.value = null;
+    adoptionNoticeRestoredFromHistory = false;
     commitPendingBeforeNavigate();
     const targetLayerId = layerIds.value[currentEditingLayer.value];
     const viewpointModeBefore = viewpointModeSelected.value;
@@ -1540,6 +1573,8 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
             setupKey: setupLabelKey(selection.setup),
             layerId: targetLayerId,
             intentSignature: JSON.stringify(adoptedLayer?.intent ?? null),
+            geometrySignature: layerEditFingerprint(targetLayerId),
+            generation: editGeneration.value,
             ...(viewpointModeSelected.value !== viewpointModeBefore
                 ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
@@ -1564,6 +1599,8 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         const finalAdoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
         if (finalAdoptedLayer && crsAdoptedNotice.value) {
             crsAdoptedNotice.value.intentSignature = JSON.stringify(finalAdoptedLayer.intent);
+            crsAdoptedNotice.value.geometrySignature = layerEditFingerprint(targetLayerId);
+            crsAdoptedNotice.value.generation = editGeneration.value;
         }
         await nextTick();
         crsPanelRef.value?.focusAdoptionFeedback();
@@ -2420,7 +2457,6 @@ const canDownPriority = computed(() => {
 let illstMap: any = null;
 let illstSource: any = null;
 let mercMap: any = null;
-let mapSizeObserver: ResizeObserver | null = null;
 // let mercSource: any = null;
 // 地図面の contextmenu とベースマップの切り替えはモード制御で
 // 実行時に enable/disable・renderPanel を呼ぶため、インスタンス参照を保持する
@@ -3394,24 +3430,6 @@ onMounted(async () => {
     removeMainProcessListener = window.appEvents.onMainProcessMessage(onMainProcessMessage);
 
     initMaps();
-    void nextTick(() => {
-        mapSizeObserver?.disconnect();
-        mapSizeObserver = new ResizeObserver((entries) => {
-            for (const entry of entries) {
-                if (entry.contentRect.width <= 0 || entry.contentRect.height <= 0) continue;
-                const map = entry.target.id === 'illstMap' ? illstMap : entry.target.id === 'mercMap' ? mercMap : null;
-                if (!map) continue;
-                const size = map.getSize?.();
-                if (!size || Math.abs(size[0] - entry.contentRect.width) > 1 || Math.abs(size[1] - entry.contentRect.height) > 1) {
-                    map.updateSize?.();
-                }
-            }
-        });
-        const illstElement = document.getElementById('illstMap');
-        const mercElement = document.getElementById('mercMap');
-        if (illstElement) mapSizeObserver.observe(illstElement);
-        if (mercElement) mapSizeObserver.observe(mercElement);
-    });
     if (mapData.value.url_ || deliveryForSource(mapData.value)) {
         setTimeout(() => loadMapTiles(), 100);
     }
@@ -3446,8 +3464,6 @@ onBeforeUnmount(() => {
     isUnmounted = true;
     stopActiveTabWatch?.();
     stopActiveTabWatch = undefined;
-    mapSizeObserver?.disconnect();
-    mapSizeObserver = null;
     // 終端廃棄
     cancelPendingSnapshot();
     window.removeEventListener('focus', onExternalSourceOpportunity);
@@ -6678,7 +6694,7 @@ const goBack = async () => {
                             :adoption-feedback-items="crsPanelAdoptionFeedbackItems"
                             :adoption-fallback="crsAdoptedNoticeVisible && Boolean(crsAdoptedNotice?.fallback)"
                             :adoption-fallback-crs="crsAdoptedNoticeVisible ? crsAdoptedNotice?.crs ?? null : null"
-                            :adoption-notice-present="crsAdoptedNoticeVisible"
+                            :adoption-notice-present="crsAdoptedNoticeVisible && crsAdoptedNotice?.generation === editGeneration"
                             :compute-other-layer-modes="crsOtherLayerModes"
                             :other-layers-mark="crsOtherLayersMark"
                             :supplement-pairs="supplementPairsEnabled"
