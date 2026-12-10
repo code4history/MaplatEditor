@@ -3046,43 +3046,27 @@ scenario('a target label shows the name in the confirmation and in the notices, 
     dialog.calls = [];
     const { p, ui } = await setup({ mount: { targetLabel: () => 'MyAsset' } });
     dialog.answer = 0;
-    console.log('[T26] calling run...');
     const runResult = await ui.run(NAME, 'a');
-    console.log('[T26] run returned', runResult);
     assert.equal(runResult, true);
     assert.equal(dialog.calls.length, 1);
-    console.log('[T26] dialog detail:', dialog.calls[0].detail);
     assert.equal(dialog.calls[0].detail, 'MyAsset', 'the confirmation carries the target name as detail');
     const seen = notices();
-    console.log('[T26] notices:', JSON.stringify(seen));
-    console.log('[T26] expected:', JSON.stringify([['success', DONE], ['success', 'MyAsset']]));
     assert.deepEqual(seen, [['success', DONE], ['success', 'MyAsset']], 'the done notice carries the name as detail');
-    console.log('[T26] first block done');
   }
   // 名前を渡さない時: 確かめの引数にも知らせにも detail の鍵が無い
   {
-    console.log('[T26] second block start');
     noticeApi.clearOperationNotice();
     dialog.calls = [];
-    console.log('[T26] calling setup...');
     const { p, ui } = await setup();
-    console.log('[T26] setup done');
     dialog.answer = 0;
-    console.log('[T26] calling run (no targetLabel)...');
     const r2 = await ui.run(NAME, 'a');
-    console.log('[T26] run returned', r2);
     assert.equal(r2, true);
-    console.log('[T26] dialog.calls.length:', dialog.calls.length);
     assert.equal(dialog.calls.length, 1);
-    console.log('[T26] detail in dialog.calls[0]:', 'detail' in dialog.calls[0]);
     assert.equal('detail' in dialog.calls[0], false, 'the confirmation has no detail key');
-    console.log('[T26] notices:', JSON.stringify(notices()));
     assert.deepEqual(notices(), [['success', DONE]], 'the done notice has no detail line');
-    console.log('[T26] second block done');
   }
   // 失敗の知らせにも detail
   {
-    console.log('[T26] third block start');
     noticeApi.clearOperationNotice();
     dialog.calls = [];
     const { p, ui } = await setup({ mount: { targetLabel: () => 'MyAsset' } });
@@ -3093,7 +3077,6 @@ scenario('a target label shows the name in the confirmation and in the notices, 
   }
   // 結果を確かめられませんでした の知らせにも detail
   {
-    console.log('[T26] fourth block start');
     noticeApi.clearOperationNotice();
     dialog.calls = [];
     const { table, p, ui, scope } = await setup({ mount: { targetLabel: () => 'MyAsset' }, limits: { unresponsiveMs: 30 } });
