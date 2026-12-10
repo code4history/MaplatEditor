@@ -61,6 +61,30 @@ try {
   console.log('  [1/2] Undo checkpoint preserves history: PASS');
   console.log('  [2/2] Dropped checkpoint stays dirty: PASS');
 
+  const discarded = new UndoStack('initial');
+  discarded.push('saved');
+  discarded.save();
+  discarded.undo();
+  discarded.push('another edit');
+  assert.equal(
+    discarded.isDirty(),
+    true,
+    '保存した位置より前へ戻ってから積んだ別の編集を、保存済みと読まない',
+  );
+  discarded.save();
+  assert.equal(discarded.isDirty(), false, 'その後に保存すればclean');
+
+  const retained = new UndoStack('initial');
+  retained.push('saved');
+  retained.save();
+  retained.push('after save');
+  retained.undo();
+  assert.equal(retained.isDirty(), false, '保存の後に積んで戻せば、cleanのまま');
+  retained.undo();
+  retained.redo();
+  assert.equal(retained.isDirty(), false, '保存した位置より前へ戻ってやり直せば、cleanのまま');
+  console.log('  Checkpoint discarded by a new edit stays dirty: PASS');
+
   const { EDITOR_SAVE_STATE_META } = await importSource(
     'src/components/editor-ui/editorUiTypes.ts',
     'editorUiTypes.mjs',

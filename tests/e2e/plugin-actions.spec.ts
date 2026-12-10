@@ -352,6 +352,25 @@ test.describe('plugin actions', () => {
       await expect(button).toBeEnabled();
       await expect(page.getByTestId('plugin-action-reason')).toHaveCount(0);
       await expect.poll(async () => (await examplePluginCalls(page, PLUGIN)).canRun.length).toBe(2);
+
+      // 保存した所より前へ戻ってから別の字を打っても、「保存済み」にはならない
+      const history = () => page.evaluate(() => (window as any).testDebug.historyDebug() as { pointer: number; basePointer: number | null });
+      const saved = await history();
+      expect(saved.basePointer).toBe(saved.pointer);
+      await undoWithKeyboard(page);
+      await expect.poll(async () => (await history()).pointer).toBe(saved.pointer - 1);
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+      await title.fill('試験用の地図（別の編集）');
+      await title.press('Tab');
+      // 打った字が履歴に積まれてから見る（積まれる前は、戻した直後の状態のままで見分けられない）
+      await expect.poll(async () => (await history()).pointer).toBe(saved.pointer);
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+      await expect(button).toBeDisabled();
+      await expect(reason).toHaveCount(1);
+      await reason.focus();
+      await expect(page.locator('.popover')).toContainText('保存していない変更があります。先に保存してください。');
+      await expect(page.getByTestId('editor-save')).toBeEnabled();
+      await takeScreenshot(page, testInfo.outputPath('map-header-action-edit-after-undo.png'));
     } finally {
       await quitElectronApplication(app);
     }
