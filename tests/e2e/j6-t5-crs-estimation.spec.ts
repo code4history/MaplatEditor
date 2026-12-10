@@ -847,6 +847,42 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
     }
   });
 
+  test('窓の最小（1000×640）: 採用失敗後も操作帯を送らずに両ボタンが見える（帯に高さの上限を付けると切れる）', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-failure-min-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await page.evaluate(() => window.settings.set('lang', 'ja'));
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1000, 640);
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure-min');
+      await openMapInGcpsTab(page, seeded.uid);
+      await page.getByTestId('map-edit-estimate-crs').click();
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('ビューアが未対応の CRS 定義のため採用できません');
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
+      await expectAdoptionButtonsFullyVisible(page);
+      await expectAdoptionFeedbackFullyVisible(page);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
   test('CRS 採用の知らせは採用の Undo で隠れ、Redo で戻る', async () => {
     test.setTimeout(120_000);
     const scratch = path.join(projectRoot, '.tmp-smoke');

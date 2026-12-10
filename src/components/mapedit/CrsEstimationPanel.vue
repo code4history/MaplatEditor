@@ -998,8 +998,8 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
 }
 
 .crs-estimation-panel__actions {
+  /* 帯は中身の高さを取り、縮むのは上の本体だけにする（上限を付けると、低い窓で失敗の理由とボタンが帯の中で切れる） */
   flex: 0 0 auto;
-  max-height: 40%;
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
