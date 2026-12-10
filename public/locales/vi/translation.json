@@ -1492,6 +1492,8 @@
     "failed": "Không thể thực hiện. Vui lòng thử lại.",
     "reload_failed": "“{{label}}” đã xong nhưng không thể tải lại màn hình. Hãy mở lại.",
     "done_not_reloaded": "“{{label}}” đã xong nhưng màn hình chưa được tải lại để giữ nội dung bạn đang chỉnh sửa. Khi lưu, nếu bản đã lưu đã thay đổi, bạn sẽ được hỏi giữ bản nào.",
+    "kept_pending_placement": "Trên thẻ “{{tab}}” vẫn còn một điểm hoặc đường bạn đang đặt dở. Hoàn tất việc đặt thì có thể lưu. Nếu hủy, hãy mở lại bản đồ để xem màn hình đã tải lại.",
+    "conflict_after_kept": "Bản đã lưu đã thay đổi sau khi thao tác chạy, trong lúc màn hình chưa được tải lại. “{{reload}}” sẽ làm mất nội dung bạn đang chỉnh sửa. “{{overwrite}}” sẽ làm mất các thay đổi trong bản đã lưu.",
     "unavailable": "Hiện không thể thực hiện thao tác này.",
     "unresponsive": "Không có phản hồi. Đóng hộp thoại này sẽ không dừng xử lý bên ngoài trình chỉnh sửa.",
     "result_unknown": "Không thể xác minh kết quả của “{{label}}”."

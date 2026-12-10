@@ -1492,6 +1492,8 @@
     "failed": "Impossible d’exécuter. Veuillez réessayer.",
     "reload_failed": "« {{label}} » est terminé, mais l’affichage n’a pas pu être rechargé. Veuillez le rouvrir.",
     "done_not_reloaded": "« {{label}} » est terminé, mais l’affichage n’a pas été rechargé, afin de conserver ce que vous modifiez. Lors de l’enregistrement, si la version enregistrée a changé, il vous sera demandé laquelle conserver.",
+    "kept_pending_placement": "Dans l’onglet « {{tab}} », il reste un point ou une ligne en cours de placement. Terminez le placement pour pouvoir enregistrer. Si vous l’annulez, rouvrez la carte pour voir l’affichage rechargé.",
+    "conflict_after_kept": "La version enregistrée a changé depuis l’exécution de l’action, alors que l’affichage n’a pas été rechargé. « {{reload}} » fait perdre ce que vous modifiez. « {{overwrite}} » fait perdre les changements apportés à la version enregistrée.",
     "unavailable": "Cette action n’est pas disponible pour le moment.",
     "unresponsive": "Aucune réponse. Fermer cette fenêtre ne mettra pas fin au traitement en dehors de l’éditeur.",
     "result_unknown": "Le résultat de « {{label}} » n’a pas pu être vérifié."

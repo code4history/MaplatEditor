@@ -1492,6 +1492,8 @@
     "failed": "Tidak dapat menjalankan. Silakan coba lagi.",
     "reload_failed": "“{{label}}” selesai, tetapi tampilan tidak dapat dimuat ulang. Silakan buka kembali.",
     "done_not_reloaded": "“{{label}}” selesai, tetapi tampilan tidak dimuat ulang agar yang sedang Anda edit tetap ada. Saat menyimpan, jika versi yang tersimpan telah berubah, Anda akan ditanya mana yang dipertahankan.",
+    "kept_pending_placement": "Di tab “{{tab}}” masih ada titik atau garis yang baru mulai Anda tempatkan. Selesaikan penempatannya agar dapat menyimpan. Jika Anda membatalkannya, buka kembali peta untuk melihat tampilan yang dimuat ulang.",
+    "conflict_after_kept": "Versi yang tersimpan telah berubah sejak tindakan dijalankan, sementara tampilan tidak dimuat ulang. “{{reload}}” menghilangkan yang sedang Anda edit. “{{overwrite}}” menghilangkan perubahan pada versi yang tersimpan.",
     "unavailable": "Tindakan ini tidak tersedia saat ini.",
     "unresponsive": "Tidak ada respons. Menutup dialog ini tidak akan menghentikan proses di luar editor.",
     "result_unknown": "Hasil “{{label}}” tidak dapat dipastikan."
