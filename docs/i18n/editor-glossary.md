@@ -596,7 +596,7 @@ MCP サーバー・タイルサーバー等
 
 GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない
 
-根拠キー `mapedit.crs_estimate_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_estimate_button`
+根拠キー `mapedit.crs_estimate_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_estimate_button`、`mapedit.crs_adoption_stale_help`、`mapedit.crs_onshore_reestimate_note`
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|

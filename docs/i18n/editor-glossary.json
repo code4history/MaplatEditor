@@ -3653,7 +3653,9 @@
       "description": "GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない",
       "rootKey": "mapedit.crs_estimate_button",
       "pendingKeys": [
-        "mapedit.crs_estimate_button"
+        "mapedit.crs_estimate_button",
+        "mapedit.crs_adoption_stale_help",
+        "mapedit.crs_onshore_reestimate_note"
       ],
       "requiredLocales": [
         "de",
