@@ -5499,5 +5499,64 @@
         "ja"
       ]
     }
+  },
+  "viewpoint-mode": {
+    "mapedit.crs_adopted_viewpoint_mode": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_calculating": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_no_stats": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_overwrite": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.viewpoint_mode_constant": {
+      "by": [
+        "en",
+        "ja",
+        "manual"
+      ]
+    },
+    "mapedit.viewpoint_mode_grid": {
+      "by": [
+        "en",
+        "ja",
+        "manual"
+      ]
+    },
+    "mapedit.viewpoint_mode_help": {
+      "by": [
+        "en",
+        "ja",
+        "manual"
+      ]
+    },
+    "mapedit.viewpoint_mode_label": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
   }
 }
