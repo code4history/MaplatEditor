@@ -1,5 +1,5 @@
 <template>
-  <span v-if="actions.length" class="resource-action-menu-host">
+  <span v-if="actions.length" class="resource-action-menu-host" @keydown.enter.stop @keydown.space.stop>
     <button
       ref="triggerRef"
       type="button"

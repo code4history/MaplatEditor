@@ -3176,6 +3176,14 @@ check('the row menu: the reason is a help mark, a translated reason comes first,
   assert.match(read('src/components/resource-list/ResourceMasterRow.vue'), /extraActions: \(\) => \[\]/, 'rows have no extra action by default');
 });
 
+check('the row menu keeps Enter and Space to itself, so the row does not take them', async () => {
+  const actionMenu = read('src/components/resource-list/ResourceActionMenu.vue');
+  // 行は Enter・Space を受けて preventDefault する。メニューの外側で止めないと、ボタンの click にならない
+  const host = extract(actionMenu, '<span v-if="actions.length" class="resource-action-menu-host"', '>', 'menu host');
+  assert.match(host, /\s@keydown\.enter\.stop(?=\s|$)/, 'Enter must not reach the row');
+  assert.match(host, /\s@keydown\.space\.stop(?=\s|$)/, 'Space must not reach the row');
+});
+
 check('all eleven languages have the texts of plugin actions', async () => {
   const locales = fs
     .readdirSync(path.join(root, 'public/locales'), { withFileTypes: true })

@@ -545,6 +545,66 @@ test.describe('plugin actions', () => {
     }
   });
 
+  test('Enter and Space on the row menu open it and run its items instead of selecting the row', async ({}, testInfo) => {
+    const session = await start('maplat-plugin-actions-menu-keys-');
+    const { app, page } = session;
+    try {
+      await openAssetsWithOne(session);
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [rowAction], canRun: { '*': true } });
+      const row = assetRow(page);
+      const trigger = row.locator('[data-resource-action-trigger]');
+      const menu = page.locator('ul.resource-action-menu');
+      const entry = page.locator(`[data-resource-action="plugin:${ACTION_NAME}"]`);
+      const confirmation = await captureNativeConfirmation(app);
+      let runs = 0;
+      for (const key of ['Enter', 'Space']) {
+        await trigger.focus();
+        await page.keyboard.press(key);
+        await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        await expect(menu).toBeVisible();
+        await expect(row).not.toHaveAttribute('aria-current', 'true');
+        await expect(entry).toBeEnabled();
+        if (key === 'Enter') await takeScreenshot(page, testInfo.outputPath('asset-menu-opened-by-enter.png'));
+        // 開くと 1 つ目の項目に焦点が在る。操作の項目は 3 つ目
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(entry).toBeFocused();
+        await page.keyboard.press(key);
+        expect((await confirmation.wait()).message).toBe(CONFIRM.ja);
+        await confirmation.answer(0);
+        runs += 1;
+        await expect.poll(async () => (await examplePluginCalls(page, PLUGIN)).run.length).toBe(runs);
+        await expect(menu).toHaveCount(0);
+        await expect(page.getByTestId('operation-progress-dialog')).toHaveCount(0);
+        await expect(row).not.toHaveAttribute('aria-current', 'true');
+      }
+      await confirmation.restore();
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('with no plugin registered, Enter on the row menu duplicates the asset', async () => {
+    const session = await start('maplat-plugin-actions-menu-duplicate-');
+    const { app, page } = session;
+    try {
+      await openAssetsWithOne(session);
+      const rows = page.locator('[data-master-detail="image-asset"] [data-resource-uid]');
+      await expect(rows).toHaveCount(1);
+      await assetRow(page).locator('[data-resource-action-trigger]').focus();
+      await page.keyboard.press('Enter');
+      const duplicate = page.locator('ul.resource-action-menu [data-resource-action="duplicate"]');
+      await expect(duplicate).toBeFocused();
+      await page.keyboard.press('Enter');
+      // 複製は、下書きの行が 1 つ増える
+      await expect(rows).toHaveCount(2, { timeout: 30_000 });
+      await expect(page.getByTestId('asset-draft-badge')).toHaveCount(1);
+      await expect(assetRow(page)).not.toHaveAttribute('aria-current', 'true');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
   test('registrations coming and going update the header without pointer or focus', async () => {
     const { app, page, mapUid } = await start('maplat-plugin-actions-table-');
     try {
