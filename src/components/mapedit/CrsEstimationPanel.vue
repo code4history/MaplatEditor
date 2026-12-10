@@ -11,7 +11,7 @@
       ></button>
     </div>
 
-    <div class="crs-estimation-panel__scroll d-flex flex-column">
+    <div ref="scrollRegion" class="crs-estimation-panel__scroll d-flex flex-column">
     <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1 flex-shrink-0" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
       <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
@@ -410,6 +410,7 @@ const selectedCandidate = ref<SelectedCrsCandidate | null>(null);
 const candidateCache = new Map<string, SelectedCrsCandidate>();
 const base3857Selected = ref<SelectedCrsCandidate | null>(null);
 const adoptionFeedbackTarget = ref<HTMLElement | null>(null);
+const scrollRegion = ref<HTMLElement | null>(null);
 const previewMode = ref<PreviewMode>('original');
 const previewOpacity = ref(0.7);
 const previewFallbackNotice = ref(false);
@@ -909,8 +910,17 @@ onBeforeUnmount(() => {
 async function focusAdoptionFeedback() {
   await nextTick();
   if (!props.adoptionFeedbackItems.length) return;
-  adoptionFeedbackTarget.value?.focus({ preventScroll: true });
-  adoptionFeedbackTarget.value?.scrollIntoView({ block: 'nearest' });
+  const target = adoptionFeedbackTarget.value;
+  const region = scrollRegion.value;
+  target?.focus({ preventScroll: true });
+  if (!target || !region) return;
+  const regionRect = region.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  if (targetRect.top < regionRect.top) {
+    region.scrollTop -= regionRect.top - targetRect.top;
+  } else if (targetRect.bottom > regionRect.bottom) {
+    region.scrollTop += targetRect.bottom - regionRect.bottom;
+  }
 }
 
 defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
