@@ -424,6 +424,64 @@ check('the pending field entry question sees uncommitted typing and writes nothi
   assert.equal(written.value, 'typing', 'the helper must not write to the element');
 });
 
+check('the reveal helper scrolls only the nearest scrollable ancestor, and only when the element is out of view', async () => {
+  const mod = await bundle(
+    'revealInScroller',
+    `export { revealInScroller } from ${src('utils/revealInScroller.ts')};\n`,
+  );
+  const { revealInScroller } = mod;
+  const realGetComputedStyle = globalThis.getComputedStyle;
+  try {
+    // 作り物の要素と作り物の getComputedStyle（overflowY だけ読む）
+    const fakeElement = ({ top, bottom, clientTop = 0, clientHeight, scrollTop = 0, scrollHeight, overflowY = 'auto', parentElement = null }) => ({
+      parentElement,
+      overflowY,
+      clientTop,
+      clientHeight,
+      scrollTop,
+      scrollHeight: scrollHeight ?? clientHeight,
+      getBoundingClientRect: () => ({ top, bottom }),
+    });
+    globalThis.getComputedStyle = (el) => ({ overflowY: el.overflowY });
+    // 見えている → 入れ物の送り量は変わらない
+    const seen = fakeElement({ top: 300, bottom: 331, clientHeight: 400, scrollHeight: 800, parentElement: fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 800, scrollTop: 25 }) });
+    revealInScroller(seen);
+    assert.equal(seen.parentElement.scrollTop, 25, 'a visible element does not move the scroller');
+    // 下へはみ出す（入れ物の見える範囲 200〜600・要素 609〜640）→ はみ出し 40 ＋ 空き 8
+    const below = fakeElement({ top: 609, bottom: 640, clientHeight: 400, scrollHeight: 800, parentElement: fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 800 }) });
+    revealInScroller(below);
+    assert.equal(below.parentElement.scrollTop, 48, 'an element below the view is scrolled into sight with a margin');
+    // 上へはみ出す（要素 150〜181・入れ物の送り量 100）→ 58 だけ戻して 42
+    const above = fakeElement({ top: 150, bottom: 181, clientHeight: 400, scrollHeight: 800, parentElement: fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 800, scrollTop: 100 }) });
+    revealInScroller(above);
+    assert.equal(above.parentElement.scrollTop, 42, 'an element above the view is scrolled back into sight with a margin');
+    // 要素が見える範囲より大きい → 上の端が隠れない分（10）だけ送る
+    const taller = fakeElement({ top: 210, bottom: 700, clientHeight: 400, scrollHeight: 800, parentElement: fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 800 }) });
+    revealInScroller(taller);
+    assert.equal(taller.parentElement.scrollTop, 10, 'an element taller than the view only keeps its top edge in sight');
+    // 送れる入れ物が無い（overflowY がどれも visible）
+    const noOverflow = fakeElement({ top: 609, bottom: 640, clientHeight: 400, scrollHeight: 800, overflowY: 'visible', parentElement: fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 800, scrollTop: 33, overflowY: 'visible' }) });
+    revealInScroller(noOverflow);
+    assert.equal(noOverflow.parentElement.scrollTop, 33, 'no scrollable ancestor means nothing is scrolled');
+    // 送れる入れ物が無い（auto だが送る量が無い）
+    const noRoom = fakeElement({ top: 609, bottom: 640, clientHeight: 400, scrollHeight: 800, parentElement: fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 400, scrollTop: 7 }) });
+    revealInScroller(noRoom);
+    assert.equal(noRoom.parentElement.scrollTop, 7, 'an ancestor that cannot scroll moves nothing');
+    // 送れる入れ物が二重 → 近い方だけが変わる
+    const inner = fakeElement({ top: 200, bottom: 600, clientHeight: 400, scrollHeight: 800 });
+    const outer = fakeElement({ top: 0, bottom: 800, clientHeight: 800, scrollHeight: 2000, scrollTop: 5 });
+    inner.parentElement = outer;
+    const nested = fakeElement({ top: 609, bottom: 640, clientHeight: 400, scrollHeight: 800, parentElement: inner });
+    revealInScroller(nested);
+    assert.equal(inner.scrollTop, 48, 'the nearest scroller moves');
+    assert.equal(outer.scrollTop, 5, 'an outer scroller does not move');
+    // null → 何も起きない
+    revealInScroller(null);
+  } finally {
+    globalThis.getComputedStyle = realGetComputedStyle;
+  }
+});
+
 await runCases('Part 1 (the call wrapper)');
 
 // ---------------------------------------------------------------------------
@@ -3029,7 +3087,16 @@ check('the map editing screen is wired to the header place', async () => {
     /const result = await reloadFromStore\(canInsert\);\s*if \(!result\) throw new Error\('reload after the action failed'\);/,
     'the re-read is asked whether it may load the saved version; a failed reload is thrown',
   );
-  assert.match(setup, /if \(result === 'kept'\) return 'kept';/, 'a kept view is told apart from a reloaded one');
+  assert.match(
+    setup,
+    /if \(result === 'kept'\) \{\s*(?:\/\/[^\n]*\n\s*)?setTimeout\(\(\) => \{\s*(?:\/\/[^\n]*\n\s*)?if \(!isUnmounted\) revealInScroller\(document\.activeElement\);\s*\}, 0\);\s*(?:\/\/[^\n]*\n\s*)?return 'kept';/,
+    'a kept view scrolls the focused field back into view after the notice is painted, and is told apart from a reloaded one',
+  );
+  // scrollIntoView は overflow: hidden の祖先まで送ってしまう。道具と画面のどちらにも置かない
+  assert.doesNotMatch(mapEdit, /\.scrollIntoView\(/, 'the screen must not call scrollIntoView');
+  const revealHelper = fs.existsSync(path.join(root, 'src/utils/revealInScroller.ts')) ? read('src/utils/revealInScroller.ts') : '';
+  assert.doesNotMatch(revealHelper, /\.scrollIntoView\(/, 'the reveal helper must not call scrollIntoView');
+  assert.match(mapEdit, /import \{ revealInScroller \} from '\.\.\/utils\/revealInScroller';/, 'the reveal helper is imported from utils');
   assert.match(
     setup,
     /if \(isUnmounted \|\| mapUid\.value !== uid\) return 'reloaded';\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*return 'reloaded';\s*\},/,

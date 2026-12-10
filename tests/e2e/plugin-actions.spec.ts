@@ -240,6 +240,43 @@ const pendingNewMarkerCount = (page: Page) =>
     return src ? src.getFeatures().filter((ft: any) => ft.get('gcpIndex') === 'new').length : 0;
   });
 
+/** 窓の中身の大きさを決める（知らせの帯が中身を押し下げた時に、欄が見える範囲に残るかを見る題のため） */
+async function setContentSize(app: ElectronApplication, page: Page, size: { width: number; height: number }): Promise<void> {
+  await evalMain(app, ({ BrowserWindow }, wanted: { width: number; height: number }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) throw new Error('main window not found');
+    win.setMinimumSize(1, 1);
+    win.setContentSize(wanted.width, wanted.height);
+  }, size);
+  await expect.poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([size.width, size.height]);
+}
+
+/** 欄を入れている、送れる入れ物の送り量 */
+const scrollerTopOf = (page: Page, testId: string) =>
+  page.evaluate((id) => {
+    let box = document.querySelector(`[data-testid="${id}"]`)?.parentElement ?? null;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    return box ? box.scrollTop : -1;
+  }, testId);
+
+/** 進み具合の画面が閉じてから保存版が届くまでの間に、タイルの URL へ打って、残した知らせを待つ */
+async function typeTileUrlAndKeep(app: ElectronApplication, page: Page, mapUid: string, typed: string): Promise<void> {
+  const requestHold = await holdMainHandler(app, 'mapedit:request');
+  await requestHold.arm();
+  const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+  await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+  await expect(headerButtons(page)).toBeEnabled();
+  await headerButtons(page).click();
+  const progress = page.getByTestId('operation-progress-dialog');
+  await expect(progress).toBeVisible();
+  expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+  await expect(progress).toHaveCount(0);
+  await page.getByTestId('map-tile-url').click();
+  await page.keyboard.type(typed);
+  await requestHold.release();
+  expect((await readOperationNotice(page)).message).toBe(KEPT_NOTICE);
+}
+
 test.describe('plugin actions', () => {
   test.describe.configure({ timeout: 180_000 });
 
@@ -903,6 +940,44 @@ test.describe('plugin actions', () => {
       await takeScreenshot(page, testInfo.outputPath('kept-notice-half-point.png'));
       // 片側だけ置いた対応点は残る
       await expect.poll(async () => pendingNewMarkerCount(page), { timeout: 10_000 }).toBe(1);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+  test('the field being typed in stays visible in a small window when the kept notice pushes the form down', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-visible-');
+    try {
+      await autoAnswerDialogs(app);
+      await setContentSize(app, page, { width: 1000, height: 610 });
+      await openMap(page, mapUid);
+      const field = page.getByTestId('map-tile-url');
+      // 知らせが出る前は、欄の全部が見えている
+      await expect(field).toBeInViewport({ ratio: 1 });
+      await typeTileUrlAndKeep(app, page, mapUid, 'https://example.com/visible/{z}/{x}/{y}.png');
+
+      // 知らせが中身を押し下げた後も、打っていた欄の全部が見え、字と焦点は残る
+      await expect(field).toBeInViewport({ ratio: 1 });
+      await takeScreenshot(page, testInfo.outputPath('kept-notice-field-visible.png'));
+      await expect(field).toHaveValue('https://example.com/visible/{z}/{x}/{y}.png');
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('map-tile-url');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('the form is not scrolled when the field being typed in is still visible under the kept notice', async () => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-no-scroll-');
+    try {
+      await autoAnswerDialogs(app);
+      await setContentSize(app, page, { width: 1280, height: 800 });
+      await openMap(page, mapUid);
+      await typeTileUrlAndKeep(app, page, mapUid, 'https://example.com/roomy/{z}/{x}/{y}.png');
+
+      const field = page.getByTestId('map-tile-url');
+      await expect(field).toBeInViewport({ ratio: 1 });
+      // 送る処理が走り終えるのを待ってから、送っていない事を見る
+      await page.waitForTimeout(300);
+      expect(await scrollerTopOf(page, 'map-tile-url')).toBe(0);
     } finally {
       await quitElectronApplication(app);
     }

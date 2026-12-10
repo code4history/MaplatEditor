@@ -27,6 +27,7 @@ import gsiThumb from '../assets/img/gsi.png';
 import gsiOrthoThumb from '../assets/img/gsi_ortho.png';
 import { envelopeToBbox, resolveBaseMapSelectorText, bboxToEnvelope } from '../utils/appSourceModel';
 import { hasPendingFieldEntry } from '../utils/pendingFieldEntry';
+import { revealInScroller } from '../utils/revealInScroller';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
@@ -2256,7 +2257,13 @@ const mapActions = usePluginActions({
         const result = await reloadFromStore(canInsert);
         if (!result) throw new Error('reload after the action failed');
         // 編集中の状態を残した時は、下書きの基点も動かさない
-        if (result === 'kept') return 'kept';
+        if (result === 'kept') {
+            // この後に出る知らせは中身を押し下げる。打っていた欄が見える範囲の外へ出たら、知らせが描かれた後に見える所へ戻す
+            setTimeout(() => {
+                if (!isUnmounted) revealInScroller(document.activeElement);
+            }, 0);
+            return 'kept';
+        }
         // 操作でホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
         // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
         // （保存の成功の後と同じ rebase。実行の前は保存済みで下書きは無い）
