@@ -214,16 +214,16 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          # ローカル開発と同じ pnpm 11 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
-          version: 11
+          version: 12
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
 
-      # pnpm 11 は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
+      # pnpm 11 以降は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
       # workspace ルート誤認を起こすためリポジトリ直下には置かず、CI でのみ展開する
       - name: Apply CI-only pnpm config
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
@@ -344,16 +344,16 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          # ローカル開発と同じ pnpm 11 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
-          version: 11
+          version: 12
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
 
-      # pnpm 11 は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
+      # pnpm 11 以降は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
       # workspace ルート誤認を起こすためリポジトリ直下には置かず、CI でのみ展開する
       - name: Apply CI-only pnpm config
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
@@ -658,7 +658,7 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          version: 11
+          version: 12
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -930,7 +930,7 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          version: 11
+          version: 12
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -1212,7 +1212,7 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          version: 11
+          version: 12
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -1395,16 +1395,16 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          # ローカル開発と同じ pnpm 11 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
-          version: 11
+          version: 12
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
 
-      # pnpm 11 は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
+      # pnpm 11 以降は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
       # workspace ルート誤認を起こすためリポジトリ直下には置かず、CI でのみ展開する
       - name: Apply CI-only pnpm config
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml

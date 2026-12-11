@@ -32,6 +32,7 @@ e2e job の install は `--config.side-effects-cache=false` を付けて electro
 ```bash
 cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml   # 単独 clone のときだけ（親の作業場所の配下の checkout では行わない）
 pnpm install --frozen-lockfile
+node scripts/ci/link-upstreams.mjs   # 上流の公開前の master をつなぐ（CI と同じ。pnpm 12 でもつないだ状態が保たれる）
 node_modules/.bin/eslint src electron   # = pnpm run lint（合否は rtk を通さずに見る）
 pnpm run build
 # runner に無いツール（bun 等）を PATH から外し、TMPDIR を使い捨ての場所に向ける
