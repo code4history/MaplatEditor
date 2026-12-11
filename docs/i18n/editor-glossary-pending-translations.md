@@ -5,27 +5,15 @@
 正本（`docs/i18n/editor-glossary.json`）と locale は同じ PR で変えられません（AGENTS.md の「UI Wording & Glossary」）。
 そのため、この PR（正本だけ）では locale を変えず、画面の文言の新しい訳をここに残します。次の locale の PR で入れてください。
 
-## 1. 直す文言: `mapedit.context_marker_on_line`（折れ点を打つ操作）
+## 1. 取り下げ: `mapedit.context_marker_on_line` は折れ点の操作ではなかった（2026-12-11）
 
-対応線の上に折れ点を足す操作の文言です。「マーカー」は GCP の印と紛れるため、折れ点（bend point）に直します。
-この文言の概念は `bend-point`（根拠キーがこのキー）と `corresponding-line` です。
+以前はこの節に「`mapedit.context_marker_on_line`（対応線上にマーカー追加）を、折れ点（bend point）の語に直す」訳を載せていました。
+しかしこの右クリックの項目は、対応線の上の点に **GCP を足して対応線を 2 本に分ける** 操作です（`src/views/MapEdit.vue` の `addMarkerOnEdge`、
+e2e の `tests/e2e/edge-split.spec.ts`「GCP 追加・edge 二分割」）。折れ点は、対応線をドラッグして打ちます（対応線の `Modify` と `edgeModifyEnd`）。
+折れ点の語に直すと、GCP を足す操作を折れ点と言い間違えることになるので、訳は取り下げました。
 
-| 言語 | 今の文言 | 後の PR で入れる訳 |
-|---|---|---|
-| de（ドイツ語） | Marker auf Verbindungslinie hinzufügen | Knickpunkt auf Verbindungslinie hinzufügen |
-| en（英語） | Add Marker On Corresponding Line | Add Bend Point on Corresponding Line |
-| es（スペイン語） | Añadir marcador en la línea de correspondencia | Añadir punto de quiebre en la línea de correspondencia |
-| fr（フランス語） | Ajouter un marqueur sur la ligne de correspondance | Ajouter un point de brisure à la ligne de correspondance |
-| id（インドネシア語） | Tambah penanda pada garis korespondensi | Tambah titik tekuk pada garis korespondensi |
-| ja（日本語） | 対応線上にマーカー追加 | 対応線に折れ点を追加 |
-| ko（韓国語） | 대응선 위에 마커 추가 | 대응선에 꺾임점 추가 |
-| th（タイ語） | เพิ่มหมุดบนเส้นที่สอดคล้อง | เพิ่มจุดหักมุมบนเส้นที่สอดคล้อง |
-| vi（ベトナム語） | Thêm điểm đánh dấu trên đường tương ứng | Thêm điểm gấp khúc trên đường tương ứng |
-| zh（中国語（簡体字）） | 在对应线上添加标记 | 在对应线上添加折点 |
-| zh-TW（中国語（繁体字）） | 在對應線上新增標記 | 在對應線上新增折點 |
-
-確かめたこと: この 11 言語の訳を別の作業場所へ入れて `node scripts/editor-glossary-check.mjs --write` を走らせると、違反は 0 件でした。
-`bend-point` の旧い文言は、正本の `pendingTexts` に 11 言語分を全文で記録しています。この全文と一致するあいだだけ警告で、1 言語でも変えたら 11 言語すべてで代表語を検査します。入れたあとは `unused-pending-key` の警告になるので、`pendingKeys` と `pendingTexts` の記録を、正本だけの別の PR で消します。
+- `bend-point` の根拠キーは、地図の凡例の `mapedit.legend_bend_point`（先行登録）へ付け替え、`context_marker_on_line` の `pendingKeys` と `pendingTexts` を消しました。
+- 「マーカー」が GCP の印と紛れる問題は残っています。直すなら「対応線上に GCP を追加」のような GCP の語で、別の PR で決めます。
 
 ## 2. 先行登録した新しいキー（画面にまだ出ない概念）
 
