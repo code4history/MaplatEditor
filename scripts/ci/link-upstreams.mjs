@@ -129,8 +129,8 @@ function expandScript(repoDir, scriptName, stack = []) {
 // --ignore-scripts で保留した依存の build（esbuild など）を、link より先に流す。
 // pnpm 12 の rebuild は node_modules の symlink を lock どおりに張り直すので、後に流すと差し替えた link が
 // npm の版へ戻る（名前を指定した rebuild でも同じ。pnpm 11 では戻さない。12.23.0 で実測）。
-// 一方で rebuild は上流自身の prepare（MaplatTin の build）も流し、link の前だと npm の版に対して build して落ちる。
-// build はこの後で必ず明示して流すので、rebuild の間だけ上流自身の prepare を外す
+// 一方で rebuild は自身の prepare（MaplatTin の build）も流し、link の前だと npm の版に対して build して落ちる。
+// build はこの後で必ず明示して流すので、rebuild の間だけ自身の prepare を外す（上流の clone にも下流の根にも使う）
 function rebuildPendingDependencies(repoDir) {
   const packageJsonPath = path.join(repoDir, 'package.json');
   const original = readFileSync(packageJsonPath, 'utf8');
@@ -161,9 +161,11 @@ for (const packageName of sorted) {
     : 'built';
 }
 
-// 下流の rebuild も link より先に流す（理由は rebuildPendingDependencies の注記）。下流自身の install 系の script は
-// 上流に依らない（MaplatEditor の postinstall は Electron の取得だけ）ので、そのまま流す
-run('pnpm', ['rebuild', '--pending'], root);
+// 下流の rebuild も link より先に流す（理由は rebuildPendingDependencies の注記）。下流自身の prepare も同じく外す。
+// MaplatTin の prepare（= build）は未公開の上流 API を型検査で使うので、link の前だと npm の版に対して落ちる
+// （下流の build は CI の workflow が link の後で明示して流す）。ほかの install 系の script（MaplatEditor の
+// postinstall は Electron の取得だけ）は上流に依らないので、そのまま流す
+rebuildPendingDependencies(root);
 for (const entry of linked) linkPackage(root, entry.package, records.get(entry.package).repoDir);
 for (const cache of ['node_modules/.vite', 'node_modules/.vitest-cache']) rmSync(path.join(root, cache), { recursive: true, force: true });
 
