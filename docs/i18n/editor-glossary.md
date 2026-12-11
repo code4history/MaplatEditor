@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 51・結び付いたキー 620・例外 293（anchorExclusion 12・omission 100・untranslated 181）
+概念 52・結び付いたキー 620・例外 293（anchorExclusion 12・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -60,8 +60,9 @@
 | [adoption](#adoption) | 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する | `mapedit.crs_adopt_button` | 4 |
 | [fan-fallback](#fan-fallback) | 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する | `mapedit.crs_setup_fallback_notice` | 2 |
 | [viewpoint-mode](#viewpoint-mode) | 地図を切り替えるときの向きと縮尺の求め方。視点の変換モードとしてグリッドまたは地図全体で固定を選ぶ | `mapedit.viewpoint_mode_label` | 6 |
-| [home-position](#home-position) | 地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印 | `mapedit.control_set_home` | 4 |
+| [home-position](#home-position) | 地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印。zh・zh-TW の「主页位置／首頁位置」（ホームページの位置と読める）と vi の「vị trí chính」（主な位置）は旧い訳で、locale の PR で直した後に禁止形へ移す（それまでは許容形に残す） | `mapedit.control_set_home` | 4 |
 | [transform-test](#transform-test) | 地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない | `mapedit.testerror_too_short` | 5 |
+| [map-outline](#map-outline) | 地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない | `mapedit.legend_map_outline` | 1 |
 
 ## asset
 
@@ -1036,7 +1037,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 ## home-position
 
-地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印
+地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印。zh・zh-TW の「主页位置／首頁位置」（ホームページの位置と読める）と vi の「vị trí chính」（主な位置）は旧い訳で、locale の PR で直した後に禁止形へ移す（それまでは許容形に残す）
 
 根拠キー `mapedit.control_set_home`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
@@ -1050,9 +1051,9 @@ score と閾値から示す推奨。採用を強制するものではない
 | ja | ホーム位置 | ホーム位置、ホームポジション | — | — | — |
 | ko | 홈 위치 | 홈 위치 | — | — | — |
 | th | ตำแหน่งเริ่มต้น | ตำแหน่งเริ่มต้น | — | — | — |
-| vi | vị trí chính | vị trí chính | — | — | — |
-| zh | 主页位置 | 主页位置 | — | — | — |
-| zh-TW | 首頁位置 | 首頁位置 | — | — | — |
+| vi | vị trí ban đầu | vị trí ban đầu、vị trí chính | — | — | — |
+| zh | 初始位置 | 初始位置、主页位置 | — | — | — |
+| zh-TW | 初始位置 | 初始位置、首頁位置 | — | — | — |
 
 ## transform-test
 
@@ -1073,4 +1074,24 @@ score と閾値から示す推奨。採用を強制するものではない
 | vi | kiểm tra chuyển đổi | kiểm tra chuyển đổi | — | — | — |
 | zh | 转换测试 | 转换测试 | — | — | — |
 | zh-TW | 轉換測試 | 轉換測試 | — | — | — |
+
+## map-outline
+
+地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない
+
+根拠キー `mapedit.legend_map_outline`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.legend_map_outline`
+
+| 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
+|---|---|---|---|---|---|
+| de | Umriss | Umriss、Umrisse、Umrisslinie、Umrisslinien | — | — | — |
+| en | outline | outline、outlines | — | — | — |
+| es | contorno | contorno、contornos | — | — | — |
+| fr | contour | contour、contours | — | — | — |
+| id | garis luar | garis luar | — | — | — |
+| ja | 外形 | 外形 | — | — | — |
+| ko | 외형 | 외형 | — | — | — |
+| th | รูปร่างภายนอก | รูปร่างภายนอก | — | — | — |
+| vi | đường bao | đường bao | — | — | — |
+| zh | 外形 | 外形 | — | — | — |
+| zh-TW | 外形 | 外形 | — | — | — |
 

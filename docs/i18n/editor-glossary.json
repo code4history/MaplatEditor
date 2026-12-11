@@ -7444,7 +7444,7 @@
     },
     {
       "id": "home-position",
-      "description": "地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印",
+      "description": "地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印。zh・zh-TW の「主页位置／首頁位置」（ホームページの位置と読める）と vi の「vị trí chính」（主な位置）は旧い訳で、locale の PR で直した後に禁止形へ移す（それまでは許容形に残す）",
       "rootKey": "mapedit.control_set_home",
       "requiredLocales": [
         "de",
@@ -7516,20 +7516,23 @@
           ]
         },
         "vi": {
-          "preferred": "vị trí chính",
+          "preferred": "vị trí ban đầu",
           "acceptedForms": [
+            "vị trí ban đầu",
             "vị trí chính"
           ]
         },
         "zh": {
-          "preferred": "主页位置",
+          "preferred": "初始位置",
           "acceptedForms": [
+            "初始位置",
             "主页位置"
           ]
         },
         "zh-TW": {
-          "preferred": "首頁位置",
+          "preferred": "初始位置",
           "acceptedForms": [
+            "初始位置",
             "首頁位置"
           ]
         }
@@ -7628,6 +7631,107 @@
           "preferred": "轉換測試",
           "acceptedForms": [
             "轉換測試"
+          ]
+        }
+      },
+      "additionalBindings": []
+    },
+    {
+      "id": "map-outline",
+      "description": "地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない",
+      "rootKey": "mapedit.legend_map_outline",
+      "pendingKeys": [
+        "mapedit.legend_map_outline"
+      ],
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "anchors": {
+        "disabled": [
+          "en"
+        ]
+      },
+      "locales": {
+        "de": {
+          "preferred": "Umriss",
+          "acceptedForms": [
+            "Umriss",
+            "Umrisse",
+            "Umrisslinie",
+            "Umrisslinien"
+          ]
+        },
+        "en": {
+          "preferred": "outline",
+          "acceptedForms": [
+            "outline",
+            "outlines"
+          ]
+        },
+        "es": {
+          "preferred": "contorno",
+          "acceptedForms": [
+            "contorno",
+            "contornos"
+          ]
+        },
+        "fr": {
+          "preferred": "contour",
+          "acceptedForms": [
+            "contour",
+            "contours"
+          ]
+        },
+        "id": {
+          "preferred": "garis luar",
+          "acceptedForms": [
+            "garis luar"
+          ]
+        },
+        "ja": {
+          "preferred": "外形",
+          "acceptedForms": [
+            "外形"
+          ]
+        },
+        "ko": {
+          "preferred": "외형",
+          "acceptedForms": [
+            "외형"
+          ]
+        },
+        "th": {
+          "preferred": "รูปร่างภายนอก",
+          "acceptedForms": [
+            "รูปร่างภายนอก"
+          ]
+        },
+        "vi": {
+          "preferred": "đường bao",
+          "acceptedForms": [
+            "đường bao"
+          ]
+        },
+        "zh": {
+          "preferred": "外形",
+          "acceptedForms": [
+            "外形"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "外形",
+          "acceptedForms": [
+            "外形"
           ]
         }
       },
