@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 49・結び付いたキー 615・例外 293（anchorExclusion 12・omission 100・untranslated 181）
+概念 51・結び付いたキー 620・例外 293（anchorExclusion 12・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -49,7 +49,7 @@
 | [world-file](#world-file) | 画像の画素座標と CRS の座標を対応付ける 6 係数の world file。定義データを指して「設定」とは呼ばない | `mapedit.crs_gcp_edited_after_adopt` | 2 |
 | [tin](#tin) | GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持たない | `appedit.preview.compiled_required` | 8 |
 | [corresponding-line](#corresponding-line) | 2 つの GCP を結ぶ線（技術文書では制約エッジ）。三角網は必ずこの線を辺に含む。人間が打つ | `mapedit.edge_error_not_found` | 10 |
-| [bend-point](#bend-point) | 対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。人間が打つ。GCP のマーカーとは別 | `mapedit.context_marker_on_line` | 0 |
+| [bend-point](#bend-point) | 対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。対応線をドラッグして人が打つ。GCP のマーカーとは別（右クリックの「対応線上にマーカー追加」は GCP を足して対応線を 2 本に分ける操作で、折れ点ではない） | `mapedit.legend_bend_point` | 0 |
 | [proportional-point](#proportional-point) | 折れ点の、相手の面での位置。相手の面の折れ線の上で、始点から同じ長さの比になる点。Tin が求める（システムが置く） | `mapedit.tin_proportional_point` | 1 |
 | [supplement-point](#supplement-point) | strict を保つために制約から外した凸包の辺や、向きが食い違う所に、システムが足す対応の組。補助頂点とは別（システムが置く） | `mapedit.tin_supplement_point` | 5 |
 | [extrapolation-quadrilateral](#extrapolation-quadrilateral) | GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域外挿か扇形外挿で変換する（システムが置く） | `mapedit.tin_extrapolation_quadrilateral` | 1 |
@@ -60,6 +60,8 @@
 | [adoption](#adoption) | 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する | `mapedit.crs_adopt_button` | 4 |
 | [fan-fallback](#fan-fallback) | 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する | `mapedit.crs_setup_fallback_notice` | 2 |
 | [viewpoint-mode](#viewpoint-mode) | 地図を切り替えるときの向きと縮尺の求め方。視点の変換モードとしてグリッドまたは地図全体で固定を選ぶ | `mapedit.viewpoint_mode_label` | 6 |
+| [home-position](#home-position) | 地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印 | `mapedit.control_set_home` | 4 |
+| [transform-test](#transform-test) | 地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない | `mapedit.testerror_too_short` | 5 |
 
 ## asset
 
@@ -814,9 +816,9 @@ GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持
 
 ## bend-point
 
-対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。人間が打つ。GCP のマーカーとは別
+対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。対応線をドラッグして人が打つ。GCP のマーカーとは別（右クリックの「対応線上にマーカー追加」は GCP を足して対応線を 2 本に分ける操作で、折れ点ではない）
 
-根拠キー `mapedit.context_marker_on_line`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.context_marker_on_line`（旧文言を記録）
+根拠キー `mapedit.legend_bend_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.legend_bend_point`
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -1031,4 +1033,44 @@ score と閾値から示す推奨。採用を強制するものではない
 | vi | chế độ chuyển đổi khung nhìn | chế độ chuyển đổi khung nhìn、chuyển đổi khung nhìn | — | — | — |
 | zh | 视点转换模式 | 视点转换模式、视点转换 | — | — | — |
 | zh-TW | 視點轉換模式 | 視點轉換模式、視點轉換 | — | — | — |
+
+## home-position
+
+地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印
+
+根拠キー `mapedit.control_set_home`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
+
+| 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
+|---|---|---|---|---|---|
+| de | Startposition | Startposition、Startpositionen | — | — | — |
+| en | home position | home position、home positions | — | — | — |
+| es | posición de inicio | posición de inicio、posiciones de inicio | — | — | — |
+| fr | position d'accueil | position d'accueil、position d’accueil、positions d'accueil、positions d’accueil | — | — | — |
+| id | posisi awal | posisi awal | — | — | — |
+| ja | ホーム位置 | ホーム位置、ホームポジション | — | — | — |
+| ko | 홈 위치 | 홈 위치 | — | — | — |
+| th | ตำแหน่งเริ่มต้น | ตำแหน่งเริ่มต้น | — | — | — |
+| vi | vị trí chính | vị trí chính | — | — | — |
+| zh | 主页位置 | 主页位置 | — | — | — |
+| zh-TW | 首頁位置 | 首頁位置 | — | — | — |
+
+## transform-test
+
+地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない
+
+根拠キー `mapedit.testerror_too_short`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
+
+| 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
+|---|---|---|---|---|---|
+| de | Umrechnungstest | Umrechnungstest、Umrechnungstests | — | — | — |
+| en | projection test | projection test、projection tests | — | — | — |
+| es | prueba de conversión | prueba de conversión、pruebas de conversión | — | — | — |
+| fr | test de conversion | test de conversion、tests de conversion | — | — | — |
+| id | uji transformasi | uji transformasi | — | — | — |
+| ja | 変換テスト | 変換テスト | — | — | — |
+| ko | 변환 테스트 | 변환 테스트 | — | — | — |
+| th | การทดสอบการแปลง | การทดสอบการแปลง、ทดสอบการแปลง | — | — | — |
+| vi | kiểm tra chuyển đổi | kiểm tra chuyển đổi | — | — | — |
+| zh | 转换测试 | 转换测试 | — | — | — |
+| zh-TW | 轉換測試 | 轉換測試 | — | — | — |
 

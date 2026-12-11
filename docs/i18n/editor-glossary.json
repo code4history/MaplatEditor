@@ -5451,26 +5451,11 @@
     },
     {
       "id": "bend-point",
-      "description": "対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。人間が打つ。GCP のマーカーとは別",
-      "rootKey": "mapedit.context_marker_on_line",
+      "description": "対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。対応線をドラッグして人が打つ。GCP のマーカーとは別（右クリックの「対応線上にマーカー追加」は GCP を足して対応線を 2 本に分ける操作で、折れ点ではない）",
+      "rootKey": "mapedit.legend_bend_point",
       "pendingKeys": [
-        "mapedit.context_marker_on_line"
+        "mapedit.legend_bend_point"
       ],
-      "pendingTexts": {
-        "mapedit.context_marker_on_line": {
-          "de": "Marker auf Verbindungslinie hinzufügen",
-          "en": "Add Marker On Corresponding Line",
-          "es": "Añadir marcador en la línea de correspondencia",
-          "fr": "Ajouter un marqueur sur la ligne de correspondance",
-          "id": "Tambah penanda pada garis korespondensi",
-          "ja": "対応線上にマーカー追加",
-          "ko": "대응선 위에 마커 추가",
-          "th": "เพิ่มหมุดบนเส้นที่สอดคล้อง",
-          "vi": "Thêm điểm đánh dấu trên đường tương ứng",
-          "zh": "在对应线上添加标记",
-          "zh-TW": "在對應線上新增標記"
-        }
-      },
       "requiredLocales": [
         "de",
         "en",
@@ -7452,6 +7437,197 @@
           "acceptedForms": [
             "視點轉換模式",
             "視點轉換"
+          ]
+        }
+      },
+      "additionalBindings": []
+    },
+    {
+      "id": "home-position",
+      "description": "地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印",
+      "rootKey": "mapedit.control_set_home",
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "locales": {
+        "de": {
+          "preferred": "Startposition",
+          "acceptedForms": [
+            "Startposition",
+            "Startpositionen"
+          ]
+        },
+        "en": {
+          "preferred": "home position",
+          "acceptedForms": [
+            "home position",
+            "home positions"
+          ]
+        },
+        "es": {
+          "preferred": "posición de inicio",
+          "acceptedForms": [
+            "posición de inicio",
+            "posiciones de inicio"
+          ]
+        },
+        "fr": {
+          "preferred": "position d'accueil",
+          "acceptedForms": [
+            "position d'accueil",
+            "position d’accueil",
+            "positions d'accueil",
+            "positions d’accueil"
+          ]
+        },
+        "id": {
+          "preferred": "posisi awal",
+          "acceptedForms": [
+            "posisi awal"
+          ]
+        },
+        "ja": {
+          "preferred": "ホーム位置",
+          "acceptedForms": [
+            "ホーム位置",
+            "ホームポジション"
+          ]
+        },
+        "ko": {
+          "preferred": "홈 위치",
+          "acceptedForms": [
+            "홈 위치"
+          ]
+        },
+        "th": {
+          "preferred": "ตำแหน่งเริ่มต้น",
+          "acceptedForms": [
+            "ตำแหน่งเริ่มต้น"
+          ]
+        },
+        "vi": {
+          "preferred": "vị trí chính",
+          "acceptedForms": [
+            "vị trí chính"
+          ]
+        },
+        "zh": {
+          "preferred": "主页位置",
+          "acceptedForms": [
+            "主页位置"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "首頁位置",
+          "acceptedForms": [
+            "首頁位置"
+          ]
+        }
+      },
+      "additionalBindings": []
+    },
+    {
+      "id": "transform-test",
+      "description": "地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない",
+      "rootKey": "mapedit.testerror_too_short",
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "anchors": {
+        "disabled": [
+          "en"
+        ]
+      },
+      "locales": {
+        "de": {
+          "preferred": "Umrechnungstest",
+          "acceptedForms": [
+            "Umrechnungstest",
+            "Umrechnungstests"
+          ]
+        },
+        "en": {
+          "preferred": "projection test",
+          "acceptedForms": [
+            "projection test",
+            "projection tests"
+          ]
+        },
+        "es": {
+          "preferred": "prueba de conversión",
+          "acceptedForms": [
+            "prueba de conversión",
+            "pruebas de conversión"
+          ]
+        },
+        "fr": {
+          "preferred": "test de conversion",
+          "acceptedForms": [
+            "test de conversion",
+            "tests de conversion"
+          ]
+        },
+        "id": {
+          "preferred": "uji transformasi",
+          "acceptedForms": [
+            "uji transformasi"
+          ]
+        },
+        "ja": {
+          "preferred": "変換テスト",
+          "acceptedForms": [
+            "変換テスト"
+          ]
+        },
+        "ko": {
+          "preferred": "변환 테스트",
+          "acceptedForms": [
+            "변환 테스트"
+          ]
+        },
+        "th": {
+          "preferred": "การทดสอบการแปลง",
+          "acceptedForms": [
+            "การทดสอบการแปลง",
+            "ทดสอบการแปลง"
+          ]
+        },
+        "vi": {
+          "preferred": "kiểm tra chuyển đổi",
+          "acceptedForms": [
+            "kiểm tra chuyển đổi"
+          ]
+        },
+        "zh": {
+          "preferred": "转换测试",
+          "acceptedForms": [
+            "转换测试"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "轉換測試",
+          "acceptedForms": [
+            "轉換測試"
           ]
         }
       },
