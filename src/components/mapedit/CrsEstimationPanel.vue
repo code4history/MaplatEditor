@@ -15,30 +15,24 @@
     <div class="crs-estimation-panel__content-scroll">
     <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1 flex-shrink-0" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
-        :disabled="estimating" @click="runEstimate()">
+      <button ref="staleButtonRef" type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
+        :disabled="estimating" @click="onStaleReestimate()">
         {{ t('mapedit.crs_reestimate_button') }}
       </button>
     </div>
 
     <div class="crs-estimation-panel__body p-2 d-flex flex-column gap-2">
       <div class="d-flex align-items-center gap-2">
-        <!-- 推定の途中は、副機能選択の行に関係なく、ここで中止できる（行の「推定を中止」は CRS の推定の行を選んだときだけ見える） -->
-        <button v-if="estimating"
+        <!-- 推定の途中は、副機能選択の行に関係なく、ここで中止できる（行の「推定を中止」は CRS の推定の行を選んだときだけ見える）。
+             「再推定」と「推定を中止」は 1 つのボタンで文言と動作を切り替え、押した後もフォーカスを保つ -->
+        <button v-if="estimating || !stale"
+          ref="primaryButtonRef"
           type="button"
           class="btn btn-sm btn-outline-secondary"
-          data-testid="crs-panel-cancel-estimate"
-          @click="cancelEstimate()"
+          :data-testid="estimating ? 'crs-panel-cancel-estimate' : 'crs-reestimate-button'"
+          @click="onPrimaryButton()"
         >
-          {{ t('mapedit.crs_cancel_estimate_button') }}
-        </button>
-        <button v-else-if="!stale"
-          type="button"
-          class="btn btn-sm btn-outline-secondary"
-          data-testid="crs-reestimate-button"
-          @click="runEstimate()"
-        >
-          {{ t('mapedit.crs_reestimate_button') }}
+          {{ estimating ? t('mapedit.crs_cancel_estimate_button') : t('mapedit.crs_reestimate_button') }}
         </button>
         <label class="small d-flex align-items-center gap-1">
           <input
@@ -409,6 +403,8 @@ const emit = defineEmits<{
   residuals: [payload: { rows: ResidualRow[]; scaleMode: ResidualScaleMode }];
   preview: [payload: CrsPreviewEventPayload];
   'pan-residual': [merc: number[]];
+  /** 推定の途中で中止した（試験と記録のため。推定が終わった後の押下では出さない） */
+  cancelled: [];
 }>();
 
 const { t } = useTranslation();
@@ -496,15 +492,27 @@ const comparisonMessage = computed(() => {
   }
   return t('mapedit.crs_compare_unavailable');
 });
-// 結論の 1 行。今の層の CRS と比べて「このまま」「EPSG:3857 へ戻す」「〇〇 へ変更」を出し分ける（改善率は対 EPSG:3857）。
+// 結論の 1 行。今の層の CRS と比べて「このまま」「EPSG:3857 へ戻す」「〇〇 へ変更」を出し分け、括弧の中に何と比べた値かを書く。
 // 比べられないときは理由の文をそのまま出す
+const verdict = computed(() => (stale.value || !usable.value
+  ? null
+  : crsVerdict(compare3857(usable.value.base3857Score, usable.value.selected!), currentCrsLabel(props.crs))));
 const verdictMessage = computed(() => {
-  if (stale.value || !usable.value) return comparisonMessage.value;
-  const verdict = crsVerdict(compare3857(usable.value.base3857Score, usable.value.selected!), currentCrsLabel(props.crs));
-  if (verdict.kind === 'keep-current') return t('mapedit.crs_verdict_keep_current', { crs: verdict.crsLabel, percent: verdict.percent.toFixed(1) });
-  if (verdict.kind === 'back-to-3857') return t('mapedit.crs_verdict_back_to_3857', { percent: verdict.percent.toFixed(1) });
-  if (verdict.kind === 'switch') return t('mapedit.crs_verdict_switch', { crs: verdict.crsLabel, percent: verdict.percent.toFixed(1) });
-  return comparisonMessage.value;
+  const v = verdict.value;
+  if (!v || v.kind === 'unavailable') return comparisonMessage.value;
+  const basis = v.reason === 'improves'
+    ? t('mapedit.crs_verdict_basis_improves', { percent: v.percent.toFixed(1) })
+    : t('mapedit.crs_verdict_basis_below_threshold', { best: v.bestLabel, percent: v.percent.toFixed(1) });
+  const key = v.kind === 'keep-current' ? 'mapedit.crs_verdict_keep_current'
+    : v.kind === 'back-to-3857' ? 'mapedit.crs_verdict_back_to_3857' : 'mapedit.crs_verdict_switch';
+  return t(key, { crs: v.crsLabel, basis });
+});
+// 内訳の最後の行は、結論と食い違わないよう判断を書かず事実だけにする（最良候補と EPSG:3857 の適合スコアの差）
+const comparisonFact = computed(() => {
+  if (!usable.value) return null;
+  const state = compare3857(usable.value.base3857Score, usable.value.selected!);
+  if (state.kind === 'unavailable') return t('mapedit.crs_compare_unavailable');
+  return t('mapedit.crs_detail_best_vs_3857', { best: state.crsLabel, percent: state.percent.toFixed(1) });
 });
 // i の中の内訳（推定ごとに変わる値。件数の流れ・最良候補の CRS・単位・y の向き・今の変換の形・比較の全文）
 const detailsText = computed(() => {
@@ -518,7 +526,7 @@ const detailsText = computed(() => {
     ...(s.unitName ? [t('mapedit.crs_result_unit', { unit: s.unitName })] : []),
     s.yScaleSign === -1 ? t('mapedit.crs_result_yaxis_down') : t('mapedit.crs_result_yaxis_up'),
     t('mapedit.crs_result_current_setup', { setup: t(s.currentSetupKey) }),
-    ...(stale.value ? [] : [comparisonMessage.value]),
+    ...(stale.value || !comparisonFact.value ? [] : [comparisonFact.value]),
   ].map((line) => `・${line}`).join('\n');
 });
 const candidateTable = computed(() => (usable.value
@@ -710,10 +718,16 @@ function onOpacityInput(event: Event) {
   if (Number.isFinite(value)) previewOpacity.value = value / 100;
 }
 
+let focusPrimaryOnStart = false;
+
 function beginBusy(): number {
   uiBusyToken.value += 1;
   estimating.value = true;
   emit('estimating', true);
+  if (focusPrimaryOnStart) {
+    focusPrimaryOnStart = false;
+    void nextTick(() => primaryButtonRef.value?.focus());
+  }
   return uiBusyToken.value;
 }
 
@@ -766,11 +780,32 @@ async function runEstimate() {
 
 async function cancelEstimate() {
   if (!crsApi || !estimating.value) return;
+  emit('cancelled');
   estimateSessionToken.value += 1;
   uiBusyToken.value += 1;
   estimating.value = false;
   emit('estimating', false);
   await crsApi.cancel();
+}
+
+const primaryButtonRef = ref<HTMLButtonElement | null>(null);
+const staleButtonRef = ref<HTMLButtonElement | null>(null);
+
+/** 古い結果の「再推定」: 推定を始めたら、押したボタン（押せなくなる）からパネルの「推定を中止」へフォーカスを移す */
+function onStaleReestimate() {
+  // ボタンは推定が始まった（estimating が真になった）後に現れるので、beginBusy の後で移す
+  focusPrimaryOnStart = true;
+  void runEstimate();
+}
+
+/** 「再推定」／「推定を中止」: 中止した後に結果が古いままなら、このボタンは消えるので、古い結果の「再推定」へフォーカスを移す */
+function onPrimaryButton() {
+  if (estimating.value) {
+    void cancelEstimate();
+    void nextTick(() => { if (!primaryButtonRef.value) staleButtonRef.value?.focus(); });
+    return;
+  }
+  void runEstimate();
 }
 
 function applyResponse(result: CrsEstimationResponse) {

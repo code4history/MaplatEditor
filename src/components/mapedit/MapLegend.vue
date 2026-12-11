@@ -27,7 +27,8 @@
           </span>
           <span>{{ t('mapedit.legend_corresponding_line') }}<span class="map-legend__hint" data-legend-hint="drag">{{ t('mapedit.legend_hint_drag_line') }}</span></span>
         </div>
-        <div class="map-legend__item" data-legend-item="map-outline">
+        <!-- 地図の外形は紙の面（左の地図）にだけ描く -->
+        <div v-if="side === 'illst'" class="map-legend__item" data-legend-item="map-outline">
           <span class="map-legend__swatch">
             <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
               <line v-for="(layer, i) in mapOutline" :key="i" x1="1" y1="10" x2="21" y2="10"

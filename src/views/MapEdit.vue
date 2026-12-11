@@ -1122,6 +1122,8 @@ const layerLoadDiagnostics = ref<Record<string, unknown>[]>([]);
 // CRS 推定パネル（推定・比較・残差はすべて揮発の表示状態。文書へ書き込むのは adoptCrsEstimation だけ）
 const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
+// パネルで推定を中止した回数（試験で、推定の完了と中止を見分けるため。画面には出さない）
+const crsPanelCancelCount = ref(0);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
 const crsAdoptedNotice = ref<{
@@ -1306,6 +1308,8 @@ function drawCrsResiduals() {
                 radius: 6,
                 fill: new Fill({ color: '#d63384' }),
                 rotation: Math.atan2(dy, dx) + Math.PI / 2,
+                // 矢印の頭は間引かない（札だけを間引く。層は declutter）
+                declutterMode: 'none',
             }),
             text: new Text({
                 text: t('mapedit.crs_residual_label', {
@@ -2029,6 +2033,7 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         layerBuildOptions,
         editGeneration,
         adoptionInProgress,
+        crsPanelCancelCount,
         tinDiagnostics,
         crsAdoptionDiagnostic,
         layerLoadDiagnostics,
@@ -4237,7 +4242,9 @@ const initMaps = async () => {
     // CRS 推定の残差矢印とベクタ比較プレビューの専用レイヤ（表示のみ。文書は変えない）
     const mercResidualVSrc = new VectorSource({ wrapX: false });
     crsResidualSource = mercResidualVSrc;
-    const mercResidualLayer = new VectorLayer({ source: mercResidualVSrc });
+    // 残差の札「GCP #n: 〇 m」は、GCP が多い地図で重なり合って読めなくなる。重なる札は間引く（矢印の頭は残す）。
+    // 札を間引いた GCP の値は、パネルの残差の表と、ズームして重ならなくなったときの札で読める
+    const mercResidualLayer = new VectorLayer({ source: mercResidualVSrc, declutter: true });
     mercResidualLayer.set('name', 'crsResidual');
     mercMap.getLayers().push(mercResidualLayer);
     mercPreviewOverlayLayer = new Tile({ opacity: 0.7 });
@@ -6749,6 +6756,7 @@ const goBack = async () => {
                             @residuals="onCrsResiduals"
                             @preview="onCrsPreview"
                             @pan-residual="onCrsPanResidual"
+                            @cancelled="crsPanelCancelCount += 1"
                         />
                         <!-- #illstMap は v-show で保持し、OpenLayers のインスタンスを壊さない -->
                         <div v-show="!crsPanelVisible" class="w-100 h-100">
@@ -6795,21 +6803,22 @@ const goBack = async () => {
                 </div>
 
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ -->
-                <div v-if="supplementPoints.length" class="bg-white border-top p-2" data-testid="map-supplement-list">
-                    <div class="container-fluid">
-                        <div class="small fw-bold mb-1">{{ t("mapedit.tin_supplement_list_title") }}</div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <div v-for="view in supplementPoints" :key="view.key"
-                                 class="d-flex align-items-center gap-2 border rounded px-2 py-1 small">
-                                <span data-testid="map-supplement-info">{{ supplementPointDescription(view) }}</span>
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-supplement-promote"
-                                        :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
-                                    {{ t("mapedit.tin_supplement_promote") }}
-                                </button>
-                            </div>
+                <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
+                     GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
+                     開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
+                <details v-if="supplementPoints.length" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
+                    <summary class="small fw-bold" data-testid="map-supplement-list-summary">{{ t("mapedit.tin_supplement_list_title") }}（{{ supplementPoints.length }}）</summary>
+                    <div class="d-flex flex-wrap gap-2 map-supplement-list__items mt-1">
+                        <div v-for="view in supplementPoints" :key="view.key"
+                             class="d-flex align-items-center gap-2 border rounded px-2 py-1 small">
+                            <span data-testid="map-supplement-info">{{ supplementPointDescription(view) }}</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-supplement-promote"
+                                    :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
+                                {{ t("mapedit.tin_supplement_promote") }}
+                            </button>
                         </div>
                     </div>
-                </div>
+                </details>
 
                 <!-- Footer Status Bar -->
                 <div class="bg-light p-2 border-top">
@@ -7231,6 +7240,15 @@ const goBack = async () => {
 </template>
 
 <style scoped>
+/* 補完点の一覧は開いても 2 行分ほどに抑え、中で送る（地図と推定の結果を押し下げない） */
+.map-supplement-list__items {
+  max-height: 4.75rem;
+  overflow-y: auto;
+}
+.map-supplement-list > summary {
+  cursor: pointer;
+}
+
 /* 地図画像の幅・高さのラベル: i を置く高さのラベルと置かない幅のラベルを、i のボタンの高さ（1.5rem）にそろえる */
 .map-image-size-label {
     min-height: 1.5rem;

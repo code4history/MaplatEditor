@@ -6,6 +6,7 @@
 //   5. 推定の結果は結論の 1 行（今の CRS と比べた「このまま」「EPSG:3857 へ戻す」「〇〇 へ変更」）だけを出し、
 //      内訳は i の箇条書きに入る。候補の表の見出しは短く、i が隣の列に重ならない
 //   6. 推定の途中は、副機能選択の行に関係なく、パネルの中で中止できる
+// 窓の最小は 1000×640（electron/main.ts の minWidth・minHeight）なので、390 幅は対象外。最小の窓でキーボードだけの道筋を確かめる。
 // EVIDENCE_DIR を渡すと、人間の確認用の写真（EVIDENCE_PHASE の接頭辞つき）を書き出す。
 // EVIDENCE_MANY_GCPS に GCP の多い地図（MaplatTransform の 18th_mapcontest_gp.json など）を渡すと、その写真も撮る。
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -156,7 +157,7 @@ async function watchPanelCancel(page: Page): Promise<void> {
       const button = document.querySelector('[data-testid="crs-panel-cancel-estimate"]') as HTMLElement | null;
       if (button && button.getBoundingClientRect().height > 0) (window as any).__panelCancelSeen = true;
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-testid'] });
     (window as any).__panelCancelObserver = observer;
   });
 }
@@ -199,7 +200,7 @@ test('凡例は畳んで出し、折れ点と内分点を見分けられる。CR
       { id: 'gcp', hint: 'ドラッグで動かせる' },
       { id: 'bend-point', hint: 'ドラッグで動かせる' },
       { id: 'corresponding-line', hint: 'ドラッグで折れ点を作れる' },
-      { id: 'map-outline', hint: 'サブレイヤはドラッグで動かせる' },
+      { id: 'map-outline', hint: 'サブレイヤはドラッグで形を変えられる' },
       { id: 'home-position', hint: null },
       { id: 'transform-test-point', hint: null },
     ]);
@@ -207,6 +208,9 @@ test('凡例は畳んで出し、折れ点と内分点を見分けられる。CR
       'tin-edge', 'proportional-point', 'supplement-point', 'auxiliary-vertex', 'extrapolation-quadrilateral',
     ]);
     await expect(panel).toContainText('地図の外形');
+    // 地図の外形は紙の面（左）にだけ描くので、右の凡例には載せない
+    await expect(page.getByTestId('map-legend-panel-merc').locator('[data-legend-item="map-outline"]')).toHaveCount(0);
+    await expect(page.getByTestId('map-legend-panel-merc').locator('[data-legend-item="corresponding-line"]')).toHaveCount(1);
     // 地図の外形と外挿四辺形の見本は破線（対応線・三角網の辺の実線と見分ける）
     const dashes = await panel.evaluate((node) => ({
       outline: node.querySelector('[data-legend-item="map-outline"] line')?.getAttribute('stroke-dasharray'),
@@ -249,6 +253,37 @@ test('凡例は畳んで出し、折れ点と内分点を見分けられる。CR
     const expectedIllst = await toSys(lerp(g[1][0], g[2][0], geoRatio));
     expect(Math.min(...illstDecor.map((coord) => dist(coord, expectedIllst)))).toBeLessThan(0.01);
 
+    // 地図の上でも、外形と外挿四辺形は破線（OL の Style の lineDash）。対応線・三角網の辺は実線
+    const mapDashes = await page.evaluate(() => {
+      const debug = (window as any).testDebug;
+      const find = (map: any, name: string): any[] => {
+        const out: any[] = [];
+        const walk = (layers: any[]) => {
+          for (const layer of layers) {
+            if (layer.get?.('name') === name) out.push(layer);
+            if (typeof layer.getLayers === 'function') walk(layer.getLayers().getArray());
+          }
+        };
+        walk(map.getLayers().getArray());
+        return out;
+      };
+      const strokesOf = (style: any): any[] => (Array.isArray(style) ? style : [style])
+        .map((item: any) => item?.getStroke?.()).filter(Boolean);
+      const illst = debug.illstMapInfo().map;
+      const bounds = find(illst, 'bounds')[0];
+      const outlineDash = strokesOf(bounds.getStyle()).map((stroke: any) => stroke.getLineDash());
+      const quadDash = find(illst, 'tinDecor')[0].getSource().getFeatures()
+        .filter((feature: any) => feature.getGeometry().getType() === 'LineString')
+        .map((feature: any) => strokesOf(feature.getStyle()).map((stroke: any) => stroke.getLineDash()));
+      const edgeDash = find(illst, 'edges')[0].getSource().getFeatures()
+        .map((feature: any) => strokesOf(feature.getStyle()).map((stroke: any) => stroke.getLineDash()));
+      return { outlineDash, quadDash, edgeDash };
+    });
+    expect(mapDashes.outlineDash).toEqual([[8, 6]]);
+    expect(mapDashes.quadDash.length).toBeGreaterThan(0);
+    expect(mapDashes.quadDash.every((dashes: number[][]) => JSON.stringify(dashes) === JSON.stringify([[6, 4]]))).toBe(true);
+    expect(mapDashes.edgeDash.every((dashes: (number[] | null)[]) => dashes.every((dash) => !dash || dash.length === 0))).toBe(true);
+
     // ---- 4. CRS の推定の入口 ----
     await expect(page.getByTestId('map-edit-estimate-crs')).toHaveCount(0);
     await page.getByTestId('map-function-select').selectOption('crs');
@@ -260,8 +295,9 @@ test('凡例は畳んで出し、折れ点と内分点を見分けられる。CR
     await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
 
     // ---- 5. 結論の 1 行（今が 3857 で推奨も 3857 → このまま）と内訳の i・短い見出し ----
-    await expect(page.getByTestId('crs-panel-comparison')).toContainText('推奨: 今の EPSG:3857 のまま');
-    await expect(page.getByTestId('crs-panel-comparison')).toContainText('改善率');
+    // 括弧の中は何と比べた値か（推奨が 3857 なら最良候補との差・閾値未満）
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText('推奨: 今の EPSG:3857 のまま（最良候補 EPSG:3857 との差');
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText('閾値未満');
     const headers = page.getByTestId('crs-panel-candidates').locator('thead th');
     expect(await headers.evaluateAll((cells) => cells.map((cell) => cell.textContent?.trim() ?? ''))).toEqual(
       expect.arrayContaining(['RMS（m）', '改善率']));
@@ -297,6 +333,9 @@ test('凡例は畳んで出し、折れ点と内分点を見分けられる。CR
     const lines = (await popover.innerText()).split('\n').filter(Boolean);
     expect(lines.length).toBeGreaterThanOrEqual(5);
     expect(lines.every((line) => line.startsWith('・'))).toBe(true);
+    // 最後の行は判断ではなく事実（結論の 1 行と食い違わない）
+    expect(lines.at(-1)).toContain('最良候補 EPSG:3857 は EPSG:3857 より適合スコアが');
+    expect(lines.join('\n')).not.toContain('推奨');
     await shot(page, 'crs-details-open');
     await help.blur();
     // パネルの下端は「推奨のまま採用」で入るものを示す（結論の 1 行とは役割が違う）
@@ -321,7 +360,7 @@ test('採用済みの CRS が 3857 以外: 結論は今の CRS と比べて出�
     await page.getByTestId('map-edit-estimate-crs').click();
     await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
     // 今は 3857 で、推奨は別の CRS → 変更
-    await expect(page.getByTestId('crs-panel-comparison')).toContainText(`推奨: ${selectedId} へ変更`);
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText(`推奨: ${selectedId} へ変更（EPSG:3857 より適合スコアが`);
     await page.getByTestId('crs-adopt-recommended').click();
     await expect.poll(() => page.evaluate(() => (window as any).testDebug.mapData.value?.crs?.epsg), { timeout: 30_000 })
       .toBe(Number(selectedId.split(':')[1]));
@@ -338,21 +377,31 @@ test('採用済みの CRS が 3857 以外: 結論は今の CRS と比べて出�
     expect(await page.evaluate(() => (window as any).__panelCancelSeen)).toBe(true);
     await expect(page.getByTestId('crs-panel-cancel-estimate')).toHaveCount(0);
     // 採用済みの CRS が推奨と同じ → このまま
-    await expect(page.getByTestId('crs-panel-comparison')).toContainText(`推奨: 今の ${selectedId} のまま`);
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText(`推奨: 今の ${selectedId} のまま（EPSG:3857 より適合スコアが`);
     await shot(page, 'crs-non3857-adopted-estimated');
 
-    // パネルの「推定を中止」は押すと推定を止める（再推定 → 中止 → 再推定のボタンに戻る）
-    await page.evaluate(() => {
-      (window as any).__panelCancelObserver?.disconnect();
-      const observer = new MutationObserver(() => {
-        const button = document.querySelector('[data-testid="crs-panel-cancel-estimate"]') as HTMLButtonElement | null;
-        if (button) { observer.disconnect(); button.click(); }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
+    // パネルの「推定を中止」は押すと推定を止める。推定が速いと押す前に終わるので、main の推定の IPC を、中止が来るまで
+    // 返らない仮のものに差し替える（中止の IPC で canceled を返す）。中止の回数（testDebug）で、完了と見分ける
+    await evalMain(app, ({ ipcMain }) => {
+      let release: (() => void) | null = null;
+      ipcMain.removeHandler('crs:estimate');
+      ipcMain.removeHandler('crs:cancel');
+      ipcMain.handle('crs:estimate', () => new Promise((resolve) => { release = () => resolve({ status: 'canceled' }); }));
+      ipcMain.handle('crs:cancel', () => { release?.(); release = null; });
     });
-    await page.getByTestId('crs-reestimate-button').click();
+    const cancelsBefore = await page.evaluate(() => (window as any).testDebug.crsPanelCancelCount.value);
+    const primary = page.getByTestId('crs-reestimate-button');
+    await primary.focus();
+    await page.keyboard.press('Enter');
+    // 同じボタンが「推定を中止」に変わり、フォーカスはそのまま。もう一度 Enter で中止する
+    await expect(page.getByTestId('crs-panel-cancel-estimate')).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('crs-panel-cancel-estimate');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => (window as any).testDebug.crsPanelCancelCount.value)).toBe(cancelsBefore + 1);
     await expect(page.getByTestId('crs-reestimate-button')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('crs-panel-cancel-estimate')).toHaveCount(0);
+    // 同じボタンで文言と動作が切り替わるので、フォーカスは body に落ちない
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('crs-reestimate-button');
     await expect(page.getByTestId('map-function-select')).toBeEnabled();
   } finally {
     await quitElectronApplication(app);
@@ -360,24 +409,99 @@ test('採用済みの CRS が 3857 以外: 結論は今の CRS と比べて出�
   }
 });
 
-test('写真: 390×844 の窓と GCP の多い地図（EVIDENCE_DIR のときだけ）', async () => {
+test('3857 以外を手で採用した後、推奨が 3857 なら「EPSG:3857 へ戻す」と出す', async () => {
+  test.setTimeout(240_000);
+  const { app, page, root } = await startApp('map-legend-back3857-');
+  try {
+    const fixture = JSON.parse(await readFile(path.join(fixtureDir, 'fixture-a.json'), 'utf8'));
+    await seedAndOpen(page, {
+      title: 'EPSG:3857 へ戻す', wh: fixture.wh, gcps: fixture.inputMap.gcps, edges: [], crs: fixture.inputMap.crs,
+      strictMode: fixture.strictMode, vertexMode: fixture.vertexMode,
+    });
+    await page.getByTestId('map-function-select').selectOption('crs');
+    await page.getByTestId('map-edit-estimate-crs').click();
+    await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText('推奨: 今の EPSG:3857 のまま');
+    // 推奨ではない 2 位の候補を選び、「この変換の形を採用」で手で採用する
+    const second = page.getByTestId('crs-panel-candidates').locator('tbody tr').nth(1);
+    const secondId = (await second.locator('td').nth(1).innerText()).trim();
+    expect(secondId).not.toBe('EPSG:3857');
+    await second.click();
+    await expect(second).toHaveClass(/table-primary/, { timeout: 30_000 });
+    await expect(page.getByTestId('crs-adopt-button')).toBeEnabled({ timeout: 30_000 });
+    await page.getByTestId('crs-adopt-button').click();
+    await expect(page.getByTestId('map-edit-crs-current')).toContainText(secondId, { timeout: 30_000 });
+    // 推定し直すと、最良候補は 3857 のままなので「EPSG:3857 へ戻す」（括弧は最良候補との差・閾値未満）
+    await page.getByTestId('crs-stale-reestimate').click();
+    await expect(page.getByTestId('crs-panel-comparison'))
+      .toContainText('推奨: EPSG:3857 へ戻す（最良候補 EPSG:3857 との差', { timeout: 60_000 });
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText('閾値未満');
+    // 古い結果の「再推定」で始めたとき、フォーカスはパネルの「再推定／推定を中止」のボタンへ移る（body に落ちない）
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toMatch(/crs-reestimate-button|crs-panel-cancel-estimate/);
+    await shot(page, 'crs-back-to-3857');
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('1000×640（窓の最小）: キーボードだけで、副機能の選択 → 推定 → 推奨のまま採用まで通せる', async () => {
+  test.setTimeout(240_000);
+  const { app, page, root } = await startApp('map-legend-keyboard-', [1000, 640]);
+  try {
+    const fixture = JSON.parse(await readFile(path.join(fixtureDir, 'fixture-non3857.json'), 'utf8'));
+    await seedAndOpen(page, {
+      title: 'キーボード', wh: fixture.wh, gcps: fixture.inputMap.gcps, edges: fixture.inputMap.edges ?? [],
+      crs: fixture.inputMap.crs, strictMode: fixture.strictMode, vertexMode: fixture.vertexMode,
+    });
+    expect(await page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([1000, 640]);
+    const activeTestId = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
+    /** Tab を押して、目当ての部品にフォーカスが来るまで進む（マウスを使わない） */
+    async function tabTo(testId: string, limit = 120): Promise<number> {
+      for (let i = 1; i <= limit; i += 1) {
+        await page.keyboard.press('Tab');
+        if (await activeTestId() === testId) return i;
+      }
+      throw new Error(`Tab で ${testId} に届かない`);
+    }
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await tabTo('map-function-select');
+    // 副機能の選択は矢印キーで「CRS の推定」まで動かす
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('map-function-select')).toHaveValue('crs');
+    await tabTo('map-edit-estimate-crs', 5);
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('crs-panel-comparison')).toContainText(`推奨: ${fixture.estimation.selectedId} へ変更`);
+    await shot(page, '1000x640-crs-estimated');
+    const presses = await tabTo('crs-adopt-recommended');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => (window as any).testDebug.mapData.value?.crs?.epsg), { timeout: 30_000 })
+      .toBe(Number(String(fixture.estimation.selectedId).split(':')[1]));
+    // 採用の結果は押した場所のそば（操作帯）に出る
+    await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+    test.info().annotations.push({ type: 'tab-presses-to-adopt', description: String(presses) });
+    await shot(page, '1000x640-adopted');
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('写真: 1000×640 の窓と GCP の多い地図（EVIDENCE_DIR のときだけ）', async () => {
   test.skip(!evidenceDir, '人間の確認用の写真だけを撮る');
   test.setTimeout(300_000);
   {
-    const { app, page, root } = await startApp('map-legend-narrow-', [390, 844]);
+    const { app, page, root } = await startApp('map-legend-small-', [1000, 640]);
     try {
       const fixture = JSON.parse(await readFile(path.join(fixtureDir, 'fixture-a.json'), 'utf8'));
       await seedAndOpen(page, {
-        title: '狭い窓', wh: fixture.wh, gcps: fixture.inputMap.gcps, edges: [], crs: fixture.inputMap.crs,
+        title: '窓の最小', wh: fixture.wh, gcps: fixture.inputMap.gcps, edges: [], crs: fixture.inputMap.crs,
         strictMode: fixture.strictMode, vertexMode: fixture.vertexMode,
       });
       await page.getByTestId('map-legend-toggle-illst').click();
-      await shot(page, 'narrow-390x844-legend-open');
+      await shot(page, '1000x640-legend-open');
       await page.getByTestId('map-legend-toggle-illst').click();
-      await page.getByTestId('map-function-select').selectOption('crs');
-      await page.getByTestId('map-edit-estimate-crs').click();
-      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
-      await shot(page, 'narrow-390x844-crs-estimated');
     } finally {
       await quitElectronApplication(app);
       await rm(root, { recursive: true, force: true });
@@ -393,13 +517,15 @@ test('写真: 390×844 の窓と GCP の多い地図（EVIDENCE_DIR のときだ
         title: `GCP ${gcps.length} 点の地図`, wh: compiled.wh, gcps, edges: compiled.edges ?? [], crs: { epsg: 3857 },
         strictMode: compiled.strictMode ?? 'strict', vertexMode: compiled.vertexMode ?? 'plain',
       });
-      await page.getByTestId('map-legend-toggle-illst').click();
-      await shot(page, `many-gcps-${gcps.length}-legend-open`);
-      await page.getByTestId('map-legend-toggle-illst').click();
       await page.getByTestId('map-function-select').selectOption('crs');
       await page.getByTestId('map-edit-estimate-crs').click();
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 120_000 });
       await shot(page, `many-gcps-${gcps.length}-crs-estimated`);
+      // 補完点の一覧は普段は件数だけ。開いても高さに上限があり、中で送る
+      if (await page.getByTestId('map-supplement-list').count()) {
+        await page.getByTestId('map-supplement-list-summary').click();
+        await shot(page, `many-gcps-${gcps.length}-supplement-list-open`);
+      }
     } finally {
       await quitElectronApplication(app);
       await rm(root, { recursive: true, force: true });

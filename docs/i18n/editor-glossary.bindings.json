@@ -5099,6 +5099,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_detail_best_vs_3857": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_onshore_only_help": {
       "by": [
         "en",
@@ -5112,6 +5118,12 @@
       ]
     },
     "mapedit.crs_residuals_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_verdict_basis_below_threshold": {
       "by": [
         "en",
         "ja"
@@ -5155,6 +5167,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_detail_best_vs_3857": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_keep_3857_recommended": {
       "by": [
         "en",
@@ -5168,6 +5186,12 @@
       ]
     },
     "mapedit.crs_switch_recommended": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_verdict_basis_improves": {
       "by": [
         "en",
         "ja"

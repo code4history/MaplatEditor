@@ -96,7 +96,7 @@ export function buildPipelineSummary(response: EstimationOkResponse, currentSetu
 
 export type Comparison3857 =
   | { kind: 'switch'; percent: number; crsLabel: string }
-  | { kind: 'keep'; percent: number }
+  | { kind: 'keep'; percent: number; crsLabel: string }
   | { kind: 'unavailable' };
 
 /** 3857 の基準スコアが欠損・0 以下・非有限のときは数値差を出さない。 */
@@ -112,7 +112,7 @@ export function compare3857(
   const label = candidateCrsLabel(best)!;
   return shouldRecommendCrsSwitch(bestScore, base3857Score)
     ? { kind: 'switch', percent, crsLabel: label }
-    : { kind: 'keep', percent };
+    : { kind: 'keep', percent, crsLabel: label };
 }
 
 /** 今の層の CRS の見せ方。識別子があれば「権威:番号」、proj4・WKT の定義だけなら形式の名前。CRS が無い層は EPSG:3857 */
@@ -129,23 +129,24 @@ export function currentCrsLabel(crs: CrsObject | undefined | null): CurrentCrsLa
 
 /**
  * 推奨の結論を、今の層の CRS と比べて出し分ける（人間の画面での指摘 2026-12-11）。
- * - 推奨の CRS が今の CRS と同じ: keep-current（このまま）
- * - 推奨が EPSG:3857 で、今は別の CRS: back-to-3857（EPSG:3857 へ戻す）
- * - それ以外: switch（〇〇 へ変更）
- * 改善率は、どの場合も最良候補の適合スコアが EPSG:3857 より何 % 小さいか（compare3857 と同じ）。
+ * - keep-current: 推奨の CRS が今の CRS と同じ（このまま）
+ * - back-to-3857: 推奨が EPSG:3857 で、今は別の CRS（EPSG:3857 へ戻す）
+ * - switch: それ以外（〇〇 へ変更）
+ * percent は最良候補の適合スコアが EPSG:3857 より何 % 小さいか（compare3857 と同じ）。bestLabel は最良候補。
+ * reason は推奨の理由: 'improves'（最良候補が閾値を超えて良い → 最良候補を推す）／'below-threshold'（差が閾値未満 → 3857 を推す）。
+ * 画面は reason で「EPSG:3857 より x% 小さい」か「最良候補 〇〇 との差 x%・閾値未満」かを書き分け、何と比べた値かを示す。
  */
 export type CrsVerdict =
-  | { kind: 'keep-current'; crsLabel: string; percent: number }
-  | { kind: 'back-to-3857'; percent: number }
-  | { kind: 'switch'; crsLabel: string; percent: number }
+  | { kind: 'keep-current' | 'back-to-3857' | 'switch'; crsLabel: string; bestLabel: string; percent: number; reason: 'improves' | 'below-threshold' }
   | { kind: 'unavailable' };
 
 export function crsVerdict(state: Comparison3857, current: CurrentCrsLabel): CrsVerdict {
   if (state.kind === 'unavailable') return { kind: 'unavailable' };
   const target = state.kind === 'switch' ? state.crsLabel : 'EPSG:3857';
-  if (current.kind === 'id' && current.label === target) return { kind: 'keep-current', crsLabel: target, percent: state.percent };
-  if (state.kind === 'keep') return { kind: 'back-to-3857', percent: state.percent };
-  return { kind: 'switch', crsLabel: target, percent: state.percent };
+  const reason = state.kind === 'switch' ? 'improves' as const : 'below-threshold' as const;
+  const base = { crsLabel: target, bestLabel: state.crsLabel, percent: state.percent, reason };
+  if (current.kind === 'id' && current.label === target) return { kind: 'keep-current', ...base };
+  return { kind: state.kind === 'keep' ? 'back-to-3857' : 'switch', ...base };
 }
 
 export interface CandidateRow {
