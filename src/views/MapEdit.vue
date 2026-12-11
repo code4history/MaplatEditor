@@ -3945,15 +3945,17 @@ async function checkReplaceableGcps() {
     const isCurrent = () => generation === replaceableGeneration;
     // 層の網とは別の鍵で計算し、層の網（局所更新の網）を汚さない
     const layerKey = `${layer.layerId}#replaceable`;
+    // worker へ渡すので、reactive の proxy を外した素の値にする（proxy は postMessage で複製できない）
+    const plainLayer = JSON.parse(JSON.stringify(layer)) as Parameters<typeof tinRequestOf>[0];
     const rebuild = async (gcpsIn: any[], edgesIn: any[]) => {
-        const request = tinRequestOf({ ...layer, gcps: gcpsIn, edges: edgesIn } as typeof layer, layerKey, index);
+        const request = tinRequestOf({ ...plainLayer, gcps: gcpsIn, edges: edgesIn } as Parameters<typeof tinRequestOf>[0], layerKey, index);
         const [, compiled] = await editorComputeBackend.updateTin(request, isCurrent);
         return compiled as CompiledForReplaceable | string;
     };
     replaceableCheck.value = { status: 'running', done: 0, total: 0 };
     try {
-        const layerGcps = layer.gcps.map(([pixel, geo]) => [pixel, geo]) as any[];
-        const layerEdges = [...(layer.edges ?? [])] as any[];
+        const layerGcps = (plainLayer.gcps ?? []).map(([pixel, geo]: any) => [pixel, geo]) as any[];
+        const layerEdges = [...(plainLayer.edges ?? [])] as any[];
         const baseline = await rebuild(layerGcps, layerEdges);
         if (!isCurrent()) return;
         if (typeof baseline === 'string') {
@@ -6969,7 +6971,9 @@ const goBack = async () => {
                                          <template v-if="replaceableCheck.status === 'running'">
                                              <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>{{ t("mapedit.tin_replaceable_running", { done: replaceableCheck.done, total: replaceableCheck.total }) }}
                                          </template>
-                                         <span v-else-if="replaceableCheck.status === 'failed'" class="text-danger">{{ t("mapedit.tin_replaceable_failed") }}</span>
+                                         <DiagnosticFeedback v-else-if="replaceableCheck.status === 'failed'" scope="field"
+                                                             :items="[{ key: 'replaceable-failed', severity: 'danger', message: t('mapedit.tin_replaceable_failed') }]"
+                                                             data-testid="map-replaceable-failed" />
                                          <span v-else-if="replaceableCheck.items.length === 0">{{ t("mapedit.tin_replaceable_none", { count: replaceableCheck.checked }) }}</span>
                                          <template v-else>
                                              <div>{{ t("mapedit.tin_replaceable_found", { count: replaceableCheck.items.length }) }}</div>

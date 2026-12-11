@@ -532,3 +532,57 @@ test('写真: 1000×640 の窓と GCP の多い地図（EVIDENCE_DIR のとき�
     }
   }
 });
+
+test('補完点で代わりがきく対応点の検査（#322）: 頼んだときだけ走り、結果をボタンのそばに出し、文書は変えない', async () => {
+  test.setTimeout(240_000);
+  const { app, page, root } = await startApp('map-replaceable-');
+  try {
+    const fixture = JSON.parse(await readFile(path.join(fixtureDir, 'fixture-a.json'), 'utf8'));
+    const g = fixture.inputMap.gcps as Pair[];
+    await seedAndOpen(page, {
+      title: '代わりがきく対応点の確認', wh: fixture.wh, gcps: g, edges: [],
+      crs: fixture.inputMap.crs, strictMode: fixture.strictMode, vertexMode: fixture.vertexMode,
+    });
+    const documentState = () => page.evaluate(() => {
+      const debug = (window as any).testDebug;
+      return JSON.stringify({ gcps: debug.gcps.value, history: debug.historyDebug()?.length });
+    });
+    const before = await documentState();
+
+    // 頼むまでは結果の欄は無い
+    await expect(page.getByTestId('map-replaceable-result')).toHaveCount(0);
+    const button = page.getByTestId('map-replaceable-check-button');
+    await expect(button).toBeEnabled();
+    await button.click();
+    const result = page.getByTestId('map-replaceable-result');
+    await expect(result).toBeVisible();
+    // 走り終わると「閉じる」が出る（失敗の表示ではない）
+    await expect(page.getByTestId('map-replaceable-close')).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByTestId('map-replaceable-failed')).toHaveCount(0);
+    await expect(result).not.toContainText('…');
+    await shot(page, 'replaceable-result');
+
+    // 知らせるだけ: 対応点も履歴も変わらない
+    expect(await documentState()).toBe(before);
+
+    // 一覧があれば「選ぶ」でその対応点が選ばれる
+    const items = page.getByTestId('map-replaceable-item');
+    if (await items.count() > 0) {
+      const itemText = (await items.first().textContent()) ?? '';
+      const gcpNumber = Number(/(\d+)/.exec(itemText)?.[1]);
+      const pixelX = g[gcpNumber - 1][0][0];
+      await page.getByTestId('map-replaceable-select').first().click();
+      // 選んだ対応点の座標が、編集欄（紙の面の X）に出る
+      await expect.poll(() => page.evaluate((x) => Array.from(document.querySelectorAll('input.form-control-sm'))
+        .some((input) => !(input as HTMLInputElement).disabled && Number((input as HTMLInputElement).value) === x), pixelX)).toBe(true);
+      expect(await documentState()).toBe(before);
+    }
+
+    // 閉じると結果の欄が消える
+    await page.getByTestId('map-replaceable-close').click();
+    await expect(page.getByTestId('map-replaceable-result')).toHaveCount(0);
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true });
+  }
+});
