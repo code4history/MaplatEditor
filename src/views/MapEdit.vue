@@ -1234,6 +1234,14 @@ function clearCrsAdoptionFeedback() {
     clearOperationNotice('crs-adoption');
 }
 
+/** 採用の失敗の理由だけを消す（別の候補・変換の形を選び直したとき。前の対象の失敗を、新しい対象のそばに残さない）。成功の知らせは残す */
+function clearCrsAdoptionFailure() {
+    const code = crsAdoptionDiagnostic.value?.code;
+    if (code === undefined || code === 'setup_fallback') return;
+    crsAdoptionDiagnostic.value = null;
+    clearOperationNotice('crs-adoption');
+}
+
 const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     const items: DiagnosticItem[] = [];
     if (crsAdoptedNoticeVisible.value && crsAdoptedNotice.value) {
@@ -6753,6 +6761,7 @@ const goBack = async () => {
                             @estimating="crsPanelEstimating = $event"
                             @estimate-start="clearCrsAdoptionFeedback"
                             @adopt="adoptCrsEstimation"
+                            @selection-change="clearCrsAdoptionFailure"
                             @residuals="onCrsResiduals"
                             @preview="onCrsPreview"
                             @pan-residual="onCrsPanResidual"
@@ -6821,7 +6830,9 @@ const goBack = async () => {
                 </details>
 
                 <!-- Footer Status Bar -->
-                <div class="bg-light p-2 border-top">
+                <!-- CRS の推定パネルを開いている間は、見出しと選択肢を横 1 行に詰める（窓の最小 1000×640 で候補の表を
+                     3 行以上見せるため。値と操作は消さない。ui-operation-review U5・U8） -->
+                <div class="bg-light p-2 border-top gcp-status-bar" :class="{ 'gcp-status-bar--compact': crsPanelVisible }" data-testid="gcp-status-bar">
                     <div class="container-fluid">
                          <div class="row g-2 align-items-center small gcp-status-grid">
                             <!-- Column 1: Map Outline -->
@@ -6847,12 +6858,17 @@ const goBack = async () => {
                                     <span class="fw-bold mb-1">{{ t("mapedit.map_error") }}</span>
                                     <div>
                                         <div class="form-check form-check-inline m-0 me-2">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" data-testid="map-error-mode-strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
                                             <label class="form-check-label" for="errStrict">{{ t("mapedit.map_error_valid") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" data-testid="map-error-mode-auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
                                             <label class="form-check-label" for="errAuto">{{ t("mapedit.map_error_auto") }}</label>
+                                        </div>
+                                        <!-- strictMode 'loose' の地図で、どれも選ばれていない見た目にしない（今の値を操作のそばに出す。ui-operation-review U8） -->
+                                        <div class="form-check form-check-inline m-0 ms-2">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errLoose" value="loose" data-testid="map-error-mode-loose" :checked="strictMode === 'loose'" @click="selectTinBuildOption('strictMode', 'loose', $event)">
+                                            <label class="form-check-label" for="errLoose">{{ t("mapedit.map_error_loose") }}</label>
                                         </div>
                                     </div>
                                  </div>
@@ -7261,7 +7277,7 @@ const goBack = async () => {
 @media (min-width: 768px) {
     .gcp-status-grid {
         display: grid;
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(240px, 1.6fr);
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(240px, 1.5fr);
         gap: 0.5rem;
         margin: 0;
     }
@@ -7270,6 +7286,45 @@ const goBack = async () => {
         max-width: none;
         padding: 0;
     }
+    .gcp-status-bar--compact {
+        padding-top: 0.25rem !important;
+        padding-bottom: 0.25rem !important;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 1rem;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid > * {
+        display: flex;
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        width: auto;
+        max-width: 100%;
+        margin-top: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .flex-column {
+        flex-direction: row !important;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .mb-1 {
+        margin-bottom: 0 !important;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .form-select {
+        width: auto;
+    }
+
     .gcp-error-actions {
         display: flex;
         flex-wrap: wrap;

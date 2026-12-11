@@ -476,6 +476,7 @@
     "map_error": "エラーモード",
     "map_error_valid": "厳格",
     "map_error_auto": "自動",
+    "map_error_loose": "簡易",
     "map_error_status": "エラー状態",
     "map_error_too_short": "対応点が少なすぎます。",
     "map_error_linear": "対応点が直線的に並びすぎています。もっと散らしてください。",

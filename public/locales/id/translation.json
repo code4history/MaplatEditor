@@ -476,6 +476,7 @@
     "map_error": "Mode kesalahan",
     "map_error_valid": "Ketat",
     "map_error_auto": "Otomatis",
+    "map_error_loose": "Longgar",
     "map_error_status": "Status kesalahan",
     "map_error_too_short": "Titik korespondensi terlalu sedikit.",
     "map_error_linear": "Titik korespondensi terlalu sejajar. Silakan sebarkan lebih banyak lagi.",
