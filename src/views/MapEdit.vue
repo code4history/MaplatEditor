@@ -5776,6 +5776,7 @@ const importMap = async () => {
             adoptLoaded({ uid: histMap.uid, slug: histMap.mapID, revision: histMap.revision });
             mapID.value = histMap.mapID;
             setMapDocument(histMap);
+            keptSinceAction = false;
             originalMapData.value = cloneDeep(mapData.value);
             await withoutHistoryAsync('W4', () => initializeLayerTransformState(compiledTins));
             resetHistoryBase();
