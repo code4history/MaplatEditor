@@ -466,8 +466,8 @@ test('1000×640（窓の最小）: キーボードだけで、副機能の選択
     }
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await tabTo('map-function-select');
-    // 副機能の選択は矢印キーで「CRS の推定」まで動かす
-    for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+    // 副機能の選択は、閉じたまま頭の文字を打って「CRS の推定」を選ぶ（矢印キーは macOS では一覧を開くだけで値が変わらない）
+    await page.keyboard.type('CRS');
     await expect(page.getByTestId('map-function-select')).toHaveValue('crs');
     await tabTo('map-edit-estimate-crs', 5);
     await page.keyboard.press('Enter');
