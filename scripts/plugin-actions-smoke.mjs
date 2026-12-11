@@ -1099,6 +1099,31 @@ scenario('a re-ask answer recorded just before the target leaves the view does n
   }
 });
 
+scenario('a press made from inside the target label getter does not start a second run', async () => {
+  let ui = null;
+  let entered = false;
+  let inner = null;
+  const mounted = await setup({
+    mount: {
+      targetLabel: () => {
+        if (!entered) {
+          entered = true;
+          inner = ui.run(NAME, 'a');
+        }
+        return 'MyAsset';
+      },
+    },
+  });
+  ui = mounted.ui;
+  dialog.answer = 0;
+  const outer = ui.run(NAME, 'a');
+  const results = [await outer, await inner];
+  assert.equal(dialog.calls.length, 1, 'only one confirmation is shown');
+  assert.equal(mounted.p.log.run.length, 1, 'the plugin run is called once');
+  assert.equal(results.filter((value) => value === true).length, 1, 'exactly one press runs');
+  mounted.scope.stop();
+});
+
 scenario('an answer replaced by a newer question never runs the action, whatever it says', async () => {
   const table = makeTable();
   const first = plugin(table, { canRun: () => ({ a: true }) });
@@ -3376,11 +3401,26 @@ check('the kept notice carries a second line only for a pending placement, and t
   assert.equal(setCount, 1, 'the kept flag is set in exactly one place');
   // 下ろす所 2 つ
   const clearCount = (mapEdit.match(/(?<!let )keptSinceAction = false;/g) ?? []).length;
-  assert.equal(clearCount, 2, 'the kept flag is cleared in exactly two places');
+  assert.equal(clearCount, 3, 'the kept flag is cleared in exactly three places');
+  // 地図データの取り込みで文書を差し替えた時にも下ろす
+  assert.match(
+    mapEdit,
+    /setMapDocument\(histMap\);\s*keptSinceAction = false;/,
+    'importing map data clears the kept flag together with the document swap',
+  );
   // useRevisionedAssetSave.ts に plugin_action を読んでいない
   const saveComposable = read('src/composables/useRevisionedAssetSave.ts');
   assert.doesNotMatch(saveComposable, /plugin_action/, 'the save composable must not read plugin action texts');
 });
+check('the answer is read again just before the run, and only an own runnable answer goes on', async () => {
+  const source = read('src/composables/usePluginActions.ts');
+  assert.match(
+    source,
+    /const shownNow = book\.value\.answers\.get\(answerKey\(used, uid\)\);\s*if \(!shownNow\?\.own \|\| shownNow\.availability !== "run"\) return unavailable\(\);/,
+    'the re-read requires the item\'s own answer and that it says run',
+  );
+});
+
 check('the fields that commit on leaving are marked, and the tile URL field commits on change', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
   const templateStart = mapEdit.indexOf('\n<template>');
