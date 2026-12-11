@@ -486,6 +486,10 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
   const mapEdit = await readFile(path.join(root, 'src/views/MapEdit.vue'), 'utf8');
   for (const needle of [
     'data-testid="map-edit-estimate-crs"',
+    // 推定のボタンは副機能選択の「CRS の推定」の行に置く（専用の 1 行を取らない。人間の指摘 2026-12-11）
+    '<option value="crs">{{ t("mapedit.edit_crs_estimate") }}</option>',
+    'v-if="mappingUIRow === \'crs\'"',
+    "t('mapedit.crs_current_state'",
     "t('mapedit.crs_estimate_button')",
     "t('mapedit.crs_estimate_disabled_help')",
     "t('mapedit.crs_cancel_estimate_button')",
@@ -539,6 +543,18 @@ test('静的: 数値の意味の説明・推奨の採用先・最良候補と比
     'crs_col_score_help', 'crs_col_rms_help', 'crs_col_diff_help', 'crs_residuals_help', 'crs_residual_scale_help',
   ]) {
     assert.ok(panel.includes(`:text="t('mapedit.${key}')"`), `ContextHelp に mapedit.${key} が接続されていない`);
+  }
+  // 結論の 1 行と、内訳を入れた i。列の見出しは短い形にし、全名は i の題と読み上げに残す（人間の指摘 2026-12-11）
+  for (const needle of [
+    'data-testid="crs-panel-verdict"',
+    "t('mapedit.crs_verdict_switch'",
+    "t('mapedit.crs_verdict_keep'",
+    'data-testid="crs-panel-details-help"',
+    "{{ t('mapedit.crs_col_rms_short') }}",
+    "{{ t('mapedit.crs_col_diff_short') }}",
+    ":title=\"t('mapedit.crs_col_rms')\"",
+  ]) {
+    assert.ok(panel.includes(needle), `CrsEstimationPanel.vue に ${needle} が無い`);
   }
   for (const needle of [
     'data-testid="crs-adopt-recommended-target"',

@@ -694,7 +694,25 @@
       "load_failed": "지도 이미지를 불러오지 못했습니다. 다시 시도해 주세요.",
       "search_placeholder": "지도 이미지 검색…",
       "thumbnail_unavailable": "미리보기를 만들지 못했지만 지도 이미지는 등록했습니다."
-    }
+    },
+    "edit_crs_estimate": "CRS 추정",
+    "crs_current_state": "현재 CRS: {{crs}} · 구성: {{setup}}",
+    "crs_verdict_switch": "권장: {{crs}}(으)로 변경(개선율 {{percent}}%)",
+    "crs_verdict_keep": "권장: EPSG:3857 유지(개선율 {{percent}}%)",
+    "crs_details_heading": "추정 내역",
+    "crs_col_rms_short": "RMS(m)",
+    "crs_col_diff_short": "개선율",
+    "legend_open": "범례 열기",
+    "legend_close": "범례 닫기",
+    "legend_group_draggable": "드래그로 이동 가능",
+    "legend_group_user": "사용자가 배치",
+    "legend_group_system": "시스템이 배치(이동 불가)",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "꺾임점",
+    "legend_corresponding_line": "대응선",
+    "legend_home_position": "홈 위치",
+    "legend_transform_test_point": "변환 테스트 지점",
+    "legend_tin_edge": "삼각망의 변"
   },
   "mapupload": {
     "map_image": "지도 이미지",

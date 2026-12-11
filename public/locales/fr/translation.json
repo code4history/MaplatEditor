@@ -694,7 +694,25 @@
       "load_failed": "Impossible de charger les images de carte. Veuillez réessayer.",
       "search_placeholder": "Rechercher des images de carte…",
       "thumbnail_unavailable": "La vignette n’a pas pu être créée, mais l’image de la carte a été ajoutée."
-    }
+    },
+    "edit_crs_estimate": "Estimation du CRS",
+    "crs_current_state": "CRS actuel : {{crs}} · forme de transformation : {{setup}}",
+    "crs_verdict_switch": "Recommandé : passer à {{crs}} (amélioration de {{percent}}%)",
+    "crs_verdict_keep": "Recommandé : conserver EPSG:3857 (amélioration de {{percent}}%)",
+    "crs_details_heading": "Détails de l’estimation",
+    "crs_col_rms_short": "RMS (m)",
+    "crs_col_diff_short": "Amélioration",
+    "legend_open": "Ouvrir la légende",
+    "legend_close": "Fermer la légende",
+    "legend_group_draggable": "Déplaçables par glisser",
+    "legend_group_user": "Placés par vous",
+    "legend_group_system": "Placés par le système (non déplaçables)",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "Point de brisure",
+    "legend_corresponding_line": "Ligne de correspondance",
+    "legend_home_position": "Position d’accueil",
+    "legend_transform_test_point": "Point du test de conversion",
+    "legend_tin_edge": "Arête du TIN"
   },
   "mapupload": {
     "map_image": "Image de la carte",

@@ -694,7 +694,25 @@
       "load_failed": "Không thể tải ảnh bản đồ. Vui lòng thử lại.",
       "search_placeholder": "Tìm kiếm ảnh bản đồ…",
       "thumbnail_unavailable": "Không thể tạo ảnh thu nhỏ nhưng đã thêm ảnh bản đồ."
-    }
+    },
+    "edit_crs_estimate": "Ước tính CRS",
+    "crs_current_state": "CRS hiện tại: {{crs}} · dạng biến đổi: {{setup}}",
+    "crs_verdict_switch": "Đề xuất: chuyển sang {{crs}} (cải thiện {{percent}}%)",
+    "crs_verdict_keep": "Đề xuất: giữ EPSG:3857 (cải thiện {{percent}}%)",
+    "crs_details_heading": "Chi tiết ước tính",
+    "crs_col_rms_short": "RMS (m)",
+    "crs_col_diff_short": "Cải thiện",
+    "legend_open": "Mở chú giải",
+    "legend_close": "Đóng chú giải",
+    "legend_group_draggable": "Kéo để di chuyển",
+    "legend_group_user": "Do bạn đặt",
+    "legend_group_system": "Do hệ thống đặt (không di chuyển được)",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "Điểm gấp khúc",
+    "legend_corresponding_line": "Đường tương ứng",
+    "legend_home_position": "Vị trí chính",
+    "legend_transform_test_point": "Điểm kiểm tra chuyển đổi",
+    "legend_tin_edge": "Cạnh của TIN"
   },
   "mapupload": {
     "map_image": "Ảnh bản đồ",

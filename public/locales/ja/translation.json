@@ -694,7 +694,25 @@
       "load_failed": "地図画像を読み込めませんでした。もう一度お試しください。",
       "search_placeholder": "地図画像を検索…",
       "thumbnail_unavailable": "サムネイルを作れませんでしたが、地図画像は登録しました"
-    }
+    },
+    "edit_crs_estimate": "CRS の推定",
+    "crs_current_state": "今の CRS: {{crs}}・変換の形: {{setup}}",
+    "crs_verdict_switch": "推奨: {{crs}} へ変更（改善率 {{percent}}%）",
+    "crs_verdict_keep": "推奨: EPSG:3857 を維持（改善率 {{percent}}%）",
+    "crs_details_heading": "推定の内訳",
+    "crs_col_rms_short": "RMS（m）",
+    "crs_col_diff_short": "改善率",
+    "legend_open": "凡例を開く",
+    "legend_close": "凡例を閉じる",
+    "legend_group_draggable": "ドラッグで動かせる",
+    "legend_group_user": "人が置く",
+    "legend_group_system": "システムが置く（動かせない）",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "折れ点",
+    "legend_corresponding_line": "対応線",
+    "legend_home_position": "ホーム位置",
+    "legend_transform_test_point": "変換テストの点",
+    "legend_tin_edge": "三角網の辺"
   },
   "mapupload": {
     "map_image": "地図画像",

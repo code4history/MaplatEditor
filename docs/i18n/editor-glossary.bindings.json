@@ -3636,6 +3636,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_gcp": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_error_linear": {
       "by": [
         "en",
@@ -4879,6 +4885,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_current_state": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_estimate_button": {
       "by": [
         "en",
@@ -4963,6 +4975,12 @@
         "ja"
       ]
     },
+    "mapedit.edit_crs_estimate": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.viewpoint_mode_help": {
       "by": [
         "en",
@@ -5020,6 +5038,12 @@
       ]
     },
     "mapedit.crs_setup_fallback_notice": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.edit_crs_estimate": {
       "by": [
         "en",
         "ja"
@@ -5169,6 +5193,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_current_state": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_result_current_setup": {
       "by": [
         "en",
@@ -5275,6 +5305,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_tin_edge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.mesh_origin_incremental_notice": {
       "by": [
         "en",
@@ -5337,6 +5373,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_corresponding_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.line_selected_already": {
       "by": [
         "en",
@@ -5356,7 +5398,14 @@
       ]
     }
   },
-  "bend-point": {},
+  "bend-point": {
+    "mapedit.legend_bend_point": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
   "proportional-point": {
     "mapedit.tin_proportional_point": {
       "by": [

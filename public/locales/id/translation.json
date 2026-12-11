@@ -694,7 +694,25 @@
       "load_failed": "Gambar peta tidak dapat dimuat. Silakan coba lagi.",
       "search_placeholder": "Cari gambar peta…",
       "thumbnail_unavailable": "Gambar mini tidak dapat dibuat, tetapi gambar peta berhasil ditambahkan."
-    }
+    },
+    "edit_crs_estimate": "Estimasi CRS",
+    "crs_current_state": "CRS saat ini: {{crs}} · bentuk transformasi: {{setup}}",
+    "crs_verdict_switch": "Direkomendasikan: beralih ke {{crs}} (perbaikan {{percent}}%)",
+    "crs_verdict_keep": "Direkomendasikan: pertahankan EPSG:3857 (perbaikan {{percent}}%)",
+    "crs_details_heading": "Rincian estimasi",
+    "crs_col_rms_short": "RMS (m)",
+    "crs_col_diff_short": "Perbaikan",
+    "legend_open": "Buka legenda",
+    "legend_close": "Tutup legenda",
+    "legend_group_draggable": "Bisa digeser dengan menyeret",
+    "legend_group_user": "Ditempatkan oleh Anda",
+    "legend_group_system": "Ditempatkan oleh sistem (tidak bisa digeser)",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "Titik tekuk",
+    "legend_corresponding_line": "Garis korespondensi",
+    "legend_home_position": "Posisi awal",
+    "legend_transform_test_point": "Titik uji transformasi",
+    "legend_tin_edge": "Sisi TIN"
   },
   "mapupload": {
     "map_image": "Gambar peta",

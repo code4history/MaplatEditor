@@ -694,7 +694,25 @@
       "load_failed": "Kartenbilder konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
       "search_placeholder": "Kartenbilder suchen…",
       "thumbnail_unavailable": "Das Vorschaubild konnte nicht erstellt werden, aber das Kartenbild wurde hinzugefügt."
-    }
+    },
+    "edit_crs_estimate": "CRS-Schätzung",
+    "crs_current_state": "Aktuelles CRS: {{crs}} · Aufbau: {{setup}}",
+    "crs_verdict_switch": "Empfohlen: zu {{crs}} wechseln (Verbesserung {{percent}}%)",
+    "crs_verdict_keep": "Empfohlen: EPSG:3857 beibehalten (Verbesserung {{percent}}%)",
+    "crs_details_heading": "Details der Schätzung",
+    "crs_col_rms_short": "RMS (m)",
+    "crs_col_diff_short": "Verbesserung",
+    "legend_open": "Legende öffnen",
+    "legend_close": "Legende schließen",
+    "legend_group_draggable": "Durch Ziehen verschiebbar",
+    "legend_group_user": "Von Ihnen gesetzt",
+    "legend_group_system": "Vom System gesetzt (nicht verschiebbar)",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "Knickpunkt",
+    "legend_corresponding_line": "Verbindungslinie",
+    "legend_home_position": "Startposition",
+    "legend_transform_test_point": "Punkt des Umrechnungstests",
+    "legend_tin_edge": "TIN-Kante"
   },
   "mapupload": {
     "map_image": "Kartenbild",

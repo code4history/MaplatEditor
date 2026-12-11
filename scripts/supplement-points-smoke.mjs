@@ -11,7 +11,7 @@ import Tin from '@maplat/tin';
 const {
     supplementPointsFromCompiled, supplementPointsFromDisplayMesh,
     supplementPointToGcp, supplementVertexText, supplementDisplayOf,
-    tinDecorFromCompiled, tinDecorFromDisplayMesh,
+    tinDecorFromCompiled, tinDecorFromDisplayMesh, proportionalPositionsOnSide, samePosition,
 } = await import('../src/utils/supplementPoints.ts');
 const { TinDisplayMesh } = await import('../src/utils/tinDisplayMesh.ts');
 const { UndoStack } = await import('../src/services/editorUndoStack.ts');
@@ -522,6 +522,46 @@ itest('表示部品（外挿四辺形・補助頂点・内分点）が compiled�
         assert.ok(Math.abs(position[0] - meshDecor.quadrilateral.forw[index][0]) < 1e-6);
         assert.ok(Math.abs(position[1] - meshDecor.quadrilateral.forw[index][1]) < 1e-6);
     }
+});
+
+itest('人が打った折れ点の面には内分点を出さず、相手の面にだけ出す（用語集 bend-point / proportional-point）', async () => {
+    const { compiledPointToExternalCrs } = await import('../src/utils/compiledGeo.ts');
+    const { snapshotFromTin } = await import('../src/workers/tinWorkerSession.ts');
+    const gcps = supplementInput();
+    const paperBend = [
+        (gcps[5][0][0] + gcps[6][0][0]) / 2 + 30,
+        (gcps[5][0][1] + gcps[6][0][1]) / 2 + 25,
+    ];
+    const geoBend = [15000000 + 100 * paperBend[0] + 12, 4000000 - 100 * paperBend[1] - 9];
+    for (const [label, edge, bendSide] of [
+        ['紙の面だけに折れ点', [[paperBend], [], [5, 6]], 'forw'],
+        ['地理の面だけに折れ点', [[], [geoBend], [5, 6]], 'bakw'],
+    ]) {
+        const tin = await buildTin(gcps, { incremental: true, incrementalBand: true }, [edge]);
+        const compiled = tin.getCompiled();
+        const mesh = new TinDisplayMesh();
+        mesh.replaceAll(snapshotFromTin(tin, compiled));
+        for (const [source, decor] of [['compiled', tinDecorFromCompiled(compiled)], ['表示用の網', tinDecorFromDisplayMesh(mesh)]]) {
+            assert.equal(decor.proportionalPoints.length, 1, `${label}・${source}: edgeNodes は 1 点`);
+            // edgeNodes の点は、人が打った面では折れ点そのもの（直す前はここにも内分点の印を描いていた）
+            const human = decor.proportionalPoints[0][bendSide];
+            const bend = bendSide === 'forw' ? paperBend : geoBend;
+            assert.ok(samePosition(bendSide === 'forw' ? human : compiledPointToExternalCrs(human, 'invert'), bend),
+                `${label}・${source}: edgeNode の ${bendSide} は人の折れ点と同じ位置`);
+            const forw = proportionalPositionsOnSide(decor.proportionalPoints, 'forw', edge[0]);
+            const bakw = proportionalPositionsOnSide(decor.proportionalPoints, 'bakw', edge[1],
+                (position) => compiledPointToExternalCrs(position, 'invert'));
+            assert.equal(forw.length, bendSide === 'forw' ? 0 : 1, `${label}・${source}: 紙の面の内分点`);
+            assert.equal(bakw.length, bendSide === 'bakw' ? 0 : 1, `${label}・${source}: 地理の面の内分点`);
+        }
+    }
+    // 両方の面の折れ点の比が一致してまとめた点は、どちらの面でも人の折れ点（内分点を出さない）
+    const matched = [[[paperBend], [geoBend], [5, 6]]];
+    const tin = await buildTin(gcps, { incremental: true, incrementalBand: true }, matched);
+    const decor = tinDecorFromCompiled(tin.getCompiled());
+    assert.equal(proportionalPositionsOnSide(decor.proportionalPoints, 'forw', matched[0][0]).length
+        + proportionalPositionsOnSide(decor.proportionalPoints, 'bakw', matched[0][1]).length,
+        decor.proportionalPoints.length === 1 ? 0 : 2, '比が一致すれば内分点は無い。一致しなければ両面に 1 つずつ');
 });
 
 // ---- 11. Plan A（ワールドファイルだけ）の切り替え・復元で worker の網を捨てる ----

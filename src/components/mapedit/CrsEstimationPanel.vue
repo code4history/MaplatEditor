@@ -63,21 +63,16 @@
       />
 
       <template v-if="summary">
-        <div class="small d-flex flex-wrap gap-2" data-testid="crs-panel-pipeline">
-          <span>{{ t('mapedit.crs_pipeline_summary', {
-            candidates: summary.candidateCount,
-            transformable: summary.transformableCount,
-            fitted: summary.fittedCount,
-          }) }}</span>
-          <span>{{ t('mapedit.crs_result_crs', { crs: summary.crsLabel }) }}</span>
-          <span v-if="summary.unitName">{{ t('mapedit.crs_result_unit', { unit: summary.unitName }) }}</span>
-          <span>{{ summary.yScaleSign === -1 ? t('mapedit.crs_result_yaxis_down') : t('mapedit.crs_result_yaxis_up') }}</span>
-          <span>{{ t('mapedit.crs_result_current_setup', { setup: t(summary.currentSetupKey) }) }}</span>
-        </div>
-
-        <div v-if="!stale" data-testid="crs-panel-comparison">
-          <span class="small fw-bold me-2">{{ t('mapedit.crs_compare_heading') }}</span>
-          <span class="small">{{ comparisonMessage }}</span>
+        <!-- 結論（推奨の CRS・変えるか維持か・改善率）だけを 1 行で出し、診断の内訳（件数の流れ・単位・y の向き・
+             今の変換の形・比較の全文）は i に入れる（ui-operation-review U5） -->
+        <div class="d-flex align-items-center gap-1" data-testid="crs-panel-verdict">
+          <span v-if="!stale" class="small fw-bold" data-testid="crs-panel-comparison">{{ verdictMessage }}</span>
+          <ContextHelp
+            data-testid="crs-panel-details-help"
+            :title="t('mapedit.crs_details_heading')"
+            :text="detailsText"
+            :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_details_heading') })"
+          />
         </div>
 
         <div>
@@ -96,23 +91,25 @@
                 <th>{{ t('mapedit.crs_col_rank') }}</th>
                 <th>{{ t('mapedit.crs_col_id') }}</th>
                 <th>{{ t('mapedit.crs_col_name') }}</th>
-                <th>
+                <th class="text-nowrap">
                   {{ t('mapedit.crs_col_score') }}
                   <ContextHelp
                     :text="t('mapedit.crs_col_score_help')"
                     :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_score') })"
                   />
                 </th>
-                <th>
-                  {{ t('mapedit.crs_col_rms') }}
+                <th class="text-nowrap">
+                  {{ t('mapedit.crs_col_rms_short') }}
                   <ContextHelp
+                    :title="t('mapedit.crs_col_rms')"
                     :text="t('mapedit.crs_col_rms_help')"
                     :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_rms') })"
                   />
                 </th>
-                <th>
-                  {{ t('mapedit.crs_col_diff') }}
+                <th class="text-nowrap">
+                  {{ t('mapedit.crs_col_diff_short') }}
                   <ContextHelp
+                    :title="t('mapedit.crs_col_diff')"
                     :text="t('mapedit.crs_col_diff_help')"
                     :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_diff') })"
                   />
@@ -486,6 +483,29 @@ const comparisonMessage = computed(() => {
     return t('mapedit.crs_keep_3857_recommended', { percent: state.percent.toFixed(1) });
   }
   return t('mapedit.crs_compare_unavailable');
+});
+// 結論の 1 行（推奨の CRS・変えるか維持か・改善率）。比較できないときは理由の文をそのまま出す
+const verdictMessage = computed(() => {
+  if (stale.value || !usable.value) return comparisonMessage.value;
+  const state = compare3857(usable.value.base3857Score, usable.value.selected!);
+  if (state.kind === 'switch') return t('mapedit.crs_verdict_switch', { crs: state.crsLabel, percent: state.percent.toFixed(1) });
+  if (state.kind === 'keep') return t('mapedit.crs_verdict_keep', { percent: state.percent.toFixed(1) });
+  return comparisonMessage.value;
+});
+// i の中の内訳（推定ごとに変わる値。件数の流れ・最良候補の CRS・単位・y の向き・今の変換の形・比較の全文）
+const detailsText = computed(() => {
+  const s = summary.value;
+  if (!s) return '';
+  return [
+    t('mapedit.crs_pipeline_summary', {
+      candidates: s.candidateCount, transformable: s.transformableCount, fitted: s.fittedCount,
+    }),
+    t('mapedit.crs_result_crs', { crs: s.crsLabel }),
+    ...(s.unitName ? [t('mapedit.crs_result_unit', { unit: s.unitName })] : []),
+    s.yScaleSign === -1 ? t('mapedit.crs_result_yaxis_down') : t('mapedit.crs_result_yaxis_up'),
+    t('mapedit.crs_result_current_setup', { setup: t(s.currentSetupKey) }),
+    ...(stale.value ? [] : [comparisonMessage.value]),
+  ].join(' ／ ');
 });
 const candidateTable = computed(() => (usable.value
   ? candidateRows(usable.value.ranked, usable.value.base3857Score)

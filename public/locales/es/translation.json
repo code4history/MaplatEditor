@@ -694,7 +694,25 @@
       "load_failed": "No se pudieron cargar las imágenes del mapa. Inténtelo de nuevo.",
       "search_placeholder": "Buscar imágenes de mapas…",
       "thumbnail_unavailable": "No se pudo crear la miniatura, pero se añadió la imagen del mapa."
-    }
+    },
+    "edit_crs_estimate": "Estimación de CRS",
+    "crs_current_state": "CRS actual: {{crs}} · forma de transformación: {{setup}}",
+    "crs_verdict_switch": "Recomendado: cambiar a {{crs}} (mejora del {{percent}}%)",
+    "crs_verdict_keep": "Recomendado: mantener EPSG:3857 (mejora del {{percent}}%)",
+    "crs_details_heading": "Detalles de la estimación",
+    "crs_col_rms_short": "RMS (m)",
+    "crs_col_diff_short": "Mejora",
+    "legend_open": "Abrir leyenda",
+    "legend_close": "Cerrar leyenda",
+    "legend_group_draggable": "Se mueven arrastrando",
+    "legend_group_user": "Colocados por usted",
+    "legend_group_system": "Colocados por el sistema (no se pueden mover)",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "Punto de quiebre",
+    "legend_corresponding_line": "Línea de correspondencia",
+    "legend_home_position": "Posición de inicio",
+    "legend_transform_test_point": "Punto de la prueba de conversión",
+    "legend_tin_edge": "Arista del TIN"
   },
   "mapupload": {
     "map_image": "Imagen del mapa",

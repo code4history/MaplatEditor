@@ -694,7 +694,25 @@
       "load_failed": "无法加载地图图像，请重试。",
       "search_placeholder": "搜索地图图像…",
       "thumbnail_unavailable": "无法生成缩略图，但已添加地图图像。"
-    }
+    },
+    "edit_crs_estimate": "CRS 估计",
+    "crs_current_state": "当前 CRS：{{crs}} · 转换形式：{{setup}}",
+    "crs_verdict_switch": "推荐：改为 {{crs}}（改善率 {{percent}}%）",
+    "crs_verdict_keep": "推荐：维持 EPSG:3857（改善率 {{percent}}%）",
+    "crs_details_heading": "估计明细",
+    "crs_col_rms_short": "RMS（m）",
+    "crs_col_diff_short": "改善率",
+    "legend_open": "展开图例",
+    "legend_close": "收起图例",
+    "legend_group_draggable": "可拖动移动",
+    "legend_group_user": "由您放置",
+    "legend_group_system": "由系统放置（不可移动）",
+    "legend_gcp": "GCP",
+    "legend_bend_point": "折点",
+    "legend_corresponding_line": "对应线",
+    "legend_home_position": "主页位置",
+    "legend_transform_test_point": "转换测试点",
+    "legend_tin_edge": "三角网的边"
   },
   "mapupload": {
     "map_image": "地图图像",
