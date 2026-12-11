@@ -619,7 +619,7 @@ test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消
   ]) {
     assert.ok(mapEdit.includes(needle), `MapEdit.vue に ${needle} が無い`);
   }
-  assert.ok(/const crsAdoptedNoticeVisible = computed\(\(\) => \{[\s\S]{0,500}JSON\.stringify\(layer\.intent\) === notice\.intentSignature/.test(mapEdit),
+  assert.ok(/const crsAdoptedNoticeVisible = computed\(\(\) => \{[\s\S]{0,500}roundedSignature\(layer\.intent\) === notice\.intentSignature/.test(mapEdit),
     '採用通知が採用した intent の Undo/Redo 状態に連動していない');
   assert.ok(/function initializeLayerTransformState\(tins: any\[\] \| null\) \{[\s\S]{0,400}crsAdoptedNotice\.value = null;/.test(mapEdit),
     'initializeLayerTransformState で採用済み通知をクリアしていない');

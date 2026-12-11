@@ -885,7 +885,7 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     applyLayerSnapshotToDocuments(snapshot);
     const notice = crsAdoptedNotice.value;
     const restoredNoticeLayer = notice && layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    if (notice && restoredNoticeLayer && JSON.stringify(restoredNoticeLayer.intent) === notice.intentSignature) {
+    if (notice && restoredNoticeLayer && roundedSignature(restoredNoticeLayer.intent) === notice.intentSignature) {
         notice.geometrySignature = layerEditFingerprint(notice.layerId);
         notice.generation = editGeneration.value;
     }
@@ -1140,7 +1140,7 @@ const crsAdoptedNoticeVisible = computed(() => {
     const notice = crsAdoptedNotice.value;
     if (!notice) return false;
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    return !!layer && JSON.stringify(layer.intent) === notice.intentSignature
+    return !!layer && roundedSignature(layer.intent) === notice.intentSignature
         && layerEditFingerprint(notice.layerId) === notice.geometrySignature;
 });
 const planAAdoptedLayerId = ref<string | null>(null);
@@ -1202,9 +1202,15 @@ function closeCrsPanel() {
     void nextTick(() => illstMap?.updateSize?.());
 }
 
+// 採用は座標と world file を投影し直すので、同じ CRS を採用し直して Undo すると、浮動小数の丸め（相対 1e-12 ほど）
+// だけ違う値へ戻る。それを利用者の編集や別の採用と取り違えないよう、署名は有効数字 10 桁で比べる
+function roundedSignature(value: unknown): string {
+    return JSON.stringify(value, (_key, item) =>
+        (typeof item === 'number' && Number.isFinite(item) ? Number(item.toPrecision(10)) : item));
+}
 function layerEditFingerprint(layerId: string): string {
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
-    return JSON.stringify({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
+    return roundedSignature({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
 }
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
@@ -1589,7 +1595,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
             layerId: targetLayerId,
-            intentSignature: JSON.stringify(adoptedLayer?.intent ?? null),
+            intentSignature: roundedSignature(adoptedLayer?.intent ?? null),
             geometrySignature: layerEditFingerprint(targetLayerId),
             generation: editGeneration.value,
             ...(viewpointModeSelected.value !== viewpointModeBefore
@@ -1615,7 +1621,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         }
         const finalAdoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
         if (finalAdoptedLayer && crsAdoptedNotice.value) {
-            crsAdoptedNotice.value.intentSignature = JSON.stringify(finalAdoptedLayer.intent);
+            crsAdoptedNotice.value.intentSignature = roundedSignature(finalAdoptedLayer.intent);
             crsAdoptedNotice.value.geometrySignature = layerEditFingerprint(targetLayerId);
             crsAdoptedNotice.value.generation = editGeneration.value;
         }
