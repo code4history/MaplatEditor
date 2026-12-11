@@ -5670,5 +5670,81 @@
         "ja"
       ]
     }
+  },
+  "home-position": {
+    "appedit.home_modal_title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_home_remove": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_home_show": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.control_set_home": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legend_home_position": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
+  "transform-test": {
+    "mapedit.legend_transform_test_point": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_line": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_outside": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_too_linear": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_too_short": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_unknown": {
+      "by": [
+        "ja"
+      ]
+    }
+  },
+  "map-outline": {
+    "appedit.border_ui_note": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.legend_map_outline": {
+      "by": [
+        "ja"
+      ]
+    }
   }
 }
