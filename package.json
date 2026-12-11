@@ -386,7 +386,8 @@
     "smoke:m4-tin-v2-mode": "node --experimental-strip-types scripts/m4-tin-v2-mode-smoke.mjs",
     "smoke:tin-incremental-worker": "node --experimental-strip-types scripts/tin-incremental-worker-smoke.mjs",
     "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
-    "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs"
+    "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs",
+    "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs"
   },
   "dependencies": {
     "@c4h/atlas": "^1.0.0",

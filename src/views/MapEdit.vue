@@ -68,7 +68,8 @@ import {
 } from '../utils/editorLanguages';
 import { UndoStack } from '../services/editorUndoStack';
 import { useHistorySuppression } from '../composables/useHistorySuppression';
-import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin } from '../services/editorComputeBackend';
+import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin, tinRequestOf } from '../services/editorComputeBackend';
+import { findReplaceableGcps, type CompiledForReplaceable, type ReplaceableGcp } from '../utils/replaceableGcps';
 import { normalizeIncrementalEdits } from '../utils/incrementalEditsSetting';
 import { TinMeshRenderer } from '../utils/tinMeshRenderer';
 import { createIdleRunner } from '../utils/idleRunner';
@@ -3888,6 +3889,78 @@ function selectSupplementPairs(enabled: boolean, event?: Event) {
     if (!applied && input instanceof HTMLInputElement) input.checked = !enabled;
 }
 
+// ---- 補完点で代わりがきく、手で打った対応点の検査（MaplatEditor#322） ----
+// 頼まれたときだけ走らせる（1 点につき三角網 1 回分）。知らせるだけで、文書は変えない。消すのは人間。
+const replaceableCheck = ref<
+    | { status: 'running'; done: number; total: number }
+    | { status: 'done'; items: ReplaceableGcp[]; checked: number }
+    | { status: 'failed' }
+    | null
+>(null);
+let replaceableGeneration = 0;
+
+/** 今の層の入力で、検査を始められるか（三角網を持つ層で、文書を書き換え中でない） */
+const replaceableCheckAvailable = computed(() => tinLegendVisible.value && !documentEditsBlocked.value);
+
+async function checkReplaceableGcps() {
+    if (!replaceableCheckAvailable.value) return;
+    const index = currentEditingLayer.value;
+    const layer = layerTransformState.value.layers.value[index];
+    if (!layer) return;
+    const generation = ++replaceableGeneration;
+    const isCurrent = () => generation === replaceableGeneration;
+    // 層の網とは別の鍵で計算し、層の網（局所更新の網）を汚さない
+    const layerKey = `${layer.layerId}#replaceable`;
+    const rebuild = async (gcpsIn: any[], edgesIn: any[]) => {
+        const request = tinRequestOf({ ...layer, gcps: gcpsIn, edges: edgesIn } as typeof layer, layerKey, index);
+        const [, compiled] = await editorComputeBackend.updateTin(request, isCurrent);
+        return compiled as CompiledForReplaceable | string;
+    };
+    replaceableCheck.value = { status: 'running', done: 0, total: 0 };
+    try {
+        const layerGcps = layer.gcps.map(([pixel, geo]) => [pixel, geo]) as any[];
+        const layerEdges = [...(layer.edges ?? [])] as any[];
+        const baseline = await rebuild(layerGcps, layerEdges);
+        if (!isCurrent()) return;
+        if (typeof baseline === 'string') {
+            replaceableCheck.value = { status: 'failed' };
+            return;
+        }
+        let total = 0;
+        const items = await findReplaceableGcps({ gcps: layerGcps, edges: layerEdges, baseline }, rebuild, {
+            isCurrent,
+            onProgress: (progress) => {
+                total = progress.total;
+                if (isCurrent()) replaceableCheck.value = { status: 'running', ...progress };
+            },
+        });
+        if (!isCurrent() || !items) return;
+        replaceableCheck.value = { status: 'done', items, checked: total };
+    } catch (error) {
+        console.error('[replaceableGcps] check failed:', error);
+        if (isCurrent()) replaceableCheck.value = { status: 'failed' };
+    } finally {
+        void editorComputeBackend.disposeLayer(layerKey);
+    }
+}
+
+/** 検査の結果を閉じる（走っている検査もやめる） */
+function closeReplaceableCheck() {
+    replaceableGeneration++;
+    replaceableCheck.value = null;
+}
+
+/** 一覧の対応点を選ぶ（地図の上の印と表の行が選ばれる。消すのは人間） */
+function selectReplaceableGcp(item: ReplaceableGcp) {
+    editingID.value = String(item.gcpIndex + 1);
+    gcpsToMarkers();
+}
+
+// 対応点・層が変わったら、結果は古くなるので閉じる（走っている検査もやめる）
+watch([() => layerTransformState.value.layers.value[currentEditingLayer.value]?.gcps, currentEditingLayer], () => {
+    if (replaceableCheck.value) closeReplaceableCheck();
+});
+
 /**
  * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
  * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
@@ -6847,6 +6920,38 @@ const goBack = async () => {
                                             :checked="supplementPairsEnabled" :disabled="documentEditsBlocked"
                                             @change="selectSupplementPairs(($event.target as HTMLInputElement).checked, $event)">
                                      <label class="form-check-label" for="supplementPairsToggle">{{ t("mapedit.tin_supplement_toggle") }}</label>
+                                 </div>
+                                 <!-- 補完点で代わりがきく対応点の検査（MaplatEditor#322）。頼まれたときだけ走らせ、結果はこのすぐ下に出す。
+                                      知らせるだけで、対応点は消さない（消すのは人間） -->
+                                 <div class="mt-1" data-testid="map-replaceable-check">
+                                     <span class="d-flex align-items-center gap-1">
+                                         <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="map-replaceable-check-button"
+                                                 :disabled="!replaceableCheckAvailable || replaceableCheck?.status === 'running'"
+                                                 :title="replaceableCheckAvailable ? undefined : t('mapedit.tin_replaceable_unavailable')"
+                                                 @click="checkReplaceableGcps">
+                                             {{ t("mapedit.tin_replaceable_check") }}
+                                         </button>
+                                         <ContextHelp :text="t('mapedit.tin_replaceable_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.tin_replaceable_check') })" />
+                                     </span>
+                                     <div v-if="!tinLegendVisible" class="text-muted">{{ t("mapedit.tin_replaceable_unavailable") }}</div>
+                                     <div v-if="replaceableCheck" class="mt-1" role="status" data-testid="map-replaceable-result">
+                                         <template v-if="replaceableCheck.status === 'running'">
+                                             <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>{{ t("mapedit.tin_replaceable_running", { done: replaceableCheck.done, total: replaceableCheck.total }) }}
+                                         </template>
+                                         <span v-else-if="replaceableCheck.status === 'failed'" class="text-danger">{{ t("mapedit.tin_replaceable_failed") }}</span>
+                                         <span v-else-if="replaceableCheck.items.length === 0">{{ t("mapedit.tin_replaceable_none", { count: replaceableCheck.checked }) }}</span>
+                                         <template v-else>
+                                             <div>{{ t("mapedit.tin_replaceable_found", { count: replaceableCheck.items.length }) }}</div>
+                                             <div v-for="item in replaceableCheck.items" :key="item.gcpIndex"
+                                                  class="d-flex align-items-center gap-2 mt-1" data-testid="map-replaceable-item">
+                                                 <span>{{ t("mapedit.tin_replaceable_item", { gcp: item.gcpIndex + 1, edge: `${item.edge[0] + 1} – ${item.edge[1] + 1}` }) }}</span>
+                                                 <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-select"
+                                                         @click="selectReplaceableGcp(item)">{{ t("mapedit.tin_replaceable_select") }}</button>
+                                             </div>
+                                         </template>
+                                         <button v-if="replaceableCheck.status !== 'running'" type="button" class="btn btn-sm btn-link p-0 mt-1"
+                                                 data-testid="map-replaceable-close" @click="closeReplaceableCheck">{{ t("common.close") }}</button>
+                                     </div>
                                  </div>
                              </div>
 

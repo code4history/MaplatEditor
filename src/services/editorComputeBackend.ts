@@ -259,7 +259,7 @@ export async function buildEditorLayerTin(
 }
 
 /** 層の文書から、worker への依頼（入力の全部）を作る。 */
-function tinRequestOf(layer: TransformLayer, layerId: string, index: number): TinUpdateRequest {
+export function tinRequestOf(layer: TransformLayer, layerId: string, index: number): TinUpdateRequest {
   if (index < 0) throw new Error('対象の層が見つかりません');
   const { buildOptions, gcps, edges, bounds } = layer;
   const tinOptions = resolveTransformLayerTinOptions(layer);
