@@ -1337,4 +1337,149 @@ test.describe('plugin actions', () => {
       await quitElectronApplication(app);
     }
   });
+
+  test('a tile URL that lands while a save is in flight stays unsaved until the next save stores it', async () => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-save-landing-');
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      const button = headerButtons(page);
+      await expect(button).toBeEnabled();
+      const deriveHold = await holdMainHandler(app, 'mapedit:deriveRuntimeTileUrl');
+      const saveHold = await holdMainHandler(app, 'mapedit:save');
+      const entered = (channel: string) =>
+        evalMain(app, (_electron, name) => (globalThis as any)[`holdWait_${name}`] === null, channel);
+      const typed = 'https://example.com/landing-in-save/{z}/{x}/{y}.png';
+      const screenUrl = () => page.evaluate(() => (window as any).testDebug.mapData.value.url as string);
+      const storeUrl = () => page.evaluate(async (uid) => ((await window.mapedit.request(uid)) as any).url as string, mapUid);
+      const saveState = page.getByTestId('editor-save-state');
+
+      // 題を変えて未保存にし、タイルの URL に打って、欄を出ないまま、マウスで保存を押す
+      const title = page.getByTestId('map-title');
+      await title.fill('送る題');
+      await title.press('Tab');
+      await expect(saveState).toHaveText(/未保存/, { timeout: 30_000 });
+      await deriveHold.arm();
+      await saveHold.arm();
+      await page.getByTestId('map-tile-url').click();
+      await page.keyboard.type(typed);
+      const box = (await page.getByTestId('editor-save').boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+      // 保存は、URL が着地する前の文書を送っている
+      await expect.poll(() => entered('mapedit:deriveRuntimeTileUrl'), { timeout: 15_000 }).toBe(true);
+      await expect.poll(() => entered('mapedit:save'), { timeout: 15_000 }).toBe(true);
+      expect(await screenUrl()).toBe('');
+
+      // 保存の答えより先に URL が着地する
+      await deriveHold.release();
+      await expect.poll(screenUrl, { timeout: 15_000 }).toBe(typed);
+
+      // 保存が済んでも、着地した URL は未保存のまま。操作のボタンは押せない
+      await saveHold.release();
+      await expect(saveState).toHaveText(/未保存/, { timeout: 15_000 });
+      await expect(page.getByTestId('editor-save')).toBeEnabled();
+      expect(await storeUrl()).toBe('');
+      expect(((await page.evaluate(async (uid) => (await window.mapedit.request(uid)) as any, mapUid)).title as any).ja).toBe('送る題');
+      await expect(button).toBeDisabled();
+
+      // もう一度保存すると、保存版にも URL が入り、操作のボタンが押せる
+      await page.getByTestId('editor-save').click();
+      await expect(saveState).toHaveText(/保存済み/, { timeout: 30_000 });
+      expect(await storeUrl()).toBe(typed);
+      await expect(button).toBeEnabled();
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('a marker grabbed while the reloaded tiles are still loading moves the point it shows', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-reload-markers-', {
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+      gcps,
+    });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      await expect(headerButtons(page)).toBeEnabled();
+
+      // ほかの書き手が、対応点の並びを逆にして保存する（保存版だけが変わる）
+      const rewritten = await page.evaluate(async (uid) => {
+        const stored = (await window.mapedit.request(uid)) as any;
+        const mapObject = { ...stored, gcps: [...stored.gcps].reverse() };
+        const saved = await window.mapedit.save({ uid, slug: stored.mapID, mapObject, tins: [], expectedRevision: stored.revision } as any);
+        return (saved as any)?.result as string;
+      }, mapUid);
+      expect(rewritten).toBe('Success');
+
+      // 読み直しの中の、タイルの源を作る所（サムネイルの在り処の答え）を止めてから、操作を済ませる
+      const thumbnailHold = await holdMainHandler(app, 'appassets:file-url');
+      await thumbnailHold.arm();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const reversed = [[350, 50], [350, 250], [50, 250]];
+      const readGcps = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)));
+      await expect.poll(async () => (await readGcps()).map((gcp: any) => gcp[0]), { timeout: 15_000 }).toEqual(reversed);
+      await expect
+        .poll(() => evalMain(app, () => (globalThis as any)['holdWait_appassets:file-url'] === null), { timeout: 15_000 })
+        .toBe(true);
+
+      // タイルを待っている間も、地図の上のマーカーは、読み直した文書の番号と位置で出ている
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const markers = await page.evaluate(() => {
+        const info = (window as any).testDebug.illstMapInfo();
+        return info.map.getSource('marker').getFeatures()
+          .map((ft: any) => ({
+            gcpIndex: ft.get('gcpIndex') as number,
+            xy: (info.source.sysCoord2Xy(ft.getGeometry().getCoordinates()) as number[]).map((value) => Math.round(value)),
+          }))
+          .sort((a: any, b: any) => a.gcpIndex - b.gcpIndex);
+      });
+      expect(markers).toEqual(reversed.map((xy, gcpIndex) => ({ gcpIndex, xy })));
+
+      // (50, 250) に見えているマーカーを掴んで動かすと、その点（読み直した文書の 3 点目）だけが動く
+      const adopted = await readGcps();
+      const point = await page.evaluate(() => {
+        const info = (window as any).testDebug.illstMapInfo();
+        const coord = info.source.xy2SysCoord([50, 250]);
+        info.map.getView().setCenter(coord);
+        info.map.renderSync();
+        const pixel = info.map.getPixelFromCoordinate(coord);
+        const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+        return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+      });
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      await page.mouse.move(point.x + 10, point.y + 5, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(async () => (await readGcps())[2][0], { timeout: 10_000 }).not.toEqual([50, 250]);
+      const moved = await readGcps();
+      expect(moved[0]).toEqual(adopted[0]);
+      expect(moved[1]).toEqual(adopted[1]);
+
+      // タイルが届いた後も、点列は変わらない
+      await thumbnailHold.release();
+      await page.waitForTimeout(1000);
+      expect(await readGcps()).toEqual(moved);
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });

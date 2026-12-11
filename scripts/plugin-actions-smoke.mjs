@@ -3412,6 +3412,37 @@ check('the kept notice carries a second line only for a pending placement, and t
   const saveComposable = read('src/composables/useRevisionedAssetSave.ts');
   assert.doesNotMatch(saveComposable, /plugin_action/, 'the save composable must not read plugin action texts');
 });
+check('a save marks as saved only what was sent, and a reload redraws the markers with the new document', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  const saveHandle = extract(mapEdit, 'const saveHandle = useRevisionedAssetSave<MapSaveResult>({', '// 既存の参照箇所', 'saveHandle');
+  // 保存の成功の受け口は、何かを書く前に、送った文書と今の文書を比べる
+  assert.match(
+    saveHandle,
+    /applySuccess: async \(result\) => \{\s*(?:\/\/[^\n]*\n\s*)*const editedSinceSent = !isEqual\(mapData\.value, pendingSave!\.sentDocument\);/,
+    'the success handler compares the sent document with the current one before writing anything',
+  );
+  // 送った後に着地した編集が在れば、保存済みと読まない（履歴の保存位置を決めた直後・下書きの後片付けより前）
+  assert.match(
+    saveHandle,
+    /markHistorySaved\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(editedSinceSent\) historyStack\.value\?\.markDirty\(\);\s*keptSinceAction = false;\s*await draftLifecycle\.markSaved\(\);/,
+    'an edit that landed after the send keeps the document unsaved',
+  );
+  // 送る中身と、比べる写しは、同じ時に採る（上書きする 2 つの値を入れる前の写し）
+  assert.match(
+    mapEdit,
+    /const saveValue = cloneDeep\(mapData\.value\);\s*const sentDocument = cloneDeep\(saveValue\);\s*saveValue\.strictMode = /,
+    'the sent document is copied at the same moment as the value to send',
+  );
+  assert.match(mapEdit, /pendingSave = \{ saveValue, sentDocument, tins, sendUid, copyFromUid \};/);
+  // 読み直しは、文書を差し替えたのと同じ同期の区間で、マーカーと対応線を描き直す（最初の await より前）
+  const reload = extract(mapEdit, 'const reloadFromStore = async (', '// compiled 種付け済みなら再計算せず描画のみ', 'reloadFromStore');
+  assert.match(
+    reload,
+    /resetHistoryBase\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(illstSource\) gcpsToMarkers\(\);\s*await nextTick\(\);/,
+    'the reload redraws the markers before its first await after adopting the document',
+  );
+});
+
 check('the answer is read again just before the run, and only an own runnable answer goes on', async () => {
   const source = read('src/composables/usePluginActions.ts');
   assert.match(
