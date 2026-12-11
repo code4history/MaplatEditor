@@ -60,7 +60,7 @@
 | [adoption](#adoption) | 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する | `mapedit.crs_adopt_button` | 4 |
 | [fan-fallback](#fan-fallback) | 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する | `mapedit.crs_setup_fallback_notice` | 2 |
 | [viewpoint-mode](#viewpoint-mode) | 地図を切り替えるときの向きと縮尺の求め方。視点の変換モードとしてグリッドまたは地図全体で固定を選ぶ | `mapedit.viewpoint_mode_label` | 6 |
-| [home-position](#home-position) | 地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印。zh・zh-TW の「主页位置／首頁位置」（ホームページの位置と読める）と vi の「vị trí chính」（主な位置）は旧い訳で、locale の PR で直した後に禁止形へ移す（それまでは許容形に残す） | `mapedit.control_set_home` | 5 |
+| [home-position](#home-position) | 地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印 | `mapedit.control_set_home` | 5 |
 | [transform-test](#transform-test) | 地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない | `mapedit.testerror_too_short` | 6 |
 | [map-outline](#map-outline) | 地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない | `mapedit.legend_map_outline` | 2 |
 
@@ -579,7 +579,7 @@ MCP サーバー・タイルサーバー等
 
 座標参照系（CRS）。定義データを指して「設定」とは呼ばない
 
-根拠キー `mapedit.crs_estimate_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_estimate_button`
+根拠キー `mapedit.crs_estimate_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -599,7 +599,7 @@ MCP サーバー・タイルサーバー等
 
 GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない
 
-根拠キー `mapedit.crs_estimate_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_estimate_button`、`mapedit.crs_adoption_stale_help`、`mapedit.crs_onshore_reestimate_note`
+根拠キー `mapedit.crs_estimate_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -619,7 +619,7 @@ GCP から CRS を推定する明示的な操作。GCP 編集に追随する自�
 
 推定結果として比較する候補の CRS。採用済みの CRS とは区別する
 
-根拠キー `mapedit.crs_candidates_heading`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_candidates_heading`
+根拠キー `mapedit.crs_candidates_heading`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -639,7 +639,7 @@ GCP から CRS を推定する明示的な操作。GCP 編集に追随する自�
 
 相似の当てはめの残差 RMS を GCP の bbox の対角で割った、小さいほど良い当てはまりの指標（score）
 
-根拠キー `mapedit.crs_setup_borderline_note`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_borderline_note`
+根拠キー `mapedit.crs_setup_borderline_note`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -659,7 +659,7 @@ GCP から CRS を推定する明示的な操作。GCP 編集に追随する自�
 
 CRS・world file・三角網・外側の変換を組み合わせた変換の形（CRS／三角網＋大域外挿／三角網＋扇形外挿。画面には A〜C の記号を出さない）。定義データを指して「設定」とは呼ばない
 
-根拠キー `mapedit.crs_adopt_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_adopt_button`
+根拠キー `mapedit.crs_adopt_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -679,7 +679,7 @@ CRS・world file・三角網・外側の変換を組み合わせた変換の形�
 
 変換の形「CRS」: CRS と world file だけを使い、三角網を持たない形。画面には A〜C の記号を出さない。定義データを指して「設定」とは呼ばない
 
-根拠キー `mapedit.crs_setup_a`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_a`
+根拠キー `mapedit.crs_setup_a`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -699,7 +699,7 @@ CRS・world file・三角網・外側の変換を組み合わせた変換の形�
 
 変換の形「三角網＋大域外挿」: CRS と三角網を使い、四辺形の外を大域外挿（world file が表す大域モデル）で変換する形。画面には A〜C の記号を出さない
 
-根拠キー `mapedit.crs_setup_b`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_b`
+根拠キー `mapedit.crs_setup_b`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -719,7 +719,7 @@ CRS・world file・三角網・外側の変換を組み合わせた変換の形�
 
 変換の形「三角網＋扇形外挿」: CRS と三角網を使い、四辺形の外を扇形に外挿する形。画面には A〜C の記号を出さない
 
-根拠キー `mapedit.crs_setup_c`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_c`
+根拠キー `mapedit.crs_setup_c`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -739,7 +739,7 @@ CRS・world file・三角網・外側の変換を組み合わせた変換の形�
 
 CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は今も使えるので、廃止予定のような響きにしない
 
-根拠キー `mapedit.crs_setup_legacy`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_legacy`
+根拠キー `mapedit.crs_setup_legacy`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -759,7 +759,7 @@ CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は
 
 画像の画素座標と CRS の座標を対応付ける 6 係数の world file。定義データを指して「設定」とは呼ばない
 
-根拠キー `mapedit.crs_gcp_edited_after_adopt`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_gcp_edited_after_adopt`
+根拠キー `mapedit.crs_gcp_edited_after_adopt`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -819,7 +819,7 @@ GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持
 
 対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。対応線をドラッグして人が打つ。GCP のマーカーとは別（右クリックの「対応線上にマーカー追加」は GCP を足して対応線を 2 本に分ける操作で、折れ点ではない）
 
-根拠キー `mapedit.legend_bend_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.legend_bend_point`
+根拠キー `mapedit.legend_bend_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -839,7 +839,7 @@ GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持
 
 折れ点の、相手の面での位置。相手の面の折れ線の上で、始点から同じ長さの比になる点。Tin が求める（システムが置く）
 
-根拠キー `mapedit.tin_proportional_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.tin_proportional_point`
+根拠キー `mapedit.tin_proportional_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -859,7 +859,7 @@ GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持
 
 strict を保つために制約から外した凸包の辺や、向きが食い違う所に、システムが足す対応の組。補助頂点とは別（システムが置く）
 
-根拠キー `mapedit.tin_supplement_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.tin_supplement_point`
+根拠キー `mapedit.tin_supplement_point`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -879,7 +879,7 @@ strict を保つために制約から外した凸包の辺や、向きが食い�
 
 GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域外挿か扇形外挿で変換する（システムが置く）
 
-根拠キー `mapedit.tin_extrapolation_quadrilateral`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.tin_extrapolation_quadrilateral`
+根拠キー `mapedit.tin_extrapolation_quadrilateral`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -899,7 +899,7 @@ GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域�
 
 外挿四辺形の四隅と辺の上に置く頂点（隅の補助頂点・辺の補助頂点）。補完点とは別（システムが置く）
 
-根拠キー `mapedit.tin_auxiliary_vertex`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.tin_auxiliary_vertex`
+根拠キー `mapedit.tin_auxiliary_vertex`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -919,7 +919,7 @@ GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域�
 
 変換後の位置と GCP の地理座標の GCP ごとのずれ（残差）。変換失敗や往復検査の誤差とは区別する
 
-根拠キー `mapedit.crs_residuals_heading`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_residuals_heading`
+根拠キー `mapedit.crs_residuals_heading`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -939,7 +939,7 @@ GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域�
 
 三角網＋大域外挿で四辺形の外に使う、world file が表す大域的なアフィン変換（大域モデル）
 
-根拠キー `mapedit.crs_setup_fallback_notice`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_fallback_notice`
+根拠キー `mapedit.crs_setup_fallback_notice`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -959,7 +959,7 @@ GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域�
 
 score と閾値から示す推奨。採用を強制するものではない
 
-根拠キー `mapedit.crs_setup_recommended_badge`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_recommended_badge`、`mapedit.crs_switch_recommended`、`mapedit.crs_keep_3857_recommended`
+根拠キー `mapedit.crs_setup_recommended_badge`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -979,7 +979,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する
 
-根拠キー `mapedit.crs_adopt_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_adopt_button`、`mapedit.crs_core_incompatible`、`mapedit.crs_reproject_error`、`mapedit.crs_setup_fallback_notice`
+根拠キー `mapedit.crs_adopt_button`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -999,7 +999,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する
 
-根拠キー `mapedit.crs_setup_fallback_notice`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.crs_setup_fallback_notice`
+根拠キー `mapedit.crs_setup_fallback_notice`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -1037,7 +1037,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 ## home-position
 
-地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印。zh・zh-TW の「主页位置／首頁位置」（ホームページの位置と読める）と vi の「vị trí chính」（主な位置）は旧い訳で、locale の PR で直した後に禁止形へ移す（それまでは許容形に残す）
+地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印
 
 根拠キー `mapedit.control_set_home`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
@@ -1051,9 +1051,9 @@ score と閾値から示す推奨。採用を強制するものではない
 | ja | ホーム位置 | ホーム位置、ホームポジション | — | — | — |
 | ko | 홈 위치 | 홈 위치 | — | — | — |
 | th | ตำแหน่งเริ่มต้น | ตำแหน่งเริ่มต้น | — | — | — |
-| vi | vị trí ban đầu | vị trí ban đầu、vị trí chính | — | — | — |
-| zh | 初始位置 | 初始位置、主页位置 | — | — | — |
-| zh-TW | 初始位置 | 初始位置、首頁位置 | — | — | — |
+| vi | vị trí ban đầu | vị trí ban đầu | — | vị trí chính | — |
+| zh | 初始位置 | 初始位置 | — | 主页位置 | — |
+| zh-TW | 初始位置 | 初始位置 | — | 首頁位置 | — |
 
 ## transform-test
 
@@ -1079,7 +1079,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない
 
-根拠キー `mapedit.legend_map_outline`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `mapedit.legend_map_outline`
+根拠キー `mapedit.legend_map_outline`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
