@@ -5526,6 +5526,8 @@ const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 
         newGcp.value = undefined;
         newlyAddEdge.value = undefined;
         resetHistoryBase();
+        // 前の文書のマーカー・対応線を、タイルの読み込みを待つ間、地図の上に残さない（掴むと、同じ番号の別の点へ書く）
+        if (illstSource) gcpsToMarkers();
         await nextTick();
         // 開くとき（onMounted）と同じく、IIIF のまま配る地図もタイルを読む
         if (data.url_ || deliveryForSource(data)) await loadMapTiles();
