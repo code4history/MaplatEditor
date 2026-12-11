@@ -302,7 +302,7 @@
     "default_publish_mapbox_token": "Token de acceso de Mapbox (predeterminado)",
     "same_key_warning": "La clave del editor y la clave de publicación predeterminada de {{provider}} son idénticas. Se recomienda emitir una clave distinta.",
     "update_check": "Buscar actualizaciones al iniciar",
-    "update_check_desc": "Se le avisará cuando haya una nueva versión. Solo se descarga si elige «Actualizar». En Linux se abre la página de la versión.",
+    "update_check_desc": "Cada vez que se inicia, comprueba si hay una nueva versión y le avisa si la hay.",
     "incremental_edits": "Actualización incremental de la TIN (experimental)",
     "incremental_edits_desc": "Al editar puntos de control, actualiza solo la zona modificada de la triangulación. Es experimental y está desactivada por defecto. Los mapas guardados suelen ser el resultado de reconstruir por completo, igual que con la opción desactivada. Si la reconstrucción completa no cumple las condiciones, puede guardarse en su lugar la malla actualizada de forma incremental, y se avisa.",
     "mcp_tab": "Servidor MCP",

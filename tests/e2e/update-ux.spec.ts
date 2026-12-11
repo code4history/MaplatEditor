@@ -165,7 +165,8 @@ test.describe('更新のお知らせ', () => {
       const calls = await dialogs(app);
       expect(calls).toHaveLength(1);
       expect(calls[0].message).toContain(NEW_VERSION);
-      expect(calls[0].buttons).toHaveLength(2);
+      // [更新をダウンロード][後で][新しい点を見る]
+      expect(calls[0].buttons).toHaveLength(3);
       expect(calls[0].cancelId).toBe(1);
       expect(calls[0].response).toBe(1);
       expect(zipRequests(feed.state.paths)).toEqual([]);
@@ -202,6 +203,8 @@ test.describe('更新のお知らせ', () => {
       expect(zips.length).toBeGreaterThan(0);
       for (const p of zips) expect(p.startsWith(`${RELEASES}/download/v${NEW_VERSION}/`)).toBe(true);
       expect(prereleaseRequests(feed.state.paths)).toEqual([]);
+      // #347 進み具合の小窓は「ダウンロードが終わりました」の前に閉じている（主窓だけが残る）
+      expect(await evalMain(app, ({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
       // アプリは終わっていない（入れ替えを呼んでいない）
       expect(app.process().exitCode).toBeNull();
     } finally {

@@ -282,7 +282,7 @@
     "default_publish_mapbox_token": "Mapbox Access Token (default)",
     "same_key_warning": "The editor key and default publish key for {{provider}} are identical. It is recommended to issue a separate key.",
     "update_check": "Check for updates at startup",
-    "update_check_desc": "You will be notified when a new version is available. The app downloads only when you choose \"Update\". On Linux it opens the release page.",
+    "update_check_desc": "Each time MaplatEditor starts, it checks for a new version and lets you know if there is one.",
     "incremental_edits": "Incremental TIN updates (experimental)",
     "incremental_edits_desc": "Updates only the changed area of the triangulation when you edit control points. Experimental and off by default. Saved maps are normally the fully rebuilt result, the same as when this is off. If a full rebuild does not meet the conditions, the incrementally updated mesh may be saved instead, and you are notified.",
     "mcp_tab": "MCP server",

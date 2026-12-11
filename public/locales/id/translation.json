@@ -302,7 +302,7 @@
     "default_publish_mapbox_token": "Token Akses Mapbox (default)",
     "same_key_warning": "Kunci editor dan kunci publikasi default untuk {{provider}} sama. Disarankan untuk menerbitkan kunci yang terpisah.",
     "update_check": "Periksa pembaruan saat mulai",
-    "update_check_desc": "Anda akan diberi tahu jika ada versi baru. Unduhan hanya dilakukan jika Anda memilih \"Perbarui\". Di Linux, halaman rilis akan dibuka.",
+    "update_check_desc": "Setiap kali dimulai, memeriksa apakah ada versi baru dan memberi tahu Anda jika ada.",
     "incremental_edits": "Pembaruan TIN inkremental (eksperimental)",
     "incremental_edits_desc": "Saat titik korespondensi diedit, hanya area triangulasi yang berubah yang diperbarui. Bersifat eksperimental dan nonaktif secara default. Peta yang disimpan biasanya berisi hasil pembangunan ulang penuh, sama seperti saat opsi ini mati. Jika pembangunan ulang penuh tidak memenuhi syarat, jaring yang diperbarui secara inkremental dapat disimpan, dan Anda diberi tahu.",
     "mcp_tab": "Server MCP",
