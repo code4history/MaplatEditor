@@ -1494,16 +1494,20 @@
     "recent_search_record_failed": "検索履歴を保存できませんでした",
     "badge_missing_attribution": "帰属表記なし"
   },
-  "move_external": {
+  "plugin_action": {
     "save_first": "保存していない変更があります。先に保存してください。",
-    "progress": "移しています。終わるまで数分かかることがあります。",
+    "progress": "実行しています。終わるまで数分かかることがあります。",
     "done": "「{{label}}」が済みました。",
-    "failed": "移せませんでした。もう一度お試しください。",
-    "reload_failed": "「{{label}}」は済みましたが、表示を読み直せませんでした。画面を開き直してください。"
+    "failed": "実行できませんでした。もう一度お試しください。",
+    "reload_failed": "「{{label}}」は済みましたが、表示を読み直せませんでした。画面を開き直してください。",
+    "unavailable": "この操作は、今は実行できません。",
+    "unresponsive": "応答がありません。閉じても、エディターの外の処理は止まりません。",
+    "result_unknown": "「{{label}}」の結果を確かめられませんでした。"
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "キーワードで検索…",
     "load_failed": "一覧を読み込めませんでした。もう一度お試しください。",
-    "pick_failed": "選んだものを使えませんでした。もう一度お試しください。"
+    "pick_failed": "選んだものを使えませんでした。もう一度お試しください。",
+    "pick_withdrawn": "選び元が使えなくなったので、取りやめました。"
   }
 }

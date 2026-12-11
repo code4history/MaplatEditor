@@ -60,13 +60,15 @@ export interface ResourceListAdapter<T, Cursor = string> extends ResourceDataAda
 }
 
 export interface ResourceListAction {
-  key: "duplicate" | "delete" | "delete-draft" | "move-external";
+  key: "duplicate" | "delete" | "delete-draft" | `plugin:${string}`;
   labelKey: string;
   /** ホストが渡した名前（翻訳しない）。あれば labelKey より優先して出す */
   label?: string;
   destructive: boolean;
   enabled: boolean;
   reasonKey?: string; // disabled 理由（Tooltip）
+  /** 訳し済みの disabled 理由。あれば reasonKey より先に使う */
+  reason?: string;
 }
 
 export type ResourceListKind = "map" | "poi-source" | "base-map" | "app" | "image-asset";

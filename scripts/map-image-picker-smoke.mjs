@@ -20,9 +20,23 @@ for (const className of ['modal show d-block', 'nav nav-tabs']) {
 for (const className of ['pick-cell', 'pick-thumb']) {
   assert.ok(browser.includes(className), `ExternalItemBrowser.vue should use ${className}`);
 }
-assert.match(picker, /source\.label/);
+// 選び元ごとにタブ 1 つ。名前は宣言の題を文字として出す。合成部品は画面（地図の編集の画面）が持つ物を props で受ける
+assert.match(picker, /<li v-for="source in sources\.sources\.value" :key="source\.name" class="nav-item">/);
+assert.match(picker, /data-testid="map-image-picker-external-tab"\s*:data-plugin-source="source\.name"/);
+assert.match(picker, /\{\{ source\.title \}\}/);
+assert.doesNotMatch(picker, /v-html|innerHTML/, 'the title is shown as text');
+assert.doesNotMatch(picker, /usePluginSources\(/, 'the picker does not make a composable of its own');
+assert.match(picker, /const props = defineProps<\{ visible: boolean; sources: PluginSourceTabs \}>\(\);/);
+// タブを押した時は select() を先に呼び、切り替えられたか、押した選び元が今開いている選び元の時だけ外のタブへ替える
+const openSourceTab = picker.slice(picker.indexOf('function openSourceTab'), picker.indexOf('function closeOnce'));
+assert.match(openSourceTab, /const switched = props\.sources\.select\(name\);\s*if \(!switched && props\.sources\.selected\.value\?\.name !== name\) return;\s*activeTab\.value = "external";/);
+assert.match(picker, /@click="openSourceTab\(source\.name\)"/);
+// 開いている選び元が無くなったら、外のタブを見ていた時は手元のタブへ戻る
+assert.match(picker, /watch\(\s*\(\) => props\.sources\.selected\.value,\s*\(selected\) => \{\s*if \(!selected && activeTab\.value === "external"\) activeTab\.value = "local";/);
+// 一覧の部品は、合成部品が渡す口がある時だけ描き、口の番号で作り直す
+assert.match(picker, /<ExternalItemBrowser\s+v-if="sources\.listPort\.value"[\s\S]*?:key="sources\.browserKey\.value"[\s\S]*?:source="sources\.listPort\.value"/);
 // 地図画像を選ぶ画面は共通の部品を使い、地図画像の言葉（入力例・読めなかったとき）を渡す
-assert.match(picker, /<ExternalItemBrowser[\s\S]*?v-show="activeTab === 'external'"[\s\S]*?:key="session"[\s\S]*?:active="activeTab === 'external'"[\s\S]*?:search-placeholder="t\('mapedit\.picker\.search_placeholder'\)"[\s\S]*?:load-failed-message="t\('mapedit\.picker\.load_failed'\)"[\s\S]*?@pick="pickExternal"/);
+assert.match(picker, /<ExternalItemBrowser[\s\S]*?v-show="activeTab === 'external'"[\s\S]*?:key="sources\.browserKey\.value"[\s\S]*?:active="activeTab === 'external'"[\s\S]*?:search-placeholder="t\('mapedit\.picker\.search_placeholder'\)"[\s\S]*?:load-failed-message="t\('mapedit\.picker\.load_failed'\)"[\s\S]*?@pick="pickExternal"/);
 assert.match(browser, /type="text"[\s\S]*?:placeholder="searchPlaceholder"/);
 assert.match(browser, /@input="scheduleSearch"/);
 assert.match(browser, /setTimeout\([\s\S]*?250\)/);
@@ -34,7 +48,8 @@ assert.match(browser, /function onThumbnailError/);
 // 外のタブを開いた最初の 1 回だけ読む（開いた直後には読まない）
 assert.match(activeWatch, /if \(!active \|\| loaded\) return;\s*loaded = true;\s*void loadItems\(\{ q: "" \}\)/);
 // 開くたびに部品を作り直し、前回の検索語・一覧を持ち越さない
-assert.match(picker, /watch\([\s\S]*?\(\) => props\.visible[\s\S]*?picked = false[\s\S]*?activeTab\.value = "local"[\s\S]*?session\.value \+= 1/);
+assert.match(picker, /watch\([\s\S]*?\(\) => props\.visible[\s\S]*?picked = false[\s\S]*?activeTab\.value = "local"/);
+assert.doesNotMatch(picker, /session/, 'the list part is rebuilt by the key that the composable gives');
 assert.match(picker, /if \(picked\) return/);
 assert.match(browser, /requestToken\s*\+=\s*1/);
 assert.match(browser, /if \(token !== requestToken\) return/);
@@ -57,10 +72,8 @@ assert.match(picker, /<button type="button" class="btn btn-primary" @click="pick
 assert.match(picker, /event\.isComposing \|\| event\.keyCode === 229/);
 assert.match(picker, /event\.key === "Escape" && props\.visible/);
 assert.match(picker, /emit\("close"\)/);
-assert.match(types, /export interface MapImageExternalSource/);
-assert.match(types, /export interface MapImageExternalItem/);
-assert.match(types, /export interface MapImageDeliveryResult/);
-assert.match(types, /externalSource\?: MapImageExternalSource/);
+assert.doesNotMatch(types, /MapImageExternalSource|MapImageExternalItem|MapImageDeliveryResult|ExternalItemList/, 'the types of the old port are gone');
+assert.doesNotMatch(types, /externalSource\?: /);
 assert.equal(packageJson.scripts['smoke:map-image-picker'], 'node scripts/map-image-picker-smoke.mjs');
 
 const localesRoot = path.join(root, 'public/locales');

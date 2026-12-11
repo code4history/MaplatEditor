@@ -14,6 +14,10 @@
           <div class="row mb-2">
             <div class="col-12">{{ localText }}</div>
           </div>
+          <!-- 呼び出し側が渡した文（訳し済み。文字として出す）。渡されたときだけ出す -->
+          <div v-if="message" class="row mb-2">
+            <div class="col-12" data-testid="operation-progress-message">{{ message }}</div>
+          </div>
           <!-- プログレスバー行: 旧実装 progress-bar-info 相当 -->
           <div class="row mb-2">
             <div class="col-12">
@@ -34,7 +38,7 @@
                 class="btn btn-primary"
                 :disabled="!enableClose"
                 @click="$emit('close')"
-              >OK</button>
+              >{{ closeLabel }}</button>
             </div>
           </div>
         </div>
@@ -67,6 +71,10 @@ interface Props {
   progressText: string;
   /** true になったら OK ボタンが有効化される */
   enableClose: boolean;
+  /** 文の行の下に出す、訳し済みの文（text と違い、ここでは訳さない）。空なら行を出さない */
+  message?: string;
+  /** ボタンの字（訳し済み）。省けば OK */
+  closeLabel?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -76,6 +84,8 @@ const props = withDefaults(defineProps<Props>(), {
   percent: 0,
   progressText: '',
   enableClose: false,
+  message: '',
+  closeLabel: 'OK',
 });
 
 defineEmits<{

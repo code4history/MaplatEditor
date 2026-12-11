@@ -30,8 +30,8 @@ import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
-import type { MapImageExternalSource } from '../electron';
-import { useExternalMove } from '../composables/useExternalMove';
+import { usePluginActions } from '../composables/usePluginActions';
+import { usePluginSources } from '../composables/usePluginSources';
 import {
     applyIiifCopy,
     applyIiifRecopy,
@@ -247,8 +247,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         // 表示に反映する(loadMapTiles() 全体は使わない。exchangeTileSource() の理由は
         // 定義側コメント参照)。url_ 代入・cloneDeep・markHistorySaved 完了後なので dirty 判定は汚さない
         if (result.url) await exchangeTileSource();
-        // 保存で移せるかが変わることがある（同じ uid のままでも）。ホストに聞き直す
-        void queryMapMove();
+        // 保存で実行できるかが変わることがある（同じ uid のままでも）。プラグインの操作に聞き直す
+        mapActions.requery();
     },
     reloadFromStore: async () => { await reloadFromStore(); },
     isDirty: () => isDirty.value,
@@ -2161,7 +2161,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
         if (event.metaKey || event.ctrlKey || event.key === 'Tab') event.preventDefault();
         return;
     }
-    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
     if (key === 's') {
@@ -2187,7 +2187,7 @@ let removeMainProcessListener: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
     if (documentEditsBlocked.value) return;
-    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
     if (isEditableElement(document.activeElement)) return;
@@ -2271,31 +2271,46 @@ const hasAllowedDelivery = (md: any): boolean =>
 // IIIF のまま配る地図か（delivery を持つ）。この地図の画像・大きさ・タイルは IIIF の配信先（info.json）で
 // 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は i で出す）
 const iiifDeliveryMap = computed(() => typeof mapData.value?.delivery?.url === 'string');
-const readExternalSource = (): MapImageExternalSource | undefined => window.mapupload?.externalSource;
-const externalSource = shallowRef<MapImageExternalSource | undefined>();
-const hasExternalSource = computed(() => !!externalSource.value);
-const mapUploadBlocked = computed(() => iiifDeliveryMap.value && !hasExternalSource.value);
+// プラグインが登録の表に載せた、地図画像の選び元。表は合成部品の中からだけ読む（登録の出入りは表の知らせで届く）
+const mapImageSources = usePluginSources({ place: 'mapImage', mapUid: () => mapUid.value || newMapUid });
+// IIIF のまま配る地図の画像の差し替えは、選び元が 1 つ以上ある時だけ許す。この値は、ボタンの見え方のための物
+// （表の知らせまで古い）。関数の中で入口を判断する時は、直前に mapImageSources.open() で読み直す
+const mapUploadBlocked = computed(() => iiifDeliveryMap.value && mapImageSources.sources.value.length === 0);
 const mapImagePickerVisible = ref(false);
-const refreshExternalSource = () => {
-    const nextSource = readExternalSource();
-    if (externalSource.value !== nextSource) externalSource.value = nextSource;
-    if (!nextSource) mapImagePickerVisible.value = false;
-};
-// ホストが差し出したときだけある「外の置き場へ移す」口。保存済みの地図で canMove が true のときだけ
-// ボタンを出す。口はホストが後から入れ替えることがあるので、地図画像を選ぶ口と同じ機会に読み直す
-const mapMove = useExternalMove(() => window.mapupload?.moveTarget);
-const queryMapMove = () => mapMove.query(mapUid.value ? [mapUid.value] : []);
-const refreshMoveTarget = () => {
-    if (mapMove.refresh()) void queryMapMove();
-};
-watch(mapUid, () => { void queryMapMove(); });
-const mapMoveVisible = computed(() => !!mapUid.value && mapMove.canMove(mapUid.value));
-// 保存していない変更を、移すことで失わせない（先に保存させる）。確かめの答えを待つ間（busy）も押せない
-const mapMoveBlocked = computed(() => isDirty.value || saving.value || mapMove.busy.value);
-const onExternalSourceOpportunity = () => {
-    refreshExternalSource();
-    refreshMoveTarget();
-};
+// 選び元が 0 になったら、選ぶ画面ごと閉じる
+watch(() => mapImageSources.sources.value.length === 0, (none) => {
+    if (none) mapImagePickerVisible.value = false;
+});
+// プラグインが登録の表に載せた、この画面のヘッダーの操作（登録があるときだけ出る）。保存済みの地図
+// （uid がある）だけを聞く。登録の出入りは表の知らせで届くので、ここでは読み直さない
+const mapActions = usePluginActions({
+    place: 'mapEdit.header',
+    targetKind: 'map',
+    // 保存していない変更・保存の途中は、実行で失わせない（先に保存させる）
+    isClean: () => !(isDirty.value || saving.value),
+    isSameTarget: (uid) => mapUid.value === uid,
+    // 済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す（操作で画像の配り方が変わることがある）
+    refresh: async (uid) => {
+        // 実行の間に画面を離れたら、離れた先で読み直さない
+        if (isUnmounted) return;
+        // 読み直せなかったら投げる（usePluginActions が、済んだことと読み直せなかったことを知らせる）
+        if (!(await reloadFromStore())) throw new Error('reload after the action failed');
+        // 操作でホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
+        // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
+        // （保存の成功の後と同じ rebase。実行の前は保存済みで下書きは無い）
+        if (isUnmounted || mapUid.value !== uid) return;
+        draftLifecycle.rebase(uid, revision.value ?? null);
+    },
+});
+watch(mapUid, (uid) => mapActions.setVisible(uid ? [uid] : []), { immediate: true });
+// ヘッダーに出す操作（出さないものを除く）。押せないものは、理由を 1 つ持つ
+const mapHeaderActions = computed(() => {
+    const uid = mapUid.value;
+    return mapActions.actions.value.flatMap((action) => {
+        const state = mapActions.stateOf(action.name, uid);
+        return state.shown ? [{ ...action, state }] : [];
+    });
+});
 const gcpsEditReady = computed(() =>
     !!(mapData.value.width && mapData.value.height && (mapData.value.url_ || hasAllowedDelivery(mapData.value)))
 );
@@ -3207,10 +3222,6 @@ let isUnmounted = false;
 let stopActiveTabWatch: (() => void) | undefined;
 
 onMounted(async () => {
-    refreshExternalSource();
-    refreshMoveTarget();
-    window.addEventListener('focus', onExternalSourceOpportunity);
-    document.addEventListener('pointerover', onExternalSourceOpportunity);
     // 地図編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /mapedit?uid=<uid>。uid未指定は新規作成
     const uid = route.query.uid as string | undefined;
     const isNew = !uid || uid === 'new';
@@ -3459,8 +3470,6 @@ onBeforeUnmount(() => {
     stopActiveTabWatch = undefined;
     // 終端廃棄
     cancelPendingSnapshot();
-    window.removeEventListener('focus', onExternalSourceOpportunity);
-    document.removeEventListener('pointerover', onExternalSourceOpportunity);
     window.removeEventListener('keydown', onHistoryKeydown);
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
@@ -5295,47 +5304,60 @@ const runLocalUpload = async (): Promise<void> => {
 
 const applyExternalPick = async (id: string): Promise<void> => {
     if (isUnmounted || documentEditsBlocked.value) return;
-    const source = readExternalSource();
-    if (!source) return;
-    externalSource.value = source;
+    if (mapImageSources.picking.value || !mapImageSources.selected.value) return;
+    // 選んでいる間に、今の地図の uid が変わっていないかを、答えが届いた時に見る
+    const target = mapUid.value || newMapUid;
     modalShow('mapedit.image_uploading');
-    let mapWriteStarted = false;
+    const outcome = await mapImageSources.pick(id);
+    if (isUnmounted || documentEditsBlocked.value) {
+        mapImageSources.close();
+        modalHide();
+        return;
+    }
+    // 閉じた・開き直した後の答えは捨てる。何も書かず、何も出さない
+    if (outcome.kind === 'dropped') {
+        modalHide();
+        return;
+    }
+    // 呼んだ時の地図と違う地図になった。答えは別の地図のために作られた物なので、書かずに知らせる
+    if ((mapUid.value || newMapUid) !== target) {
+        mapImageSources.close();
+        modalHide();
+        notifyOperation({ type: 'error', message: t('plugin_source.pick_failed') });
+        return;
+    }
+    if (outcome.kind === 'gone') {
+        modalHide();
+        notifyOperation({ type: 'error', message: t('plugin_source.pick_withdrawn') });
+        return;
+    }
+    if (outcome.kind === 'failed') {
+        mapImageSources.close();
+        modalHide();
+        notifyOperation({ type: 'error', message: outcome.message });
+        return;
+    }
+    // 検査は合成部品が済ませた。ここから先は書き始めた後で、例外を利用者向けの失敗表示へ置き換えない。
+    mapImageSources.close();
+    modalFinish('mapedit.success_image_upload');
     try {
-        const result = await source.pick(id, mapUid.value || newMapUid);
-        if (isUnmounted || documentEditsBlocked.value) {
-            modalHide();
-            return;
+        const { delivery, width, height, warnings } = outcome.value;
+        if (warnings.length > 0) {
+            notifyOperation({ type: 'info', message: warnings[0], detail: warnings.slice(1).join('\n') });
         }
-        if ('err' in result) {
-            if (typeof result.err === 'string' && result.err.trim()) {
-                modalHide();
-                notifyOperation({ type: 'error', message: result.err });
-            } else {
-                modalFinish('mapedit.error_image_upload');
-            }
-            return;
-        }
-        const delivery = deliveryForSource(result);
-        if (!result.delivery || !delivery
-            || !Number.isFinite(result.width) || result.width <= 0
-            || !Number.isFinite(result.height) || result.height <= 0) {
-            modalFinish('mapedit.error_image_upload');
-            return;
-        }
-        // 検証後に書き始める。書き込み後の例外は利用者向けの失敗表示へ置き換えない。
-        modalFinish('mapedit.success_image_upload');
-        mapWriteStarted = true;
-        await applyMapImageResult(result);
+        await applyMapImageResult({ delivery, width, height });
     } catch (error) {
         console.error('[mapUpload] External image selection failed:', error);
-        if (!mapWriteStarted) modalFinish('mapedit.error_image_upload');
     }
 };
 
 const mapUpload = async () => {
     if (documentEditsBlocked.value) return;
-    refreshExternalSource();
-    // 配信先がある地図は、外部画像を選べるホストに限って差し替えを許す。
+    // 選んでいる最中に呼ばれたら何もしない（開き直しは、待っている選択を捨てる）
+    if (mapImageSources.picking.value) return;
+    // 入口は、表を同期に読み直した値で判断する（ボタンの見え方の値は、表の知らせまで古い）
+    mapImageSources.open();
+    // 配信先がある地図は、選び元がある時に限って差し替えを許す。
     if (mapUploadBlocked.value) return;
     // GCPが存在する場合は、選択画面を開く前に上書き確認する。
     if (gcpsEditReady.value) {
@@ -5347,11 +5369,36 @@ const mapUpload = async () => {
         });
         if (confirm.response === 1 || isUnmounted || documentEditsBlocked.value) return;
     }
-    if (externalSource.value) {
+    // 確かめの間に選択が始まっていたら、何もしない
+    if (mapImageSources.picking.value) return;
+    // 確かめの間に選び元が外れていないかを、もう一度、表を同期に読み直して見る
+    if (mapImageSources.open()) {
         mapImagePickerVisible.value = true;
         return;
     }
+    if (mapUploadBlocked.value) return;
     await runLocalUpload();
+};
+
+// 選ぶ画面の「パソコンから」。選ぶ画面は、この後すぐ閉じる
+const onPickLocal = (): void => {
+    if (mapImageSources.picking.value) return;
+    mapImageSources.open();
+    if (mapUploadBlocked.value) return;
+    void runLocalUpload();
+};
+
+// 選ぶ画面は、選んだ時は external の後に close を出す。選んだ時には合成部品を閉じず（選択が走っている）、
+// やめた時・手元を選んだ時にだけ閉じる
+const onMapImagePickerClose = (): void => {
+    mapImagePickerVisible.value = false;
+    if (!mapImageSources.picking.value) mapImageSources.close();
+};
+
+// 進み具合の画面の閉じるは、選んでいる間は、応答が無い印が立っている時だけ押せる。押されたら答えを捨てる
+const onProgressModalClose = (): void => {
+    if (mapImageSources.picking.value) mapImageSources.close();
+    modalHide();
 };
 
 /**
@@ -5464,35 +5511,13 @@ const reloadFromStore = async (): Promise<boolean> => {
 };
 
 /**
- * 「外の置き場へ移す」（ホストが差し出したときだけ出る）。確かめ・進み具合・失敗の知らせは
- * useExternalMove が持つ。済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す
- * （画像の配り方が変わるため）。失敗のときは地図を書き換えない。
+ * プラグインの操作（ヘッダーのボタン）。確かめ・見直し・進み具合・読み直し・知らせ・終わった後の
+ * 聞き直しは usePluginActions が持つ。ここでは地図を書き換えない。
  */
-const runMapMove = async () => {
+const runMapAction = async (name: string) => {
     const uid = mapUid.value;
-    if (!uid || mapMoveBlocked.value || !mapMove.canMove(uid)) return;
-    await mapMove.run(
-        uid,
-        async () => {
-            // 移している間に画面を離れたら、離れた先で読み直さない
-            if (isUnmounted) return;
-            // 読み直せなかったら投げる（useExternalMove が、移し終えたことと読み直せなかったことを知らせる）
-            if (!(await reloadFromStore())) throw new Error('reload after the move failed');
-            // 移すとホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
-            // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
-            // （保存の成功の後と同じ rebase。移す前は保存済みで下書きは無い）
-            if (isUnmounted || mapUid.value !== uid) return;
-            draftLifecycle.rebase(uid, revision.value ?? null);
-        },
-        // 確かめの間に別の地図に移った・編集や保存が始まったときは移さない
-        () => {
-            if (mapUid.value !== uid) return t('move_external.failed');
-            return isDirty.value || saving.value ? t('move_external.save_first') : true;
-        },
-    );
-    if (isUnmounted) return;
-    // 移した後は移せなくなる（ボタンを消す）。答えはホストに聞き直す
-    await queryMapMove();
+    if (!uid) return;
+    await mapActions.run(name, uid);
 };
 
 const discardRestoredDraft = async () => {
@@ -6122,28 +6147,32 @@ const goBack = async () => {
         <!-- ProgressModal: 旧実装の #staticModal 相当 -->
         <ProgressModal
             :visible="modalVisible"
-            :text="modalText"
+            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : modalText"
             :text-params="modalTextParams"
             :percent="modalPercent"
             :progress-text="modalProgressText"
-            :enable-close="modalEnableClose"
-            @close="modalHide"
+            :enable-close="modalEnableClose || mapImageSources.unresponsive.value"
+            :close-label="mapImageSources.unresponsive.value ? t('common.close') : undefined"
+            @close="onProgressModalClose"
         />
-        <!-- 外の置き場へ移す間の進み具合。終わるまで閉じられず、済んだら閉じる -->
+        <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->
         <ProgressModal
-            :visible="mapMove.moving.value"
-            text="move_external.progress"
-            :percent="100"
-            :progress-text="mapMove.progressMessage.value"
-            :enable-close="false"
+            :visible="mapActions.running.value"
+            :text="mapActions.unresponsive.value ? 'plugin_action.unresponsive' : 'plugin_action.progress'"
+            :percent="mapActions.progress.value.percent ?? 100"
+            progress-text=""
+            :message="mapActions.progress.value.message"
+            :enable-close="mapActions.unresponsive.value"
+            :close-label="t('common.close')"
+            @close="mapActions.closeUnresponsive()"
         />
         <MapImagePicker
-            v-if="mapImagePickerVisible && externalSource"
+            v-if="mapImagePickerVisible"
             :visible="mapImagePickerVisible"
-            :source="externalSource"
-            @local="runLocalUpload"
+            :sources="mapImageSources"
+            @local="onPickLocal"
             @external="applyExternalPick"
-            @close="mapImagePickerVisible = false"
+            @close="onMapImagePickerClose"
         />
         <!-- （#113）: 書き出す中身の選択。ビジー表示（z-index 1040）より前面の .modal（1055） -->
         <div v-if="mapExportOptionsVisible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"
@@ -6355,20 +6384,23 @@ const goBack = async () => {
                                 :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.upload_map') })"
                             />
                         </div>
-                         <!-- ホストが「外の置き場へ移す」口を差し出し、この地図を移せるときだけ出る。名前と確かめの文は
-                              ホストが渡す。保存していない変更があると押せず、理由をボタンの右の i に出す（ui-grammar §2.1）。
+                         <!-- プラグインの操作（登録があり、この地図に出すと答えたものだけ）。名前はプラグインの宣言から出す。
+                              押せないときは、理由を 1 つ、ボタンの右の i に出す（理由が変わったら i を作り直す）。
+                              実行の間（ロックの間）は、理由を出さずに押せなくする。
                               左の「地図画像登録」の i がこのボタンの説明に見えないよう、左に余白（ps-3）を空けて組を分ける -->
-                         <div v-if="mapMoveVisible && mapMove.target.value" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">
+                         <div v-for="action in mapHeaderActions" :key="action.name" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">
                             <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
-                                    data-testid="map-move-external"
-                                    @click="runMapMove"
-                                    :disabled="mapMoveBlocked">{{ mapMove.target.value.label }}</button>
+                                    data-testid="plugin-action"
+                                    :data-plugin-action="action.name"
+                                    @click="runMapAction(action.name)"
+                                    :disabled="!action.state.enabled || mapActions.busy.value">{{ action.title }}</button>
                             <ContextHelp
-                                v-if="isDirty"
+                                v-if="!action.state.enabled"
+                                :key="action.state.reason"
                                 class="mt-1"
-                                data-testid="map-move-external-reason"
-                                :text="t('move_external.save_first')"
-                                :ariaLabel="t('editor_ui.unavailable_reason', { name: mapMove.target.value.label })"
+                                data-testid="plugin-action-reason"
+                                :text="action.state.reason"
+                                :ariaLabel="t('editor_ui.unavailable_reason', { name: action.title })"
                             />
                         </div>
                     </div>

@@ -1,0 +1,215 @@
+# Plugin actions and sources for Maplat Editor hosts
+
+[日本語](plugin-registry.ja.md)
+
+This page is for the makers of a host product that shows the Maplat Editor screen inside their
+own product and wants to add its own **actions** (buttons in the map editing header and items in
+the asset list row menu) and **sources** (pickers offered in the asset picker, the IIIF import
+dialog and the map image picker). A plugin is code the host trusts and registers at run time; it
+runs in the same place as the screen. The exact types are in `src/plugins/contract.ts` — read
+that file rather than copying them from here.
+
+## The entry point
+
+The registry is at `window.maplatEditor.plugins`. Call `installEditorPluginRegistry()` at the
+startup of the screen (where `window` exists), synchronously, before the first registration.
+Calling it any number of times leaves one registry and gives back the same object. Calling it
+where there is no `window` throws a `ReferenceError`. When `window.maplatEditor.plugins` already
+holds a value that other code put there, or `window.maplatEditor` is a value that cannot hold
+the registry, the installer throws instead of overwriting it. A host that does not install the
+entry point sees the same behaviour as an empty registry: nothing is offered and nothing is
+called.
+The installer is exported from `src/plugins/install.ts`; when you load the editor's own startup
+(`src/main.ts`), it is already called first thing.
+
+## The four functions
+
+The registry offers `register`, `subscribe`, `list` and `setEntitlementVerifier`.
+
+- `register(manifest, impl)` registers one plugin and returns a function that removes that
+  registration again.
+- `subscribe(listener)` returns a function that removes the listener. Changes made in one
+  synchronous step are announced with a single notice.
+- `list()` returns the entries, as described in the next section.
+- `setEntitlementVerifier(verifier)` sets the entitlement verifier (see below).
+
+Besides these four, the registry has `host`, the port a running plugin calls back into. It holds
+one function for now: `window.maplatEditor.plugins.host.reportProgress(invocationId, progress)`
+(see Actions).
+
+## Registration checks and states
+
+At registration the manifest is checked: its shape (a JSON Schema subset), the manifest version,
+the kind, the license text, the host version (`requires.host`), and that every declared action or
+source has its implementation functions. An id holds one registration at a time: a second
+registration with the same id stays blocked until the first one leaves. A declaration with a
+place the host does not know is skipped, not rejected. A manifest that declares neither an entry
+file nor any contribution is refused.
+
+`list()` shows every registration with `key` (the table's own id for that registration; it
+changes when the same id is registered again), `id`, `manifest`, `state`, and, for a blocked
+registration, a `block` with a code — and, when the entitlement verifier refused, its verdict.
+
+| `state` | meaning |
+|---|---|
+| `checking` | a registration that declares an entitlement is waiting for the verifier's answer and is not decided yet (right after it was registered, right after a verifier was set where there was none, or right after the earlier registration with the same id left and this blocked one moved up). The registration checks themselves are synchronous and never show this state, and a registration that is verified again keeps its previous state until the new answer arrives |
+| `active` | usable |
+| `blocked` | not usable; `block.code` says why |
+
+The block codes are: a manifest that failed the checks, a host version that is not satisfied, a
+duplicate id, an entitlement that was refused, and an entitlement that was declared while no
+verifier is set.
+
+## Actions
+
+An action declares one or more places: `mapEdit.header` (a button in the map editing header) and
+`assetList.row` (an item in the asset list row menu). The host follows this order:
+
+1. **Ask.** For the targets on screen, call `canRun(targets)` once and show the action by the
+   answers. There are three kinds of answer per target uid: `true` (runnable), `false` (hidden),
+   and `{ disabled: <text> }` (shown, but disabled with that reason).
+2. **Confirm.** When the declaration has `confirm`, show its `message` before running
+   (`destructive: true` marks it as a warning). Without `confirm`, nothing is asked.
+3. **Run.** Call `run` with the invocation id, the targets and the locale. With `requireClean`
+   not `false` (the default), the action is shown but disabled for a target with unsaved
+   changes, with a reason asking to save first; `requireClean: false` is only for actions that
+   do not re-read afterwards. Only `{ ok: true }` is a success; any other result is shown as a
+   failure.
+4. **Progress.** While the run is going, the plugin calls
+   `window.maplatEditor.plugins.host.reportProgress(invocationId, { message, percent })` and the
+   host shows the `message`; `percent` is optional. A call with an invocation id that is unknown
+   or already finished is dropped silently. When neither progress nor an answer arrives for 120
+   seconds, the progress dialog shows a **Close** button; pressing it finishes with an unknown
+   result and drops what arrives later.
+5. **Re-read.** After a successful run, the host re-reads the screen once, unless `refreshAfter`
+   is `"none"` (the only value it can be set to; when omitted, the place decides). A failed run
+   is not followed by a re-read. Pressing **Close** on a run that stopped answering is followed
+   by the same re-read.
+
+## Sources
+
+A source declares exactly one place: `asset` (the asset picker), `iiifImport` (the IIIF import
+dialog) or `mapImage` (the map image picker). It offers `list({ q?, cursor?, locale })` and
+`pick(id, context)`.
+
+- The `list` question gives up after 30 seconds. When several questions are in flight, the
+  newest one wins and older answers are dropped. Every open of the picker builds a fresh list
+  and a fresh key, and ends a pick that was still waiting. Answers that arrive after the picker
+  was closed are dropped.
+- A picker picks once: a second pick while one is waiting is dropped.
+- **The host does not limit the number or the size of list answers.** A plugin should keep them
+  small by itself.
+- A list item needs `id` (a non-empty string), `title`, `width`, `height` and `publishable`. The
+  `title` of an item is one plain string, not a set of per-language strings; choose the language
+  from the `locale` given to `list`. When any item lacks one of these or has the wrong type, the
+  whole answer is dropped and that question shows no list.
+- Keep titles short: up to 500 characters pass through (longer ones are cut with an ellipsis),
+  and a long title breaks the tab it is shown in.
+
+## Thumbnail URLs
+
+A list item's `thumbnailUrl` is shown only when, resolved against the page URL, it is one of:
+
+- an `https:` URL;
+- a URL with the same scheme and host (port included) as the page, when the page is `http:` or
+  `https:`;
+- a raster `data:` URL (png, jpeg, gif or webp).
+
+An SVG `data:` URL, a relative path on the desktop page (its page has no http(s) origin to
+resolve against), and anything else show as no image.
+
+## Map image pick answers
+
+`pick` of a `mapImage` source answers either an error (`err` with a text) or a result with
+`delivery`, `width`, `height` and optional `warnings`. The answer is shape-checked before it is
+used. Of `delivery`, only its `type` and its `url` are written to the map (the url must be an
+allowed `https:` address); `width` and `height` are used as the size of the image. `warnings` are
+sentences for people. The host turns each one into one string for the current language, drops
+repeated ones, and shows the first as a notice with the rest as its details, in the order of the
+answer (there is no limit on their number; keep them short and few). `pick` has no
+progress port. When no answer arrives, after 120 seconds the dialog shows **Close**, and pressing
+it drops the answer. When the source is withdrawn while an answer is pending, the pick is
+cancelled.
+
+## Plugin texts
+
+Plugin texts (titles, reasons, confirm messages, warnings, errors) are given either as one
+string or as a set of per-language strings. The titles of list items are the exception: they are
+plain strings (see Sources). The host turns each plugin text into one string for the current
+language and shows that string **as plain text** — it is never interpreted as HTML. A text longer
+than 500 characters is cut with an ellipsis.
+
+## Entitlement verifier
+
+A plugin that declares an `entitlement` is blocked while no verifier is set. Replace the
+verifier by setting the new one **directly, without passing `null` in between**: passing `null`
+first closes an open picker and drops a waiting pick. When entitlements change, tell it through
+the verifier's `subscribe` listener; the table then verifies again without closing the picker.
+When a plugin with an entitlement is registered again, its actions stay hidden until the new
+answers arrive, and its sources are withdrawn until the verification finishes — an open picker
+closes then.
+
+## Not in this version
+
+- The export hooks (`exportHooks`) are contract types only; hosts in this version never call
+  them.
+- There is no save port and no free-drawing panel.
+- There is no cross-process relay: a plugin runs where the screen runs. **Register only code you
+  trust.**
+
+## Minimal example
+
+Paste this into the web inspector console of a running editor screen. It registers one action
+and one source (place `asset`) and keeps the removing function at
+`window.examplePluginUnregister`:
+
+```js
+window.examplePluginUnregister = window.maplatEditor.plugins.register(
+  {
+    manifestVersion: 1,
+    id: "@example/host-guide",
+    version: "1.0.0",
+    name: "Host guide example",
+    kind: "editor",
+    license: "MIT",
+    contributes: {
+      editor: {
+        actions: [{ id: "hello", title: "Hello", places: ["mapEdit.header"] }],
+        sources: [{ id: "shelf", title: "Shelf", place: "asset" }],
+      },
+    },
+  },
+  {
+    actions: {
+      hello: {
+        // Answer per target uid: true runs, false hides, { disabled: text } disables with a reason.
+        canRun: async (targets) => Object.fromEntries(targets.map((target) => [target.uid, true])),
+        run: async () => ({ ok: true }),
+      },
+    },
+    sources: {
+      shelf: {
+        // Two items: a raster data URL thumbnail, and a relative path thumbnail.
+        list: async () => ({
+          items: [
+            { id: "png", title: "PNG thumbnail", thumbnailUrl: "data:image/png;base64,iVBORw0KGgo=", width: 100, height: 100, publishable: true },
+            { id: "path", title: "Path thumbnail", thumbnailUrl: "thumb/1.png", width: 100, height: 100, publishable: true },
+          ],
+        }),
+        // A real source resolves the picked item to the uid of an existing asset.
+        pick: async (id) => ({ uid: id }),
+      },
+    },
+  },
+);
+```
+
+`window.maplatEditor.plugins.list()` now shows `@example/host-guide` with the state `active`.
+Remove it again:
+
+```js
+// Remove the plugin.
+window.examplePluginUnregister();
+```
+
+`list()` no longer shows it.

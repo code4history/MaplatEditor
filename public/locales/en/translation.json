@@ -1494,16 +1494,20 @@
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
   },
-  "move_external": {
+  "plugin_action": {
     "save_first": "There are unsaved changes. Save them first.",
-    "progress": "Moving. This can take a few minutes.",
+    "progress": "Running. This can take a few minutes.",
     "done": "“{{label}}” is complete.",
-    "failed": "Could not move it. Please try again.",
-    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it."
+    "failed": "Could not run it. Please try again.",
+    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it.",
+    "unavailable": "This action is not available right now.",
+    "unresponsive": "No response. Closing this dialog will not stop processing outside the editor.",
+    "result_unknown": "The result of “{{label}}” could not be verified."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Search by keyword…",
     "load_failed": "The list could not be loaded. Please try again.",
-    "pick_failed": "The selected item could not be used. Please try again."
+    "pick_failed": "The selected item could not be used. Please try again.",
+    "pick_withdrawn": "The place you were choosing from is no longer available, so the selection was canceled."
   }
 }

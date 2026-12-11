@@ -1494,16 +1494,20 @@
     "recent_search_record_failed": "Riwayat pencarian tidak dapat disimpan",
     "badge_missing_attribution": "Tanpa atribusi"
   },
-  "move_external": {
+  "plugin_action": {
     "save_first": "Ada perubahan yang belum disimpan. Simpan terlebih dahulu.",
-    "progress": "Sedang memindahkan. Ini dapat memakan waktu beberapa menit.",
+    "progress": "Sedang dijalankan. Ini dapat memakan waktu beberapa menit.",
     "done": "“{{label}}” selesai.",
-    "failed": "Tidak dapat memindahkan. Silakan coba lagi.",
-    "reload_failed": "“{{label}}” selesai, tetapi tampilan tidak dapat dimuat ulang. Silakan buka kembali."
+    "failed": "Tidak dapat menjalankan. Silakan coba lagi.",
+    "reload_failed": "“{{label}}” selesai, tetapi tampilan tidak dapat dimuat ulang. Silakan buka kembali.",
+    "unavailable": "Tindakan ini tidak tersedia saat ini.",
+    "unresponsive": "Tidak ada respons. Menutup dialog ini tidak akan menghentikan proses di luar editor.",
+    "result_unknown": "Hasil “{{label}}” tidak dapat dipastikan."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Cari dengan kata kunci…",
     "load_failed": "Daftar tidak dapat dimuat. Silakan coba lagi.",
-    "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi."
+    "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi.",
+    "pick_withdrawn": "Tempat Anda memilih tidak lagi tersedia, sehingga pemilihan dibatalkan."
   }
 }
