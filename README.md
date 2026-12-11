@@ -483,7 +483,7 @@ The Map/App/POI editors and the POI-on-map editing pane share this set.
 > development environment.
 
 - Node.js: v20 or v22 (LTS tested via GitHub Actions)
-- pnpm: `>=9.0.0` (required; the project uses pnpm)
+- pnpm: 12.x (required; the project uses pnpm, and CI is pinned to 12.x)
 
 > **Note**: On first launch after upgrading, MaplatEditor automatically
 > migrates the data folder to the current format (legacy data import,
