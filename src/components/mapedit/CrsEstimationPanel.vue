@@ -15,22 +15,24 @@
     <div class="crs-estimation-panel__content-scroll">
     <div v-if="stale" class="crs-estimation-panel__stale px-2 py-1 flex-shrink-0" data-testid="crs-panel-stale">
       <DiagnosticFeedback scope="section" :items="staleItems" />
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
-        :disabled="estimating" @click="runEstimate()">
+      <button ref="staleButtonRef" type="button" class="btn btn-sm btn-outline-secondary" data-testid="crs-stale-reestimate"
+        :disabled="estimating" @click="onStaleReestimate()">
         {{ t('mapedit.crs_reestimate_button') }}
       </button>
     </div>
 
     <div class="crs-estimation-panel__body p-2 d-flex flex-column gap-2">
       <div class="d-flex align-items-center gap-2">
-        <button v-if="!stale"
+        <!-- 推定の途中は、副機能選択の行に関係なく、ここで中止できる（行の「推定を中止」は CRS の推定の行を選んだときだけ見える）。
+             「再推定」と「推定を中止」は 1 つのボタンで文言と動作を切り替え、押した後もフォーカスを保つ -->
+        <button v-if="estimating || !stale"
+          ref="primaryButtonRef"
           type="button"
           class="btn btn-sm btn-outline-secondary"
-          data-testid="crs-reestimate-button"
-          :disabled="estimating"
-          @click="runEstimate()"
+          :data-testid="estimating ? 'crs-panel-cancel-estimate' : 'crs-reestimate-button'"
+          @click="onPrimaryButton()"
         >
-          {{ t('mapedit.crs_reestimate_button') }}
+          {{ estimating ? t('mapedit.crs_cancel_estimate_button') : t('mapedit.crs_reestimate_button') }}
         </button>
         <label class="small d-flex align-items-center gap-1">
           <input
@@ -63,21 +65,16 @@
       />
 
       <template v-if="summary">
-        <div class="small d-flex flex-wrap gap-2" data-testid="crs-panel-pipeline">
-          <span>{{ t('mapedit.crs_pipeline_summary', {
-            candidates: summary.candidateCount,
-            transformable: summary.transformableCount,
-            fitted: summary.fittedCount,
-          }) }}</span>
-          <span>{{ t('mapedit.crs_result_crs', { crs: summary.crsLabel }) }}</span>
-          <span v-if="summary.unitName">{{ t('mapedit.crs_result_unit', { unit: summary.unitName }) }}</span>
-          <span>{{ summary.yScaleSign === -1 ? t('mapedit.crs_result_yaxis_down') : t('mapedit.crs_result_yaxis_up') }}</span>
-          <span>{{ t('mapedit.crs_result_current_setup', { setup: t(summary.currentSetupKey) }) }}</span>
-        </div>
-
-        <div v-if="!stale" data-testid="crs-panel-comparison">
-          <span class="small fw-bold me-2">{{ t('mapedit.crs_compare_heading') }}</span>
-          <span class="small">{{ comparisonMessage }}</span>
+        <!-- 結論（推奨の CRS・変えるか維持か・改善率）だけを 1 行で出し、診断の内訳（件数の流れ・単位・y の向き・
+             今の変換の形・比較の全文）は i に入れる（ui-operation-review U5） -->
+        <div class="d-flex align-items-center gap-1" data-testid="crs-panel-verdict">
+          <span v-if="!stale" class="small fw-bold" data-testid="crs-panel-comparison">{{ verdictMessage }}</span>
+          <ContextHelp
+            data-testid="crs-panel-details-help"
+            :title="t('mapedit.crs_details_heading')"
+            :text="detailsText"
+            :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_details_heading') })"
+          />
         </div>
 
         <div>
@@ -90,29 +87,32 @@
             data-testid="crs-candidates-toggle" :aria-expanded="showAllCandidates" @click="showAllCandidates = !showAllCandidates">
             {{ t(showAllCandidates ? 'mapedit.crs_candidates_show_top' : 'mapedit.crs_candidates_show_all') }}
           </button>
-          <table class="table table-sm small" data-testid="crs-panel-candidates">
+          <div class="crs-estimation-panel__table-scroll">
+          <table class="table table-sm small crs-estimation-panel__candidates" data-testid="crs-panel-candidates">
             <thead>
               <tr>
                 <th>{{ t('mapedit.crs_col_rank') }}</th>
                 <th>{{ t('mapedit.crs_col_id') }}</th>
                 <th>{{ t('mapedit.crs_col_name') }}</th>
-                <th>
+                <th class="text-nowrap">
                   {{ t('mapedit.crs_col_score') }}
-                  <ContextHelp
+                  <ContextHelp class="ms-1"
                     :text="t('mapedit.crs_col_score_help')"
                     :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_score') })"
                   />
                 </th>
-                <th>
-                  {{ t('mapedit.crs_col_rms') }}
-                  <ContextHelp
+                <th class="text-nowrap">
+                  {{ t('mapedit.crs_col_rms_short') }}
+                  <ContextHelp class="ms-1"
+                    :title="t('mapedit.crs_col_rms')"
                     :text="t('mapedit.crs_col_rms_help')"
                     :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_rms') })"
                   />
                 </th>
-                <th>
-                  {{ t('mapedit.crs_col_diff') }}
-                  <ContextHelp
+                <th class="text-nowrap">
+                  {{ t('mapedit.crs_col_diff_short') }}
+                  <ContextHelp class="ms-1"
+                    :title="t('mapedit.crs_col_diff')"
                     :text="t('mapedit.crs_col_diff_help')"
                     :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.crs_col_diff') })"
                   />
@@ -134,7 +134,7 @@
               >
                 <td>{{ row.rank }}</td>
                 <td>{{ row.id }}</td>
-                <td>{{ row.name }}</td>
+                <td class="crs-estimation-panel__name" :title="row.name">{{ row.name }}</td>
                 <td>{{ row.score === null ? '—' : row.score.toFixed(6) }}</td>
                 <td>{{ row.rmsMeters.toFixed(2) }}</td>
                 <td>{{ row.diff3857Percent === null ? '—' : `${row.diff3857Percent.toFixed(1)}%` }}</td>
@@ -142,6 +142,7 @@
               </tr>
             </tbody>
           </table>
+          </div>
           <DiagnosticFeedback v-if="candidateSelectionError" scope="operation" :items="candidateSelectionErrorItems" data-testid="crs-candidate-error" />
         </div>
 
@@ -340,6 +341,8 @@ import {
   adoptRecommendedPlan,
   base3857CandidateId,
   buildPipelineSummary,
+  crsVerdict,
+  currentCrsLabel,
   candidateRows,
   compare3857,
   comparedCandidateNotice,
@@ -400,6 +403,8 @@ const emit = defineEmits<{
   residuals: [payload: { rows: ResidualRow[]; scaleMode: ResidualScaleMode }];
   preview: [payload: CrsPreviewEventPayload];
   'pan-residual': [merc: number[]];
+  /** 推定の途中で中止した（試験と記録のため。推定が終わった後の押下では出さない） */
+  cancelled: [];
 }>();
 
 const { t } = useTranslation();
@@ -486,6 +491,43 @@ const comparisonMessage = computed(() => {
     return t('mapedit.crs_keep_3857_recommended', { percent: state.percent.toFixed(1) });
   }
   return t('mapedit.crs_compare_unavailable');
+});
+// 結論の 1 行。今の層の CRS と比べて「このまま」「EPSG:3857 へ戻す」「〇〇 へ変更」を出し分け、括弧の中に何と比べた値かを書く。
+// 比べられないときは理由の文をそのまま出す
+const verdict = computed(() => (stale.value || !usable.value
+  ? null
+  : crsVerdict(compare3857(usable.value.base3857Score, usable.value.selected!), currentCrsLabel(props.crs))));
+const verdictMessage = computed(() => {
+  const v = verdict.value;
+  if (!v || v.kind === 'unavailable') return comparisonMessage.value;
+  const basis = v.reason === 'improves'
+    ? t('mapedit.crs_verdict_basis_improves', { percent: v.percent.toFixed(1) })
+    : t('mapedit.crs_verdict_basis_below_threshold', { best: v.bestLabel, percent: v.percent.toFixed(1) });
+  const key = v.kind === 'keep-current' ? 'mapedit.crs_verdict_keep_current'
+    : v.kind === 'back-to-3857' ? 'mapedit.crs_verdict_back_to_3857' : 'mapedit.crs_verdict_switch';
+  return t(key, { crs: v.crsLabel, basis });
+});
+// 内訳の最後の行は、結論と食い違わないよう判断を書かず事実だけにする（最良候補と EPSG:3857 の適合スコアの差）
+const comparisonFact = computed(() => {
+  if (!usable.value) return null;
+  const state = compare3857(usable.value.base3857Score, usable.value.selected!);
+  if (state.kind === 'unavailable') return t('mapedit.crs_compare_unavailable');
+  return t('mapedit.crs_detail_best_vs_3857', { best: state.crsLabel, percent: state.percent.toFixed(1) });
+});
+// i の中の内訳（推定ごとに変わる値。件数の流れ・最良候補の CRS・単位・y の向き・今の変換の形・比較の全文）
+const detailsText = computed(() => {
+  const s = summary.value;
+  if (!s) return '';
+  return [
+    t('mapedit.crs_pipeline_summary', {
+      candidates: s.candidateCount, transformable: s.transformableCount, fitted: s.fittedCount,
+    }),
+    t('mapedit.crs_result_crs', { crs: s.crsLabel }),
+    ...(s.unitName ? [t('mapedit.crs_result_unit', { unit: s.unitName })] : []),
+    s.yScaleSign === -1 ? t('mapedit.crs_result_yaxis_down') : t('mapedit.crs_result_yaxis_up'),
+    t('mapedit.crs_result_current_setup', { setup: t(s.currentSetupKey) }),
+    ...(stale.value || !comparisonFact.value ? [] : [comparisonFact.value]),
+  ].map((line) => `・${line}`).join('\n');
 });
 const candidateTable = computed(() => (usable.value
   ? candidateRows(usable.value.ranked, usable.value.base3857Score)
@@ -676,10 +718,16 @@ function onOpacityInput(event: Event) {
   if (Number.isFinite(value)) previewOpacity.value = value / 100;
 }
 
+let focusPrimaryOnStart = false;
+
 function beginBusy(): number {
   uiBusyToken.value += 1;
   estimating.value = true;
   emit('estimating', true);
+  if (focusPrimaryOnStart) {
+    focusPrimaryOnStart = false;
+    void nextTick(() => primaryButtonRef.value?.focus());
+  }
   return uiBusyToken.value;
 }
 
@@ -732,11 +780,32 @@ async function runEstimate() {
 
 async function cancelEstimate() {
   if (!crsApi || !estimating.value) return;
+  emit('cancelled');
   estimateSessionToken.value += 1;
   uiBusyToken.value += 1;
   estimating.value = false;
   emit('estimating', false);
   await crsApi.cancel();
+}
+
+const primaryButtonRef = ref<HTMLButtonElement | null>(null);
+const staleButtonRef = ref<HTMLButtonElement | null>(null);
+
+/** 古い結果の「再推定」: 推定を始めたら、押したボタン（押せなくなる）からパネルの「推定を中止」へフォーカスを移す */
+function onStaleReestimate() {
+  // ボタンは推定が始まった（estimating が真になった）後に現れるので、beginBusy の後で移す
+  focusPrimaryOnStart = true;
+  void runEstimate();
+}
+
+/** 「再推定」／「推定を中止」: 中止した後に結果が古いままなら、このボタンは消えるので、古い結果の「再推定」へフォーカスを移す */
+function onPrimaryButton() {
+  if (estimating.value) {
+    void cancelEstimate();
+    void nextTick(() => { if (!primaryButtonRef.value) staleButtonRef.value?.focus(); });
+    return;
+  }
+  void runEstimate();
 }
 
 function applyResponse(result: CrsEstimationResponse) {
@@ -1048,6 +1117,34 @@ defineExpose({ runEstimate, cancelEstimate, focusAdoptionFeedback });
 .crs-estimation-panel td {
   padding: 0.2rem 0.25rem;
   overflow-wrap: anywhere;
+}
+
+/* 候補の表は列の幅を中身（見出しの名前と i）から決め、見出しを折り返さない。名称だけを縮めて省略し、全文は title に出す。
+   窓が狭くて収まらないときは表だけを横に送る（見出しの i が隣の列に重ならない） */
+.crs-estimation-panel__table-scroll {
+  overflow-x: auto;
+}
+
+.crs-estimation-panel table.crs-estimation-panel__candidates {
+  table-layout: auto;
+}
+
+.crs-estimation-panel__candidates th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.crs-estimation-panel__candidates td {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.crs-estimation-panel__candidates td.crs-estimation-panel__name {
+  width: 100%;
+  min-width: 5rem;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .crs-estimation-panel th:first-child,
