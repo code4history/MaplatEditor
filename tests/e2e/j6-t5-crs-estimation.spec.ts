@@ -190,6 +190,17 @@ async function openMapInGcpsTab(page: Page, uid: string): Promise<void> {
   ).toBe(true);
 }
 
+/** 「CRS を推定」は副機能選択の「CRS の推定」の行にある。行を選んでから押す */
+async function selectCrsEstimationRow(page: Page): Promise<void> {
+  await page.getByTestId('map-function-select').selectOption('crs');
+  await expect(page.getByTestId('map-edit-estimate-crs')).toBeVisible();
+}
+
+async function clickEstimateCrs(page: Page): Promise<void> {
+  await selectCrsEstimationRow(page);
+  await page.getByTestId('map-edit-estimate-crs').click();
+}
+
 async function fitMercViewToCoords(
   page: Page,
   coords: [number, number][],
@@ -637,6 +648,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       }, 'j6-gate');
 
       await openMapInGcpsTab(page, seeded.uid);
+      await selectCrsEstimationRow(page);
       const estimateBtn = page.getByTestId('map-edit-estimate-crs');
       const helpBtn = page.getByTestId('map-edit-estimate-crs-help');
       await expect(estimateBtn).toBeDisabled();
@@ -668,7 +680,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-a.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-stale');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
 
       const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
@@ -714,7 +726,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-a.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-gcp-edit');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
@@ -747,7 +759,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-a.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-candidate');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
 
       const candidateRows = page.locator('[data-testid^="crs-panel-candidate-row-"]');
@@ -755,8 +767,8 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const secondCandidate = candidateRows.nth(1);
       await secondCandidate.click();
       await expect(secondCandidate).toHaveClass(/table-primary/, { timeout: 30_000 });
-      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('推奨：');
-      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('選択中：');
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('「推奨のまま採用」で入るもの：');
+      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('「この変換の形を採用」で入るもの：');
       await expect(page.getByTestId('crs-candidate-error')).toBeHidden();
       const firstCandidate = candidateRows.first();
       await firstCandidate.click();
@@ -769,7 +781,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       await expect(secondCandidate).toHaveClass(/table-primary/);
 
       // 再推定で単体候補のキャッシュを空にしてから handler を外し、IPC 失敗が行のそばに出ることを確かめる。
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await evalMain(app, ({ ipcMain }) => ipcMain.removeHandler('crs:estimateCandidate'));
       await candidateRows.nth(1).click();
@@ -792,7 +804,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-b.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
 
       await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
@@ -829,7 +841,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-b.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure-de');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
 
       await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
@@ -865,7 +877,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-b.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure-min');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
 
       await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
@@ -895,7 +907,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-a.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-undo');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
@@ -934,7 +946,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-b.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-undo-b');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       const adoptionButtons = await page.evaluate(() => {
         const panel = document.querySelector('.crs-estimation-panel');
@@ -1022,7 +1034,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const fixture = await loadFixture('fixture-b.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-feedback-de');
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('crs-adopt-recommended').click();
       await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
@@ -1108,7 +1120,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(baselineA.isDirty).toBe(false);
       expect(baselineA.draftCount).toBe(0);
 
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId(`crs-panel-candidate-row-${fixtureA.estimation.selectedId}`)).toBeVisible();
       await expect(page.getByTestId('crs-setup-card-A')).toContainText('推奨');
@@ -1243,7 +1255,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(fixtureB.expectedAdoption.crs.epsg).not.toBe(3857);
       await openMapInGcpsTab(page, seededB.uid);
       await fitMercViewToCoords(page, fixtureB.expectedAdoption.knownPixels.slice(0, 4).map((k) => k.mercatorCoord));
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-setup-card-B')).toContainText('推奨');
       await expectRecommendedTarget(page, fixtureB);
@@ -1317,7 +1329,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixtureBc, 'j6-fixbc');
 
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-setup-card-B')).toContainText('推奨');
       await expect(page.getByTestId('crs-setup-card-C')).toContainText('推奨');
@@ -1392,7 +1404,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixtureNon, 'j6-non3857');
 
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-panel-candidate-row-' + fixtureNon.estimation.selectedId)).toBeVisible();
       await expect(page.getByTestId('crs-panel-comparison')).toContainText(fixtureNon.estimation.selectedId);

@@ -11,6 +11,7 @@ import {
   comparedCandidateNotice, recommendedAdoptionTarget, candidateRows, compare3857, estimationResultFor,
   estimateGcpsFromLayer, isEstimationStale, manualSelection, previewCornerPolygonMercator, previewMeshMercator,
   previewTinEdges, residualArrows, residualRows, setupAdvice, setupLabelKey, usableEstimation, warningMessageKeys,
+  crsVerdict, currentCrsLabel,
 } from '../src/utils/crsEstimationPanel.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
 import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
@@ -110,6 +111,40 @@ test('3857 比較: 基準スコア欠損・0 以下・非有限は数値差を�
   assert.ok(Math.abs(switched.percent - 98) < 1e-9);
   const kept = compare3857(0.001, { score: 0.00099, authority: 'EPSG', code: '6674' });
   assert.equal(kept.kind, 'keep');
+});
+
+test('今の CRS の見せ方: 識別子・EPSG 番号・proj4／WKT だけの定義・CRS なし', () => {
+  assert.deepEqual(currentCrsLabel(undefined), { kind: 'id', label: 'EPSG:3857' });
+  assert.deepEqual(currentCrsLabel({ epsg: 3857 }), { kind: 'id', label: 'EPSG:3857' });
+  assert.deepEqual(currentCrsLabel({ epsg: 30166, authority: 'EPSG', code: '30166' }), { kind: 'id', label: 'EPSG:30166' });
+  assert.deepEqual(currentCrsLabel({ authority: 'ESRI', code: 102012 }), { kind: 'id', label: 'ESRI:102012' });
+  // 識別子の無い定義を EPSG:3857 と言わない（再点検の指摘 2026-12-11）
+  assert.deepEqual(currentCrsLabel({ proj4: '+proj=tmerc +lat_0=36 +lon_0=136 +units=m' }), { kind: 'custom', format: 'proj4' });
+  assert.deepEqual(currentCrsLabel({ wkt: 'PROJCS["x"]' }), { kind: 'custom', format: 'WKT' });
+});
+
+test('推奨の結論: 今の CRS と比べて「このまま」「EPSG:3857 へ戻す」「〇〇 へ変更」を出し分け、比べた相手を持つ', () => {
+  const best = { score: 0.001, authority: 'EPSG', code: '6674' };
+  const switching = compare3857(0.05, best); // 最良候補が閾値を超えて良い
+  const keeping = compare3857(0.001, { score: 0.00099, authority: 'EPSG', code: '6674' }); // 差が閾値未満
+  const id = (label) => ({ kind: 'id', label });
+  // 今が 3857: 推奨が 3857 ならこのまま（最良候補との差・閾値未満）、別なら変更（3857 より小さい）
+  assert.deepEqual(crsVerdict(keeping, id('EPSG:3857')),
+    { kind: 'keep-current', crsLabel: 'EPSG:3857', bestLabel: 'EPSG:6674', percent: keeping.percent, reason: 'below-threshold' });
+  assert.deepEqual(crsVerdict(switching, id('EPSG:3857')),
+    { kind: 'switch', crsLabel: 'EPSG:6674', bestLabel: 'EPSG:6674', percent: switching.percent, reason: 'improves' });
+  // 今が別の CRS で、推奨が 3857: EPSG:3857 へ戻す
+  assert.deepEqual(crsVerdict(keeping, id('EPSG:3094')),
+    { kind: 'back-to-3857', crsLabel: 'EPSG:3857', bestLabel: 'EPSG:6674', percent: keeping.percent, reason: 'below-threshold' });
+  // 今が最良候補と同じ: このまま（3857 より小さい）
+  assert.equal(crsVerdict(switching, id('EPSG:6674')).kind, 'keep-current');
+  assert.equal(crsVerdict(switching, id('EPSG:6674')).reason, 'improves');
+  // 今が別の CRS で、推奨も別: 変更
+  assert.equal(crsVerdict(switching, id('EPSG:3094')).kind, 'switch');
+  // 識別子の無い定義は、どの推奨とも同じにならない
+  assert.equal(crsVerdict(keeping, { kind: 'custom', format: 'proj4' }).kind, 'back-to-3857');
+  assert.equal(crsVerdict(switching, { kind: 'custom', format: 'WKT' }).kind, 'switch');
+  assert.deepEqual(crsVerdict({ kind: 'unavailable' }, id('EPSG:3857')), { kind: 'unavailable' });
 });
 
 test('候補一覧は診断専用（順位・差）で、部分順位は選択に使わない', () => {
@@ -486,6 +521,10 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
   const mapEdit = await readFile(path.join(root, 'src/views/MapEdit.vue'), 'utf8');
   for (const needle of [
     'data-testid="map-edit-estimate-crs"',
+    // 推定のボタンは副機能選択の「CRS の推定」の行に置く（専用の 1 行を取らない。人間の指摘 2026-12-11）
+    '<option value="crs">{{ t("mapedit.edit_crs_estimate") }}</option>',
+    'v-if="mappingUIRow === \'crs\'"',
+    "t('mapedit.crs_current_state'",
     "t('mapedit.crs_estimate_button')",
     "t('mapedit.crs_estimate_disabled_help')",
     "t('mapedit.crs_cancel_estimate_button')",
@@ -539,6 +578,22 @@ test('静的: 数値の意味の説明・推奨の採用先・最良候補と比
     'crs_col_score_help', 'crs_col_rms_help', 'crs_col_diff_help', 'crs_residuals_help', 'crs_residual_scale_help',
   ]) {
     assert.ok(panel.includes(`:text="t('mapedit.${key}')"`), `ContextHelp に mapedit.${key} が接続されていない`);
+  }
+  // 結論の 1 行と、内訳を入れた i。列の見出しは短い形にし、全名は i の題と読み上げに残す（人間の指摘 2026-12-11）
+  for (const needle of [
+    'data-testid="crs-panel-verdict"',
+    "'mapedit.crs_verdict_switch'",
+    "'mapedit.crs_verdict_keep_current'",
+    "'mapedit.crs_verdict_back_to_3857'",
+    "t('mapedit.crs_verdict_basis_below_threshold'",
+    "t('mapedit.crs_detail_best_vs_3857'",
+    "'crs-panel-cancel-estimate'",
+    'data-testid="crs-panel-details-help"',
+    "{{ t('mapedit.crs_col_rms_short') }}",
+    "{{ t('mapedit.crs_col_diff_short') }}",
+    ":title=\"t('mapedit.crs_col_rms')\"",
+  ]) {
+    assert.ok(panel.includes(needle), `CrsEstimationPanel.vue に ${needle} が無い`);
   }
   for (const needle of [
     'data-testid="crs-adopt-recommended-target"',
