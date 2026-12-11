@@ -561,11 +561,11 @@ export function usePluginActions(options: PluginActionsOptions): {
     if (!shown.shown || !shown.enabled) return false;
     const declaration = pressed.declaration;
     const title = titleOf(pressed);
+    const targetName = options.targetLabel?.(uid) || undefined;
     // ロックは、下りているのを見た直後に立てる。見てから立てるまでの間に、外の関数（画面の受け口・訳・文言の
     // 解決）を呼ばない（その中からもう一度押されても、2 つ目が始まらないように）。立てるのは最初の await より
     // 前なので、確かめの答えを待つ間にもう一度押されても、2 つ目は確かめも出さない
     if (lockOwner.value !== null) return false;
-    const targetName = options.targetLabel?.(uid) || undefined;
     const token = createToken(pressed, uid, title, targetName);
     raiseLock(token);
     try {
