@@ -25,9 +25,16 @@ export const TIN_EDGE_COLOR = 'blue';
 export const TIN_EDGE_WIDTH = 1.5;
 export const TIN_FACE_FILL = 'rgba(0, 0, 255, 0.05)';
 
+/** 地図の外形（紙の面の地図画像の範囲の枠。用語集 map-outline）。対応線と見分けるため赤の破線にする */
+export const MAP_OUTLINE_COLOR = 'red';
+export const MAP_OUTLINE_WIDTH = 2;
+export const MAP_OUTLINE_DASH = [8, 6];
+
 /** 三角網の表示部品（外挿四辺形・補助頂点・内分点）の色 */
 export const TIN_DECOR_COLOR = '#3454d1';
 export const TIN_QUADRILATERAL_WIDTH = 2;
+/** 外挿四辺形は三角網の辺（青の実線）と見分けるため破線にする */
+export const TIN_QUADRILATERAL_DASH = [6, 4];
 export const TIN_AUXILIARY_VERTEX_RADIUS = 5;
 export const PROPORTIONAL_POINT_RADIUS = 5;
 export const PROPORTIONAL_POINT_STROKE = 2;
@@ -64,11 +71,14 @@ export function svgDataUrl(svg: string): string {
 }
 
 /** 凡例の見本の線の重ね（外から: 濃い灰の細線・白の halo・色の線）。haloLineStyles と同じ太さ */
-export function haloLineLayers(color: string, width: number, outline = true): Array<{ color: string; width: number }> {
+export function haloLineLayers(
+  color: string, width: number, outline = true, dash?: number[],
+): Array<{ color: string; width: number; dash?: string }> {
+  const dashArray = dash ? dash.join(' ') : undefined;
   return [
-    ...(outline ? [{ color: HALO_OUTER, width: width + HALO_WIDTH * 2 + 2 }] : []),
-    { color: '#ffffff', width: width + HALO_WIDTH * 2 },
-    { color, width },
+    ...(outline ? [{ color: HALO_OUTER, width: width + HALO_WIDTH * 2 + 2, dash: dashArray }] : []),
+    { color: '#ffffff', width: width + HALO_WIDTH * 2, dash: dashArray },
+    { color, width, dash: dashArray },
   ];
 }
 

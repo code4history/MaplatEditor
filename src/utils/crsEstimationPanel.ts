@@ -115,6 +115,39 @@ export function compare3857(
     : { kind: 'keep', percent };
 }
 
+/** 今の層の CRS の見せ方。識別子があれば「権威:番号」、proj4・WKT の定義だけなら形式の名前。CRS が無い層は EPSG:3857 */
+export type CurrentCrsLabel = { kind: 'id'; label: string } | { kind: 'custom'; format: 'proj4' | 'WKT' };
+
+export function currentCrsLabel(crs: CrsObject | undefined | null): CurrentCrsLabel {
+  if (!crs) return { kind: 'id', label: 'EPSG:3857' };
+  if (crs.authority && crs.code !== undefined && crs.code !== '') return { kind: 'id', label: `${crs.authority}:${crs.code}` };
+  if (typeof crs.epsg === 'number') return { kind: 'id', label: `EPSG:${crs.epsg}` };
+  if (crs.proj4) return { kind: 'custom', format: 'proj4' };
+  if (crs.wkt) return { kind: 'custom', format: 'WKT' };
+  return { kind: 'id', label: 'EPSG:3857' };
+}
+
+/**
+ * 推奨の結論を、今の層の CRS と比べて出し分ける（人間の画面での指摘 2026-12-11）。
+ * - 推奨の CRS が今の CRS と同じ: keep-current（このまま）
+ * - 推奨が EPSG:3857 で、今は別の CRS: back-to-3857（EPSG:3857 へ戻す）
+ * - それ以外: switch（〇〇 へ変更）
+ * 改善率は、どの場合も最良候補の適合スコアが EPSG:3857 より何 % 小さいか（compare3857 と同じ）。
+ */
+export type CrsVerdict =
+  | { kind: 'keep-current'; crsLabel: string; percent: number }
+  | { kind: 'back-to-3857'; percent: number }
+  | { kind: 'switch'; crsLabel: string; percent: number }
+  | { kind: 'unavailable' };
+
+export function crsVerdict(state: Comparison3857, current: CurrentCrsLabel): CrsVerdict {
+  if (state.kind === 'unavailable') return { kind: 'unavailable' };
+  const target = state.kind === 'switch' ? state.crsLabel : 'EPSG:3857';
+  if (current.kind === 'id' && current.label === target) return { kind: 'keep-current', crsLabel: target, percent: state.percent };
+  if (state.kind === 'keep') return { kind: 'back-to-3857', percent: state.percent };
+  return { kind: 'switch', crsLabel: target, percent: state.percent };
+}
+
 export interface CandidateRow {
   rank: number;
   id: string;

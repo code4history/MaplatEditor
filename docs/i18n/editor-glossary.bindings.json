@@ -1673,6 +1673,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_map_outline": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_author_desc": {
       "by": [
         "en",
@@ -4614,6 +4620,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_hint_drag_sublayer": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_layer_select": {
       "by": [
         "en",
@@ -5400,6 +5412,12 @@
   },
   "bend-point": {
     "mapedit.legend_bend_point": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legend_hint_drag_line": {
       "by": [
         "en",
         "ja"

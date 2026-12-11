@@ -767,8 +767,8 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const secondCandidate = candidateRows.nth(1);
       await secondCandidate.click();
       await expect(secondCandidate).toHaveClass(/table-primary/, { timeout: 30_000 });
-      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('推奨：');
-      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('選択中：');
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('「推奨のまま採用」で入るもの：');
+      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('「この変換の形を採用」で入るもの：');
       await expect(page.getByTestId('crs-candidate-error')).toBeHidden();
       const firstCandidate = candidateRows.first();
       await firstCandidate.click();

@@ -113,7 +113,8 @@ import {
     BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
     GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
-    TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_WIDTH,
+    MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH,
+    TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH,
     TRANSFORM_TEST_PIN_SVG, gcpMarkerSvg, svgDataUrl,
 } from '../utils/mapLegend';
 import MapLegend from '../components/mapedit/MapLegend.vue';
@@ -122,7 +123,7 @@ import {
     compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
 } from '../utils/layerTransformIntent';
 import { prepareCrsAdoption, type CrsAdoptionSelection } from '../utils/crsAdoption';
-import { estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
+import { currentCrsLabel, estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
 import { createCrsPreviewRasterSource, type CrsPreviewEventPayload, type CrsRasterPreviewSpec } from '../utils/crsRasterOverlay';
 import CrsEstimationPanel from '../components/mapedit/CrsEstimationPanel.vue';
 import { GeoJSON } from 'ol/format';
@@ -615,12 +616,15 @@ const activeTab = ref('metadata');
 const gcps = ref<any[]>([]);
 const activeLayerCrs = computed<CrsObject | undefined>(() =>
     currentEditingLayer.value === 0 ? mapData.value.crs : sub_maps.value[currentEditingLayer.value - 1]?.crs);
-/** 編集中の層の今の CRS の名前（CRS の推定の行に出す。CRS を持たない層は EPSG:3857 で描く） */
+/** 編集中の層の今の CRS の名前（CRS の推定の行に出す）。識別子が無く proj4・WKT の定義だけの CRS は「独自の定義」と出す */
 const activeLayerCrsLabel = computed(() => {
-    const crs = activeLayerCrs.value;
-    if (crs?.authority && crs.code !== undefined) return `${crs.authority}:${crs.code}`;
-    return `EPSG:${crs?.epsg ?? 3857}`;
+    const label = currentCrsLabel(activeLayerCrs.value);
+    return label.kind === 'id' ? label.label : t('mapedit.crs_custom_definition', { format: label.format });
 });
+/** 編集中の層の名前（CRS の推定の行に出す。推定と採用はこの層だけに効く） */
+const activeLayerName = computed(() => currentEditingLayer.value === 0
+    ? t('mapedit.map_mainlayer')
+    : `${t('mapedit.map_sublayer')}${currentEditingLayer.value}`);
 const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
 const homePosition = ref<any>(undefined);
@@ -3746,8 +3750,9 @@ const supplementMarkerStyle = new Style({
 });
 
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
+// 外挿四辺形は三角網の辺（青の実線）と見分けるため破線にする
 const tinQuadrilateralStyle = new Style({
-    stroke: new Stroke({ color: TIN_DECOR_COLOR, width: TIN_QUADRILATERAL_WIDTH }),
+    stroke: new Stroke({ color: TIN_DECOR_COLOR, width: TIN_QUADRILATERAL_WIDTH, lineDash: [...TIN_QUADRILATERAL_DASH] }),
 });
 const tinAuxiliaryVertexStyle = new Style({
     image: new RegularShape({
@@ -4070,8 +4075,9 @@ const initMaps = async () => {
     illstBoundsSource = illstBoundsVSrc;
     const illstBoundsLayer = new VectorLayer({
         source: illstBoundsVSrc,
-        // ui-map-overlay-proposal §5-7: 外郭は縁取り付き（白 1.5px の halo と濃い灰の細線）
-        style: haloLineStyles('red', 2, { fill: 'rgba(0,0,0,0)' })
+        // ui-map-overlay-proposal §5-7: 地図の外形は縁取り付き（白 1.5px の halo と濃い灰の細線）。
+        // 対応線（赤の実線）と見分けるため破線にする（凡例と同じ出どころ utils/mapLegend.ts）
+        style: haloLineStyles(MAP_OUTLINE_COLOR, MAP_OUTLINE_WIDTH, { fill: 'rgba(0,0,0,0)', dash: MAP_OUTLINE_DASH })
     });
     illstBoundsLayer.set('name', 'bounds');
     // json レイヤー（TIN 三角形メッシュ）
@@ -4170,8 +4176,9 @@ const initMaps = async () => {
     mercBoundsSource = mercBoundsVSrc;
     const mercBoundsLayer = new VectorLayer({
         source: mercBoundsVSrc,
-        // ui-map-overlay-proposal §5-7: 外郭は縁取り付き（白 1.5px の halo と濃い灰の細線）
-        style: haloLineStyles('red', 2, { fill: 'rgba(0,0,0,0)' })
+        // ui-map-overlay-proposal §5-7: 地図の外形は縁取り付き（白 1.5px の halo と濃い灰の細線）。
+        // 対応線（赤の実線）と見分けるため破線にする（凡例と同じ出どころ utils/mapLegend.ts）
+        style: haloLineStyles(MAP_OUTLINE_COLOR, MAP_OUTLINE_WIDTH, { fill: 'rgba(0,0,0,0)', dash: MAP_OUTLINE_DASH })
     });
     mercBoundsLayer.set('name', 'bounds');
     // json レイヤー（TIN 三角形メッシュ）
@@ -6694,6 +6701,7 @@ const goBack = async () => {
                                          :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_estimate_button') })" />
                                      <!-- 推定が変える値（この層の CRS と変換の形）の今の値を、ボタンのそばに出す -->
                                      <span class="small" data-testid="map-edit-crs-current">{{ t('mapedit.crs_current_state', {
+                                         layer: activeLayerName,
                                          crs: activeLayerCrsLabel,
                                          setup: t(setupLabelKey(crsCurrentSetup)),
                                      }) }}</span>

@@ -638,6 +638,13 @@ $map-tool-focus: var(--bs-primary, #0d6efd);
     white-space: nowrap;
   }
 
+  // 動かせる印に添える「ドラッグで動かせる」など（名前の後ろに小さく。地の白に対し #555 は 7:1 を超える）
+  .map-legend__hint {
+    margin-left: .35rem;
+    color: #555;
+    font-size: 11px;
+  }
+
   .map-legend__swatch {
     display: inline-flex;
     align-items: center;

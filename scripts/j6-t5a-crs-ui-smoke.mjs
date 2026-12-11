@@ -548,7 +548,9 @@ test('静的: 数値の意味の説明・推奨の採用先・最良候補と比
   for (const needle of [
     'data-testid="crs-panel-verdict"',
     "t('mapedit.crs_verdict_switch'",
-    "t('mapedit.crs_verdict_keep'",
+    "t('mapedit.crs_verdict_keep_current'",
+    "t('mapedit.crs_verdict_back_to_3857'",
+    'data-testid="crs-panel-cancel-estimate"',
     'data-testid="crs-panel-details-help"',
     "{{ t('mapedit.crs_col_rms_short') }}",
     "{{ t('mapedit.crs_col_diff_short') }}",

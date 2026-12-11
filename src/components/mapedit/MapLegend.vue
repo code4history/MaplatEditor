@@ -4,9 +4,10 @@
   <div class="map-legend" :data-testid="`map-tin-legend-${side}`" @keydown.esc="onEscape">
     <div v-if="open" :id="panelId" class="map-legend__panel" :data-testid="`map-legend-panel-${side}`">
       <div class="map-legend__group">
-        <div class="map-legend__group-title">{{ t('mapedit.legend_group_draggable') }}</div>
+        <div class="map-legend__group-title">{{ t('mapedit.legend_group_user') }}</div>
         <div class="map-legend__item" data-legend-item="gcp">
-          <span class="map-legend__swatch"><img :src="gcpSwatch" alt="" /></span>{{ t('mapedit.legend_gcp') }}
+          <span class="map-legend__swatch"><img :src="gcpSwatch" alt="" /></span>
+          <span>{{ t('mapedit.legend_gcp') }}<span class="map-legend__hint" data-legend-hint="drag">{{ t('mapedit.legend_hint_drag') }}</span></span>
         </div>
         <div class="map-legend__item" data-legend-item="bend-point">
           <span class="map-legend__swatch">
@@ -14,18 +15,26 @@
               <circle cx="10" cy="10" :r="bendHalo.outerRadius" fill="#ffffff" :stroke="bendHalo.outerStroke" stroke-width="1" />
               <circle cx="10" cy="10" :r="BEND_POINT_RADIUS" :fill="BEND_POINT_COLOR" />
             </svg>
-          </span>{{ t('mapedit.legend_bend_point') }}
+          </span>
+          <span>{{ t('mapedit.legend_bend_point') }}<span class="map-legend__hint" data-legend-hint="drag">{{ t('mapedit.legend_hint_drag') }}</span></span>
         </div>
-      </div>
-      <div class="map-legend__group">
-        <div class="map-legend__group-title">{{ t('mapedit.legend_group_user') }}</div>
         <div class="map-legend__item" data-legend-item="corresponding-line">
           <span class="map-legend__swatch">
             <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
               <line v-for="(layer, i) in correspondingLine" :key="i" x1="2" y1="10" x2="20" y2="10"
                 :stroke="layer.color" :stroke-width="layer.width" stroke-linecap="round" />
             </svg>
-          </span>{{ t('mapedit.legend_corresponding_line') }}
+          </span>
+          <span>{{ t('mapedit.legend_corresponding_line') }}<span class="map-legend__hint" data-legend-hint="drag">{{ t('mapedit.legend_hint_drag_line') }}</span></span>
+        </div>
+        <div class="map-legend__item" data-legend-item="map-outline">
+          <span class="map-legend__swatch">
+            <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
+              <line v-for="(layer, i) in mapOutline" :key="i" x1="1" y1="10" x2="21" y2="10"
+                :stroke="layer.color" :stroke-width="layer.width" :stroke-dasharray="layer.dash" />
+            </svg>
+          </span>
+          <span>{{ t('mapedit.legend_map_outline') }}<span class="map-legend__hint" data-legend-hint="drag">{{ t('mapedit.legend_hint_drag_sublayer') }}</span></span>
         </div>
         <div class="map-legend__item" data-legend-item="home-position">
           <span class="map-legend__swatch"><img :src="homeSwatch" alt="" /></span>{{ t('mapedit.legend_home_position') }}
@@ -69,7 +78,8 @@
         <div class="map-legend__item" data-legend-item="extrapolation-quadrilateral">
           <span class="map-legend__swatch">
             <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
-              <line x1="2" y1="10" x2="20" y2="10" :stroke="TIN_DECOR_COLOR" :stroke-width="TIN_QUADRILATERAL_WIDTH" />
+              <line x1="1" y1="10" x2="21" y2="10" :stroke="TIN_DECOR_COLOR" :stroke-width="TIN_QUADRILATERAL_WIDTH"
+                :stroke-dasharray="TIN_QUADRILATERAL_DASH.join(' ')" />
             </svg>
           </span>{{ t('mapedit.tin_extrapolation_quadrilateral') }}
         </div>
@@ -99,7 +109,8 @@ import {
   BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_LABEL_FONT,
   HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS, PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR,
   SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS, TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH,
-  TIN_FACE_FILL, TIN_QUADRILATERAL_WIDTH, TRANSFORM_TEST_PIN_SVG, gcpMarkerSvg, gcpMarkerWidth,
+  TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH, TRANSFORM_TEST_PIN_SVG,
+  MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH, gcpMarkerSvg, gcpMarkerWidth,
   haloLineLayers, haloPointLayers, svgDataUrl,
 } from '../../utils/mapLegend';
 
@@ -127,6 +138,7 @@ const homeSwatch = svgDataUrl(HOME_MARKER_SVG);
 const testPinSwatch = svgDataUrl(TRANSFORM_TEST_PIN_SVG);
 const correspondingLine = haloLineLayers(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);
 const tinEdge = haloLineLayers(TIN_EDGE_COLOR, TIN_EDGE_WIDTH, false);
+const mapOutline = haloLineLayers(MAP_OUTLINE_COLOR, MAP_OUTLINE_WIDTH, true, MAP_OUTLINE_DASH);
 const bendHalo = haloPointLayers(BEND_POINT_RADIUS);
 
 /** RegularShape（points 4・angle 0）の菱形。中心 (10,10) */
