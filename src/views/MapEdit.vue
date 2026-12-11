@@ -172,6 +172,7 @@ const mapID = ref('');
 // copyFromUid=旧uid を使う必要があるため、send は ctx.uid を参照しない
 let pendingSave: {
     saveValue: any;
+    sentDocument: any;
     tins: any[];
     sendUid: string | undefined;
     copyFromUid: string | undefined;
@@ -219,6 +220,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         return result;
     },
     applySuccess: async (result) => {
+        // 送った後・答えが届く前に画面の文書へ着地した編集（待っていたタイルの URL など）は、保存版に入っていない
+        const editedSinceSent = !isEqual(mapData.value, pendingSave!.sentDocument);
         mapSaveSucceeded = true;
         notifyOperation({
             type: 'success',
@@ -237,6 +240,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         if (result.url) mapData.value.url_ = result.url;
         originalMapData.value = cloneDeep(mapData.value);
         markHistorySaved();
+        // その編集は未保存のまま残す（保存済みと読まない）
+        if (editedSinceSent) historyStack.value?.markDirty();
         keptSinceAction = false;
         await draftLifecycle.markSaved();
         // 複製・新規作成で result.uid が事前採番 draftUid と異なるとき、
@@ -5462,13 +5467,14 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
             return false;
         }
         const saveValue = cloneDeep(mapData.value);
+        const sentDocument = cloneDeep(saveValue);
         saveValue.strictMode = layers[0].buildOptions.strictMode;
         saveValue.vertexMode = layers[0].buildOptions.vertexMode;
         const sendUid: string | undefined = mapUid.value ?? undefined;
         const copyFromUid: string | undefined = copyFromUidSource.value || undefined;
         // 永続化するのは意図ではなく実結果。B から C へ降格していれば C の compiled を書く。
         const tins = latestTins.map((tin) => typeof tin === 'string' ? tin : tin.getCompiled());
-        pendingSave = { saveValue, tins, sendUid, copyFromUid };
+        pendingSave = { saveValue, sentDocument, tins, sendUid, copyFromUid };
         mapSaveSucceeded = false;
         try {
             if (sendUid) await performSave();
