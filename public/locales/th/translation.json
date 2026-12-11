@@ -691,7 +691,7 @@
     "tin_replaceable_item": "GCP {{gcp}} (จุดเติมเต็มบนขอบ {{edge}})",
     "tin_replaceable_select": "เลือกบนแผนที่",
     "tin_replaceable_failed": "ตรวจสอบไม่ได้ (สร้างโครงข่ายสามเหลี่ยมใหม่ไม่ได้)",
-    "tin_replaceable_unavailable": "ใช้ได้กับชั้นที่มีโครงข่ายสามเหลี่ยม",
+    "tin_replaceable_unavailable": "ใช้ได้กับเลเยอร์ที่มีโครงข่ายสามเหลี่ยม",
     "picker": {
       "title": "เลือกรูปภาพแผนที่",
       "tab_local": "จากคอมพิวเตอร์",
