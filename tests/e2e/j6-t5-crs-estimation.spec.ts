@@ -1056,6 +1056,175 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
     }
   });
 
+  test('採用の失敗の後に別の候補を選ぶと前の失敗理由が消え、実ボタンで採用し直せる', async () => {
+    test.setTimeout(180_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-retry-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-retry');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      const failAdoption = () => page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      const feedback = page.getByTestId('crs-adoption-feedback-local');
+      const failureText = 'ビューアが未対応の CRS 定義のため採用できません';
+
+      // 失敗の後に別の候補を選ぶ: 前の対象の失敗理由は消え、新しい対象（入るもの）の行が戻る
+      await failAdoption();
+      await expect(feedback).toContainText(failureText, { timeout: 30_000 });
+      const candidateRows = page.locator('[data-testid^="crs-panel-candidate-row-"]');
+      await candidateRows.nth(1).click();
+      await expect(candidateRows.nth(1)).toHaveClass(/table-primary/, { timeout: 30_000 });
+      await expect(feedback).toBeHidden();
+      await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-manual-target')).toBeVisible();
+
+      // 失敗の後に変換の形を選び直しても消える
+      await failAdoption();
+      await expect(feedback).toContainText(failureText, { timeout: 30_000 });
+      const otherSetup = page.locator('[data-testid^="crs-setup-card-"]:not(.btn-primary):not(:disabled)').first();
+      await otherSetup.click();
+      await expect(feedback).toBeHidden();
+
+      // 失敗の後に、実際の「推奨のまま採用」で採用し直す: 失敗の理由が成功の知らせに置き換わる
+      await failAdoption();
+      await expect(feedback).toContainText(failureText, { timeout: 30_000 });
+      await expectAdoptionButtonsFullyVisible(page);
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.mapData.value?.crs?.epsg), { timeout: 30_000 })
+        .toBe(Number(fixture.autoAdoption.selectedId.split(':')[1]));
+      await expect(feedback).toContainText(fixture.autoAdoption.selectedId, { timeout: 30_000 });
+      await expect(feedback).not.toContainText(failureText);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('採用の成功の後に再推定でき、同じ CRS をもう一度採用して Undo しても知らせと文書が食い違わない', async () => {
+    test.setTimeout(240_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-twice-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-non3857.json');
+      const adoptedEpsg = Number(fixture.autoAdoption.selectedId.split(':')[1]);
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-twice');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      const feedback = page.getByTestId('crs-adoption-feedback-local');
+      const epsg = () => page.evaluate(() => (window as any).testDebug.mapData.value?.crs?.epsg ?? 3857);
+      const snapshot = () => page.evaluate(() => {
+        const debug = (window as any).testDebug;
+        const { crs, tinEnabled, worldFile, viewpointMode } = debug.mapData.value;
+        // 2 回目の推定は採用後の座標から求めるので、worldFile は浮動小数の丸めの分（相対 1e-12 ほど）だけ変わる。小数 6 桁で比べる
+        return JSON.stringify({ crs, tinEnabled, worldFile, viewpointMode },
+          (_key, value) => (typeof value === 'number' ? Number(value.toFixed(6)) : value));
+      });
+
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(feedback).toContainText(fixture.autoAdoption.selectedId, { timeout: 30_000 });
+      await expect.poll(epsg).toBe(adoptedEpsg);
+      const afterFirst = await snapshot();
+
+      // 採用の成功の後の再推定: 古い結果の知らせと前の採用の知らせが消え、今の CRS と比べた結論で採用ボタンが押せる
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+      await page.getByTestId('crs-stale-reestimate').click();
+      await expect(page.getByTestId('crs-panel-stale')).toBeHidden({ timeout: 60_000 });
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
+      await expect(feedback).toBeHidden();
+      await expect(page.getByTestId('crs-panel-comparison')).toContainText(`今の ${fixture.autoAdoption.selectedId} のまま`);
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeEnabled({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText(fixture.autoAdoption.selectedId);
+
+      // 同じ CRS をもう一度採用する: 結果が押した場所のそばに出て、文書は 1 回目の後と同じ（丸めの差を除く）
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(feedback).toContainText(fixture.autoAdoption.selectedId, { timeout: 30_000 });
+      expect(await snapshot()).toBe(afterFirst);
+
+      // Undo を、文書の CRS が元（EPSG:3857）へ戻るまで押す。途中のどの段でも、採用の知らせは文書の CRS と食い違わない
+      const undo = page.getByTestId('editor-undo');
+      let undoCount = 0;
+      while (await epsg() === adoptedEpsg) {
+        expect(undoCount).toBeLessThan(3);
+        await expect(undo).toBeEnabled();
+        await undo.click();
+        undoCount += 1;
+        await page.waitForTimeout(500);
+        if (await epsg() === adoptedEpsg) {
+          expect(await snapshot()).toBe(afterFirst);
+          await expect(page.getByTestId('map-crs-diagnostics')).toContainText(fixture.autoAdoption.selectedId);
+        }
+      }
+      test.info().annotations.push({ type: 'undo-presses-to-revert-two-adoptions', description: String(undoCount) });
+      await expect(feedback).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
+      // Redo を同じ回数押すと、採用の後の文書と知らせに戻る
+      for (let i = 0; i < undoCount; i += 1) {
+        await page.getByTestId('editor-redo').click();
+        await page.waitForTimeout(300);
+      }
+      await expect.poll(epsg).toBe(adoptedEpsg);
+      expect(await snapshot()).toBe(afterFirst);
+      await expect(page.getByTestId('map-crs-diagnostics')).toContainText(fixture.autoAdoption.selectedId);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("strictMode が 'loose' の地図: エラーモードは「簡易」が選ばれて見え、切り替えと Undo に追従する", async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'error-mode-loose-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = { ...(await loadFixture('fixture-a.json')), strictMode: 'loose' as const };
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'error-mode-loose');
+      await openMapInGcpsTab(page, seeded.uid);
+      const strict = page.getByTestId('map-error-mode-strict');
+      const auto = page.getByTestId('map-error-mode-auto');
+      const loose = page.getByTestId('map-error-mode-loose');
+      const strictModeOf = () => page.evaluate(() => (window as any).testDebug.mapData.value.strictMode);
+      expect(await strictModeOf()).toBe('loose');
+      await expect(loose).toBeChecked();
+      await expect(strict).not.toBeChecked();
+      await expect(auto).not.toBeChecked();
+      await expect(page.locator('label[for="errLoose"]')).toHaveText('簡易');
+
+      await strict.click();
+      await expect.poll(strictModeOf).toBe('strict');
+      await expect(strict).toBeChecked();
+      await page.getByTestId('editor-undo').click();
+      await expect.poll(strictModeOf).toBe('loose');
+      await expect(loose).toBeChecked();
+      // 「簡易」へは、ほかの値からも選んで戻せる
+      await auto.click();
+      await expect.poll(strictModeOf).toBe('auto');
+      await loose.click();
+      await expect.poll(strictModeOf).toBe('loose');
+      await expect(loose).toBeChecked();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
   test('視点の変換モードは画面から変更でき、Undo と Redo に反映される', async () => {
     test.setTimeout(120_000);
     const scratch = path.join(projectRoot, '.tmp-smoke');
