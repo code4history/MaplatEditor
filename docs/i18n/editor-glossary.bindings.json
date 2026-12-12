@@ -1872,6 +1872,12 @@
         "ja"
       ]
     },
+    "mapedit.tin_replaceable_select": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.title": {
       "by": [
         "en",
@@ -3690,6 +3696,42 @@
         "ja"
       ]
     },
+    "mapedit.tin_replaceable_check": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_found": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_item": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_running": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.tin_supplement_promote": {
       "by": [
         "en",
@@ -4650,6 +4692,12 @@
         "ja"
       ]
     },
+    "mapedit.tin_replaceable_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiedit.layer_icon": {
       "by": [
         "en",
@@ -5353,6 +5401,24 @@
         "ja"
       ]
     },
+    "mapedit.tin_replaceable_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "settings.incremental_edits": {
       "by": [
         "en",
@@ -5457,6 +5523,36 @@
     }
   },
   "supplement-point": {
+    "mapedit.tin_replaceable_check": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_found": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_item": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.tin_supplement_list_title": {
       "by": [
         "en",

@@ -168,11 +168,12 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
 //   MapEdit +1（CRS を推定できない理由・J6-T5a）∴ 26
 //   MapEdit +1（視点の変換モードの説明・#335）∴ 27
 //   MapEdit +1（ホストが差し出す「外の置き場へ移す」ボタンを押せない理由。口が無いホストでは出ない）∴ 28
+//   MapEdit +1（補完点で代わりがきく対応点の検査の説明・#322）∴ 29
 // ---------------------------------------------------------------------------
 {
   const cases = [
     [APP_EDIT, appEditVue, 15, "S3"],
-    [MAP_EDIT, mapEditVue, 28, "S4"],
+    [MAP_EDIT, mapEditVue, 29, "S4"],
     [BASE_MAP_EDIT, baseMapEditVue, 13, "S5"],
   ];
   for (const [rel, source, expected, label] of cases) {
@@ -196,6 +197,7 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
   // 視点の変換モードの説明で +1 ∴ 97（MapEdit）
   // CRS 推定パネルの borderline 案内・採用不可理由を操作帯へ集約し、重複した ContextHelp を 1 件削減 ∴ 96
   // CRS 推定パネルの結論の行に、推定の内訳（件数の流れ・単位・y の向きなど）の i を足した ∴ 97
+  // 補完点で代わりがきく対応点の検査の説明で +1 ∴ 98（MapEdit・#322）
   // CRS 推定・数値説明・視点モード・地図画像選択・外部移行・一覧の説明を含む
   let total = 0;
   const walk = async (dir) => {
@@ -206,8 +208,8 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
     }
   };
   await walk(path.join(projectRoot, "src"));
-  assert.equal(total, 97, `S3-S5: src 全体の <ContextHelp タグ数は 97 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧の説明を含む） (got ${total})`);
-  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 28 / BaseMapEdit 13 / src 計 97: PASS");
+  assert.equal(total, 98, `S3-S5: src 全体の <ContextHelp タグ数は 98 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧の説明を含む） (got ${total})`);
+  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 29 / BaseMapEdit 13 / src 計 98: PASS");
 }
 
 // S4 続き: 旧 <p class="text-muted small"> の merc.tab_description が残っていない
