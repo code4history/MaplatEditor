@@ -757,6 +757,7 @@ test('静的: 推定の世代は推定の開始時に控える（推定中の編
   const apply = panel.slice(panel.indexOf('function applyResponse('), panel.indexOf('async function selectCandidate('));
   assert.ok(apply.includes('resultGeneration.value = generationAtStart;'));
   assert.ok(!apply.includes('props.editGeneration'), '応答の到着時の世代を読まない');
+});
 
 // ---- 署名の比較（#365）: 再採用の丸めの差は同じ、利用者の編集は違う。北が上（回転の項が 0 に近い）でも ----
 test('sameSignature: 再採用の丸めの差（相対 1e-12）は同じと見なし、回転の項が 0 に近い world file でも食い違わない', async () => {
