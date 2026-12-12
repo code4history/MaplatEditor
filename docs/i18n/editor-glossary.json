@@ -3522,9 +3522,6 @@
       "id": "crs",
       "description": "座標参照系（CRS）。定義データを指して「設定」とは呼ばない",
       "rootKey": "mapedit.crs_estimate_button",
-      "pendingKeys": [
-        "mapedit.crs_estimate_button"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -3652,11 +3649,6 @@
       "id": "crs-estimation",
       "description": "GCP から CRS を推定する明示的な操作。GCP 編集に追随する自動推定ではない",
       "rootKey": "mapedit.crs_estimate_button",
-      "pendingKeys": [
-        "mapedit.crs_estimate_button",
-        "mapedit.crs_adoption_stale_help",
-        "mapedit.crs_onshore_reestimate_note"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -3796,9 +3788,6 @@
       "id": "crs-candidate",
       "description": "推定結果として比較する候補の CRS。採用済みの CRS とは区別する",
       "rootKey": "mapedit.crs_candidates_heading",
-      "pendingKeys": [
-        "mapedit.crs_candidates_heading"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -3940,9 +3929,6 @@
       "id": "crs-score",
       "description": "相似の当てはめの残差 RMS を GCP の bbox の対角で割った、小さいほど良い当てはまりの指標（score）",
       "rootKey": "mapedit.crs_setup_borderline_note",
-      "pendingKeys": [
-        "mapedit.crs_setup_borderline_note"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -4077,9 +4063,6 @@
       "id": "transform-setup",
       "description": "CRS・world file・三角網・外側の変換を組み合わせた変換の形（CRS／三角網＋大域外挿／三角網＋扇形外挿。画面には A〜C の記号を出さない）。定義データを指して「設定」とは呼ばない",
       "rootKey": "mapedit.crs_adopt_button",
-      "pendingKeys": [
-        "mapedit.crs_adopt_button"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -4197,9 +4180,6 @@
       "id": "transform-setup-a",
       "description": "変換の形「CRS」: CRS と world file だけを使い、三角網を持たない形。画面には A〜C の記号を出さない。定義データを指して「設定」とは呼ばない",
       "rootKey": "mapedit.crs_setup_a",
-      "pendingKeys": [
-        "mapedit.crs_setup_a"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -4415,9 +4395,6 @@
       "id": "transform-setup-b",
       "description": "変換の形「三角網＋大域外挿」: CRS と三角網を使い、四辺形の外を大域外挿（world file が表す大域モデル）で変換する形。画面には A〜C の記号を出さない",
       "rootKey": "mapedit.crs_setup_b",
-      "pendingKeys": [
-        "mapedit.crs_setup_b"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -4601,9 +4578,6 @@
       "id": "transform-setup-c",
       "description": "変換の形「三角網＋扇形外挿」: CRS と三角網を使い、四辺形の外を扇形に外挿する形。画面には A〜C の記号を出さない",
       "rootKey": "mapedit.crs_setup_c",
-      "pendingKeys": [
-        "mapedit.crs_setup_c"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -4783,9 +4757,6 @@
       "id": "transform-setup-legacy",
       "description": "CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は今も使えるので、廃止予定のような響きにしない",
       "rootKey": "mapedit.crs_setup_legacy",
-      "pendingKeys": [
-        "mapedit.crs_setup_legacy"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -4988,9 +4959,6 @@
       "id": "world-file",
       "description": "画像の画素座標と CRS の座標を対応付ける 6 係数の world file。定義データを指して「設定」とは呼ばない",
       "rootKey": "mapedit.crs_gcp_edited_after_adopt",
-      "pendingKeys": [
-        "mapedit.crs_gcp_edited_after_adopt"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -5453,9 +5421,6 @@
       "id": "bend-point",
       "description": "対応線を折れ線にするための点。紙の面と地理の面で、別々に打てる。対応線をドラッグして人が打つ。GCP のマーカーとは別（右クリックの「対応線上にマーカー追加」は GCP を足して対応線を 2 本に分ける操作で、折れ点ではない）",
       "rootKey": "mapedit.legend_bend_point",
-      "pendingKeys": [
-        "mapedit.legend_bend_point"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -5684,9 +5649,6 @@
       "id": "proportional-point",
       "description": "折れ点の、相手の面での位置。相手の面の折れ線の上で、始点から同じ長さの比になる点。Tin が求める（システムが置く）",
       "rootKey": "mapedit.tin_proportional_point",
-      "pendingKeys": [
-        "mapedit.tin_proportional_point"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -5881,9 +5843,6 @@
       "id": "supplement-point",
       "description": "strict を保つために制約から外した凸包の辺や、向きが食い違う所に、システムが足す対応の組。補助頂点とは別（システムが置く）",
       "rootKey": "mapedit.tin_supplement_point",
-      "pendingKeys": [
-        "mapedit.tin_supplement_point"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -6184,9 +6143,6 @@
       "id": "extrapolation-quadrilateral",
       "description": "GCP の外側を受け持つ範囲の枠。内側は三角網、外側は大域外挿か扇形外挿で変換する（システムが置く）",
       "rootKey": "mapedit.tin_extrapolation_quadrilateral",
-      "pendingKeys": [
-        "mapedit.tin_extrapolation_quadrilateral"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -6338,9 +6294,6 @@
       "id": "auxiliary-vertex",
       "description": "外挿四辺形の四隅と辺の上に置く頂点（隅の補助頂点・辺の補助頂点）。補完点とは別（システムが置く）",
       "rootKey": "mapedit.tin_auxiliary_vertex",
-      "pendingKeys": [
-        "mapedit.tin_auxiliary_vertex"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -6574,9 +6527,6 @@
       "id": "residual",
       "description": "変換後の位置と GCP の地理座標の GCP ごとのずれ（残差）。変換失敗や往復検査の誤差とは区別する",
       "rootKey": "mapedit.crs_residuals_heading",
-      "pendingKeys": [
-        "mapedit.crs_residuals_heading"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -6710,9 +6660,6 @@
       "id": "global-model",
       "description": "三角網＋大域外挿で四辺形の外に使う、world file が表す大域的なアフィン変換（大域モデル）",
       "rootKey": "mapedit.crs_setup_fallback_notice",
-      "pendingKeys": [
-        "mapedit.crs_setup_fallback_notice"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -6862,11 +6809,6 @@
       "id": "recommendation",
       "description": "score と閾値から示す推奨。採用を強制するものではない",
       "rootKey": "mapedit.crs_setup_recommended_badge",
-      "pendingKeys": [
-        "mapedit.crs_setup_recommended_badge",
-        "mapedit.crs_switch_recommended",
-        "mapedit.crs_keep_3857_recommended"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -7014,12 +6956,6 @@
       "id": "adoption",
       "description": "推定で選んだ CRS と変換の形を地図へ書き込む明示的な採用操作。比較・保存・自動更新とは区別する",
       "rootKey": "mapedit.crs_adopt_button",
-      "pendingKeys": [
-        "mapedit.crs_adopt_button",
-        "mapedit.crs_core_incompatible",
-        "mapedit.crs_reproject_error",
-        "mapedit.crs_setup_fallback_notice"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -7185,9 +7121,6 @@
       "id": "fan-fallback",
       "description": "大域外挿を組めないときに四辺形の外を扇形外挿へ切り替えたことを知らせる通知。扇形外挿の形全般や内部の strict_error とは区別する",
       "rootKey": "mapedit.crs_setup_fallback_notice",
-      "pendingKeys": [
-        "mapedit.crs_setup_fallback_notice"
-      ],
       "requiredLocales": [
         "de",
         "en",
@@ -7444,7 +7377,7 @@
     },
     {
       "id": "home-position",
-      "description": "地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印。zh・zh-TW の「主页位置／首頁位置」（ホームページの位置と読める）と vi の「vị trí chính」（主な位置）は旧い訳で、locale の PR で直した後に禁止形へ移す（それまでは許容形に残す）",
+      "description": "地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印",
       "rootKey": "mapedit.control_set_home",
       "requiredLocales": [
         "de",
@@ -7518,22 +7451,43 @@
         "vi": {
           "preferred": "vị trí ban đầu",
           "acceptedForms": [
-            "vị trí ban đầu",
-            "vị trí chính"
+            "vị trí ban đầu"
+          ],
+          "forbidden": [
+            {
+              "ruleId": "home-position.vi.vị trí chính",
+              "literal": "vị trí chính",
+              "scope": "bindings",
+              "reason": "「主な位置」と読める"
+            }
           ]
         },
         "zh": {
           "preferred": "初始位置",
           "acceptedForms": [
-            "初始位置",
-            "主页位置"
+            "初始位置"
+          ],
+          "forbidden": [
+            {
+              "ruleId": "home-position.zh.主页位置",
+              "literal": "主页位置",
+              "scope": "bindings",
+              "reason": "「ホームページの位置」と読める"
+            }
           ]
         },
         "zh-TW": {
           "preferred": "初始位置",
           "acceptedForms": [
-            "初始位置",
-            "首頁位置"
+            "初始位置"
+          ],
+          "forbidden": [
+            {
+              "ruleId": "home-position.zh-TW.首頁位置",
+              "literal": "首頁位置",
+              "scope": "bindings",
+              "reason": "「ホームページの位置」と読める"
+            }
           ]
         }
       },
@@ -7640,9 +7594,6 @@
       "id": "map-outline",
       "description": "地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない",
       "rootKey": "mapedit.legend_map_outline",
-      "pendingKeys": [
-        "mapedit.legend_map_outline"
-      ],
       "requiredLocales": [
         "de",
         "en",
