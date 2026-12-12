@@ -533,50 +533,73 @@ test('写真: 1000×640 の窓と GCP の多い地図（EVIDENCE_DIR のとき�
   }
 });
 
-test('補完点で代わりがきく対応点の検査（#322）: 頼んだときだけ走り、結果をボタンのそばに出し、文書は変えない', async () => {
+test('補完点で代わりがきく対応点の検査（#322）: 補完点の欄から頼み、格上げした対応点が挙がり、選ぶと両方の地図がそこへ寄る。文書は変えない', async () => {
   test.setTimeout(240_000);
   const { app, page, root } = await startApp('map-replaceable-');
   try {
     const fixture = JSON.parse(await readFile(path.join(fixtureDir, 'fixture-a.json'), 'utf8'));
     const g = fixture.inputMap.gcps as Pair[];
+    // 凡例の試験と同じ地図（対応線に折れ点があり、凸包の辺に補完点が付く）
+    const paperBend: [number, number] = [84, 52];
+    const geoBend: [number, number] = [g[1][1][0] - 250, (g[1][1][1] + g[2][1][1]) / 2];
     await seedAndOpen(page, {
-      title: '代わりがきく対応点の確認', wh: fixture.wh, gcps: g, edges: [],
+      title: '代わりがきく対応点の確認', wh: fixture.wh, gcps: g,
+      edges: [[[paperBend], [], [0, 1]], [[], [geoBend], [1, 2]]],
       crs: fixture.inputMap.crs, strictMode: fixture.strictMode, vertexMode: fixture.vertexMode,
     });
+    const bandHeight = () => page.evaluate(() => {
+      const strip = document.querySelector('[data-testid="map-supplement-list"]')?.nextElementSibling as HTMLElement | null;
+      return strip?.getBoundingClientRect().height ?? 0;
+    });
+    const bandBefore = await bandHeight();
+
+    // 補完点の欄（普段は畳む）を開くと、補完点と検査のボタンがある。頼むまでは結果の欄は無い
+    await page.getByTestId('map-supplement-list-summary').click();
+    await expect(page.getByTestId('map-supplement-promote').first()).toBeVisible();
+    await expect(page.getByTestId('map-replaceable-result')).toHaveCount(0);
+
+    // 補完点を対応点に格上げする（外せば同じ辺に補完点が戻るので「代わりがきく」の該当になる）
+    await page.getByTestId('map-supplement-promote').first().click();
+    await expect.poll(() => page.evaluate(() => (window as any).testDebug.gcps.value.length)).toBe(g.length + 1);
+    const promotedNumber = g.length + 1;
     const documentState = () => page.evaluate(() => {
       const debug = (window as any).testDebug;
       return JSON.stringify({ gcps: debug.gcps.value, history: debug.historyDebug()?.length });
     });
     const before = await documentState();
 
-    // 頼むまでは結果の欄は無い
-    await expect(page.getByTestId('map-replaceable-result')).toHaveCount(0);
-    const button = page.getByTestId('map-replaceable-check-button');
-    await expect(button).toBeEnabled();
-    await button.click();
-    const result = page.getByTestId('map-replaceable-result');
-    await expect(result).toBeVisible();
-    // 走り終わると「閉じる」が出る（失敗の表示ではない）
+    if (!(await page.getByTestId('map-replaceable-check-button').isVisible())) await page.getByTestId('map-supplement-list-summary').click();
+    await page.getByTestId('map-replaceable-check-button').click();
     await expect(page.getByTestId('map-replaceable-close')).toBeVisible({ timeout: 120_000 });
     await expect(page.getByTestId('map-replaceable-failed')).toHaveCount(0);
-    await expect(result).not.toContainText('…');
-    await shot(page, 'replaceable-result');
-
-    // 知らせるだけ: 対応点も履歴も変わらない
-    expect(await documentState()).toBe(before);
-
-    // 一覧があれば「選ぶ」でその対応点が選ばれる
     const items = page.getByTestId('map-replaceable-item');
-    if (await items.count() > 0) {
-      const itemText = (await items.first().textContent()) ?? '';
-      const gcpNumber = Number(/(\d+)/.exec(itemText)?.[1]);
-      const pixelX = g[gcpNumber - 1][0][0];
-      await page.getByTestId('map-replaceable-select').first().click();
-      // 選んだ対応点の座標が、編集欄（紙の面の X）に出る
-      await expect.poll(() => page.evaluate((x) => Array.from(document.querySelectorAll('input.form-control-sm'))
-        .some((input) => !(input as HTMLInputElement).disabled && Number((input as HTMLInputElement).value) === x), pixelX)).toBe(true);
-      expect(await documentState()).toBe(before);
-    }
+    await expect(items.filter({ hasText: `対応点 ${promotedNumber}（` })).toHaveCount(1);
+    await shot(page, 'replaceable-result');
+    // 知らせるだけ: 対応点も履歴も変わらない。下の帯の高さも変わらない（検査は帯の外）
+    expect(await documentState()).toBe(before);
+    expect(await bandHeight()).toBe(bandBefore);
+
+    // 「選ぶ」で、両方の地図がその対応点へ寄る
+    await page.evaluate(() => {
+      const debug = (window as any).testDebug;
+      debug.illstMapInfo().map.getView().setCenter([0, 0]);
+      debug.mercMapInfo().map.getView().setCenter([0, 0]);
+    });
+    const row = items.filter({ hasText: `対応点 ${promotedNumber}（` });
+    await row.getByTestId('map-replaceable-select').click();
+    const centers = await page.evaluate((index) => {
+      const debug = (window as any).testDebug;
+      const illst = debug.illstMapInfo();
+      const gcp = debug.gcps.value[index];
+      return {
+        illst: illst.map.getView().getCenter(), illstWant: illst.source.xy2SysCoord(gcp[0]),
+        merc: debug.mercMapInfo().map.getView().getCenter(),
+      };
+    }, promotedNumber - 1);
+    expect(Math.hypot(centers.illst[0] - centers.illstWant[0], centers.illst[1] - centers.illstWant[1])).toBeLessThan(1e-6);
+    expect(Math.hypot(centers.merc[0], centers.merc[1])).toBeGreaterThan(1);
+    await shot(page, 'replaceable-selected');
+    expect(await documentState()).toBe(before);
 
     // 閉じると結果の欄が消える
     await page.getByTestId('map-replaceable-close').click();

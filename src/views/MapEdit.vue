@@ -3990,6 +3990,12 @@ function closeReplaceableCheck() {
 function selectReplaceableGcp(item: ReplaceableGcp) {
     editingID.value = String(item.gcpIndex + 1);
     gcpsToMarkers();
+    // 押した結果が目の前で分かるよう、両方の地図をその対応点へ寄せる（縮尺は変えない）
+    const gcp = gcps.value[item.gcpIndex];
+    if (!gcp) return;
+    if (illstMap && illstSource) illstMap.getView().setCenter(illstSource.xy2SysCoord(gcp[0]) as number[]);
+    const mercator = crsToMercator(gcp[1], activeLayerCrs.value);
+    if (mercMap && mercator) mercMap.getView().setCenter(mercator as number[]);
 }
 
 // 対応点・層が変わったら、結果は古くなるので閉じる（走っている検査もやめる）
@@ -6881,7 +6887,7 @@ const goBack = async () => {
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
                      GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
                      開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
-                <details v-if="supplementPoints.length" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
+                <details v-if="supplementPoints.length || tinLegendVisible" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
                     <summary class="small fw-bold" data-testid="map-supplement-list-summary">{{ t("mapedit.tin_supplement_list_title") }}（{{ supplementPoints.length }}）</summary>
                     <div class="d-flex flex-wrap gap-2 map-supplement-list__items mt-1">
                         <div v-for="view in supplementPoints" :key="view.key"
@@ -6891,6 +6897,40 @@ const goBack = async () => {
                                     :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
                                 {{ t("mapedit.tin_supplement_promote") }}
                             </button>
+                        </div>
+                    </div>
+                    <!-- 補完点で代わりがきく対応点の検査（MaplatEditor#322）。頼まれたときだけ走らせ、結果はこのすぐ下に出す。稀にしか使わないので、下の帯ではなく補完点の欄（普段は畳む）に置く。
+                         知らせるだけで、対応点は消さない（消すのは人間） -->
+                    <div class="mt-2 border-top pt-1 small" data-testid="map-replaceable-check">
+                        <span class="d-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-check-button"
+                                    :disabled="!replaceableCheckAvailable || replaceableCheck?.status === 'running'"
+                                    :title="replaceableCheckAvailable ? undefined : t('mapedit.tin_replaceable_unavailable')"
+                                    @click="checkReplaceableGcps">
+                                {{ t("mapedit.tin_replaceable_check") }}
+                            </button>
+                            <ContextHelp :text="t('mapedit.tin_replaceable_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.tin_replaceable_check') })" />
+                        </span>
+                        <div v-if="!tinLegendVisible" class="text-muted">{{ t("mapedit.tin_replaceable_unavailable") }}</div>
+                        <div v-if="replaceableCheck" class="mt-1 map-replaceable-result" role="status" data-testid="map-replaceable-result">
+                            <template v-if="replaceableCheck.status === 'running'">
+                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>{{ t("mapedit.tin_replaceable_running", { done: replaceableCheck.done, total: replaceableCheck.total }) }}
+                            </template>
+                            <DiagnosticFeedback v-else-if="replaceableCheck.status === 'failed'" scope="field"
+                                                :items="[{ key: 'replaceable-failed', severity: 'danger', message: t('mapedit.tin_replaceable_failed') }]"
+                                                data-testid="map-replaceable-failed" />
+                            <span v-else-if="replaceableCheck.items.length === 0">{{ t("mapedit.tin_replaceable_none", { count: replaceableCheck.checked }) }}</span>
+                            <template v-else>
+                                <div>{{ t("mapedit.tin_replaceable_found", { count: replaceableCheck.items.length }) }}</div>
+                                <div v-for="item in replaceableCheck.items" :key="item.gcpIndex"
+                                     class="d-flex align-items-center gap-2 mt-1" data-testid="map-replaceable-item">
+                                    <span>{{ t("mapedit.tin_replaceable_item", { gcp: item.gcpIndex + 1, edge: `${item.edge[0] + 1} – ${item.edge[1] + 1}` }) }}</span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-select"
+                                            @click="selectReplaceableGcp(item)">{{ t("mapedit.tin_replaceable_select") }}</button>
+                                </div>
+                            </template>
+                            <button v-if="replaceableCheck.status !== 'running'" type="button" class="btn btn-sm btn-link p-0 mt-1"
+                                    data-testid="map-replaceable-close" @click="closeReplaceableCheck">{{ t("common.close") }}</button>
                         </div>
                     </div>
                 </details>
@@ -6953,40 +6993,6 @@ const goBack = async () => {
                                             :checked="supplementPairsEnabled" :disabled="documentEditsBlocked"
                                             @change="selectSupplementPairs(($event.target as HTMLInputElement).checked, $event)">
                                      <label class="form-check-label" for="supplementPairsToggle">{{ t("mapedit.tin_supplement_toggle") }}</label>
-                                 </div>
-                                 <!-- 補完点で代わりがきく対応点の検査（MaplatEditor#322）。頼まれたときだけ走らせ、結果はこのすぐ下に出す。
-                                      知らせるだけで、対応点は消さない（消すのは人間） -->
-                                 <div class="mt-1" data-testid="map-replaceable-check">
-                                     <span class="d-flex align-items-center gap-1">
-                                         <button type="button" class="btn btn-sm btn-outline-secondary" data-testid="map-replaceable-check-button"
-                                                 :disabled="!replaceableCheckAvailable || replaceableCheck?.status === 'running'"
-                                                 :title="replaceableCheckAvailable ? undefined : t('mapedit.tin_replaceable_unavailable')"
-                                                 @click="checkReplaceableGcps">
-                                             {{ t("mapedit.tin_replaceable_check") }}
-                                         </button>
-                                         <ContextHelp :text="t('mapedit.tin_replaceable_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.tin_replaceable_check') })" />
-                                     </span>
-                                     <div v-if="!tinLegendVisible" class="text-muted">{{ t("mapedit.tin_replaceable_unavailable") }}</div>
-                                     <div v-if="replaceableCheck" class="mt-1" role="status" data-testid="map-replaceable-result">
-                                         <template v-if="replaceableCheck.status === 'running'">
-                                             <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>{{ t("mapedit.tin_replaceable_running", { done: replaceableCheck.done, total: replaceableCheck.total }) }}
-                                         </template>
-                                         <DiagnosticFeedback v-else-if="replaceableCheck.status === 'failed'" scope="field"
-                                                             :items="[{ key: 'replaceable-failed', severity: 'danger', message: t('mapedit.tin_replaceable_failed') }]"
-                                                             data-testid="map-replaceable-failed" />
-                                         <span v-else-if="replaceableCheck.items.length === 0">{{ t("mapedit.tin_replaceable_none", { count: replaceableCheck.checked }) }}</span>
-                                         <template v-else>
-                                             <div>{{ t("mapedit.tin_replaceable_found", { count: replaceableCheck.items.length }) }}</div>
-                                             <div v-for="item in replaceableCheck.items" :key="item.gcpIndex"
-                                                  class="d-flex align-items-center gap-2 mt-1" data-testid="map-replaceable-item">
-                                                 <span>{{ t("mapedit.tin_replaceable_item", { gcp: item.gcpIndex + 1, edge: `${item.edge[0] + 1} – ${item.edge[1] + 1}` }) }}</span>
-                                                 <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-select"
-                                                         @click="selectReplaceableGcp(item)">{{ t("mapedit.tin_replaceable_select") }}</button>
-                                             </div>
-                                         </template>
-                                         <button v-if="replaceableCheck.status !== 'running'" type="button" class="btn btn-sm btn-link p-0 mt-1"
-                                                 data-testid="map-replaceable-close" @click="closeReplaceableCheck">{{ t("common.close") }}</button>
-                                     </div>
                                  </div>
                              </div>
 
@@ -7349,6 +7355,11 @@ const goBack = async () => {
 </template>
 
 <style scoped>
+/* 代わりがきく対応点の検査の結果も、件数が多いときは中で送る（地図を押し下げない。#322） */
+.map-replaceable-result {
+    max-height: 6.5rem;
+    overflow-y: auto;
+}
 /* 補完点の一覧は開いても 2 行分ほどに抑え、中で送る（地図と推定の結果を押し下げない） */
 .map-supplement-list__items {
   max-height: 4.75rem;
