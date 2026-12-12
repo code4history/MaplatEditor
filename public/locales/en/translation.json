@@ -456,6 +456,7 @@
     "map_error": "Error Mode",
     "map_error_valid": "Valid",
     "map_error_auto": "Auto",
+    "map_error_loose": "Loose",
     "map_error_status": "Error Status",
     "map_error_too_short": "Too few GCPs",
     "map_error_linear": "GCPs are too linear. Scatter them more.",

@@ -580,7 +580,7 @@ test('Minor 1・3・4: 枠の描き直し・ラジオの見た目の復元・書
   assert.match(bounds, /layerId === 'main'[\s\S]*?tinResultUpdate\(\)/, '主図は枠を文書の形へ戻す');
   const select = source.match(/function selectTinBuildOption[\s\S]*?\n\}\n/)?.[0] ?? '';
   assert.match(select, /radio\.checked = radio\.value === current/, '拒否されたラジオの見た目を戻す');
-  assert.equal(Array.from(source.matchAll(/@click="selectTinBuildOption\('\w+', '\w+', \$event\)"/g)).length, 4);
+  assert.equal(Array.from(source.matchAll(/@click="selectTinBuildOption\('\w+', '\w+', \$event\)"/g)).length, 5);  // 外郭判定 2・エラーモード 3（厳格・自動・簡易）
   const adopt = source.match(/async function adoptCrsEstimation[\s\S]*?\n\}\n/)?.[0] ?? '';
   assert.match(adopt, /preparingSave\.value \|\| exporting\.value/, '書き出し中の採用を拒否する');
 });

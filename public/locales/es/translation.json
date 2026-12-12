@@ -476,6 +476,7 @@
     "map_error": "Modo de error",
     "map_error_valid": "Estricto",
     "map_error_auto": "Automático",
+    "map_error_loose": "Simplificado",
     "map_error_status": "Estado de errores",
     "map_error_too_short": "Hay muy pocos GCP.",
     "map_error_linear": "Los GCP están demasiado alineados. Distribúyalos más.",
