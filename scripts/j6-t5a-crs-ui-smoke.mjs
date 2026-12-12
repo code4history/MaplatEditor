@@ -14,6 +14,10 @@ import {
   crsVerdict, currentCrsLabel,
 } from '../src/utils/crsEstimationPanel.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
+import { reactive } from 'vue';
+import { histMap2Store, normalizeStoredTransformKeys } from '../electron/utils/store_handler.ts';
+import { plainPreviewContext } from '../src/utils/crsPreviewTin.ts';
+import { deriveIntentFromStoredLayer } from '../src/utils/layerTransformIntent.ts';
 import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
 import { crsToMercator, geodesicDistanceMeters, lonLatToCrs, reprojectLayerCoords } from '../src/utils/crsProjection.ts';
 
@@ -570,6 +574,9 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
   // 三角網の作り方は、見た目の比較と推奨の共通の 1 か所（crsPreviewTin.ts）
   const preview = await readFile(path.join(root, 'src/utils/crsPreviewTin.ts'), 'utf8');
   assert.ok(preview.includes('resolveTinBuildOptions'), 'crsPreviewTin.ts に resolveTinBuildOptions が無い');
+  // 試しの三角網は専用の鍵で worker に置き、パネルを閉じるときに捨てる
+  assert.ok(preview.includes('layerKey: previewLayerKey(context.layerIndex)'));
+  assert.ok(panel.includes('editorComputeBackend.disposeLayer(previewLayerKey(index))'));
 });
 
 test('静的: 数値の意味の説明・推奨の採用先・最良候補と比較中の候補が画面に接続されている', async () => {
@@ -684,3 +691,70 @@ test('推奨のまま採用でも prepareCrsAdoption の同じ経路を通る（
 });
 
 console.log('J6-T5a CRS 推定パネルの判定・§4.8・YAXIS_FOLLOW ベクタ比較・不変条件を確認');
+
+// ---- 横断レビューの直し（対応線・副層の試し表示／B の控え／推定中の編集） ----
+test('試し表示の層は reactive の対応線・bounds でも複製できる（DataCloneError で黙って出ないのを防ぐ）', () => {
+  const state = reactive({
+    edges: [[[[10, 10]], [[139.7, 35.6]], [0, 1]]],
+    bounds: [[0, 0], [100, 0], [100, 100], [0, 100]],
+    crs: { epsg: 4326 },
+  });
+  assert.throws(() => structuredClone({ bounds: state.bounds }), { name: 'DataCloneError' }, '前提: proxy は複製できない');
+  const context = plainPreviewContext({
+    layerIndex: 1, width: 0, height: 0, bounds: state.bounds, edges: state.edges, crs: state.crs,
+    strictMode: 'strict', vertexMode: 'plain',
+  });
+  // worker への postMessage と同じ複製が通る
+  assert.deepEqual(structuredClone(context).bounds, [[0, 0], [100, 0], [100, 100], [0, 100]]);
+  const edges = previewTinEdges(context.edges, context.crs, { epsg: 3857 }, 'invert');
+  assert.equal(edges.length, 1);
+  assert.deepEqual(edges[0][2], [0, 1]);
+  // 座標の付け替えは、proxy のままの対応点・対応線でも通る
+  const gcps = reactive([[[1, 1], [139.7, 35.6]]]);
+  const reprojected = reprojectLayerCoords(gcps, state.edges, { epsg: 4326 }, { epsg: 3857 });
+  assert.equal(reprojected.edges.length, 1);
+  assert.doesNotThrow(() => structuredClone(reprojected));
+  // 主図（bounds なし）はそのまま
+  assert.equal(plainPreviewContext({ ...context, layerIndex: 0, bounds: undefined }).bounds, undefined);
+});
+
+test('B を選んだ層は、三角網が作れない状態で保存しても world file を残し、開き直すと B のまま', async () => {
+  const crs = { epsg: 6677, proj4: '+proj=tmerc +lat_0=36 +lon_0=139.8333333333333 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs' };
+  const worldFile = { xScale: 2, xSkew: 0, xOrigin: 100, ySkew: 0, yScale: -2, yOrigin: 200 };
+  const gcps = [[[1, 1], [10, 10]], [[5, 5], [20, 20]]];
+  const sub = { crs, worldFile, gcps, edges: [], bounds: [[0, 0], [10, 0], [10, 10], [0, 10]], priority: 1, importance: 1 };
+  const doc = { title: 't', width: 1000, height: 800, crs, worldFile, gcps, edges: [], strictMode: 'strict', vertexMode: 'plain', sub_maps: [sub] };
+  const saved = await histMap2Store(doc, ['tooLessGcps', 'tooLessGcps']);
+  assert.deepEqual(saved.worldFile, worldFile);
+  assert.equal('tinEnabled' in saved, false, 'ワールドファイルだけの層にはしない');
+  assert.deepEqual(saved.sub_maps[0].worldFile, worldFile);
+  const reopened = normalizeStoredTransformKeys(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(deriveIntentFromStoredLayer(reopened), { setup: 'B', crs, worldFile });
+  assert.deepEqual(deriveIntentFromStoredLayer(reopened.sub_maps[0]), { setup: 'B', crs, worldFile });
+  // 編集画面は、作れなかった三角網を文字列で受け取る
+  assert.equal(deriveIntentFromStoredLayer(reopened, 'tooLessGcps').setup, 'B');
+
+  // C（world file の控えが無い）は今までどおり C
+  const savedC = await histMap2Store({ ...doc, worldFile: undefined, sub_maps: [] }, ['tooLessGcps']);
+  assert.equal('worldFile' in savedC, false);
+  assert.equal(deriveIntentFromStoredLayer(normalizeStoredTransformKeys(savedC)).setup, 'C');
+  // 三角網があるときは compiled が正本。外挿へ降りた compiled なら、層の直下の world file は読まずに C
+  const withCompiled = normalizeStoredTransformKeys({ crs, worldFile, compiled: { outerTransform: 'extrapolate' } });
+  assert.equal('worldFile' in withCompiled, false);
+  assert.equal(deriveIntentFromStoredLayer({ crs, worldFile }, { outerTransform: 'extrapolate' }).setup, 'C');
+  // crs の無い旧 V2・壊れた world file は残さない
+  assert.equal('worldFile' in normalizeStoredTransformKeys({ worldFile, gcps }), false);
+  assert.equal('worldFile' in normalizeStoredTransformKeys({ crs, worldFile: { xScale: 'x' }, gcps }), false);
+});
+
+test('静的: 推定の世代は推定の開始時に控える（推定中の編集で結果が古くなる）', async () => {
+  const panel = await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8');
+  const run = panel.slice(panel.indexOf('async function runEstimate()'), panel.indexOf('async function cancelEstimate()'));
+  const snapshotAt = run.indexOf('const generationSnapshot = props.editGeneration;');
+  const requestAt = run.indexOf('await trackRequest(crsApi.estimate(');
+  assert.ok(snapshotAt > 0 && requestAt > snapshotAt, '世代を、推定の依頼より前に控える');
+  assert.ok(run.includes('applyResponse(result, generationSnapshot)'));
+  const apply = panel.slice(panel.indexOf('function applyResponse('), panel.indexOf('async function selectCandidate('));
+  assert.ok(apply.includes('resultGeneration.value = generationAtStart;'));
+  assert.ok(!apply.includes('props.editGeneration'), '応答の到着時の世代を読まない');
+});

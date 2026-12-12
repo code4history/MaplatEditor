@@ -27,6 +27,10 @@ export function deriveIntentFromStoredLayer(layer: any, compiled?: any, defaults
   if (actual?.outerTransform === 'worldFile' && actual?.worldFile) {
     return { setup: 'B', crs: layer.crs as CrsObject, worldFile: actual.worldFile as WorldFile };
   }
+  // 三角網をまだ作れない層（compiled が無い）は、層の直下に控えた world file で「三角網＋大域外挿」と読む
+  if ((actual === undefined || actual === null || typeof actual !== 'object') && layer.worldFile) {
+    return { setup: 'B', crs: layer.crs as CrsObject, worldFile: layer.worldFile as WorldFile };
+  }
   return { setup: 'C', crs: layer.crs as CrsObject };
 }
 
