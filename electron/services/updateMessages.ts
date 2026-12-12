@@ -48,7 +48,7 @@ export const UPDATE_MESSAGES: Record<string, Record<UpdateMessageKey, string>> =
     'button.later': '後で',
     'dialog.downloaded.message': '新しい版 {version} のダウンロードが終わりました。',
     'dialog.downloaded.detail': 'MaplatEditor を再起動すると新しい版に替わります（PC の再起動は要りません）。保存していない変更は失われるので、先に保存してください。',
-    'button.restart_now': '更新してMaplatEditorを再起動',
+    'button.restart_now': '更新して MaplatEditor を再起動',
     'dialog.up_to_date.message': 'お使いの版 {version} が最新です。',
     'dialog.check_failed.message': '新しい版があるかを確かめられませんでした。',
     'dialog.check_failed.detail': 'インターネットにつながっているかを確かめてから、メニューの「{menu}」をもう一度選んでください。',
