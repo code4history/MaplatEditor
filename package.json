@@ -308,6 +308,7 @@
     "smoke:update-foundation": "node scripts/update-foundation-smoke.mjs",
     "test:e2e:update-feed": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/update-feed.spec.ts",
     "smoke:update-ux": "node --experimental-strip-types scripts/update-ux-smoke.mjs",
+    "smoke:update-progress": "node --experimental-strip-types scripts/update-progress-smoke.mjs",
     "test:e2e:update-ux": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/update-ux.spec.ts",
     "smoke:app-scheme-realpath": "node --experimental-strip-types scripts/app-scheme-realpath-smoke.mjs",
     "test:e2e:app-scheme-realpath": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/app-scheme-realpath.spec.ts",

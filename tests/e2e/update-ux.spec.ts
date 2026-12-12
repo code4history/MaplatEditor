@@ -3,7 +3,7 @@
 // 知らせる UI は main のネイティブのダイアログ（dialog.showMessageBox）なので、app.evaluate で差し替えて
 // 「出たダイアログ」を記録し、押すボタンを決める（UpdateController は dialog をプロパティとして引く）。
 //   case 1 (i)(ii)  新しい正式版 9.0.0 → 起動の後に 1 回だけ知らせる。「後で」ならダウンロードの要求 0 件
-//   case 1 (iii)    「更新する」→ zip を取りに行き「更新してMaplatEditorを再起動」が出る（「後で」を選ぶ）。その後に失敗のダイアログが出ない
+//   case 1 (iii)    「更新する」→ zip を取りに行き「更新して MaplatEditor を再起動」が出る（「後で」を選ぶ）。その後に失敗のダイアログが出ない
 //   case 1 (iv)     updateCheckEnabled=false で起動すると更新元への要求が 0 件
 //   case 2          正式版が現在の版（RC と win-signed-cache だけが新しい）なら起動時は何も出ない。メニュー「更新を確認…」で「最新です」
 //                   win-signed-cache は過去の署名キャッシュ Release。削除するまで GitHub に実在する
@@ -165,7 +165,8 @@ test.describe('更新のお知らせ', () => {
       const calls = await dialogs(app);
       expect(calls).toHaveLength(1);
       expect(calls[0].message).toContain(NEW_VERSION);
-      expect(calls[0].buttons).toHaveLength(2);
+      // [更新をダウンロード][後で][新しい点を見る]
+      expect(calls[0].buttons).toHaveLength(3);
       expect(calls[0].cancelId).toBe(1);
       expect(calls[0].response).toBe(1);
       expect(zipRequests(feed.state.paths)).toEqual([]);
@@ -177,13 +178,13 @@ test.describe('更新のお知らせ', () => {
     }
   });
 
-  test('「更新する」で zip を取りに行き「更新してMaplatEditorを再起動」が出る。その後に失敗のダイアログが出ない', async () => {
+  test('「更新する」で zip を取りに行き「更新して MaplatEditor を再起動」が出る。その後に失敗のダイアログが出ない', async () => {
     test.setTimeout(120_000);
     const feed = await startFeed('new');
     const root = await makeRoot({});
     const app = await launch(root, feed.feedJson);
     try {
-      // 1 つ目 [更新する][後で] → 更新する。2 つ目 [更新してMaplatEditorを再起動][後で] → 後で（quitAndInstall を呼ばない）
+      // 1 つ目 [更新する][後で] → 更新する。2 つ目 [更新して MaplatEditor を再起動][後で] → 後で（quitAndInstall を呼ばない）
       await stubDialog(app, [0, 1]);
       await firstPage(app);
       await expect.poll(async () => (await dialogs(app)).length, { timeout: 60_000 }).toBe(2);
@@ -202,6 +203,8 @@ test.describe('更新のお知らせ', () => {
       expect(zips.length).toBeGreaterThan(0);
       for (const p of zips) expect(p.startsWith(`${RELEASES}/download/v${NEW_VERSION}/`)).toBe(true);
       expect(prereleaseRequests(feed.state.paths)).toEqual([]);
+      // #347 進み具合の小窓は「ダウンロードが終わりました」の前に閉じている（主窓だけが残る）
+      expect(await evalMain(app, ({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
       // アプリは終わっていない（入れ替えを呼んでいない）
       expect(app.process().exitCode).toBeNull();
     } finally {

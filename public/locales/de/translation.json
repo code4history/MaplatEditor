@@ -302,7 +302,7 @@
     "default_publish_mapbox_token": "Mapbox-Zugriffstoken (Standard)",
     "same_key_warning": "Der Editor-Schlüssel und der Standard-Veröffentlichungsschlüssel für {{provider}} sind identisch. Es wird empfohlen, einen separaten Schlüssel auszustellen.",
     "update_check": "Beim Start nach Updates suchen",
-    "update_check_desc": "Sie werden benachrichtigt, wenn eine neue Version verfügbar ist. Heruntergeladen wird nur, wenn Sie „Aktualisieren“ wählen. Unter Linux wird die Release-Seite geöffnet.",
+    "update_check_desc": "Bei jedem Start wird geprüft, ob eine neue Version vorliegt, und Sie werden gegebenenfalls benachrichtigt.",
     "incremental_edits": "Inkrementelle TIN-Aktualisierung (experimentell)",
     "incremental_edits_desc": "Aktualisiert beim Bearbeiten von Passpunkten nur den geänderten Bereich des TIN. Experimentell und standardmäßig aus. Gespeicherte Karten enthalten normalerweise das vollständig neu aufgebaute Ergebnis, genau wie ohne diese Option. Wenn der Neuaufbau die Bedingungen nicht erfüllt, kann stattdessen das inkrementell aktualisierte TIN gespeichert werden; darauf wird hingewiesen.",
     "mcp_tab": "MCP-Server",

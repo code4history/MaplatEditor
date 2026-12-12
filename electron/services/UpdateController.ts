@@ -1,10 +1,11 @@
 // #141 決めること 1・6: 自動更新の形。
 //   起動の少し後に 1 回だけ確かめ、新しい正式版があれば main のネイティブのダイアログで知らせる。
-//   ダウンロードは「更新する」を選んだときだけ、入れ替えは「更新してMaplatEditorを再起動」を選んだときだけ。
+//   ダウンロードは「更新をダウンロード」を選んだときだけ、入れ替えは「更新してMaplatEditorを再起動」を選んだときだけ。
+//   ダウンロードの間は進み具合の小窓（UpdateProgressWindow・#347）を出し、そこで取り消せる。
 //   Linux（AppImage）は知らせて Release のページを開くだけ（ダウンロードの経路を持たない）。
 //   起動時の確認は設定 updateCheckEnabled（既定オン）で切れる。
 //
-// renderer の UI・新しい IPC・preload の口は作らない。文言は updateMessages.ts、
+// renderer の UI（主窓の中）・新しい IPC・preload の口は作らない。文言は updateMessages.ts、
 // 方針（どの OS で何をするか）は updatePolicy.ts の 1 か所。更新器の操作は UpdateService だけが持つ。
 import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
 import SettingsService from './SettingsService'
@@ -12,6 +13,8 @@ import { updateText } from './updateMessages'
 import { releasePageUrl, updateActionFor, WINDOWS_NOTIFY_ONLY } from '../utils/updatePolicy'
 import { resolveStartupDelayMs } from '../utils/updateFeed'
 import * as UpdateService from './UpdateService'
+import { UpdateProgressWindow } from './UpdateProgressWindow'
+import { runDownloadWithProgress } from '../utils/updateProgressView'
 
 /** 起動時の確認を走らせるか（設定が明示の false のときだけ止める。既定はオン） */
 export function isUpdateCheckEnabled(): boolean {
@@ -73,7 +76,7 @@ export async function check({ manual }: { manual: boolean }): Promise<void> {
       const response = await ask({
         type: 'info',
         message: updateText(lang, 'dialog.update_available.message', { version }),
-        detail: updateText(lang, 'dialog.update_available.detail', { current: currentVersion() }),
+        detail: updateText(lang, 'dialog.update_available.detail_releases', { current: currentVersion() }),
         buttons: [updateText(lang, 'button.open_releases'), updateText(lang, 'button.later')],
         defaultId: 0,
         cancelId: 1,
@@ -82,51 +85,49 @@ export async function check({ manual }: { manual: boolean }): Promise<void> {
       return
     }
 
-    const response = await ask({
-      type: 'info',
-      message: updateText(lang, 'dialog.update_available.message', { version }),
-      detail: updateText(lang, 'dialog.update_available.detail', { current: currentVersion() }),
-      buttons: [updateText(lang, 'button.update'), updateText(lang, 'button.later')],
-      defaultId: 0,
-      cancelId: 1,
-    })
+    // [更新をダウンロード][後で][新しい点を見る]。「新しい点を見る」は配布ページを開いて、同じ問いをもう一度出す
+    let response: number
+    for (;;) {
+      response = await ask({
+        type: 'info',
+        message: updateText(lang, 'dialog.update_available.message', { version }),
+        detail: updateText(lang, 'dialog.update_available.detail', { current: currentVersion() }),
+        buttons: [updateText(lang, 'button.update'), updateText(lang, 'button.later'), updateText(lang, 'button.whats_new')],
+        defaultId: 0,
+        cancelId: 1,
+      })
+      if (response !== 2) break
+      await shell.openExternal(releasePageUrl(version))
+    }
     if (response !== 0) return
 
+    // #347 ダウンロードの間は進み具合の小窓を出す。結果のダイアログより先に必ず閉じる（runDownloadWithProgress）
     const win = getMainWindow()
-    const unsubscribe = UpdateService.onUpdateEvent((event, ...args) => {
-      if (event !== 'download-progress') return
-      const progress = args[0] as { percent?: unknown } | undefined
-      const percent = typeof progress?.percent === 'number' ? progress.percent : null
-      if (percent != null) {
-        // Windows still verifies the installer after all download bytes arrive.
-        // Keep activity visible until downloadUpdate settles (including errors).
-        win?.setProgressBar(process.platform === 'win32' && percent >= 100
-          ? 2 : Math.max(0, Math.min(1, percent / 100)))
-      }
+    const progressWindow = new UpdateProgressWindow(lang, win, { show: true })
+    const outcome = await runDownloadWithProgress({
+      version,
+      platform: process.platform,
+      token: UpdateService.createCancelToken(),
+      start: (token) => UpdateService.downloadUpdate(token as Parameters<typeof UpdateService.downloadUpdate>[0]),
+      subscribe: UpdateService.onUpdateEvent,
+      ui: progressWindow,
+      onCancelRequest: (handler) => progressWindow.onCancel(handler),
+      // Windows はすべて受け取った後も入れ替え用のファイルの確かめが続く（2 = 不定の棒）
+      onProgressBar: (value) => { if (win && !win.isDestroyed()) win.setProgressBar(value) },
     })
-    let progressCleared = false
-    const clearProgress = () => {
-      if (progressCleared) return
-      progressCleared = true
-      unsubscribe()
-      win?.setProgressBar(-1)
-    }
-    try {
-      await UpdateService.downloadUpdate()
-    } catch (error) {
-      console.warn('[update] download failed', error)
-      // Clear the indeterminate bar before the error dialog waits for the user.
-      clearProgress()
+    // 利用者がやめたときは何も出さない（小窓が閉じたことが結果。途中のファイルは electron-updater が消す）
+    if (outcome.kind === 'cancelled') return
+    if (outcome.kind === 'failed') {
+      console.warn('[update] download failed', outcome.error)
       await ask({
         type: 'error',
         message: updateText(lang, 'dialog.download_failed.message'),
+        detail: updateText(lang, 'dialog.download_failed.detail', { menu: updateText(lang, 'menu.check_updates') }),
         buttons: [updateText(lang, 'button.later')],
         defaultId: 0,
         cancelId: 0,
       })
       return
-    } finally {
-      clearProgress()
     }
 
     // 閉じる経路に未保存の確認が無い（実測: main.ts の close は下書きの flush のみ）∴
@@ -145,12 +146,12 @@ export async function check({ manual }: { manual: boolean }): Promise<void> {
   } catch (error) {
     // 自動の確認で起動のたびに失敗のダイアログを出さない
     console.warn('[update] check failed', error)
+    // 原文（英語の内部の文）は console だけに出し、利用者には次にすることを出す（#346）
     if (manual) {
-      const detail = error instanceof Error ? error.message.split('\n')[0] : String(error)
       await ask({
         type: 'error',
         message: updateText(lang, 'dialog.check_failed.message'),
-        detail,
+        detail: updateText(lang, 'dialog.check_failed.detail', { menu: updateText(lang, 'menu.check_updates') }),
         buttons: [updateText(lang, 'button.later')],
         defaultId: 0,
         cancelId: 0,
@@ -196,10 +197,12 @@ function ensureErrorListener(): void {
       return
     }
     installing = false
+    const lang = currentLang()
     void ask({
       type: 'error',
-      message: updateText(currentLang(), 'dialog.download_failed.message'),
-      buttons: [updateText(currentLang(), 'button.later')],
+      message: updateText(lang, 'dialog.install_failed.message'),
+      detail: updateText(lang, 'dialog.download_failed.detail', { menu: updateText(lang, 'menu.check_updates') }),
+      buttons: [updateText(lang, 'button.later')],
       defaultId: 0,
       cancelId: 0,
     })
