@@ -400,6 +400,8 @@ const emit = defineEmits<{
   estimating: [boolean];
   'estimate-start': [];
   adopt: [CrsAdoptionSelection];
+  /** 採用の対象（候補・変換の形）を選び直した。前の対象での採用の失敗の理由を、親が消す */
+  'selection-change': [];
   residuals: [payload: { rows: ResidualRow[]; scaleMode: ResidualScaleMode }];
   preview: [payload: CrsPreviewEventPayload];
   'pan-residual': [merc: number[]];
@@ -828,6 +830,7 @@ function applyResponse(result: CrsEstimationResponse) {
 async function selectCandidate(candidateId: string) {
   if (!crsApi || !usable.value || !estimatedGcps.value) return;
   candidateSelectionError.value = false;
+  if (candidateId !== selectedId.value) emit('selection-change');
   const cached = candidateCache.get(candidateId);
   if (cached) {
     selectedCandidate.value = cached;
@@ -882,6 +885,7 @@ async function ensureBase3857Selected(session: number) {
 }
 
 function chooseSetup(key: TransformSetupKey) {
+  if (key !== selectedSetup.value) emit('selection-change');
   selectedSetup.value = key;
   if (key === 'A' || key === 'B' || key === 'C') previewMode.value = key;
 }
