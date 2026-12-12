@@ -1477,7 +1477,9 @@ function applyIntentToDocument(document: any, intent: LayerTransformIntent): voi
         document.worldFile = cloneDeep(intent.worldFile);
     } else {
         delete document.tinEnabled;
-        delete document.worldFile;
+        // B は大域の world file を層の直下にも控える。保存では、三角網が作れないときだけ書かれる（作れたら compiled が正本）
+        if (intent.setup === 'B') document.worldFile = cloneDeep(intent.worldFile);
+        else delete document.worldFile;
         delete document.outerTransform;
     }
 }
@@ -2365,7 +2367,7 @@ const wmtsDirty = computed(() => mapData.value.wmtsHash !== mainLayerHash.value)
 // 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
 const wmtsEditReady = computed(() => {
     const tin = tinObjects.value[0];
-    if (mapData.value.tinEnabled === false || mapData.value.worldFile) return false;
+    if (mapData.value.tinEnabled === false) return false;
     return !!(mainLayerHash.value && wmtsDirty.value &&
               tin && typeof tin === 'object' && tin.strict_status === 'strict');
 });

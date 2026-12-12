@@ -55,6 +55,8 @@ interface J6Fixture {
     gcps: [[number, number], [number, number]][];
     edges: unknown[];
   };
+  /** 副層つきの fixture だけが持つ。 */
+  subMaps?: unknown[];
   estimation: {
     selectedId: string;
     crs: CrsObject;
@@ -140,13 +142,14 @@ async function seedFixtureMap(
         height: fixtureData.wh[1],
         gcps: fixtureData.inputMap.gcps,
         edges: fixtureData.inputMap.edges ?? [],
-        sub_maps: [],
+        sub_maps: fixtureData.subMaps ?? [],
         strictMode: fixtureData.strictMode,
         vertexMode: fixtureData.vertexMode,
         crs: fixtureData.inputMap.crs,
         status: 'New',
       },
-      tins: [],
+      // 保存は tins の数だけ副層を書く。副層がある fixture は、まだ三角網の無い層として渡す（開くと作り直す）
+      tins: (fixtureData.subMaps ?? []).length > 0 ? Array(1 + fixtureData.subMaps.length).fill('pending') : [],
     });
     if (!r || r.result !== 'Success') {
       throw new Error(`Failed to seed fixture ${fixtureData.id}: ${JSON.stringify(r)}`);
@@ -530,6 +533,8 @@ async function dragMercGcpMarker(
   page: Page,
   gcpIndex: number,
   targetMerc: [number, number],
+  /** 掴んで動かした後、離す前に呼ぶ（操作の途中に別の処理を始める試験用） */
+  beforeRelease?: () => Promise<void>,
 ): Promise<void> {
   const coords = await page.evaluate((idx) => {
     const mercMap = (window as any).testDebug.mercMapInfo().map;
@@ -569,6 +574,7 @@ async function dragMercGcpMarker(
   await page.mouse.move(points.fromX, points.fromY);
   await page.mouse.down();
   await page.mouse.move(points.toX, points.toY, { steps: 6 });
+  await beforeRelease?.();
   await page.mouse.up();
 }
 
@@ -1666,6 +1672,95 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
         const b = mtAfter.xy2MercWithLayer(kp.pixel)![1];
         expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(1e-6);
       }
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('推定の途中に GCP を動かすと、届いた結果は古い扱いになり採用できない', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-t5-midedit-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-midedit');
+      await openMapInGcpsTab(page, seeded.uid);
+      await selectCrsEstimationRow(page);
+      const generationBefore = await page.evaluate(() => (window as any).testDebug.editGeneration.value as number);
+
+      // 対応点を掴んだまま推定を始め、推定が走っている間に離す（編集の確定が推定の途中に入る）
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      let estimatingAtRelease = false;
+      await dragMercGcpMarker(page, 0, [merc[0] + 5_000, merc[1] + 2_000], async () => {
+        await page.evaluate(() => {
+          (document.querySelector('[data-testid="map-edit-estimate-crs"]') as HTMLButtonElement).click();
+        });
+        await expect(page.getByTestId('crs-panel-cancel-estimate')).toBeVisible();
+        estimatingAtRelease = true;
+      });
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.editGeneration.value as number))
+        .toBeGreaterThan(generationBefore);
+      expect(estimatingAtRelease).toBe(true);
+
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-cancel-estimate')).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-stale')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
+      await expect(page.getByTestId('crs-adopt-button')).toBeDisabled();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('対応線のある層・副層でも、B・C の試し表示と視点の変換モードの推奨が出る', async () => {
+    test.setTimeout(180_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-t5-edges-sub-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-edges-sublayer.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-edges-sub');
+      await openMapInGcpsTab(page, seeded.uid);
+      const layout = await page.evaluate(() => {
+        const debug = (window as any).testDebug;
+        return { edges: debug.edges.value.length, subMaps: debug.sub_maps.value.length };
+      });
+      expect(layout).toEqual({ edges: 1, subMaps: 1 });
+
+      // --- 主図（対応線 1 本）: 推奨の形は B。三角網から出す推奨と、B・C の試し表示が出る ---
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-setup-card-B')).toContainText('推奨');
+      await expect(page.getByTestId('crs-recommended-viewpoint-recommendation')).toContainText('この変換の形で採用すると', { timeout: 30_000 });
+      for (const mode of ['B', 'C'] as const) {
+        await page.getByTestId(`crs-preview-mode-${mode}`).click();
+        const state = await waitForMercRasterReady(page, mode);
+        expect(state.vectorFeatures).toBeGreaterThan(0);
+      }
+      await page.getByTestId('crs-panel-close').click();
+      await expect(page.getByTestId('crs-estimation-panel')).toBeHidden();
+
+      // --- 副層（bounds と対応線 1 本）: C の試し表示と、選んだ形の推奨が出る ---
+      await page.evaluate(() => { (window as any).testDebug.currentEditingLayer.value = 1; });
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.edges.value.length)).toBe(1);
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.gcps.value.length)).toBe(4);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-setup-card-C').click();
+      const stateC = await waitForMercRasterReady(page, 'C');
+      expect(stateC.vectorFeatures).toBeGreaterThan(0);
+      await expect(
+        page.getByTestId('crs-manual-viewpoint-recommendation').or(page.getByTestId('crs-recommended-viewpoint-recommendation')).first(),
+      ).toContainText('この変換の形で採用すると', { timeout: 30_000 });
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });
