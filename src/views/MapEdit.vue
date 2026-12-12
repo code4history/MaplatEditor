@@ -68,7 +68,8 @@ import {
 } from '../utils/editorLanguages';
 import { UndoStack } from '../services/editorUndoStack';
 import { useHistorySuppression } from '../composables/useHistorySuppression';
-import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin } from '../services/editorComputeBackend';
+import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin, tinRequestOf } from '../services/editorComputeBackend';
+import { findReplaceableGcps, type CompiledForReplaceable, type ReplaceableGcp } from '../utils/replaceableGcps';
 import { normalizeIncrementalEdits } from '../utils/incrementalEditsSetting';
 import { sameSignature } from '../utils/transformSignature';
 import { TinMeshRenderer } from '../utils/tinMeshRenderer';
@@ -3938,6 +3939,86 @@ function selectSupplementPairs(enabled: boolean, event?: Event) {
     if (!applied && input instanceof HTMLInputElement) input.checked = !enabled;
 }
 
+// ---- 補完点で代わりがきく、手で打った対応点の検査（MaplatEditor#322） ----
+// 頼まれたときだけ走らせる（1 点につき三角網 1 回分）。知らせるだけで、文書は変えない。消すのは人間。
+const replaceableCheck = ref<
+    | { status: 'running'; done: number; total: number }
+    | { status: 'done'; items: ReplaceableGcp[]; checked: number }
+    | { status: 'failed' }
+    | null
+>(null);
+let replaceableGeneration = 0;
+
+/** 今の層の入力で、検査を始められるか（三角網を持つ層で、文書を書き換え中でない） */
+const replaceableCheckAvailable = computed(() => tinLegendVisible.value && !documentEditsBlocked.value);
+
+async function checkReplaceableGcps() {
+    if (!replaceableCheckAvailable.value) return;
+    const index = currentEditingLayer.value;
+    const layer = layerTransformState.value.layers.value[index];
+    if (!layer) return;
+    const generation = ++replaceableGeneration;
+    const isCurrent = () => generation === replaceableGeneration;
+    // 層の網とは別の鍵で計算し、層の網（局所更新の網）を汚さない
+    const layerKey = `${layer.layerId}#replaceable`;
+    // worker へ渡すので、reactive の proxy を外した素の値にする（proxy は postMessage で複製できない）
+    const plainLayer = JSON.parse(JSON.stringify(layer)) as Parameters<typeof tinRequestOf>[0];
+    const rebuild = async (gcpsIn: any[], edgesIn: any[]) => {
+        const request = tinRequestOf({ ...plainLayer, gcps: gcpsIn, edges: edgesIn } as Parameters<typeof tinRequestOf>[0], layerKey, index);
+        const [, compiled] = await editorComputeBackend.updateTin(request, isCurrent);
+        return compiled as CompiledForReplaceable | string;
+    };
+    replaceableCheck.value = { status: 'running', done: 0, total: 0 };
+    try {
+        const layerGcps = (plainLayer.gcps ?? []).map(([pixel, geo]: any) => [pixel, geo]) as any[];
+        const layerEdges = [...(plainLayer.edges ?? [])] as any[];
+        const baseline = await rebuild(layerGcps, layerEdges);
+        if (!isCurrent()) return;
+        if (typeof baseline === 'string') {
+            replaceableCheck.value = { status: 'failed' };
+            return;
+        }
+        let total = 0;
+        const items = await findReplaceableGcps({ gcps: layerGcps, edges: layerEdges, baseline }, rebuild, {
+            isCurrent,
+            onProgress: (progress) => {
+                total = progress.total;
+                if (isCurrent()) replaceableCheck.value = { status: 'running', ...progress };
+            },
+        });
+        if (!isCurrent() || !items) return;
+        replaceableCheck.value = { status: 'done', items, checked: total };
+    } catch (error) {
+        console.error('[replaceableGcps] check failed:', error);
+        if (isCurrent()) replaceableCheck.value = { status: 'failed' };
+    } finally {
+        void editorComputeBackend.disposeLayer(layerKey);
+    }
+}
+
+/** 検査の結果を閉じる（走っている検査もやめる） */
+function closeReplaceableCheck() {
+    replaceableGeneration++;
+    replaceableCheck.value = null;
+}
+
+/** 一覧の対応点を選ぶ（地図の上の印と表の行が選ばれる。消すのは人間） */
+function selectReplaceableGcp(item: ReplaceableGcp) {
+    editingID.value = String(item.gcpIndex + 1);
+    gcpsToMarkers();
+    // 押した結果が目の前で分かるよう、両方の地図をその対応点へ寄せる（縮尺は変えない）
+    const gcp = gcps.value[item.gcpIndex];
+    if (!gcp) return;
+    if (illstMap && illstSource) illstMap.getView().setCenter(illstSource.xy2SysCoord(gcp[0]) as number[]);
+    const mercator = crsToMercator(gcp[1], activeLayerCrs.value);
+    if (mercMap && mercator) mercMap.getView().setCenter(mercator as number[]);
+}
+
+// 対応点・層が変わったら、結果は古くなるので閉じる（走っている検査もやめる）
+watch([() => layerTransformState.value.layers.value[currentEditingLayer.value]?.gcps, currentEditingLayer], () => {
+    if (replaceableCheck.value) closeReplaceableCheck();
+});
+
 /**
  * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
  * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
@@ -6821,9 +6902,11 @@ const goBack = async () => {
 
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ -->
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
+                     補完点が無くても、三角網のある層では代わりがきく対応点の検査（#322）の入口として出す。ただし CRS の推定パネルを
+                     開いている間は、候補の表の高さを削らないよう、補完点が無ければ出さない。
                      GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
                      開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
-                <details v-if="supplementPoints.length" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
+                <details v-if="supplementPoints.length || (tinLegendVisible && !crsPanelVisible)" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
                     <summary class="small fw-bold" data-testid="map-supplement-list-summary">{{ t("mapedit.tin_supplement_list_title") }}（{{ supplementPoints.length }}）</summary>
                     <div class="d-flex flex-wrap gap-2 map-supplement-list__items mt-1">
                         <div v-for="view in supplementPoints" :key="view.key"
@@ -6833,6 +6916,40 @@ const goBack = async () => {
                                     :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
                                 {{ t("mapedit.tin_supplement_promote") }}
                             </button>
+                        </div>
+                    </div>
+                    <!-- 補完点で代わりがきく対応点の検査（MaplatEditor#322）。頼まれたときだけ走らせ、結果はこのすぐ下に出す。稀にしか使わないので、下の帯ではなく補完点の欄（普段は畳む）に置く。
+                         知らせるだけで、対応点は消さない（消すのは人間） -->
+                    <div class="mt-2 border-top pt-1 small" data-testid="map-replaceable-check">
+                        <span class="d-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-check-button"
+                                    :disabled="!replaceableCheckAvailable || replaceableCheck?.status === 'running'"
+                                    :title="replaceableCheckAvailable ? undefined : t('mapedit.tin_replaceable_unavailable')"
+                                    @click="checkReplaceableGcps">
+                                {{ t("mapedit.tin_replaceable_check") }}
+                            </button>
+                            <ContextHelp :text="t('mapedit.tin_replaceable_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.tin_replaceable_check') })" />
+                        </span>
+                        <div v-if="!tinLegendVisible" class="text-muted">{{ t("mapedit.tin_replaceable_unavailable") }}</div>
+                        <div v-if="replaceableCheck" class="mt-1 map-replaceable-result" role="status" data-testid="map-replaceable-result">
+                            <template v-if="replaceableCheck.status === 'running'">
+                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>{{ t("mapedit.tin_replaceable_running", { done: replaceableCheck.done, total: replaceableCheck.total }) }}
+                            </template>
+                            <DiagnosticFeedback v-else-if="replaceableCheck.status === 'failed'" scope="field"
+                                                :items="[{ key: 'replaceable-failed', severity: 'danger', message: t('mapedit.tin_replaceable_failed') }]"
+                                                data-testid="map-replaceable-failed" />
+                            <span v-else-if="replaceableCheck.items.length === 0">{{ t("mapedit.tin_replaceable_none", { count: replaceableCheck.checked }) }}</span>
+                            <template v-else>
+                                <div>{{ t("mapedit.tin_replaceable_found", { count: replaceableCheck.items.length }) }}</div>
+                                <div v-for="item in replaceableCheck.items" :key="item.gcpIndex"
+                                     class="d-flex align-items-center gap-2 mt-1" data-testid="map-replaceable-item">
+                                    <span>{{ t("mapedit.tin_replaceable_item", { gcp: item.gcpIndex + 1, edge: `${item.edge[0] + 1} – ${item.edge[1] + 1}` }) }}</span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-select"
+                                            @click="selectReplaceableGcp(item)">{{ t("mapedit.tin_replaceable_select") }}</button>
+                                </div>
+                            </template>
+                            <button v-if="replaceableCheck.status !== 'running'" type="button" class="btn btn-sm btn-link p-0 mt-1"
+                                    data-testid="map-replaceable-close" @click="closeReplaceableCheck">{{ t("common.close") }}</button>
                         </div>
                     </div>
                 </details>
@@ -7264,6 +7381,11 @@ const goBack = async () => {
 </template>
 
 <style scoped>
+/* 代わりがきく対応点の検査の結果も、件数が多いときは中で送る（地図を押し下げない。#322） */
+.map-replaceable-result {
+    max-height: 6.5rem;
+    overflow-y: auto;
+}
 /* 補完点の一覧は開いても 2 行分ほどに抑え、中で送る（地図と推定の結果を押し下げない） */
 .map-supplement-list__items {
   max-height: 4.75rem;
