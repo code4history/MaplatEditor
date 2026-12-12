@@ -6900,9 +6900,11 @@ const goBack = async () => {
 
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ -->
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
+                     補完点が無くても、三角網のある層では代わりがきく対応点の検査（#322）の入口として出す。ただし CRS の推定パネルを
+                     開いている間は、候補の表の高さを削らないよう、補完点が無ければ出さない。
                      GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
                      開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
-                <details v-if="supplementPoints.length || tinLegendVisible" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
+                <details v-if="supplementPoints.length || (tinLegendVisible && !crsPanelVisible)" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
                     <summary class="small fw-bold" data-testid="map-supplement-list-summary">{{ t("mapedit.tin_supplement_list_title") }}（{{ supplementPoints.length }}）</summary>
                     <div class="d-flex flex-wrap gap-2 map-supplement-list__items mt-1">
                         <div v-for="view in supplementPoints" :key="view.key"
