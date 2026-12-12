@@ -333,7 +333,7 @@ import {
   panelViewpointRecommendation, viewpointRecommendationView, type ViewpointRecommendation,
 } from '../../utils/viewpointRecommendation';
 import {
-  buildPreviewTin, createKeyMemo, createLatestGuard, otherLayersMarkKey, recommendationForPreviewTin, recommendationKey,
+  buildPreviewTin, createKeyMemo, createLatestGuard, otherLayersMarkKey, plainPreviewContext, previewLayerKey, recommendationForPreviewTin, recommendationKey,
   trimRecommendationCache,
   viewpointRecommendationForCandidate, type PreviewLayerContext,
 } from '../../utils/crsPreviewTin';
@@ -594,12 +594,16 @@ function otherModes(): ViewpointMode[] {
   return othersMemo.get(`${props.editGeneration}|${otherLayersMarkKey(props.otherLayersMark)}`, props.computeOtherLayerModes);
 }
 
+/** 試しの三角網を作った層の番号（パネルを閉じるときに worker から捨てる） */
+const previewLayerIndexes = new Set<number>();
 function previewContext(): PreviewLayerContext {
-  return {
+  previewLayerIndexes.add(props.layerIndex);
+  // props の対応線・bounds・crs は reactive の proxy。そのままでは structuredClone と worker への受け渡しが失敗する
+  return plainPreviewContext({
     layerIndex: props.layerIndex, width: props.width, height: props.height, bounds: props.bounds,
     edges: props.edges, crs: props.crs, strictMode: props.strictMode, vertexMode: props.vertexMode,
     supplementPairs: props.supplementPairs,
-  };
+  });
 }
 function recommendationKeyFor(candidate: SelectedCrsCandidate, setup: TransformSetupKey): string {
   return recommendationKey(candidate, setup, {
@@ -760,7 +764,9 @@ async function runEstimate() {
   estimateSessionToken.value += 1;
   const session = estimateSessionToken.value;
   const busy = beginBusy();
-  // 推定開始時点の入力を凍結する（推定後の GCP 編集を同じ推定の残差・再推定に混ぜない）
+  // 推定開始時点の入力を凍結する（推定後の GCP 編集を同じ推定の残差・再推定に混ぜない）。
+  // 世代も同じ時点で控える（応答の到着時に読むと、推定の途中の編集が「古い」にならない）
+  const generationSnapshot = props.editGeneration;
   const gcpsSnapshot = cloneGcpsForIpc(props.gcps);
   const onshoreSnapshot = onshoreOnly.value;
   estimatedGcps.value = gcpsSnapshot;
@@ -769,7 +775,7 @@ async function runEstimate() {
   try {
     const result = await trackRequest(crsApi.estimate({ gcps: gcpsSnapshot, onshoreOnly: onshoreSnapshot }));
     if (session !== estimateSessionToken.value || result.status === 'canceled') return;
-    applyResponse(result);
+    applyResponse(result, generationSnapshot);
     const usableResult = usableEstimation(result);
     if (usableResult && base3857CandidateId(usableResult)) {
       // 同じ推定セッション内で直列に済ませる（`watch` からの別発火と競合させない）
@@ -810,9 +816,9 @@ function onPrimaryButton() {
   void runEstimate();
 }
 
-function applyResponse(result: CrsEstimationResponse) {
+function applyResponse(result: CrsEstimationResponse, generationAtStart: number) {
   response.value = result;
-  resultGeneration.value = props.editGeneration;
+  resultGeneration.value = generationAtStart;
   responseEpoch.value += 1;
   recommendationCache.clear();
   candidateCache.clear();
@@ -958,7 +964,7 @@ watch([previewMode, selectedCandidate, () => props.vertexMode, () => props.stric
       layerIndex: props.layerIndex,
       crs: candidate.crs,
       compiled: compiled as Compiled,
-      bounds: props.bounds,
+      bounds: context.bounds,
     };
     lastPreviewGeojson = geojson || null;
     lastPreviewRasterSpec = rasterSpec;
@@ -993,6 +999,8 @@ onBeforeUnmount(() => {
   }
   emit('residuals', { rows: [], scaleMode: residualScale.value });
   emit('preview', { mode: 'original', opacity: previewOpacity.value, geojson: null, rasterSpec: null });
+  // 試しの三角網を worker に残さない
+  for (const index of previewLayerIndexes) void editorComputeBackend.disposeLayer(previewLayerKey(index)).catch(() => {});
 });
 
 async function focusAdoptionFeedback() {
