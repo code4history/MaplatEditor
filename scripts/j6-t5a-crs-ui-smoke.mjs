@@ -619,7 +619,7 @@ test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消
   ]) {
     assert.ok(mapEdit.includes(needle), `MapEdit.vue に ${needle} が無い`);
   }
-  assert.ok(/const crsAdoptedNoticeVisible = computed\(\(\) => \{[\s\S]{0,500}roundedSignature\(layer\.intent\) === notice\.intentSignature/.test(mapEdit),
+  assert.ok(/const crsAdoptedNoticeVisible = computed\(\(\) => \{[\s\S]{0,500}sameSignature\(roundedSignature\(layer\.intent\), notice\.intentSignature\)/.test(mapEdit),
     '採用通知が採用した intent の Undo/Redo 状態に連動していない');
   assert.ok(/function initializeLayerTransformState\(tins: any\[\] \| null\) \{[\s\S]{0,400}crsAdoptedNotice\.value = null;/.test(mapEdit),
     'initializeLayerTransformState で採用済み通知をクリアしていない');
@@ -684,3 +684,22 @@ test('推奨のまま採用でも prepareCrsAdoption の同じ経路を通る（
 });
 
 console.log('J6-T5a CRS 推定パネルの判定・§4.8・YAXIS_FOLLOW ベクタ比較・不変条件を確認');
+
+// ---- 署名の比較（#365）: 再採用の丸めの差は同じ、利用者の編集は違う。北が上（回転の項が 0 に近い）でも ----
+test('sameSignature: 再採用の丸めの差（相対 1e-12）は同じと見なし、回転の項が 0 に近い world file でも食い違わない', async () => {
+  const { sameSignature } = await import('../src/utils/transformSignature.ts');
+  const wf = { xScale: 0.5, xSkew: 0, xOrigin: -12345.678, ySkew: 0, yScale: -0.5, yOrigin: 98765.4321 };
+  const sig = (w) => JSON.stringify({ setup: 'B', crs: { epsg: 6677 }, worldFile: w });
+  // 北が上: 回転の項が 0 と 1e-17 ほど（再採用で出る丸めの差）
+  assert.equal(sameSignature(sig(wf), sig({ ...wf, xSkew: 3.2e-17, ySkew: -1.1e-16, xOrigin: wf.xOrigin * (1 + 4e-13) })), true);
+  // わずかに回った図（回転 1e-4 rad）の丸めの差
+  const rot = { ...wf, xSkew: 5e-5, ySkew: 5e-5 };
+  assert.equal(sameSignature(sig(rot), sig({ ...rot, xSkew: rot.xSkew * (1 + 1e-12) })), true);
+  // GCP をドラッグで動かした（1 cm 以上）なら違う
+  const g = (dx) => JSON.stringify({ gcps: [[[10, 20], [139.7 * 1e5 + dx, 35.6 * 1e5]]], edges: [] });
+  assert.equal(sameSignature(g(0), g(0.01)), false);
+  assert.equal(sameSignature(g(0), g(1e-9)), true);
+  // 形が違えば違う
+  assert.equal(sameSignature(sig(wf), JSON.stringify({ setup: 'C', crs: { epsg: 6677 } })), false);
+  assert.equal(sameSignature(null, sig(wf)), false);
+});

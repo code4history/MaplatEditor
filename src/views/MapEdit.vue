@@ -70,6 +70,7 @@ import { UndoStack } from '../services/editorUndoStack';
 import { useHistorySuppression } from '../composables/useHistorySuppression';
 import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin } from '../services/editorComputeBackend';
 import { normalizeIncrementalEdits } from '../utils/incrementalEditsSetting';
+import { sameSignature } from '../utils/transformSignature';
 import { TinMeshRenderer } from '../utils/tinMeshRenderer';
 import { createIdleRunner } from '../utils/idleRunner';
 import { createSpecialMeshLayers } from '../utils/specialMeshLayers';
@@ -885,7 +886,7 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     applyLayerSnapshotToDocuments(snapshot);
     const notice = crsAdoptedNotice.value;
     const restoredNoticeLayer = notice && layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    if (notice && restoredNoticeLayer && roundedSignature(restoredNoticeLayer.intent) === notice.intentSignature) {
+    if (notice && restoredNoticeLayer && sameSignature(roundedSignature(restoredNoticeLayer.intent), notice.intentSignature)) {
         notice.geometrySignature = layerEditFingerprint(notice.layerId);
         notice.generation = editGeneration.value;
     }
@@ -1140,8 +1141,8 @@ const crsAdoptedNoticeVisible = computed(() => {
     const notice = crsAdoptedNotice.value;
     if (!notice) return false;
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    return !!layer && roundedSignature(layer.intent) === notice.intentSignature
-        && layerEditFingerprint(notice.layerId) === notice.geometrySignature;
+    return !!layer && sameSignature(roundedSignature(layer.intent), notice.intentSignature)
+        && sameSignature(layerEditFingerprint(notice.layerId), notice.geometrySignature);
 });
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
@@ -1203,10 +1204,9 @@ function closeCrsPanel() {
 }
 
 // 採用は座標と world file を投影し直すので、同じ CRS を採用し直して Undo すると、浮動小数の丸め（相対 1e-12 ほど）
-// だけ違う値へ戻る。それを利用者の編集や別の採用と取り違えないよう、署名は有効数字 10 桁で比べる
+// だけ違う値へ戻る。それを利用者の編集や別の採用と取り違えないよう、署名は許容差つきで比べる（sameSignature）
 function roundedSignature(value: unknown): string {
-    return JSON.stringify(value, (_key, item) =>
-        (typeof item === 'number' && Number.isFinite(item) ? Number(item.toPrecision(10)) : item));
+    return JSON.stringify(value);
 }
 function layerEditFingerprint(layerId: string): string {
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
@@ -1217,7 +1217,7 @@ function layerEditFingerprint(layerId: string): string {
 watch(editGeneration, () => {
     const notice = crsAdoptedNotice.value;
     if (!restoringHistoryDocuments && notice
-        && layerEditFingerprint(notice.layerId) !== notice.geometrySignature) {
+        && !sameSignature(layerEditFingerprint(notice.layerId), notice.geometrySignature)) {
         clearCrsAdoptionFeedback();
     }
     const layerId = planAAdoptedLayerId.value;
@@ -1231,7 +1231,7 @@ watch(editGeneration, () => {
         return;
     }
     planAEditNotice.value = planAFingerprint.value !== null
-        && layerEditFingerprint(layerId) !== planAFingerprint.value;
+        && !sameSignature(layerEditFingerprint(layerId), planAFingerprint.value);
 }, { flush: 'sync' });
 
 function clearCrsAdoptionFeedback() {
