@@ -71,6 +71,7 @@ import { useHistorySuppression } from '../composables/useHistorySuppression';
 import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin, tinRequestOf } from '../services/editorComputeBackend';
 import { findReplaceableGcps, type CompiledForReplaceable, type ReplaceableGcp } from '../utils/replaceableGcps';
 import { normalizeIncrementalEdits } from '../utils/incrementalEditsSetting';
+import { sameSignature } from '../utils/transformSignature';
 import { TinMeshRenderer } from '../utils/tinMeshRenderer';
 import { createIdleRunner } from '../utils/idleRunner';
 import { createSpecialMeshLayers } from '../utils/specialMeshLayers';
@@ -886,7 +887,7 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     applyLayerSnapshotToDocuments(snapshot);
     const notice = crsAdoptedNotice.value;
     const restoredNoticeLayer = notice && layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    if (notice && restoredNoticeLayer && JSON.stringify(restoredNoticeLayer.intent) === notice.intentSignature) {
+    if (notice && restoredNoticeLayer && sameSignature(roundedSignature(restoredNoticeLayer.intent), notice.intentSignature)) {
         notice.geometrySignature = layerEditFingerprint(notice.layerId);
         notice.generation = editGeneration.value;
     }
@@ -1141,8 +1142,8 @@ const crsAdoptedNoticeVisible = computed(() => {
     const notice = crsAdoptedNotice.value;
     if (!notice) return false;
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
-    return !!layer && JSON.stringify(layer.intent) === notice.intentSignature
-        && layerEditFingerprint(notice.layerId) === notice.geometrySignature;
+    return !!layer && sameSignature(roundedSignature(layer.intent), notice.intentSignature)
+        && sameSignature(layerEditFingerprint(notice.layerId), notice.geometrySignature);
 });
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
@@ -1203,16 +1204,21 @@ function closeCrsPanel() {
     void nextTick(() => illstMap?.updateSize?.());
 }
 
+// 採用は座標と world file を投影し直すので、同じ CRS を採用し直して Undo すると、浮動小数の丸め（相対 1e-12 ほど）
+// だけ違う値へ戻る。それを利用者の編集や別の採用と取り違えないよう、署名は許容差つきで比べる（sameSignature）
+function roundedSignature(value: unknown): string {
+    return JSON.stringify(value);
+}
 function layerEditFingerprint(layerId: string): string {
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
-    return JSON.stringify({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
+    return roundedSignature({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
 }
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
 watch(editGeneration, () => {
     const notice = crsAdoptedNotice.value;
     if (!restoringHistoryDocuments && notice
-        && layerEditFingerprint(notice.layerId) !== notice.geometrySignature) {
+        && !sameSignature(layerEditFingerprint(notice.layerId), notice.geometrySignature)) {
         clearCrsAdoptionFeedback();
     }
     const layerId = planAAdoptedLayerId.value;
@@ -1226,11 +1232,19 @@ watch(editGeneration, () => {
         return;
     }
     planAEditNotice.value = planAFingerprint.value !== null
-        && layerEditFingerprint(layerId) !== planAFingerprint.value;
+        && !sameSignature(layerEditFingerprint(layerId), planAFingerprint.value);
 }, { flush: 'sync' });
 
 function clearCrsAdoptionFeedback() {
     crsAdoptedNotice.value = null;
+    crsAdoptionDiagnostic.value = null;
+    clearOperationNotice('crs-adoption');
+}
+
+/** 採用の失敗の理由だけを消す（別の候補・変換の形を選び直したとき。前の対象の失敗を、新しい対象のそばに残さない）。成功の知らせは残す */
+function clearCrsAdoptionFailure() {
+    const code = crsAdoptionDiagnostic.value?.code;
+    if (code === undefined || code === 'setup_fallback') return;
     crsAdoptionDiagnostic.value = null;
     clearOperationNotice('crs-adoption');
 }
@@ -1582,7 +1596,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
             layerId: targetLayerId,
-            intentSignature: JSON.stringify(adoptedLayer?.intent ?? null),
+            intentSignature: roundedSignature(adoptedLayer?.intent ?? null),
             geometrySignature: layerEditFingerprint(targetLayerId),
             generation: editGeneration.value,
             ...(viewpointModeSelected.value !== viewpointModeBefore
@@ -1608,7 +1622,7 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         }
         const finalAdoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
         if (finalAdoptedLayer && crsAdoptedNotice.value) {
-            crsAdoptedNotice.value.intentSignature = JSON.stringify(finalAdoptedLayer.intent);
+            crsAdoptedNotice.value.intentSignature = roundedSignature(finalAdoptedLayer.intent);
             crsAdoptedNotice.value.geometrySignature = layerEditFingerprint(targetLayerId);
             crsAdoptedNotice.value.generation = editGeneration.value;
         }
@@ -6834,6 +6848,7 @@ const goBack = async () => {
                             @estimating="crsPanelEstimating = $event"
                             @estimate-start="clearCrsAdoptionFeedback"
                             @adopt="adoptCrsEstimation"
+                            @selection-change="clearCrsAdoptionFailure"
                             @residuals="onCrsResiduals"
                             @preview="onCrsPreview"
                             @pan-residual="onCrsPanResidual"
@@ -6936,7 +6951,9 @@ const goBack = async () => {
                 </details>
 
                 <!-- Footer Status Bar -->
-                <div class="bg-light p-2 border-top">
+                <!-- CRS の推定パネルを開いている間は、見出しと選択肢を横 1 行に詰める（窓の最小 1000×640 で候補の表を
+                     3 行以上見せるため。値と操作は消さない。ui-operation-review U5・U8） -->
+                <div class="bg-light p-2 border-top gcp-status-bar" :class="{ 'gcp-status-bar--compact': crsPanelVisible }" data-testid="gcp-status-bar">
                     <div class="container-fluid">
                          <div class="row g-2 align-items-center small gcp-status-grid">
                             <!-- Column 1: Map Outline -->
@@ -6962,12 +6979,17 @@ const goBack = async () => {
                                     <span class="fw-bold mb-1">{{ t("mapedit.map_error") }}</span>
                                     <div>
                                         <div class="form-check form-check-inline m-0 me-2">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" data-testid="map-error-mode-strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
                                             <label class="form-check-label" for="errStrict">{{ t("mapedit.map_error_valid") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" data-testid="map-error-mode-auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
                                             <label class="form-check-label" for="errAuto">{{ t("mapedit.map_error_auto") }}</label>
+                                        </div>
+                                        <!-- strictMode 'loose' の地図で、どれも選ばれていない見た目にしない（今の値を操作のそばに出す。ui-operation-review U8） -->
+                                        <div class="form-check form-check-inline m-0 ms-2">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errLoose" value="loose" data-testid="map-error-mode-loose" :checked="strictMode === 'loose'" @click="selectTinBuildOption('strictMode', 'loose', $event)">
+                                            <label class="form-check-label" for="errLoose">{{ t("mapedit.map_error_loose") }}</label>
                                         </div>
                                     </div>
                                  </div>
@@ -7381,7 +7403,7 @@ const goBack = async () => {
 @media (min-width: 768px) {
     .gcp-status-grid {
         display: grid;
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(240px, 1.6fr);
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(240px, 1.5fr);
         gap: 0.5rem;
         margin: 0;
     }
@@ -7390,6 +7412,45 @@ const goBack = async () => {
         max-width: none;
         padding: 0;
     }
+    .gcp-status-bar--compact {
+        padding-top: 0.25rem !important;
+        padding-bottom: 0.25rem !important;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 1rem;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid > * {
+        display: flex;
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        width: auto;
+        max-width: 100%;
+        margin-top: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .flex-column {
+        flex-direction: row !important;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .mb-1 {
+        margin-bottom: 0 !important;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .form-select {
+        width: auto;
+    }
+
     .gcp-error-actions {
         display: flex;
         flex-wrap: wrap;

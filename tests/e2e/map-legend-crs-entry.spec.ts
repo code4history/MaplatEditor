@@ -473,6 +473,30 @@ test('1000×640（窓の最小）: キーボードだけで、副機能の選択
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('crs-panel-comparison')).toContainText(`推奨: ${fixture.estimation.selectedId} へ変更`);
+    // 窓の最小でも、候補の表は送らずに 3 行以上見える（下の帯は、パネルを開いている間は 1 行に詰める）
+    const candidateView = await page.evaluate(() => {
+      const scroll = document.querySelector('.crs-estimation-panel__content-scroll')!.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('[data-testid^="crs-panel-candidate-row-"]')].map((row) => row.getBoundingClientRect());
+      const bar = document.querySelector('[data-testid="gcp-status-bar"]')!;
+      return {
+        total: rows.length,
+        visible: rows.filter((r) => r.height > 0 && r.top >= scroll.top && r.bottom <= scroll.bottom).length,
+        scrollTop: document.querySelector('.crs-estimation-panel__content-scroll')!.scrollTop,
+        barHeight: bar.getBoundingClientRect().height,
+        barBottom: bar.getBoundingClientRect().bottom,
+        // 詰めた帯でも、3 つの項目の操作はすべて見えている
+        controls: ['#outlinePlain', '#errStrict', '#errLoose', '#viewpointModeSelect', '#supplementPairsToggle'].map((selector) => {
+          const r = document.querySelector(selector)!.getBoundingClientRect();
+          return r.height > 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+        }),
+      };
+    });
+    test.info().annotations.push({ type: 'candidate-rows-1000x640', description: JSON.stringify(candidateView) });
+    expect(candidateView.scrollTop).toBe(0);
+    expect(candidateView.total).toBeGreaterThanOrEqual(3);
+    expect(candidateView.visible).toBeGreaterThanOrEqual(3);
+    expect(candidateView.barBottom).toBeLessThanOrEqual(640);
+    expect(candidateView.controls).toEqual([true, true, true, true, true]);
     await shot(page, '1000x640-crs-estimated');
     const presses = await tabTo('crs-adopt-recommended');
     await page.keyboard.press('Enter');
@@ -482,6 +506,10 @@ test('1000×640（窓の最小）: キーボードだけで、副機能の選択
     await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
     test.info().annotations.push({ type: 'tab-presses-to-adopt', description: String(presses) });
     await shot(page, '1000x640-adopted');
+    // パネルを閉じると、下の帯は元の 2 段の配置に戻る
+    await page.getByTestId('crs-panel-close').click();
+    await expect(page.locator('[data-testid="gcp-status-bar"].gcp-status-bar--compact')).toHaveCount(0);
+    await shot(page, '1000x640-panel-closed');
   } finally {
     await quitElectronApplication(app);
     await rm(root, { recursive: true, force: true });

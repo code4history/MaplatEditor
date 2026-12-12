@@ -476,6 +476,7 @@
     "map_error": "오류 모드",
     "map_error_valid": "엄격",
     "map_error_auto": "자동",
+    "map_error_loose": "간이",
     "map_error_status": "오류 상태",
     "map_error_too_short": "대응점이 너무 적습니다.",
     "map_error_linear": "대응점이 일직선으로 너무 많이 배치되어 있습니다. 더 분산시켜 주세요.",

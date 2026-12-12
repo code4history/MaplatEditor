@@ -476,6 +476,7 @@
     "map_error": "Fehlermodus",
     "map_error_valid": "Streng",
     "map_error_auto": "Automatisch",
+    "map_error_loose": "Vereinfacht",
     "map_error_status": "Fehlerstatus",
     "map_error_too_short": "Zu wenige GCPs.",
     "map_error_linear": "Die GCPs liegen zu sehr auf einer Linie. Verteilen Sie sie großzügiger.",

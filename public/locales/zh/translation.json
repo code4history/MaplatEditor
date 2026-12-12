@@ -476,6 +476,7 @@
     "map_error": "错误模式",
     "map_error_valid": "严格",
     "map_error_auto": "自动",
+    "map_error_loose": "简易",
     "map_error_status": "错误状态",
     "map_error_too_short": "控制点数量过少。",
     "map_error_linear": "控制点排列过于线性。请更分散地放置。",
