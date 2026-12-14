@@ -1482,4 +1482,81 @@ test.describe('plugin actions', () => {
       await quitElectronApplication(app);
     }
   });
+
+  test('an edit made while the reloaded tiles are still loading leaves a draft based on the reloaded revision', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-reload-draft-', {
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+      gcps,
+    });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      await expect(headerButtons(page)).toBeEnabled();
+
+      // ほかの書き手が保存して、保存版の版が進む
+      const storedRevision = await page.evaluate(async (uid) => {
+        const stored = (await window.mapedit.request(uid)) as any;
+        const mapObject = { ...stored, gcps: [...stored.gcps].reverse() };
+        const saved = await window.mapedit.save({ uid, slug: stored.mapID, mapObject, tins: [], expectedRevision: stored.revision } as any);
+        if ((saved as any)?.result !== 'Success') throw new Error(JSON.stringify(saved));
+        return ((await window.mapedit.request(uid)) as any).revision as number;
+      }, mapUid);
+
+      const thumbnailHold = await holdMainHandler(app, 'appassets:file-url');
+      await thumbnailHold.arm();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
+      await expect.poll(readXy, { timeout: 15_000 }).toEqual([[350, 50], [350, 250], [50, 250]]);
+      await expect
+        .poll(() => evalMain(app, () => (globalThis as any)['holdWait_appassets:file-url'] === null), { timeout: 15_000 })
+        .toBe(true);
+
+      // タイルを待っている間に、マーカーを動かす（未保存の編集が着地する）
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const point = await page.evaluate(() => {
+        const info = (window as any).testDebug.illstMapInfo();
+        const coord = info.source.xy2SysCoord([50, 250]);
+        info.map.getView().setCenter(coord);
+        info.map.renderSync();
+        const pixel = info.map.getPixelFromCoordinate(coord);
+        const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+        return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+      });
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      await page.mouse.move(point.x + 10, point.y + 5, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(async () => (await readXy())[2], { timeout: 10_000 }).not.toEqual([50, 250]);
+      const edited = await readXy();
+      const draftOf = () => page.evaluate(async (uid) => {
+        const draft = (await window.assetDrafts.get('map', uid)) as any;
+        return draft ? { baseRevision: draft.baseRevision as number | null } : null;
+      }, mapUid);
+      // 下書きは、まず、読み直す前の基点で書かれる（読み直しはまだ済んでいない）
+      await expect.poll(draftOf, { timeout: 15_000 }).not.toBeNull();
+
+      // タイルが届いて読み直しが済むと、下書きは、読み直した版を基点にして書き直される（編集は残る）
+      await thumbnailHold.release();
+      await expect.poll(async () => (await draftOf())?.baseRevision, { timeout: 15_000 }).toBe(storedRevision);
+      expect(await readXy()).toEqual(edited);
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });

@@ -3308,10 +3308,11 @@ check('the map editing screen is wired to the header place', async () => {
   const revealHelper = fs.existsSync(path.join(root, 'src/utils/revealInScroller.ts')) ? read('src/utils/revealInScroller.ts') : '';
   assert.doesNotMatch(revealHelper, /\.scrollIntoView\(/, 'the reveal helper must not call scrollIntoView');
   assert.match(mapEdit, /import \{ revealInScroller \} from '\.\.\/utils\/revealInScroller';/, 'the reveal helper is imported from utils');
+  // 読み直した版へ基点を進めた後に、未保存の変更（タイルを待つ間に着地した編集）の下書きを、その基点で書き直す
   assert.match(
     setup,
-    /if \(isUnmounted \|\| mapUid\.value !== uid\) return 'reloaded';\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*return 'reloaded';\s*\},/,
-    'the draft base moves only when the view was reloaded',
+    /if \(isUnmounted \|\| mapUid\.value !== uid\) return 'reloaded';\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*(?:\/\/[^\n]*\n\s*)*await draftLifecycle\.flush\(\);\s*return 'reloaded';\s*\},/,
+    'the draft base moves only when the view was reloaded, and the draft is then written again on that base',
   );
   // 保存済みの地図（uid がある）だけを聞く
   assert.match(setup, /watch\(mapUid, \(uid\) => mapActions\.setVisible\(uid \? \[uid\] : \[\]\), \{ immediate: true \}\);/);
