@@ -3437,7 +3437,7 @@ check('the kept notice carries a second line only for a pending placement, and t
   // 印を立てる所 1 つ
   const setCount = (mapEdit.match(/keptSinceAction = true;/g) ?? []).length;
   assert.equal(setCount, 1, 'the kept flag is set in exactly one place');
-  // 下ろす所 2 つ
+  // 下ろす所 3 つ
   const clearCount = (mapEdit.match(/(?<!let )keptSinceAction = false;/g) ?? []).length;
   assert.equal(clearCount, 3, 'the kept flag is cleared in exactly three places');
   // 地図データの取り込みで文書を差し替えた時にも下ろす
