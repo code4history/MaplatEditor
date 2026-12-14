@@ -2238,14 +2238,15 @@ const mapImagePickerVisible = ref(false);
 watch(() => mapImageSources.sources.value.length === 0, (none) => {
     if (none) mapImagePickerVisible.value = false;
 });
-// 欄ごとの、今、結びついた値を欄に出した時の字（欄の data-pending-entry の名前と同じ）。
+// 欄ごとの、今、結びついた値（欄の data-pending-entry の名前と同じ）。字として結んだ欄は字を、
+// 数として結んだ欄（v-model.number）は値そのものを返す（数なら、欄の字を数に読んで比べる）。
 // 読み直しの「入れてよいか」で、欄を出るまで確定しない欄に打っている字が残っていないかを見る
-const committedFieldText: Record<string, () => string> = {
+const committedFieldText: Record<string, () => string | number> = {
     tileUrl: () => String(mapData.value?.url ?? ''),
-    editingX: () => String(editingX.value ?? ''),
-    editingY: () => String(editingY.value ?? ''),
-    editingLong: () => String(editingLong.value ?? ''),
-    editingLat: () => String(editingLat.value ?? ''),
+    editingX: () => editingX.value ?? '',
+    editingY: () => editingY.value ?? '',
+    editingLong: () => editingLong.value ?? '',
+    editingLat: () => editingLat.value ?? '',
 };
 // プラグインが登録の表に載せた、この画面のヘッダーの操作（登録があるときだけ出る）。保存済みの地図
 // （uid がある）だけを聞く。登録の出入りは表の知らせで届くので、ここでは読み直さない

@@ -424,6 +424,43 @@ check('the pending field entry question sees uncommitted typing and writes nothi
   assert.equal(written.value, 'typing', 'the helper must not write to the element');
 });
 
+check('a number field that shows its bound number in another spelling is not a pending entry', async () => {
+  const mod = await bundle(
+    'pendingFieldEntryNumbers',
+    `export { PENDING_ENTRY_ATTRIBUTE, hasPendingFieldEntry } from ${src('utils/pendingFieldEntry.ts')};\n`,
+  );
+  const { PENDING_ENTRY_ATTRIBUTE, hasPendingFieldEntry } = mod;
+  const fakeField = (attr, value) => ({
+    value,
+    getAttribute: (name) => (name === PENDING_ENTRY_ATTRIBUTE ? attr : null),
+  });
+  // 数として結んだ欄は、表が数を返す。欄の字を、欄の確定と同じ読み方（parseFloat）で数に読んだ値が同じなら、打ちかけではない
+  const bound = { lat: () => 35, none: () => '', zero: () => 0, text: () => '35' };
+  for (const shown of ['35.0', '35', '035', ' 35 ', '3.5e1', '+35', '35abc']) {
+    assert.equal(hasPendingFieldEntry(fakeField('lat', shown), bound), false, `"${shown}" commits to the bound number 35`);
+  }
+  // 確定すると違う値になる字・数に読めない字は、打ちかけ（残す側）
+  for (const shown of ['35.5', '', ' ', '0x23', 'abc', '3 5', '-35', '350']) {
+    assert.equal(hasPendingFieldEntry(fakeField('lat', shown), bound), true, `"${shown}" does not commit to the bound number 35`);
+  }
+  // 点を選んでいない時の欄（結びついた値が空の字）は、字どうしで比べる
+  assert.equal(hasPendingFieldEntry(fakeField('none', ''), bound), false, 'an empty field with no bound number is not a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField('none', '0'), bound), true, 'a typed 0 over no bound number is a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField('zero', ''), bound), true, 'a cleared field over the bound number 0 is a pending entry');
+  assert.equal(hasPendingFieldEntry(fakeField('zero', '0.0'), bound), false, '"0.0" commits to the bound number 0');
+  // 字として結んだ欄は、今までどおり字どうしで比べる（数に読まない）
+  assert.equal(hasPendingFieldEntry(fakeField('text', '35.0'), bound), true, 'a text field is compared as text');
+  assert.equal(hasPendingFieldEntry(fakeField('text', '35'), bound), false, 'the committed text is not a pending entry');
+
+  // 地図の編集の画面の表: 数の欄の 4 つは、字にせずに結びついた値を返す。地図タイル URL は字のまま
+  const mapEdit = read('src/views/MapEdit.vue');
+  const table = extract(mapEdit, 'const committedFieldText', 'const mapActions = usePluginActions(', 'committedFieldText');
+  for (const name of ['editingX', 'editingY', 'editingLong', 'editingLat']) {
+    assert.ok(table.includes(`${name}: () => ${name}.value ?? '',`), `${name} hands over the bound value itself`);
+  }
+  assert.ok(table.includes("tileUrl: () => String(mapData.value?.url ?? ''),"), 'the tile URL stays a text');
+});
+
 check('the reveal helper scrolls only the nearest scrollable ancestor, and only when the element is out of view', async () => {
   const mod = await bundle(
     'revealInScroller',
