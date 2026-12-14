@@ -3490,6 +3490,70 @@ check('the answer is read again just before the run, and only an own runnable an
   );
 });
 
+check('map input begun before the document or the image coordinates were swapped is cancelled instead of written', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  // 無効にする口: 開いたままの右クリックのメニューを閉じて項目を消し、掴んだままの操作に印を付ける
+  assert.match(
+    mapEdit,
+    /const invalidateMapInput = \(face: 'both' \| 'illst'\) => \{\s*for \(const menu of face === 'illst' \? \[illstContextMenu\] : \[illstContextMenu, mercContextMenu\]\) \{\s*if \(!menu\) continue;\s*menu\.closeMenu\(\);\s*menu\.clear\(\);\s*\}\s*for \(const gesture of activeMapGestures\) \{\s*if \(face === 'both' \|\| \(gesture as any\)\.getMap\?\.\(\) === illstMap\) staleMapGestures\.add\(gesture\);\s*\}\s*\};/,
+    'the invalidation closes and empties the open menus and marks the held gestures',
+  );
+  // 呼ぶ所は 2 つ: 文書を丸ごと受け入れた所（両面）と、座標の対応が替わる源の入れ替え（古地図の側）
+  assert.equal((mapEdit.match(/invalidateMapInput\(/g) ?? []).length, 2, 'the invalidation is called in exactly two places');
+  assert.match(
+    mapEdit,
+    /function setMapDocument\(incoming: any\): void \{\s*mapData\.value = acceptDocumentPois\(incoming, incoming\);\s*(?:\/\/[^\n]*\n\s*)*invalidateMapInput\('both'\);/,
+    'accepting a whole document invalidates the input on both maps',
+  );
+  assert.match(
+    mapEdit,
+    /if \(illstSource && !sameIllstCoords\(illstSource, source\)\) invalidateMapInput\('illst'\);\s*illstSource = source;/,
+    'swapping in a source with other image coordinates invalidates the input on the image side, before the swap',
+  );
+  assert.match(
+    mapEdit,
+    /const sameIllstCoords = \(a: any, b: any\) =>\s*isEqual\(a\.xy2SysCoord\(\[0, 0\]\), b\.xy2SysCoord\(\[0, 0\]\)\) && isEqual\(a\.xy2SysCoord\(\[1, 1\]\), b\.xy2SysCoord\(\[1, 1\]\)\);/,
+    'two sources are compared by how they map two image points',
+  );
+  // 地図の側のメニューも、閉じられるように持っておく
+  assert.match(mapEdit, /mercContextMenu = createContextMenu\(mercMap\);\s*mercMap\.addControl\(mercContextMenu\);/, 'the menu of the other map is kept so it can be closed');
+  // マーカーを離した時: 印が在れば、何も書かずに描き直す（印は、ここと、次に掴んだ時に外す）
+  assert.match(
+    mapEdit,
+    /handleUpEvent\(evt: MapBrowserEvent<any>\) \{\s*activeMapGestures\.delete\(this\);\s*(?:\/\/[^\n]*\n\s*)*if \(staleMapGestures\.delete\(this\)\) \{\s*this\.coordinate_ = null as any;\s*this\.feature_ = null;\s*gcpsToMarkers\(\);\s*return false;\s*\}\s*if \(documentEditsBlocked\.value/,
+    'releasing a marker marked stale writes nothing and redraws',
+  );
+  assert.match(
+    mapEdit,
+    /this\.feature_ = feature;\s*activeMapGestures\.add\(this\);\s*staleMapGestures\.delete\(this\);/,
+    'a new grab of a marker starts without the stale mark',
+  );
+  // 対応線の変形を終えた時も同じ
+  assert.match(
+    mapEdit,
+    /const edgeModifyEnd = \(evt: any\) => \{\s*activeMapGestures\.delete\(evt\.target\);\s*(?:\/\/[^\n]*\n\s*)*if \(staleMapGestures\.delete\(evt\.target\)\) \{ gcpsToMarkers\(\); return; \}\s*if \(documentEditsBlocked\.value\) return;/,
+    'ending a line edit marked stale writes nothing and redraws',
+  );
+  assert.match(
+    mapEdit,
+    /const edgeModifyStart = \(evt: any\) => \{\s*activeMapGestures\.add\(evt\.target\);\s*staleMapGestures\.delete\(evt\.target\);/,
+    'a new line edit starts without the stale mark',
+  );
+  // 枠の変形を終えた時も同じ（書かずに、文書の形で描き直す）
+  assert.match(
+    mapEdit,
+    /const boundsModifyEnd = \(evt: any\) => \{\s*activeMapGestures\.delete\(evt\.target\);\s*(?:\/\/[^\n]*\n\s*)*if \(staleMapGestures\.delete\(evt\.target\)\) \{ tinResultUpdate\(\); return; \}/,
+    'ending a frame edit marked stale writes nothing and redraws',
+  );
+  assert.match(
+    mapEdit,
+    /illstBoundsModify\.on\('modifystart', \(evt: any\) => \{ staleMapGestures\.delete\(evt\.target\); \}\);/,
+    'a new frame edit starts without the stale mark',
+  );
+  // 印を付ける所は 1 つだけ
+  assert.equal((mapEdit.match(/staleMapGestures\.add\(/g) ?? []).length, 1, 'the stale mark is set in exactly one place');
+});
+
 check('the host guide states the values a host maker cannot read from the types', async () => {
   const hostName = read('src/plugins/hostVersion.ts').match(/EDITOR_HOST_NAME = "([^"]+)"/)[1];
   const limits = read('src/plugins/limits.ts');

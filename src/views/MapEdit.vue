@@ -347,6 +347,8 @@ const originalMapData = ref<any>({}); // isDirty 比較用ディープクロー�
 // その経路の判定漏れは下の poisGuard (computed) が塞ぐ。
 function setMapDocument(incoming: any): void {
     mapData.value = acceptDocumentPois(incoming, incoming);
+    // 前の文書の上で始まった地図の入力（開いたままの右クリックのメニュー・掴んだままの操作）は、ここで無効にする
+    invalidateMapInput('both');
     // main 側で導出済みの url_ と対になる url を記録する（初期化）
     markRuntimeTileUrlDerived();
 }
@@ -1632,6 +1634,23 @@ const arrayRoundTo = (array: number[], decimal: number) => {
 // 地図の上で、掴んで動かしている最中の操作（マーカーの移動・対応線や枠の変形）。掴んでから離すまでは
 // 文書に映らないので、プラグインの操作の後の読み直しは、これが空になるまで待たずに「残す」を選ぶ
 const activeMapGestures = new Set<object>();
+// 文書を丸ごと差し替えた時・古地図の画像の座標の系が替わった時に、その前に始まった地図の上の入力を無効にする。
+// 開いたままの右クリックのメニュー（項目は、開いた時の点の番号・線・座標を持つ）は閉じて項目を消し、
+// 掴んだままの操作（マーカー・対応線・枠）には印を付けて、離した時に文書へ書かせない
+const staleMapGestures = new WeakSet<object>();
+const invalidateMapInput = (face: 'both' | 'illst') => {
+    for (const menu of face === 'illst' ? [illstContextMenu] : [illstContextMenu, mercContextMenu]) {
+        if (!menu) continue;
+        menu.closeMenu();
+        menu.clear();
+    }
+    for (const gesture of activeMapGestures) {
+        if (face === 'both' || (gesture as any).getMap?.() === illstMap) staleMapGestures.add(gesture);
+    }
+};
+// 2 つの源が、画像の座標と地図の上の座標を同じに対応づけるか（画像の大きさが同じなら同じ）
+const sameIllstCoords = (a: any, b: any) =>
+    isEqual(a.xy2SysCoord([0, 0]), b.xy2SysCoord([0, 0])) && isEqual(a.xy2SysCoord([1, 1]), b.xy2SysCoord([1, 1]));
 
 // カスタムドラッグインタラクション（旧MaplatEditorの動作を再現）
 class Drag extends Pointer {
@@ -1670,6 +1689,7 @@ class Drag extends Pointer {
                 this.coordinate_ = evt.coordinate;
                 this.feature_ = feature;
                 activeMapGestures.add(this);
+                staleMapGestures.delete(this);
                 const gcpIndex = feature.get('gcpIndex');
                 if (gcpIndex !== 'new') {
                     // リアクティブな状態更新を直接行う（旧実装の vueMap プロパティ経由ではなく）
@@ -1724,6 +1744,13 @@ class Drag extends Pointer {
 
     handleUpEvent(evt: MapBrowserEvent<any>) {
         activeMapGestures.delete(this);
+        // 掴んでいる間に、文書か座標の系が替わった。掴んだ物は前の物なので、何も書かずに、今の文書の形で描き直す
+        if (staleMapGestures.delete(this)) {
+            this.coordinate_ = null as any;
+            this.feature_ = null;
+            gcpsToMarkers();
+            return false;
+        }
         if (documentEditsBlocked.value || evt.originalEvent.button === 2 || !this.feature_) return false;
         const map = evt.map;
         const isIllst = map === illstMap;
@@ -2475,6 +2502,7 @@ let mercMap: any = null;
 // 地図面の contextmenu とベースマップの切り替えはモード制御で
 // 実行時に enable/disable・renderPanel を呼ぶため、インスタンス参照を保持する
 let illstContextMenu: any = null;
+let mercContextMenu: any = null;
 let baseMapSwitcher: BaseMapSwitcher | null = null;
 
 // 札に出す名前（今の選択）
@@ -3506,6 +3534,7 @@ let edgeRevisionBuffer: number[] = [];
 
 const edgeModifyStart = (evt: any) => {
     activeMapGestures.add(evt.target);
+    staleMapGestures.delete(evt.target);
     edgeRevisionBuffer = [];
     evt.features.forEach((f: any) => {
         edgeRevisionBuffer.push(f.getRevision());
@@ -3514,6 +3543,8 @@ const edgeModifyStart = (evt: any) => {
 
 const edgeModifyEnd = (evt: any) => {
     activeMapGestures.delete(evt.target);
+    // 掴んでいる間に、文書か座標の系が替わった時は、何も書かずに、今の文書の形で描き直す
+    if (staleMapGestures.delete(evt.target)) { gcpsToMarkers(); return; }
     if (documentEditsBlocked.value) return;
     const isIllust = evt.target.getMap() === illstMap;
     let feature: any = null;
@@ -3939,6 +3970,8 @@ const updateTin = async (): Promise<boolean> => {
 
 const boundsModifyEnd = (evt: any) => {
     activeMapGestures.delete(evt.target);
+    // 掴んでいる間に、文書か座標の系が替わった時は、何も書かずに、今の文書の形で描き直す
+    if (staleMapGestures.delete(evt.target)) { tinResultUpdate(); return; }
     // 枠は掴んだ形のまま画面に残るので、反映しない（主図・拒否・変化なし）ときは文書の形で描き直す。
     if (documentEditsBlocked.value) { tinResultUpdate(); return; }
     const feature = evt.features.getArray()[0];
@@ -4131,6 +4164,7 @@ const initMaps = async () => {
         style: editSketchStyleFunction('red')
     });
     illstBoundsModify.on('modifystart', (evt: any) => { activeMapGestures.add(evt.target); });
+    illstBoundsModify.on('modifystart', (evt: any) => { staleMapGestures.delete(evt.target); });
     illstBoundsModify.on('modifyend', boundsModifyEnd);
     const illstBoundsSnap = new Snap({ source: illstBoundsVSrc });
     illstMap.addInteraction(illstBoundsModify);
@@ -4154,7 +4188,8 @@ const initMaps = async () => {
             })).control
         ])
     });
-    mercMap.addControl(createContextMenu(mercMap));
+    mercContextMenu = createContextMenu(mercMap);
+    mercMap.addControl(mercContextMenu);
 
     // bounds 表示レイヤー（有効領域を赤ポリゴンで表示）
     const mercBoundsVSrc = new VectorSource({ wrapX: false });
@@ -4353,6 +4388,8 @@ const exchangeTileSource = async (): Promise<any> => {
         // ui-map-overlay-proposal §5-8: 編集中の地図自身の帰属（mapedit.map_copyright）もソースに載せる
         // （innerHTML で描かれるので textAttributions でサニタイズする）
         source.setAttributions?.(illstAttributions());
+        // 画像の座標と地図の上の座標の対応が替わる（画像の大きさが替わった）時は、前の源の上で始まった入力を無効にする
+        if (illstSource && !sameIllstCoords(illstSource, source)) invalidateMapInput('illst');
         illstSource = source;
         illstMap.exchangeSource(source);
         // 成功時のみ更新する。失敗時は key を据え置き、次回の復元で再試行させる

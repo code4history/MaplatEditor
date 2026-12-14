@@ -1483,6 +1483,180 @@ test.describe('plugin actions', () => {
     }
   });
 
+  test('a context menu opened before the saved version is adopted is closed, and a new one acts on the point it shows', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-stale-menu-', {
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+      gcps,
+    });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const readGcps = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)));
+      // 見えている所の中心は動かさずに（読み直しは中心だけを置き直す）、点が見える所まで引いて、その点の上を右クリックする
+      const rightClickMarker = async (xy: [number, number]) => {
+        const point = await page.evaluate((target) => {
+          const info = (window as any).testDebug.illstMapInfo();
+          const view = info.map.getView();
+          const coord = info.source.xy2SysCoord(target);
+          for (let i = 0; i < 6; i++) {
+            const pixel = info.map.getPixelFromCoordinate(coord);
+            const size = info.map.getSize();
+            if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
+            view.setZoom(view.getZoom() - 1);
+            info.map.renderSync();
+          }
+          const pixel = info.map.getPixelFromCoordinate(coord);
+          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+        }, xy);
+        await page.waitForTimeout(800);
+        await page.mouse.click(point.x, point.y, { button: 'right' });
+      };
+
+      // 1 点目（(50, 250)）の上でメニューを開いたままにする
+      await rightClickMarker([50, 250]);
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+
+      // ほかの書き手が、対応点の並びを逆にして保存する（保存版だけが変わる）
+      const rewritten = await page.evaluate(async (uid) => {
+        const stored = (await window.mapedit.request(uid)) as any;
+        const mapObject = { ...stored, gcps: [...stored.gcps].reverse() };
+        const saved = await window.mapedit.save({ uid, slug: stored.mapID, mapObject, tins: [], expectedRevision: stored.revision } as any);
+        return (saved as any)?.result as string;
+      }, mapUid);
+      expect(rewritten).toBe('Success');
+
+      // 操作を済ませて、保存版を読み直させる（操作のボタンはメタデータのタブの中）
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const reversed = [[350, 50], [350, 250], [50, 250]];
+      await expect.poll(async () => (await readGcps()).map((gcp: any) => gcp[0]), { timeout: 15_000 }).toEqual(reversed);
+      await expect(headerButtons(page)).toBeEnabled({ timeout: 30_000 });
+
+      // 前の文書の上で開いたメニューは、もう出ていない（項目は、前の文書の点の番号を持っていた）
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      expect(await illstMenuTexts(page)).toEqual([]);
+      expect((await readGcps()).map((gcp: any) => gcp[0])).toEqual(reversed);
+
+      // 開き直したメニューは、見えている点（読み直した文書の 3 点目）に効く
+      await rightClickMarker([50, 250]);
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await clickIllstMenuItem(page, 'マーカー削除');
+      await expect.poll(async () => (await readGcps()).map((gcp: any) => gcp[0]), { timeout: 10_000 }).toEqual([[350, 50], [350, 250]]);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('a marker held while a reload swaps in an image of another size is not written when it is released', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-held-resize-', {
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+      gcps,
+    });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      await expect(headerButtons(page)).toBeEnabled();
+
+      // 保存版だけが変わる: 画像は 4 倍の大きさ・対応点も 4 倍の位置・並びは逆
+      const rewritten = await page.evaluate(async (uid) => {
+        const stored = (await window.mapedit.request(uid)) as any;
+        const mapObject = {
+          ...stored,
+          width: 1600,
+          height: 1200,
+          gcps: [...stored.gcps].reverse().map((gcp: any) => [[gcp[0][0] * 4, gcp[0][1] * 4], gcp[1]]),
+        };
+        const saved = await window.mapedit.save({ uid, slug: stored.mapID, mapObject, tins: [], expectedRevision: stored.revision } as any);
+        return (saved as any)?.result as string;
+      }, mapUid);
+      expect(rewritten).toBe('Success');
+
+      // 読み直しの中の、タイルの源を作る所（サムネイルの在り処の答え）を止めてから、操作を済ませる
+      const thumbnailHold = await holdMainHandler(app, 'appassets:file-url');
+      await thumbnailHold.arm();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const adopted = [[1400, 200], [1400, 1000], [200, 1000]];
+      const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
+      await expect.poll(readXy, { timeout: 15_000 }).toEqual(adopted);
+      await expect
+        .poll(() => evalMain(app, () => (globalThis as any)['holdWait_appassets:file-url'] === null), { timeout: 15_000 })
+        .toBe(true);
+      const sourceMaxZoom = () => page.evaluate(() => (window as any).testDebug.illstMapInfo().source.maxZoom as number);
+      const before = await sourceMaxZoom();
+
+      // タイルを待っている間に、3 点目のマーカーを掴んで動かし、掴んだままタイルを届かせてから離す
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const pointOf = (xy: [number, number]) => page.evaluate((target) => {
+        const info = (window as any).testDebug.illstMapInfo();
+        const coord = info.source.xy2SysCoord(target);
+        info.map.getView().setCenter(coord);
+        info.map.renderSync();
+        const pixel = info.map.getPixelFromCoordinate(coord);
+        const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+        return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+      }, xy);
+      const held = await pointOf([200, 1000]);
+      await page.mouse.move(held.x, held.y);
+      await page.mouse.down();
+      await page.mouse.move(held.x + 10, held.y + 5, { steps: 4 });
+      await thumbnailHold.release();
+      await expect.poll(sourceMaxZoom, { timeout: 30_000 }).not.toBe(before);
+      await page.waitForTimeout(1000);
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+
+      // 掴んだ物は前の源の座標の系の物。何も書かれず、保存済みのまま
+      expect(await readXy()).toEqual(adopted);
+      await expect(page.getByTestId('editor-save-state')).toHaveText(/保存済み/, { timeout: 15_000 });
+
+      // 届いた後に掴み直せば、その点だけが、掴んだ所の近くで動く
+      const again = await pointOf([200, 1000]);
+      await page.mouse.move(again.x, again.y);
+      await page.mouse.down();
+      await page.mouse.move(again.x + 10, again.y + 5, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(async () => (await readXy())[2], { timeout: 10_000 }).not.toEqual([200, 1000]);
+      const moved = await readXy();
+      expect(moved[0]).toEqual(adopted[0]);
+      expect(moved[1]).toEqual(adopted[1]);
+      expect(Math.abs(moved[2][0] - 200)).toBeLessThan(100);
+      expect(Math.abs(moved[2][1] - 1000)).toBeLessThan(100);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
   test('an edit made while the reloaded tiles are still loading leaves a draft based on the reloaded revision', async () => {
     const gcps = [
       [[50, 250], [15552857, 4250950]],
