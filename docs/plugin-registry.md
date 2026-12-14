@@ -46,6 +46,11 @@ registration with the same id stays blocked until the first one leaves. A declar
 place the host does not know is skipped, not rejected. A manifest that declares neither an entry
 file nor any contribution is refused.
 
+The `kind` must be `"editor"`; any other kind is refused. The host version is checked against
+`requires.host["maplat-editor"]`, a semver range. When `requires.host` has no `maplat-editor`
+key, there is no condition. A pre-release tag on the host version is left out of the comparison,
+so a plugin written for `1.2.0` is accepted by a host at `1.2.0-rc.1`.
+
 `list()` shows every registration with `key` (the table's own id for that registration; it
 changes when the same id is registered again), `id`, `manifest`, `state`, and, for a blocked
 registration, a `block` with a code — and, when the entitlement verifier refused, its verdict.
@@ -60,6 +65,17 @@ The block codes are: a manifest that failed the checks, a host version that is n
 duplicate id, an entitlement that was refused, and an entitlement that was declared while no
 verifier is set.
 
+## Answers are JSON values
+
+What a plugin function answers (`canRun`, `run`, `list`, `pick`) must be made of JSON values
+only: plain objects, arrays, strings, finite numbers, booleans and `null`, nested up to 16
+levels. The host copies the answer before using it and drops **the whole answer** when it meets
+anything else: a property whose value is `undefined`, a `Date`, a `Map`, a class instance, a
+symbol key, `NaN` or `Infinity`. A dropped answer is handled like a call that failed. A `run`
+that did its work is then shown as a failure and is not followed by a re-read, a `list` shows no
+list, and a `canRun` hides the action for every target of that question. Leave a property out
+instead of setting it to `undefined`.
+
 ## Actions
 
 An action declares one or more places: `mapEdit.header` (a button in the map editing header) and
@@ -67,7 +83,9 @@ An action declares one or more places: `mapEdit.header` (a button in the map edi
 
 1. **Ask.** For the targets on screen, call `canRun(targets)` once and show the action by the
    answers. There are three kinds of answer per target uid: `true` (runnable), `false` (hidden),
-   and `{ disabled: <text> }` (shown, but disabled with that reason).
+   and `{ disabled: <text> }` (shown, but disabled with that reason). The `canRun` question gives
+   up after 30 seconds. A question that fails, times out or answers in another shape hides the
+   action for every target of that question.
 2. **Confirm.** When the declaration has `confirm`, show its `message` before running
    (`destructive: true` marks it as a warning). Without `confirm`, nothing is asked. When a
    registration is replaced while the confirmation is up, the host asks `canRun` again for the
@@ -117,6 +135,10 @@ dialog) or `mapImage` (the map image picker). It offers `list({ q?, cursor?, loc
   and a fresh key, and ends a pick that was still waiting. Answers that arrive after the picker
   was closed are dropped.
 - A picker picks once: a second pick while one is waiting is dropped.
+- `pick` of an `asset` and `iiifImport` source has no time limit and no **Close** button. The
+  pick stays waiting until the plugin answers, the picker is closed or opened again, or the
+  source is withdrawn, so a plugin must always answer or reject. (The `mapImage` place is
+  described under Map image pick answers.)
 - **The host does not limit the number or the size of list answers.** A plugin should keep them
   small by itself.
 - A list item needs `id` (a non-empty string), `title`, `width`, `height` and `publishable`. The
@@ -161,7 +183,9 @@ than 500 characters is cut with an ellipsis.
 
 ## Entitlement verifier
 
-A plugin that declares an `entitlement` is blocked while no verifier is set. Replace the
+A plugin that declares an `entitlement` is blocked while no verifier is set. The verifier's
+`verify` answer is awaited for 30 seconds; with no answer by then, the entitlement counts as
+refused with the code `unavailable`, the same as an answer the host cannot read. Replace the
 verifier by setting the new one **directly, without passing `null` in between**: passing `null`
 first closes an open picker and drops a waiting pick. When entitlements change, tell it through
 the verifier's `subscribe` listener; the table then verifies again without closing the picker.

@@ -3489,6 +3489,33 @@ check('the answer is read again just before the run, and only an own runnable an
   );
 });
 
+check('the host guide states the values a host maker cannot read from the types', async () => {
+  const hostName = read('src/plugins/hostVersion.ts').match(/EDITOR_HOST_NAME = "([^"]+)"/)[1];
+  const limits = read('src/plugins/limits.ts');
+  assert.match(limits, /answerTimeoutMs: 30000,/);
+  assert.match(read('src/plugins/callPlugin.ts'), /const RESULT_MAX_DEPTH = 16;/);
+  for (const file of ['docs/plugin-registry.md', 'docs/plugin-registry.ja.md']) {
+    const guide = read(file);
+    // requires.host の鍵の名前
+    assert.ok(guide.includes(`requires.host["${hostName}"]`), `${file} names the requires.host key`);
+    // kind の値
+    assert.ok(guide.includes('`kind`') && guide.includes('`"editor"`'), `${file} says which kind is accepted`);
+    // 答えは JSON の値だけ
+    assert.ok(guide.includes('JSON') && guide.includes('`undefined`') && guide.includes('16'), `${file} says that answers are JSON values only`);
+    // canRun と検証器の時間・時間切れの無い pick
+    assert.ok(guide.includes('`canRun`') && guide.includes('`verify`'), `${file} mentions the canRun and verify waits`);
+  }
+  const english = read('docs/plugin-registry.md');
+  assert.match(english, /## Answers are JSON values/);
+  assert.match(english, /`canRun` question gives\s+up after 30 seconds/);
+  assert.match(english, /`verify` .*30 seconds/s);
+  assert.match(english, /`asset` and `iiifImport` .*no time limit/s);
+  // 契約のコメントは、同じ事を言う
+  const contract = read('src/plugins/contract.ts');
+  assert.doesNotMatch(contract, /structured clone/, 'the contract comment no longer promises structured clone');
+  assert.match(contract, /JSON の値だけ/);
+});
+
 check('the fields that commit on leaving are marked, and the tile URL field commits on change', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
   const templateStart = mapEdit.indexOf('\n<template>');
