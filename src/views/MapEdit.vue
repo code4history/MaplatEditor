@@ -886,6 +886,9 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
+    // 履歴・下書きから文書を戻した時も、戻す前の文書の上で始まった地図の入力（開いたままの右クリックの
+    // メニュー・掴んだままの操作）を無効にする（項目は、戻す前の点の番号を持っている）
+    invalidateMapInput('both');
 }
 
 async function syncRestoredTiles() {

@@ -2010,4 +2010,65 @@ test.describe('plugin actions', () => {
       await quitElectronApplication(app);
     }
   });
+
+  test('a context menu left open across an undo is closed, and a new one acts on the point it shows', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-menu-undo-', { url: PICTURE_A, gcps });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
+      const rightClickMarker = async (xy: [number, number]) => {
+        const point = await page.evaluate((target) => {
+          const info = (window as any).testDebug.illstMapInfo();
+          const view = info.map.getView();
+          const coord = info.source.xy2SysCoord(target);
+          for (let i = 0; i < 6; i++) {
+            const pixel = info.map.getPixelFromCoordinate(coord);
+            const size = info.map.getSize();
+            if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
+            view.setZoom(view.getZoom() - 1);
+            info.map.renderSync();
+          }
+          const pixel = info.map.getPixelFromCoordinate(coord);
+          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+        }, xy);
+        await page.waitForTimeout(800);
+        await page.mouse.click(point.x, point.y, { button: 'right' });
+      };
+
+      // 1 点目（(50, 250)）を消す → 並びは (350,250)・(350,50)
+      await rightClickMarker([50, 250]);
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await clickIllstMenuItem(page, 'マーカー削除');
+      await expect.poll(readXy, { timeout: 10_000 }).toEqual([[350, 250], [350, 50]]);
+      await page.waitForTimeout(1500);
+
+      // 今の 1 点目（(350, 250)）の上でメニューを開いたまま、「元に戻す」を押す
+      await rightClickMarker([350, 250]);
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      const undo = (await page.getByTestId('editor-undo').boundingBox())!;
+      await page.mouse.click(undo.x + undo.width / 2, undo.y + undo.height / 2);
+      await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 250], [350, 50]]);
+      await page.waitForTimeout(1000);
+
+      // 戻す前の文書の上で開いたメニューは、もう出ていない（項目は、戻す前の点の番号を持っていた）
+      expect(await illstMenuTexts(page)).toEqual([]);
+
+      // 開き直したメニューは、見えている点（(350, 250)）に効く
+      await rightClickMarker([350, 250]);
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await clickIllstMenuItem(page, 'マーカー削除');
+      await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 50]]);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });

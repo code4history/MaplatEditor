@@ -3592,8 +3592,14 @@ check('map input begun before the document or the image coordinates were swapped
     /const invalidateMapInput = \(face: 'both' \| 'illst'\) => \{\s*for \(const menu of face === 'illst' \? \[illstContextMenu\] : \[illstContextMenu, mercContextMenu\]\) \{\s*if \(!menu\) continue;\s*menu\.closeMenu\(\);\s*menu\.clear\(\);\s*\}\s*for \(const gesture of activeMapGestures\) \{\s*if \(face === 'both' \|\| \(gesture as any\)\.getMap\?\.\(\) === illstMap\) staleMapGestures\.add\(gesture\);\s*\}\s*\};/,
     'the invalidation closes and empties the open menus and marks the held gestures',
   );
-  // 呼ぶ所は 2 つ: 文書を丸ごと受け入れた所（両面）と、座標の対応が替わる源の入れ替え（古地図の側）
-  assert.equal((mapEdit.match(/invalidateMapInput\(/g) ?? []).length, 2, 'the invalidation is called in exactly two places');
+  // 呼ぶ所は 3 つ: 文書を丸ごと受け入れた所（両面）・履歴や下書きから文書を戻した所（両面）・
+  // 座標の対応が替わる源の入れ替え（古地図の側）
+  assert.equal((mapEdit.match(/invalidateMapInput\(/g) ?? []).length, 3, 'the invalidation is called in exactly three places');
+  assert.match(
+    mapEdit,
+    /function restoreHistoryDocuments\(state: MapEditHistoryState\): void \{[\s\S]*?newlyAddEdge\.value = undefined;\s*(?:\/\/[^\n]*\n\s*)*invalidateMapInput\('both'\);\s*\}/,
+    'restoring a document from the history or a draft invalidates the input on both maps',
+  );
   assert.match(
     mapEdit,
     /function setMapDocument\(incoming: any\): void \{\s*mapData\.value = acceptDocumentPois\(incoming, incoming\);\s*(?:\/\/[^\n]*\n\s*)*invalidateMapInput\('both'\);/,
