@@ -3491,6 +3491,67 @@ check('the answer is read again just before the run, and only an own runnable an
   );
 });
 
+check('a number field that was typed in and not committed is a pending entry even when it reads as the bound number', async () => {
+  const mod = await bundle(
+    'pendingFieldEntryTyped',
+    `export { PENDING_ENTRY_ATTRIBUTE, hasPendingFieldEntry, watchFieldEntries } from ${src('utils/pendingFieldEntry.ts')};\n`,
+  );
+  const { PENDING_ENTRY_ATTRIBUTE, hasPendingFieldEntry, watchFieldEntries } = mod;
+  const fakeField = (attr, value) => ({
+    value,
+    getAttribute: (name) => (name === PENDING_ENTRY_ATTRIBUTE ? attr : null),
+  });
+  // 作り物の根。見張りが付けた受け口を、出来事の名前で呼ぶ
+  const listeners = new Map();
+  const fakeRoot = {
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    removeEventListener: (type, listener) => { if (listeners.get(type) === listener) listeners.delete(type); },
+  };
+  const fire = (type, target) => listeners.get(type)?.({ target });
+  const stop = watchFieldEntries(fakeRoot);
+  assert.deepEqual([...listeners.keys()].sort(), ['change', 'focusout', 'input'], 'the watch listens to typing, commits and leaving the field');
+  const bound = { x: () => 50, url: () => 'committed' };
+
+  // 打っていない欄: 確定した字（"50.0"）が出ているだけなら、打ちかけではない（今までどおり）
+  const field = fakeField('x', '50.0');
+  assert.equal(hasPendingFieldEntry(field, bound), false, 'a field that only shows "50.0" is not a pending entry');
+  // 打った後は、同じ数に読める字（"50." は 50.5 の打ちかけかもしれない）でも、打ちかけ
+  field.value = '50.';
+  fire('input', field);
+  assert.equal(hasPendingFieldEntry(field, bound), true, '"50." typed and not committed is a pending entry');
+  // 打った結果が結びついた値の字そのものなら、打ちかけではない
+  field.value = '50';
+  fire('input', field);
+  assert.equal(hasPendingFieldEntry(field, bound), false, 'typing back to the bound text leaves no pending entry');
+  // 確定（change）すると、打ちかけではなくなる
+  field.value = '50.0';
+  fire('input', field);
+  assert.equal(hasPendingFieldEntry(field, bound), true);
+  fire('change', field);
+  assert.equal(hasPendingFieldEntry(field, bound), false, 'a committed "50.0" is not a pending entry');
+  // 欄を出た時（focusout）も、印を外す
+  fire('input', field);
+  assert.equal(hasPendingFieldEntry(field, bound), true);
+  fire('focusout', field);
+  assert.equal(hasPendingFieldEntry(field, bound), false, 'leaving the field clears the typed mark');
+  // ほかの欄に打っても、この欄は打ちかけにならない
+  fire('input', fakeField('x', '50.'));
+  assert.equal(hasPendingFieldEntry(field, bound), false, 'typing in another field does not mark this one');
+  // 字として結んだ欄は、今までどおり字どうしで比べる
+  const url = fakeField('url', 'committed');
+  fire('input', url);
+  assert.equal(hasPendingFieldEntry(url, bound), false, 'a text field that shows the committed text is not a pending entry');
+  // 見張りをやめると、受け口は外れる
+  stop();
+  assert.equal(listeners.size, 0, 'stopping the watch removes its listeners');
+
+  // 地図の編集の画面は、開いた時に見張りを始め、離れる時にやめる
+  const mapEdit = read('src/views/MapEdit.vue');
+  assert.match(mapEdit, /import \{ hasPendingFieldEntry, watchFieldEntries \} from '\.\.\/utils\/pendingFieldEntry';/);
+  assert.match(mapEdit, /stopWatchingFieldEntries = watchFieldEntries\(document\);/, 'the screen starts the watch when it is mounted');
+  assert.match(mapEdit, /stopWatchingFieldEntries\?\.\(\);\s*stopWatchingFieldEntries = undefined;/, 'the screen stops the watch when it is unmounted');
+});
+
 check('a reload that asks first prepares another image before adopting the document, and adopts both at once', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
   // 入れてよいかを尋ねる呼び手で、保存版の画像が、出ている画像と別の物の時だけ、先に源を作る。

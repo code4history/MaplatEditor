@@ -1958,4 +1958,56 @@ test.describe('plugin actions', () => {
       await quitElectronApplication(app);
     }
   });
+
+  test('a decimal point typed into a coordinate field survives the saved version arriving', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const { app, page, mapUid } = await start('maplat-plugin-actions-keep-point-', { url: PICTURE_A, gcps });
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+
+      // 対応点を選ぶ（右クリックでメニューが出る時に、その対応点が選ばれる）
+      await pressIllstXy(page, [50, 250], 'right', -8);
+      await expect.poll(async () => (await illstMenuTexts(page)).length, { timeout: 10_000 }).toBeGreaterThan(0);
+      await page.locator('select:has(option[value="coordinate"])').selectOption('coordinate');
+      const xField = page.locator('div.col-md-2', { has: page.locator('label:text-is("X")') }).locator('input');
+      await expect(xField).toBeEnabled();
+      await expect(xField).toHaveValue('50');
+
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      const requestHold = await holdMainHandler(app, 'mapedit:request');
+      await requestHold.arm();
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await expect(headerButtons(page)).toBeEnabled();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+
+      // 保存版が届くまでの間に、欄の末尾へ小数点だけを打つ（50.5 の打ちかけ。数に読めば、まだ 50 のまま）
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(xField).toBeEnabled();
+      await xField.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('.');
+      await expect(xField).toHaveValue('50.');
+      await requestHold.release();
+
+      // 打ちかけを残す: 表示は読み直さず、欄の字も欄も、そのまま
+      const notice = await readOperationNotice(page);
+      expect(notice.message).toBe(KEPT_NOTICE);
+      await expect(xField).toHaveValue('50.');
+      await expect(xField).toBeEnabled();
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });

@@ -26,7 +26,7 @@ import osmThumb from '../assets/img/osm.png';
 import gsiThumb from '../assets/img/gsi.png';
 import gsiOrthoThumb from '../assets/img/gsi_ortho.png';
 import { envelopeToBbox, resolveBaseMapSelectorText, bboxToEnvelope } from '../utils/appSourceModel';
-import { hasPendingFieldEntry } from '../utils/pendingFieldEntry';
+import { hasPendingFieldEntry, watchFieldEntries } from '../utils/pendingFieldEntry';
 import { revealInScroller } from '../utils/revealInScroller';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
@@ -2168,6 +2168,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
 };
 
 let removeMainProcessListener: (() => void) | undefined;
+let stopWatchingFieldEntries: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
     if (documentEditsBlocked.value) return;
@@ -3466,6 +3467,7 @@ onMounted(async () => {
     // applyConflictDraft が担う）。表示のみのため mount 続行をブロックしない
     if (restoreDecision === 'auto-apply') void warnIfDraftTilesLost(false);
     window.addEventListener('keydown', onHistoryKeydown);
+    stopWatchingFieldEntries = watchFieldEntries(document);
     removeMainProcessListener = window.appEvents.onMainProcessMessage(onMainProcessMessage);
 
     initMaps();
@@ -3506,6 +3508,8 @@ onBeforeUnmount(() => {
     // 終端廃棄
     cancelPendingSnapshot();
     window.removeEventListener('keydown', onHistoryKeydown);
+    stopWatchingFieldEntries?.();
+    stopWatchingFieldEntries = undefined;
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
     // Map/OpenLayers runtime is module-scoped. Clear it before a subsequent
