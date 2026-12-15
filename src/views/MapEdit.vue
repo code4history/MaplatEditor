@@ -2329,9 +2329,10 @@ const mapActions = usePluginActions({
         // （保存の成功の後と同じ rebase。実行の前は保存済みで下書きは無い）
         if (isUnmounted || mapUid.value !== uid) return 'reloaded';
         draftLifecycle.rebase(uid, revision.value ?? null);
-        // タイルを待つ間に着地した編集の下書きは、前の基点で書かれている。新しい基点で書き直す
-        // （保存の成功の後と同じ rebase → flush。未保存の変更が無ければ、何も残さない）
-        await draftLifecycle.flush();
+        // タイルを待つ間に着地した編集の下書きは、前の基点で書かれている。新しい基点で書き直す。
+        // 未保存の変更が無い時は flush しない: その時の flush は下書きの後始末で、「元に戻す」で
+        // 保存済みの所へ戻った後の「やり直す」が使う、登録した画像の一時の置き場まで消す
+        if (isDirty.value) await draftLifecycle.flush();
         return 'reloaded';
     },
 });

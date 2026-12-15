@@ -1872,4 +1872,90 @@ test.describe('plugin actions', () => {
       await quitElectronApplication(app);
     }
   });
+
+  test('an image registered and undone while the reloaded tiles are still loading can be redone and saved after the reload', async () => {
+    const gcps = [
+      [[50, 250], [15552857, 4250950]],
+      [[350, 250], [15560968, 4250950]],
+      [[350, 50], [15560968, 4258826]],
+    ];
+    const session = await start('maplat-plugin-actions-redo-image-', { url: PICTURE_A, gcps });
+    const { app, page, mapUid, e2eRoot } = session;
+    try {
+      await autoAnswerDialogs(app);
+      await openMap(page, mapUid);
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+      const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      await expect(headerButtons(page)).toBeEnabled();
+
+      // ほかの書き手が、対応点の並びを逆にして保存する（保存版の版が進む。絵は同じ）
+      const rewritten = await page.evaluate(async (uid) => {
+        const stored = (await window.mapedit.request(uid)) as any;
+        const mapObject = { ...stored, gcps: [...stored.gcps].reverse() };
+        const saved = await window.mapedit.save({ uid, slug: stored.mapID, mapObject, tins: [], expectedRevision: stored.revision } as any);
+        return (saved as any)?.result as string;
+      }, mapUid);
+      expect(rewritten).toBe('Success');
+
+      // 読み直しの中の、タイルの源を作る所を止めてから、操作を済ませる（文書は読み直した物になり、タイルを待つ）
+      const thumbnailHold = await holdMainHandler(app, 'appassets:file-url');
+      await thumbnailHold.arm();
+      await headerButtons(page).click();
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
+      await expect.poll(readXy, { timeout: 15_000 }).toEqual([[350, 50], [350, 250], [50, 250]]);
+      await expect
+        .poll(() => evalMain(app, () => (globalThis as any)['holdWait_appassets:file-url'] === null), { timeout: 15_000 })
+        .toBe(true);
+
+      // タイルを待っている間に、パソコンの画像を登録する（一時の置き場にタイルができる）
+      const imagePath = path.join(e2eRoot, 'registered.png');
+      const { Jimp } = await import('jimp');
+      await new Jimp({ width: 800, height: 600, color: 0x3366ccff }).write(imagePath as `${string}.${string}`);
+      await evalMain(app, ({ dialog }, selected) => {
+        dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [selected] })) as typeof dialog.showOpenDialog;
+      }, imagePath);
+      const shownUrl = () => page.evaluate(() => (window as any).testDebug.mapData.value.url_ as string);
+      const urlBefore = await shownUrl();
+      await page.getByTestId('map-upload-image').click();
+      const okButton = page.getByRole('button', { name: 'OK' });
+      await expect(okButton).toBeEnabled({ timeout: 60_000 });
+      await okButton.click();
+      await expect.poll(shownUrl, { timeout: 30_000 }).not.toBe(urlBefore);
+      const registeredUrl = await shownUrl();
+      const saveState = page.getByTestId('editor-save-state');
+      await expect(saveState).toHaveText(/未保存/, { timeout: 30_000 });
+
+      // 「元に戻す」で保存済みの所へ戻る（「やり直す」は押せる）
+      await page.getByTestId('editor-undo').click();
+      await expect.poll(shownUrl, { timeout: 30_000 }).toBe(urlBefore);
+      await expect(saveState).toHaveText(/保存済み/, { timeout: 30_000 });
+      await expect(page.getByTestId('editor-redo')).toBeEnabled();
+
+      // タイルが届いて、読み直しが済む
+      await thumbnailHold.release();
+      await expect(headerButtons(page)).toBeEnabled({ timeout: 30_000 });
+      await page.waitForTimeout(1000);
+
+      // 「やり直す」で登録した画像へ戻り、そのまま保存できる（一時の置き場のタイルが残っている）
+      await page.getByTestId('editor-redo').click();
+      await expect.poll(shownUrl, { timeout: 30_000 }).toBe(registeredUrl);
+      await expect(saveState).toHaveText(/未保存/, { timeout: 30_000 });
+      await page.getByTestId('editor-save').click();
+      await expect(saveState).toHaveText(/保存済み/, { timeout: 60_000 });
+      const stored = await page.evaluate(async (uid) => {
+        const map = (await window.mapedit.request(uid)) as any;
+        return { width: map.width as number, height: map.height as number };
+      }, mapUid);
+      expect(stored).toEqual({ width: 800, height: 600 });
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });
