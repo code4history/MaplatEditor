@@ -607,6 +607,12 @@ section('manifest schema checks', async () => {
     ['entitlement without requiredEntitlement', { entitlement: { productId: 'example-product' } }],
     ['requires.host with a non-string range', { requires: { host: { 'maplat-editor': 1 } } }],
     ['permissions with duplicates', { permissions: ['network', 'network'] }],
+    ['permissions with an upper-case letter', { permissions: ['Network'] }],
+    ['requires.supports with an upper-case letter', { requires: { supports: ['Mapbox'] } }],
+    ['contributes.iconSets that is empty', { contributes: { iconSets: [] } }],
+    ['an icon set without icons', { contributes: { iconSets: [{ setId: 'pins' }] } }],
+    ['an icon with an extension that is not png or svg', { contributes: { iconSets: [{ setId: 'pins', icons: [{ id: 'red', ext: 'gif' }] }] } }],
+    ['integrity.files with a value that is not an SRI string', { integrity: { files: { 'a.js': 'md5-x' } } }],
   ];
   for (const [label, overrides] of rejected) {
     const manifest = manifestOf(overrides);
