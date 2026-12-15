@@ -4357,23 +4357,40 @@ let illstSourceKey: string | null = null;
 // E2E 診断用の成功回数カウンタ（a）
 let illstSourceExchangeCount = 0;
 
-const exchangeTileSource = async (): Promise<any> => {
+// 作った源を、今の文書（mapData）の源として地図に入れる。await を挟まない
+const installIllstSource = (source: any): void => {
+    // 編集中の地図自身の帰属（mapedit.map_copyright）もソースに載せる
+    // （innerHTML で描かれるので textAttributions でサニタイズする）
+    source.setAttributions?.(illstAttributions());
+    // 画像の座標と地図の上の座標の対応が替わる（画像の大きさが替わった）時は、前の源の上で始まった入力を無効にする
+    if (illstSource && !sameIllstCoords(illstSource, source)) invalidateMapInput('illst');
+    illstSource = source;
+    illstMap.exchangeSource(source);
+    // 成功時のみ更新する。失敗時は key を据え置き、次回の復元で再試行させる
+    illstSourceKey = tileIdentityKey(mapData.value);
+    illstSourceExchangeCount++;
+};
+// prepareFor（これから入れる文書）を渡した時は、その文書の源を作って返すだけで、地図には入れない
+// （入れるのは、文書を入れたのと同じ同期の区間の installIllstSource）
+const exchangeTileSource = async (prepareFor?: any): Promise<any> => {
     if (!illstMap) return null;
+    const doc = prepareFor ?? mapData.value;
+    const docMapID = prepareFor ? prepareFor.mapID : mapID.value;
     // IIIF から配信する地図はタイルの実体（url_）を持たない ∴ url を渡さず、
     // 配信先と大きさを渡して Core の 1 つの関数にタイルの URL を作らせる。
-    const delivery = deliveryForSource(mapData.value);
+    const delivery = deliveryForSource(doc);
     const options: any = {
-        mapID: mapID.value,
-        width: mapData.value.width,
-        height: mapData.value.height,
-        attr: mapData.value.attr,
+        mapID: docMapID,
+        width: doc.width,
+        height: doc.height,
+        attr: doc.attr,
         noload: true, // HistMap/HistMap_tin を直接生成するためのフラグ
-        imageExtension: resolveImageExtension(mapData.value),
+        imageExtension: resolveImageExtension(doc),
         // thumbnail 未指定だと MaplatCore mixin が相対仮置き fetch を行う
         // （file:// では dist/tmbs/ 宛に解決され必ず失敗）。絶対 URL / noImage を渡して通さない。
         // 同一性キー（tileIdentityKey）には含めない — 同一性は url_/width/height/imageExtension
         // で決まる現行契約を維持（資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり・地図の定義を maps/<slug>.json の設定ファイルに置き、アプリの sources にはその参照と上書きする値だけを書くという決まり・ベースマップのマスタを正本とし、アプリのソースは上書き差分だけを保存する決まり）
-        thumbnail: await resolveSourceThumbnail(mapUid.value || mapID.value)
+        thumbnail: await resolveSourceThumbnail(mapUid.value || docMapID)
     };
     if (delivery) {
         options.delivery = delivery;
@@ -4381,20 +4398,11 @@ const exchangeTileSource = async (): Promise<any> => {
         // 旧版の未保存下書き（file://）や旧形式（app://local）の url_ は renderer から読めず、
         // 保存するまで左ペインが真っ白になった。表示のときだけ現行形へ写す（url_ は書き換えない。保存時の正規化は main）。
         // 同一性キー（tileIdentityKey）は生の url_ のまま
-        options.url = displayTileUrl(mapData.value.url_);
+        options.url = displayTileUrl(doc.url_);
     }
     try {
         const source = await mapSourceFactory(options, {});
-        // ui-map-overlay-proposal §5-8: 編集中の地図自身の帰属（mapedit.map_copyright）もソースに載せる
-        // （innerHTML で描かれるので textAttributions でサニタイズする）
-        source.setAttributions?.(illstAttributions());
-        // 画像の座標と地図の上の座標の対応が替わる（画像の大きさが替わった）時は、前の源の上で始まった入力を無効にする
-        if (illstSource && !sameIllstCoords(illstSource, source)) invalidateMapInput('illst');
-        illstSource = source;
-        illstMap.exchangeSource(source);
-        // 成功時のみ更新する。失敗時は key を据え置き、次回の復元で再試行させる
-        illstSourceKey = tileIdentityKey(mapData.value);
-        illstSourceExchangeCount++;
+        if (!prepareFor) installIllstSource(source);
         return source;
     } catch (e) {
         console.error('[exchangeTileSource] mapSourceFactory でタイル読み込み失敗:', e);
@@ -4498,10 +4506,11 @@ const tileUrlEntry = computed<string>({
     set: () => {},
 });
 
-const loadMapTiles = async () => {
+// installed: 呼び手がもう地図に入れた源（読み直しが、文書と同じ同期の区間で入れた時）。在れば作り直さない
+const loadMapTiles = async (installed?: any) => {
     // 旧実装 reflectIllstMap に準拠: mapSourceFactory を使用
     // 非正方形タイル（HistMap）などの設定を適切に処理する
-    const source = await exchangeTileSource();
+    const source = installed ?? await exchangeTileSource();
     if (!source) return;
 
     try {
@@ -5555,6 +5564,17 @@ const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 
         if (delivery) data.delivery = delivery;
         else delete data.delivery;
         if (!data.status) data.status = 'Update';
+        // 入れてよいかを尋ねる呼び手（利用者が編集を続けている間に読み直す道）で、保存版の画像が、出ている画像と
+        // 別の物の時は、先に新しい画像の源を作り、文書と源を同じ同期の区間で入れる。文書だけを先に入れると、
+        // 源ができるまでの間、新しい文書の点を、前の画像の絵の上で動かせてしまう（絵の中身が違えば、点は目印から外れる）。
+        // 作っている間に始まった編集は、前の文書と前の画像の上の物 ∴ もう一度尋ね、だめなら何も書かずに残す。
+        // 作れなければ、何も入れずに、読み直せなかったと返す
+        let prepared: any = null;
+        if (canInsert && illstMap && illstSource && (data.url_ || delivery) && tileIdentityKey(data) !== illstSourceKey) {
+            prepared = await exchangeTileSource(data);
+            if (!prepared || isUnmounted) return false;
+            if (!canInsert()) return 'kept';
+        }
         // wmtsFolder は request 結果に含まれないため現在値を引き継ぐ
         data.wmtsFolder = mapData.value.wmtsFolder;
         adoptLoaded({ uid: data.uid ?? mapUid.value, slug: data.mapID, revision: data.revision });
@@ -5566,12 +5586,22 @@ const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 
         editingID.value = '';
         newGcp.value = undefined;
         newlyAddEdge.value = undefined;
+        // 先に作った源は、文書と同じ同期の区間で入れる（入れられなければ、今までどおり後で作り直す）
+        if (prepared) {
+            try {
+                installIllstSource(prepared);
+            } catch (e) {
+                console.error('[reloadFromStore] failed to install the prepared tile source:', e);
+                prepared = null;
+            }
+        }
         resetHistoryBase();
         // 前の文書のマーカー・対応線を、タイルの読み込みを待つ間、地図の上に残さない（掴むと、同じ番号の別の点へ書く）
         if (illstSource) gcpsToMarkers();
         await nextTick();
-        // 開くとき（onMounted）と同じく、IIIF のまま配る地図もタイルを読む
-        if (data.url_ || deliveryForSource(data)) await loadMapTiles();
+        // 開くとき（onMounted）と同じく、IIIF のまま配る地図もタイルを読む（先に入れた源が在れば、作り直さない）
+        if (prepared) await loadMapTiles(prepared);
+        else if (data.url_ || deliveryForSource(data)) await loadMapTiles();
         gcpsToMarkers();
         // compiled 種付け済みなら再計算せず描画のみ
         if (!tinObject.value || typeof tinObject.value === 'string') updateTin();

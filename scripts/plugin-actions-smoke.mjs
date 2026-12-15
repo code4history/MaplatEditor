@@ -3490,6 +3490,38 @@ check('the answer is read again just before the run, and only an own runnable an
   );
 });
 
+check('a reload that asks first prepares another image before adopting the document, and adopts both at once', async () => {
+  const mapEdit = read('src/views/MapEdit.vue');
+  // 入れてよいかを尋ねる呼び手で、保存版の画像が、出ている画像と別の物の時だけ、先に源を作る。
+  // 作れなければ読み直せなかったと返し、作っている間に編集が始まっていれば残す
+  assert.match(
+    mapEdit,
+    /let prepared: any = null;\s*if \(canInsert && illstMap && illstSource && \(data\.url_ \|\| delivery\) && tileIdentityKey\(data\) !== illstSourceKey\) \{\s*prepared = await exchangeTileSource\(data\);\s*if \(!prepared \|\| isUnmounted\) return false;\s*if \(!canInsert\(\)\) return 'kept';\s*\}/,
+    'the image source is prepared before the document is adopted, and the question is asked again after the wait',
+  );
+  // 最後に尋ねてから、文書を入れて源を入れるまでの間に、await を置かない
+  const adoption = mapEdit.match(/if \(!canInsert\(\)\) return 'kept';\s*\}([\s\S]*?)if \(prepared\) \{\s*try \{\s*installIllstSource\(prepared\);\s*\} catch \(e\) \{[^}]*prepared = null;\s*\}\s*\}\s*resetHistoryBase\(\);/);
+  assert.ok(adoption, 'the prepared source is installed in the same turn as the document, before the history base is reset');
+  assert.match(adoption[1], /setMapDocument\(data\);/, 'the document is adopted between the last question and the install');
+  assert.doesNotMatch(adoption[1], /\bawait\b/, 'nothing is awaited between the last question and the install');
+  // 入れた源は、作り直さずに、そのまま読み込みの続きに渡す
+  assert.match(mapEdit, /if \(prepared\) await loadMapTiles\(prepared\);\s*else if \(data\.url_ \|\| deliveryForSource\(data\)\) await loadMapTiles\(\);/);
+  assert.match(mapEdit, /const loadMapTiles = async \(installed\?: any\) => \{\s*(?:\/\/[^\n]*\n\s*)*const source = installed \?\? await exchangeTileSource\(\);/);
+  // 源を作る所と、地図に入れる所は 1 つずつ。文書を渡した時は、作るだけで入れない
+  assert.equal((mapEdit.match(/await mapSourceFactory\(options, \{\}\)/g) ?? []).length, 1, 'the image source is built in one place');
+  assert.equal((mapEdit.match(/illstMap\.exchangeSource\(source\);/g) ?? []).length, 1, 'the image source is installed in one place');
+  assert.match(
+    mapEdit,
+    /const source = await mapSourceFactory\(options, \{\}\);\s*if \(!prepareFor\) installIllstSource\(source\);\s*return source;/,
+    'a source prepared for a document that is not adopted yet is built but not installed',
+  );
+  assert.match(
+    mapEdit,
+    /const doc = prepareFor \?\? mapData\.value;\s*const docMapID = prepareFor \? prepareFor\.mapID : mapID\.value;/,
+    'the source is built from the document it is prepared for',
+  );
+});
+
 check('map input begun before the document or the image coordinates were swapped is cancelled instead of written', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
   // 無効にする口: 開いたままの右クリックのメニューを閉じて項目を消し、掴んだままの操作に印を付ける
