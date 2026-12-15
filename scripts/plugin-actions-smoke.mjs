@@ -3669,6 +3669,11 @@ check('the host guide states the values a host maker cannot read from the types'
   assert.match(english, /`canRun` question gives\s+up after 30 seconds/);
   assert.match(english, /`verify` .*30 seconds/s);
   assert.match(english, /`asset` and `iiifImport` .*no time limit/s);
+  // 配列は要素だけを写す（配列そのものに足した欄・記号のキーは、写しに入らないだけで、答えは捨てない）
+  assert.match(english, /an\s+object with a symbol key/);
+  assert.match(english, /Of an array only its elements are copied/);
+  assert.match(read('docs/plugin-registry.ja.md'), /記号のキーを持つオブジェクト/);
+  assert.match(read('docs/plugin-registry.ja.md'), /配列は要素だけを写し/);
   // 契約のコメントは、同じ事を言う
   const contract = read('src/plugins/contract.ts');
   assert.doesNotMatch(contract, /structured clone/, 'the contract comment no longer promises structured clone');

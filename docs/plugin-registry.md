@@ -70,8 +70,9 @@ verifier is set.
 What a plugin function answers (`canRun`, `run`, `list`, `pick`) must be made of JSON values
 only: plain objects, arrays, strings, finite numbers, booleans and `null`, nested up to 16
 levels. The host copies the answer before using it and drops **the whole answer** when it meets
-anything else: a property whose value is `undefined`, a `Date`, a `Map`, a class instance, a
-symbol key, `NaN` or `Infinity`. A dropped answer is handled like a call that failed. A `run`
+anything else: a property whose value is `undefined`, a `Date`, a `Map`, a class instance, an
+object with a symbol key, `NaN` or `Infinity`. Of an array only its elements are copied; extra
+properties set on the array itself are left out. A dropped answer is handled like a call that failed. A `run`
 that did its work is then shown as a failure and is not followed by a re-read, a `list` shows no
 list, and a `canRun` hides the action for every target of that question. Leave a property out
 instead of setting it to `undefined`.
