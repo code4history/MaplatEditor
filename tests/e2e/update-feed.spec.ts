@@ -2,6 +2,7 @@
 // 実 main の electron-updater（macOS では MacUpdater）を、試験用の注入点（MAPLAT_E2E_ROOT と MAPLAT_E2E_UPDATE_FEED・
 // app.isPackaged が偽のときだけ有効）で模擬の更新元へ向け、globalThis.__maplatUpdateTest から確認・ダウンロードを呼ぶ。
 //   (a) 正式版 v9.0.0・RC v9.1.0-rc.1・win-signed-cache がある GitHub 形の更新元で、結果が 9.0.0。RC と win-signed-cache の資産への要求が 0 件
+//       win-signed-cache は過去の署名キャッシュ Release。削除するまで GitHub に実在する
 //   (b) latest-mac.yml の sha512 を壊した zip は downloadUpdate() が sha512 の不一致で拒む
 //   (c) 現在より古い版（0.9.0）だけの更新元では更新なし
 // 実行: node scripts/ensure-electron.mjs && pnpm run build && node_modules/.bin/playwright test tests/e2e/update-feed.spec.ts
@@ -37,6 +38,21 @@ function latestMacYml(ver: string, broken: boolean) {
   return `version: ${ver}\nfiles:\n${files}path: MaplatEditor-Mac-${ver}-x64.zip\nsha512: ${sha512(first)}\nreleaseDate: '2026-10-01T00:00:00.000Z'\n`;
 }
 
+function latestLinuxYml(ver: string, broken: boolean) {
+  const body = zipBody(ver, process.arch);
+  const sum = broken ? sha512(Buffer.from('壊した sha512')) : sha512(body);
+  const file = `MaplatEditor-Linux-${ver}-${process.arch}.AppImage`;
+  return `version: ${ver}\nfiles:\n  - url: ${file}\n    sha512: ${sum}\n    size: ${body.length}\npath: ${file}\nsha512: ${sum}\nreleaseDate: '2026-10-01T00:00:00.000Z'\n`;
+}
+
+const channelFile = process.platform === 'darwin' ? 'latest-mac.yml'
+  : process.platform === 'win32' ? 'latest.yml'
+    : process.arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${process.arch}.yml`;
+const updateFileName = process.platform === 'linux'
+  ? `MaplatEditor-Linux-9.0.0-${process.arch}.AppImage`
+  : process.platform === 'win32' ? 'MaplatEditor-Windows-9.0.0-x64-Setup.exe'
+    : 'MaplatEditor-Mac-9.0.0-x64.zip';
+
 function atom(base: string, tags: string[]) {
   const entries = tags.map((tag) => `  <entry>
     <id>tag:github.com,2008:Repository/1/${tag}</id>
@@ -61,7 +77,7 @@ async function startFeed() {
     const older = state.scenario === 'older-only';
     const latestTag = older ? 'v0.9.0' : 'v9.0.0';
     if (url.pathname === `${RELEASES}.atom`) {
-      // GitHub の releases.atom は新しい順。win-signed-cache（prerelease）と RC が正式版より上に来る
+      // GitHub の releases.atom は新しい順。過去の署名キャッシュ Release と RC が正式版より上に来る
       return send(200, atom(base, older ? ['v0.9.0'] : ['win-signed-cache', 'v9.1.0-rc.1', 'v9.0.0']), 'application/atom+xml');
     }
     if (url.pathname === `/api/v3/repos/${OWNER}/${REPO}/releases/latest`) {
@@ -73,7 +89,12 @@ async function startFeed() {
       const [, tag, file] = m;
       const ver = tag.replace(/^v/, '');
       if (tag !== latestTag) return send(404, 'not found');
-      if (file === 'latest-mac.yml') return send(200, latestMacYml(ver, state.scenario === 'broken-sha512'), 'text/yaml');
+      if (file === channelFile) return send(200,
+        process.platform === 'linux' ? latestLinuxYml(ver, state.scenario === 'broken-sha512')
+          : latestMacYml(ver, state.scenario === 'broken-sha512'), 'text/yaml');
+      if (process.platform === 'linux' && file === updateFileName) {
+        return send(200, zipBody(ver, process.arch), 'application/octet-stream');
+      }
       const z = file.match(/^MaplatEditor-Mac-(.+)-(x64|arm64)\.zip$/);
       if (z && z[1] === ver) return send(200, zipBody(ver, z[2]), 'application/zip');
       return send(404, 'not found');
@@ -90,7 +111,8 @@ async function launch(root: string, feedJson: string) {
   const app = await electron.launch({
     args: [projectRoot, `--user-data-dir=${path.join(root, 'profile')}`],
     cwd: projectRoot,
-    env: { ...process.env, VITE_DEV_SERVER_URL: '', MAPLAT_E2E_ROOT: root, MAPLAT_E2E_UPDATE_FEED: feedJson },
+    env: { ...process.env, VITE_DEV_SERVER_URL: '', MAPLAT_E2E_ROOT: root, MAPLAT_E2E_UPDATE_FEED: feedJson,
+      ...(process.platform === 'linux' ? { APPIMAGE: path.join(root, 'current.AppImage') } : {}) },
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
@@ -121,6 +143,7 @@ test('正式版だけを拾い・壊れた zip を拒み・古い版では更新
   const fixtureRoot = path.join(projectRoot, '.tmp-smoke');
   await mkdir(fixtureRoot, { recursive: true });
   const root = await mkdtemp(path.join(fixtureRoot, 'update-feed-e2e-'));
+  if (process.platform === 'linux') await writeFile(path.join(root, 'current.AppImage'), 'test AppImage');
   // electron-updater のダウンロードのキャッシュ（updaterCacheDirName は ~/Library/Caches 等からの相対で読まれる）を
   // この試験の root の下へ向ける。dev-app-update.yml は試験の注入点が MAPLAT_E2E_ROOT の下から読む
   const cacheBase = process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Caches')
@@ -145,7 +168,7 @@ test('正式版だけを拾い・壊れた zip を拒み・古い版では更新
     const a = await hook.check(app);
     expect(a).toEqual({ version: '9.0.0', isUpdateAvailable: true });
     const aPaths = [...feed.state.paths];
-    expect(aPaths).toContain(`${RELEASES}/download/v9.0.0/latest-mac.yml`);
+    expect(aPaths).toContain(`${RELEASES}/download/v9.0.0/${channelFile}`);
     // RC と win-signed-cache の資産（およびそれ以外の何であれ）への要求が 0 件
     expect(aPaths.filter((p) => p.includes('v9.1.0-rc.1') || p.includes('win-signed-cache'))).toEqual([]);
     // autoDownload が偽なので確認だけでは zip を取りに行かない
@@ -158,9 +181,9 @@ test('正式版だけを拾い・壊れた zip を拒み・古い版では更新
     const b = await hook.download(app);
     expect(b).toHaveProperty('error');
     expect(String((b as any).error)).toMatch(/sha512 checksum mismatch/);
-    const zipReqs = feed.state.paths.filter((p) => p.endsWith('.zip'));
-    expect(zipReqs.length).toBeGreaterThan(0);
-    for (const p of zipReqs) expect(p.startsWith(`${RELEASES}/download/v9.0.0/`)).toBe(true);
+    const updateReqs = feed.state.paths.filter((p) => p.endsWith('.zip') || p.endsWith('.AppImage'));
+    expect(updateReqs.length).toBeGreaterThan(0);
+    for (const p of updateReqs) expect(p.startsWith(`${RELEASES}/download/v9.0.0/`)).toBe(true);
     expect(feed.state.paths.filter((p) => p.includes('/download/v9.1.0-rc.1/') || p.includes('/download/win-signed-cache/'))).toEqual([]);
 
     // (c) 現在より古い版だけなら更新なし（allowDowngrade が偽）

@@ -145,6 +145,27 @@ async function centerOn(page: Page, face: 'illst' | 'merc', coord: number[]): Pr
   );
 }
 
+async function assertMapClickGeometry(page: Page, face: 'illst' | 'merc', target: { x: number; y: number }): Promise<void> {
+  const geometry = await page.evaluate(({ face: f, target: point }) => {
+    const id = f === 'illst' ? 'illstMap' : 'mercMap';
+    const map = (window as any).testDebug[f === 'illst' ? 'illstMapInfo' : 'mercMapInfo']().map;
+    const element = document.getElementById(id)!;
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(point.x, point.y) as HTMLElement | null;
+    return {
+      mapSize: map.getSize(),
+      element: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      target: point,
+      inside: point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom,
+      menuIntercept: Boolean(hit?.closest('.ol-ctx-menu-container')),
+    };
+  }, { face, target });
+  expect(geometry.inside, `${face} 右クリック座標は実際の地図矩形内にあること`).toBe(true);
+  expect(geometry.menuIntercept, `${face} 右クリックが閉じかけのコンテキストメニューに遮られないこと`).toBe(false);
+  expect(Math.abs(geometry.mapSize[0] - geometry.element.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.mapSize[1] - geometry.element.height)).toBeLessThanOrEqual(1);
+}
+
 async function rightClickCoord(page: Page, face: 'illst' | 'merc', coord: number[]): Promise<void> {
   const point = await page.evaluate(
     ({ face: f, coord: c, elementId }) => {
@@ -156,6 +177,7 @@ async function rightClickCoord(page: Page, face: 'illst' | 'merc', coord: number
     },
     { face, coord, elementId: face === 'illst' ? 'illstMap' : 'mercMap' },
   );
+  await assertMapClickGeometry(page, face, point);
   await page.mouse.click(point.x, point.y, { button: 'right' });
 }
 
@@ -208,6 +230,7 @@ async function addGcpPair(page: Page, imageXy: [number, number], mercPixelOffset
     },
     { offset: mercPixelOffset },
   );
+  await assertMapClickGeometry(page, 'merc', mercPoint);
   await page.mouse.click(mercPoint.x, mercPoint.y, { button: 'right' });
   await expect.poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 }).toContain('マーカー追加');
   await clickMenuItem(page, 'merc', 'マーカー追加');

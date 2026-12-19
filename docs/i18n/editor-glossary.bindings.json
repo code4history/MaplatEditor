@@ -1673,6 +1673,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_map_outline": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_author_desc": {
       "by": [
         "en",
@@ -1861,6 +1867,12 @@
       ]
     },
     "mapedit.thumbnail_requires_save": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_select": {
       "by": [
         "en",
         "ja"
@@ -3594,6 +3606,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_result_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_setup_fallback_notice": {
       "by": [
         "en",
@@ -3636,6 +3654,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_gcp": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_error_linear": {
       "by": [
         "en",
@@ -3673,6 +3697,42 @@
       ]
     },
     "mapedit.testerror_too_short": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_check": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_found": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_item": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_running": {
       "by": [
         "en",
         "ja"
@@ -4626,6 +4686,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_hint_drag_sublayer": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_layer_select": {
       "by": [
         "en",
@@ -4645,6 +4711,12 @@
       ]
     },
     "mapedit.poi_format_unsupported": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_unavailable": {
       "by": [
         "en",
         "ja"
@@ -4867,7 +4939,7 @@
     }
   },
   "crs": {
-    "mapedit.crs_adopt_recommended_target": {
+    "mapedit.crs_adoption_stale_help": {
       "by": [
         "en",
         "ja"
@@ -4892,6 +4964,12 @@
       ]
     },
     "mapedit.crs_core_incompatible": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_current_state": {
       "by": [
         "en",
         "ja"
@@ -4928,6 +5006,12 @@
       ]
     },
     "mapedit.crs_onshore_only_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_onshore_reestimate_note": {
       "by": [
         "en",
         "ja"
@@ -4975,6 +5059,12 @@
         "ja"
       ]
     },
+    "mapedit.edit_crs_estimate": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.viewpoint_mode_help": {
       "by": [
         "en",
@@ -4983,6 +5073,12 @@
     }
   },
   "crs-estimation": {
+    "mapedit.crs_adoption_stale_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_estimate_button": {
       "by": [
         "en",
@@ -5007,6 +5103,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_onshore_reestimate_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_panel_heading": {
       "by": [
         "en",
@@ -5024,10 +5126,22 @@
         "en",
         "ja"
       ]
+    },
+    "mapedit.edit_crs_estimate": {
+      "by": [
+        "en",
+        "ja"
+      ]
     }
   },
   "crs-candidate": {
     "mapedit.crs_best_candidate": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_candidate_select_failed": {
       "by": [
         "en",
         "ja"
@@ -5057,6 +5171,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_detail_best_vs_3857": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_onshore_only_help": {
       "by": [
         "en",
@@ -5070,6 +5190,12 @@
       ]
     },
     "mapedit.crs_residuals_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_verdict_basis_below_threshold": {
       "by": [
         "en",
         "ja"
@@ -5113,6 +5239,12 @@
         "ja"
       ]
     },
+    "mapedit.crs_detail_best_vs_3857": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_keep_3857_recommended": {
       "by": [
         "en",
@@ -5126,6 +5258,12 @@
       ]
     },
     "mapedit.crs_switch_recommended": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_verdict_basis_improves": {
       "by": [
         "en",
         "ja"
@@ -5145,7 +5283,25 @@
         "ja"
       ]
     },
+    "mapedit.crs_adopt_selected_target": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_adopted_fallback_notice": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_birdeye_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_current_state": {
       "by": [
         "en",
         "ja"
@@ -5257,7 +5413,31 @@
         "ja"
       ]
     },
+    "mapedit.legend_tin_edge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.mesh_origin_incremental_notice": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_unavailable": {
       "by": [
         "en",
         "ja"
@@ -5319,6 +5499,12 @@
         "ja"
       ]
     },
+    "mapedit.legend_corresponding_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.line_selected_already": {
       "by": [
         "en",
@@ -5338,7 +5524,20 @@
       ]
     }
   },
-  "bend-point": {},
+  "bend-point": {
+    "mapedit.legend_bend_point": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legend_hint_drag_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
   "proportional-point": {
     "mapedit.tin_proportional_point": {
       "by": [
@@ -5348,6 +5547,36 @@
     }
   },
   "supplement-point": {
+    "mapedit.tin_replaceable_check": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_found": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_item": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_replaceable_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.tin_supplement_list_title": {
       "by": [
         "en",
@@ -5520,6 +5749,120 @@
     "mapedit.crs_setup_fallback_notice": {
       "by": [
         "en",
+        "ja"
+      ]
+    }
+  },
+  "viewpoint-mode": {
+    "mapedit.crs_adopted_viewpoint_mode": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_calculating": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_no_stats": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_viewpoint_recommend_overwrite": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.viewpoint_mode_label": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
+  "home-position": {
+    "appedit.home_modal_title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_home_remove": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_home_show": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.control_set_home": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legend_home_position": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
+  "transform-test": {
+    "mapedit.legend_transform_test_point": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_line": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_outside": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_too_linear": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_too_short": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.testerror_unknown": {
+      "by": [
+        "ja"
+      ]
+    }
+  },
+  "map-outline": {
+    "appedit.border_ui_note": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.legend_map_outline": {
+      "by": [
         "ja"
       ]
     }

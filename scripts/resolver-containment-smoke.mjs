@@ -152,7 +152,7 @@ try {
 
       const { resolveMapListImage, resolveBaseMapListImage } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/resourceImageResolver.ts'))});
       const { isUnderFolder } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/resourceAssets.ts'))});
-      const { default: AppAssetService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/appAssetService.ts'))});
+      const { default: AppAssetService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/AppAssetService.ts'))});
 
       // ---- case 1: resolveMapListImage の fileKey 封じ込め ----
       // (1-a) tmbs 経路: fileKey = '../../escape-tmbs' → saveFolder 外へ脱出

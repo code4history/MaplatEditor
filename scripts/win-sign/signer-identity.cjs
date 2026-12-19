@@ -5,7 +5,7 @@
 //       （多い属性・少ない属性も不一致。DN の文字列の並び・引用符・S／ST の表記の揺れでは落ちない）
 //   (2) X509Chain の index 2 以降（0 は葉・1 は直接の発行者）に、正本の issuerAllow の thumbprint が 1 つ以上ある
 //       （Artifact Signing の葉は 3 日ごとに替わり、直接の発行者 EOC CA 01／02／03 も替わりうるので照らさない）
-// 照合したいモード（artifact-signing / esigner）は呼ぶ側が決める。Microsoft の署名（d3dcompiler_47.dll 等）は
+// 照合対象の署名者（Azure Artifact Signing）は呼ぶ側が決める。Microsoft の署名（d3dcompiler_47.dll 等）は
 // 呼ぶ側が isMicrosoftSubject で別に扱う。
 //
 // Authenticode の読み取り（Windows のみ・pwsh）もここに置く（win-sign.cjs・verify-win-sign-coverage.mjs・
@@ -103,7 +103,7 @@ const asPairs = (obj) => Object.entries(obj)
 
 /**
  * @param {{subject: string|null, chain?: Array<{subject?: string, thumbprint?: string}>}} result
- * @param {string} mode artifact-signing | esigner
+ * @param {string} mode artifact-signing
  * @param {object} [identity] 省略時は signer-identity.json
  * @returns {string|null} 外れた理由（通れば null）
  */
@@ -147,14 +147,9 @@ const PS_AUTHENTICODE = "$ErrorActionPreference='Stop'; $files = @(Get-Content -
   + '[pscustomobject]@{ file = $_; status = [string]$s.Status; subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null }; chain = $chain } }); '
   + 'ConvertTo-Json -InputObject $out -Compress -Depth 5';
 
-/** eSigner の資格情報。pwsh の子へは渡さない */
-const ES_ENV_KEYS = ['ES_USERNAME', 'ES_PASSWORD', 'ES_CREDENTIAL_ID', 'ES_TOTP_SECRET'];
-
-/** Authenticode の検証に起動する pwsh の子の env（ES_* を外し、一覧のファイルの場所だけを足す） */
+/** Authenticode の検証に起動する pwsh の子の env */
 function buildPwshEnv(listFile) {
-  const env = { ...process.env, WIN_SIGN_LIST: listFile };
-  for (const k of ES_ENV_KEYS) delete env[k];
-  return env;
+  return { ...process.env, WIN_SIGN_LIST: listFile };
 }
 
 /**

@@ -159,7 +159,7 @@ const cfg = require(${JSON.stringify(path.join(projectRoot, 'electron-builder.co
 const { resolveNsisLang, MARK } = require(${JSON.stringify(ORDER)});
 process.stdout.write(String(resolveNsisLang().addCustomMessageFileInclude[MARK] === true));
 `;
-for (const [mode, expected] of [['collect', 'true'], ['record', 'true'], ['off', 'false']]) {
+for (const [mode, expected] of [['collect', 'true'], ['off', 'false']]) {
   await check(`WIN_SIGN_MODE=${mode} で包み ${expected === 'true' ? 'あり' : '無し'}`, () => {
     const env = { ...process.env, WIN_SIGN_MODE: mode };
     const r = spawnSync(process.execPath, ['-e', probe], { cwd: projectRoot, env, encoding: 'utf8' });

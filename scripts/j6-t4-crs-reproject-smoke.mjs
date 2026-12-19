@@ -155,9 +155,9 @@ test('MapEdit の採用中拒否・世代照合・保存と CSV/ホーム経路�
   const source = await readFile(new URL('../src/views/MapEdit.vue', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /StoredOuterTin/);
   for (const field of ['layerIds', 'layerTransformIntents', 'layerBuildOptions']) assert.match(source, new RegExp(field));
-  for (const fn of ['restoreHistoryNavigation', 'onMainProcessMessage', 'saveMap', 'saveMapAfterConfirm', 'uploadCsv', 'addSubMap', 'removeSubMap']) {
-    const body = source.match(new RegExp(`(?:const|async function) ${fn}[\\s\\S]*?\\n\\};`))?.[0] ?? '';
-    assert.match(body, /documentEditsBlocked/, `${fn} の入口に採用中の拒否が必要`);
+  for (const fn of ['restoreHistoryNavigation', 'onMainProcessMessage', 'saveMap', 'saveMapAfterConfirm', 'uploadCsv', 'addSubMap', 'removeSubMap', 'mapUpload', 'applyExternalPick', 'runLocalUpload']) {
+    const body = source.match(new RegExp(`(?:const|async function) ${fn}\\b[\\s\\S]*?\\n\\};`))?.[0] ?? '';
+    assert.match(body, /\{\s*if\s*\([^)]*documentEditsBlocked/, `${fn} の入口に採用中の拒否が必要`);
   }
   assert.match(source, /const documentEditsBlocked = computed\(\(\) => adoptionInProgress\.value \|\| saveWriting\.value \|\| historyRestoring\.value\)/);
   assert.match(source, /withoutHistoryAsync:\s*\(apply\)\s*=>\s*withoutHistoryAsync\('adopt-crs', \(\) => \{\s*apply\(\)/);
@@ -580,7 +580,7 @@ test('Minor 1・3・4: 枠の描き直し・ラジオの見た目の復元・書
   assert.match(bounds, /layerId === 'main'[\s\S]*?tinResultUpdate\(\)/, '主図は枠を文書の形へ戻す');
   const select = source.match(/function selectTinBuildOption[\s\S]*?\n\}\n/)?.[0] ?? '';
   assert.match(select, /radio\.checked = radio\.value === current/, '拒否されたラジオの見た目を戻す');
-  assert.equal(Array.from(source.matchAll(/@click="selectTinBuildOption\('\w+', '\w+', \$event\)"/g)).length, 4);
+  assert.equal(Array.from(source.matchAll(/@click="selectTinBuildOption\('\w+', '\w+', \$event\)"/g)).length, 5);  // 外郭判定 2・エラーモード 3（厳格・自動・簡易）
   const adopt = source.match(/async function adoptCrsEstimation[\s\S]*?\n\}\n/)?.[0] ?? '';
   assert.match(adopt, /preparingSave\.value \|\| exporting\.value/, '書き出し中の採用を拒否する');
 });

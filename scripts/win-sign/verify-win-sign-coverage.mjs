@@ -6,18 +6,18 @@
 // 拡張子ではなく中身（MZ + PE ヘッダー）で PE を数える。
 //
 // 2 つの照合方式:
-//   --record <jsonl>（record モードのビルド。課金ゼロ・どの OS でも可）:
-//       各 PE の SHA-256 が署名フックの記録（would-sign / signed / cache-hit / signed-substituted /
+//   --record <jsonl>（署名前の収集ビルド。どの OS でも可）:
+//       各 PE の SHA-256 が署名フックの記録（would-sign / signed-substituted /
 //       skip-already-signed）にあること。skip-already-signed は埋め込み署名の証明書に Microsoft Corporation があること（openssl）。
 //       記録に無い PE は「漏れ」。
-//   --authenticode --signer <artifact-signing|esigner>（署名済みの最終成果物。Windows のみ）:
+//   --authenticode --signer artifact-signing（署名済みの最終成果物。Windows のみ）:
 //       各 PE の Get-AuthenticodeSignature が Valid で、署名者が signer-identity.json の当該モード
 //       （DN の属性の集合・上位の証明書の thumbprint。scripts/win-sign/signer-identity.cjs の checkSigner）か
 //       Microsoft Corporation であること（C-3）。
 //
 // 実行:
 //   node scripts/win-sign/verify-win-sign-coverage.mjs --record <jsonl> [--summary <json>] <installer.exe> …
-//   node scripts/win-sign/verify-win-sign-coverage.mjs --authenticode --signer <mode> [--summary <json>] <installer.exe> …
+//   node scripts/win-sign/verify-win-sign-coverage.mjs --authenticode --signer artifact-signing [--summary <json>] <installer.exe> …
 // 環境変数: WIN_SIGN_7Z … 7-Zip 実行ファイルを明示する（省略時は PATH と既定の導入先を探す）
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -51,8 +51,8 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (installers.length === 0) die('インストーラーを 1 つ以上指定してください');
 if ((recordPath == null) === !authenticodeMode) die('--record <jsonl> と --authenticode のどちらか一方を指定してください');
-if (authenticodeMode && !['artifact-signing', 'esigner'].includes(signer ?? '')) {
-  die('--authenticode には --signer artifact-signing|esigner が要る（署名者の正本 signer-identity.json のモード）');
+if (authenticodeMode && signer !== 'artifact-signing') {
+  die('--authenticode には --signer artifact-signing が要る（署名者の正本 signer-identity.json）');
 }
 for (const f of installers) if (!existsSync(f)) die(`インストーラーが存在しない: ${f}`);
 
@@ -127,7 +127,7 @@ function embeddedSubjects(buf, workRoot) {
 const authenticodeMany = (files) => authenticodeFiles(files);
 
 // ── 照合 ──
-const COVERED = new Set(['would-sign', 'signed', 'cache-hit', 'signed-substituted', 'skip-already-signed']);
+const COVERED = new Set(['would-sign', 'signed-substituted', 'skip-already-signed']);
 const recordBySha = new Map();
 let recordEntries = [];
 if (recordPath != null) {
@@ -190,12 +190,11 @@ for (const installer of installers) {
 if (recordPath != null) {
   const count = (d) => recordEntries.filter((e) => e.decision === d).length;
   summary.record = {
-    wouldSign: count('would-sign'), signed: count('signed'), cacheHit: count('cache-hit'),
+    wouldSign: count('would-sign'), signedSubstituted: count('signed-substituted'),
     skipAlreadySigned: count('skip-already-signed'), skipNotPe: count('skip-not-pe'),
   };
-  console.log(`\n記録: 署名 ${summary.record.wouldSign + summary.record.signed} 回`
-    + `（would-sign ${summary.record.wouldSign} / signed ${summary.record.signed}）・キャッシュ ${summary.record.cacheHit}`
-    + `・署名済みで省略 ${summary.record.skipAlreadySigned}・PE でない ${summary.record.skipNotPe}`);
+  console.log(`\n記録: 署名対象 ${summary.record.wouldSign} 件・署名済みに差し替え ${summary.record.signedSubstituted} 件`
+    + `・署名済みで省略 ${summary.record.skipAlreadySigned} 件・PE でない ${summary.record.skipNotPe} 件`);
 }
 if (summaryPath) writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
 

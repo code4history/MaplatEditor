@@ -218,7 +218,21 @@ async function forceGcpsTabReady(page: Page): Promise<void> {
     (window as any).testDebug.mapData.value.url_ =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
   });
-  await page.evaluate(() => (window as any).testDebug.loadMapTiles());
+  await page.evaluate(() => {
+    const state: { promise: Promise<unknown>; done: boolean; error: string | null } = {
+      promise: Promise.resolve(), done: false, error: null,
+    };
+    state.promise = Promise.resolve((window as any).testDebug.loadMapTiles());
+    state.promise.then(
+      () => { state.done = true; },
+      (error) => { state.error = String(error); state.done = true; },
+    );
+    (window as any).__hf2LoadMapTiles = state;
+  });
+  await page.waitForFunction(() => (window as any).__hf2LoadMapTiles?.done, undefined, { timeout: 60_000 });
+  const loadError = await page.evaluate(() => (window as any).__hf2LoadMapTiles.error as string | null);
+  expect(loadError, 'loadMapTiles が成功すること').toBeNull();
+  await page.evaluate(() => { delete (window as any).__hf2LoadMapTiles; });
   await page.waitForFunction(() => !!(window as any).testDebug.illstMapInfo().source, undefined, { timeout: 60000 });
 }
 

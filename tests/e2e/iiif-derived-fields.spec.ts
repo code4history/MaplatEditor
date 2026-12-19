@@ -110,6 +110,7 @@ async function expectPopover(page: Page, testId: string, text: string): Promise<
   await page.getByTestId(testId).click();
   await expect(page.locator('.popover')).toContainText(text, { timeout: 5000 });
   await page.keyboard.press('Escape');
+  await expect(page.locator('.popover.show')).toHaveCount(0);
 }
 
 // メタデータ編集タブの、IIIF で決まる欄の見え方

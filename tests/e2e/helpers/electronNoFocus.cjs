@@ -19,14 +19,11 @@
 //
 // MAPLAT_E2E_NO_FOCUS_MARKER にファイルパスを渡すと、当たったことをそのファイルへ書く（実測用）。
 
-if (process.env.MAPLAT_E2E_FOCUS === '1') return;
-if (process.platform !== 'darwin') return;
-
 const NODE_SIDE = !process.versions || !process.versions.electron;
 
 if (NODE_SIDE) {
-  // Playwright の worker（Node）: 全 electron.launch へ -r <このファイル> を差し込む。
-  // worker の env に MAPLAT_E2E_ROOT は無いので、この段ではそれを求めない
+  // Playwright の worker（Node）: 全 Electron 起動の表示言語を日本語に固定する。
+  // macOS では従来どおり、必要なときだけ -r でフォーカス抑止も差し込む。
   try {
     const playwright = require('@playwright/test');
     const electronApi = playwright && playwright._electron;
@@ -35,7 +32,14 @@ if (NODE_SIDE) {
       const wrapped = function launch(options = {}) {
         const args = Array.isArray(options.args) ? options.args : [];
         const withRequire = args[0] === '-r' && args[1] === __filename;
-        return originalLaunch.call(electronApi, withRequire ? options : { ...options, args: ['-r', __filename, ...args] });
+        const launchArgs = [...args];
+        if (process.platform === 'darwin' && process.env.MAPLAT_E2E_FOCUS !== '1' && !withRequire) {
+          launchArgs.unshift('-r', __filename);
+        }
+        // Keep Electron's Node preload arguments first on macOS; Chromium switches follow them.
+        const languageIndex = launchArgs[0] === '-r' && launchArgs[1] === __filename ? 2 : 0;
+        if (launchArgs[languageIndex] !== '--lang=ja') launchArgs.splice(languageIndex, 0, '--lang=ja');
+        return originalLaunch.call(electronApi, { ...options, args: launchArgs });
       };
       wrapped.__maplatNoFocus = true;
       electronApi.launch = wrapped;
@@ -45,6 +49,9 @@ if (NODE_SIDE) {
   }
   return;
 }
+
+if (process.env.MAPLAT_E2E_FOCUS === '1') return;
+if (process.platform !== 'darwin') return;
 
 if (!process.env.MAPLAT_E2E_ROOT) return;
 if (process.type !== 'browser') return;

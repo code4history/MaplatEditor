@@ -6,8 +6,8 @@
 //   Windows: 配布物に入る全 PE（exe・dll・Windows 用 .node・elevate.exe・アンインストーラー・
 //   インストーラー・NSIS プラグイン DLL）を electron-builder のファイルごとの署名フック
 //   （scripts/win-sign/win-sign.cjs）に渡す。WIN_SIGN_MODE で切り替える（off=既定・署名しない /
-//   record=記録だけ・課金ゼロ / collect=署名専用ジョブ〔Azure Artifact Signing〕へ渡すために集める・
-//   同じ実行の署名済みに差し替える / esigner=SSL.com eSigner で署名する退路）。手順は docs/release-signing.md
+//   collect=署名専用ジョブ〔Azure Artifact Signing〕へ渡すために集める・
+//   同じ実行の署名済みに差し替える）。手順は docs/release-signing.md
 //
 // ローカルビルド: .env ファイルに APPLE_ID 等を記載すれば署名+公証される
 // CI: build.yml が release 実行時のみ環境変数を出し分ける（詳細は build.yml 冒頭コメント）

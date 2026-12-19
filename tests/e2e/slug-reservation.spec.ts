@@ -732,9 +732,9 @@ test('actual base map save service rolls back registry and body on promote confl
   }
 });
 
-// 実SlugFieldでA/B reserveを同時pendingにし、stale Aだけが完了しても
-// 最新Bの成功前にはavailable/state-change/initial draftが発火しないことを証明する。
-test('stale reserve completion cannot publish available or create a draft while latest reserve is pending', async () => {
+// 実SlugFieldでA/B reserveを同時pendingにし、debounce draft は最新値を保存しつつ、
+// stale A の完了が latest B の available を先行させないことを確かめる。
+test('stale reserve completion cannot publish available while the latest reservation is pending', async () => {
   test.setTimeout(300_000);
   const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-slug-reservation-latest-'));
   const { app, page } = await launch(e2eRoot);
@@ -769,11 +769,11 @@ test('stale reserve completion cannot publish available or create a draft while 
 
     const field = page.locator('.editor-field', { has: page.getByTestId('basemap-slug') });
     await expect(field.locator('[role="status"]').first()).not.toHaveText('使用できます');
-    expect(await page.evaluate(async (u) =>
-      (await window.assetDrafts.get('base-map', u)) != null, uid
-    )).toBe(false);
+    await expect.poll(() => page.evaluate(async (u) =>
+      (await window.assetDrafts.get('base-map', u))?.payload.slug ?? null, uid
+    ), { timeout: 15_000 }).toBe('latest-slug-b');
 
-    // stale Aだけを完了させる。Bは未解決なのでavailable/draftは禁止。
+    // stale Aだけを完了させる。debounce draft は最新値を保持し、B が未解決の間は available にならない。
     await resolveDeferredReserve(app, 'latest-slug-a');
     await expect.poll(() => evalMain(app, async () => ({
       a: (globalThis as any).__fxReserveHarness?.pending?.has('latest-slug-a') ?? false,
@@ -781,15 +781,15 @@ test('stale reserve completion cannot publish available or create a draft while 
     })), { timeout: 15_000 }).toEqual({ a: false, b: true });
     await expect(field.locator('[role="status"]').first()).not.toHaveText('使用できます');
     expect(await page.evaluate(async (u) =>
-      (await window.assetDrafts.get('base-map', u)) != null, uid)
-    ).toBe(false);
+      (await window.assetDrafts.get('base-map', u))?.payload.slug ?? null, uid
+    )).toBe('latest-slug-b');
 
-    // 最新B完了後にだけavailableとinitial draftを公開する。
+    // 最新Bの完了後に available が公開され、同じ値の draft が残る。
     await resolveDeferredReserve(app, 'latest-slug-b');
     await expect(field.locator('[role="status"]').first()).toHaveText('使用できます', { timeout: 15_000 });
     await expect.poll(() => page.evaluate(async (u) =>
-      (await window.assetDrafts.get('base-map', u)) != null, uid
-    ), { timeout: 15_000 }).toBe(true);
+      (await window.assetDrafts.get('base-map', u))?.payload.slug ?? null, uid
+    ), { timeout: 15_000 }).toBe('latest-slug-b');
 
     const foreignView = await page.evaluate(async () =>
       window.slugReservations.check({

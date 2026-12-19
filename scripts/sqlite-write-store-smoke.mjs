@@ -149,6 +149,7 @@ try {
     `
       import assert from 'node:assert/strict';
       import { access, mkdir, writeFile, chmod } from 'node:fs/promises';
+      import path from 'node:path';
       // #105でローカルタイル URL の契約は file:// から app:// へ移った（第 2 版で同一 origin の app://bundle/__local）。
       // 実運用で url_ を作る MapUploadService.imageCutter と同じビルダー（electron/utils/appScheme.ts）で fixture を組む
       import { localFileUrl } from ${JSON.stringify(appSchemePath)};
@@ -205,7 +206,10 @@ try {
 
       // --- 資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり: uid経路の改名保存・楽観ロック・post-commitファイル操作失敗の再試行救済 ---
       const originalsDir = ${JSON.stringify(path.join(dataDir, 'originals'))};
-      const tmpTilesDir = ${JSON.stringify(path.join(workDir, 'temp', 'MaplatEditor', 'tiles'))};
+      // Linux resolveTmpFolder は Electron userData/tmp、macOS/Windows は temp/<appName>。
+      const tmpTilesRoot = ${JSON.stringify(process.platform === 'linux'
+        ? path.join(workDir, 'tmp') : path.join(workDir, 'temp', 'MaplatEditor'))};
+      const tmpTilesDir = path.join(tmpTilesRoot, 'tiles');
       const origPath = (slug) => originalsDir + '/' + slug + '.jpg';
       await mkdir(originalsDir, { recursive: true });
       await writeFile(origPath('legacy-map'), 'original-image');

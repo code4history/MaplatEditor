@@ -191,6 +191,39 @@ export function tinDecorFromDisplayMesh(mesh: TinDisplayMesh): TinMeshDecor {
   return { quadrilateral, auxiliaryVertices, proportionalPoints };
 }
 
+// ---- 折れ点と内分点の見分け（用語集 bend-point / proportional-point） ----
+// edgeNodes（表示用の網の edgeNode）の 1 点は、片方の面では人が打った折れ点そのもので、
+// もう片方の面では Tin が求めた内分点（折れ点の相手の面での位置）。Tin は人の折れ点の座標を
+// そのまま写す（MaplatTin の interpolateEdgeNodes）。両方の面の折れ点の比が一致してまとめた点は、
+// どちらの面でも人が打った折れ点。
+
+/** 同じ位置か。Tin は人の折れ点の座標をそのまま使うので、丸めの差（1e-9 の相対）だけを許す。 */
+export function samePosition(a: readonly number[], b: readonly number[]): boolean {
+  const close = (x: number, y: number) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
+  return a.length >= 2 && b.length >= 2 && close(a[0], b[0]) && close(a[1], b[1]);
+}
+
+/**
+ * 1 つの面の内分点の位置だけを返す（その面で人が打った折れ点と同じ位置の点は除く）。
+ * @param points 表示部品の edgeNodes（内部の座標）
+ * @param side どちらの面か（`forw` は紙の面、`bakw` は地理の面）
+ * @param bendPoints その面で人が打った折れ点（`edges[i][0]` か `edges[i][1]` の中の点。外部の座標）
+ * @param toExternal 内部の座標を `bendPoints` と同じ座標へ写す（地理の面の y 軸の向きなど。紙の面は不要）
+ */
+export function proportionalPositionsOnSide(
+  points: readonly TinMeshDecorPoint[],
+  side: 'forw' | 'bakw',
+  bendPoints: readonly (readonly number[])[],
+  toExternal: (position: number[]) => number[] = (position) => position,
+): number[][] {
+  return points
+    .map((point) => point[side])
+    .filter((position) => {
+      const external = toExternal(position);
+      return !bendPoints.some((bend) => samePosition(bend, external));
+    });
+}
+
 /** 画面に渡す三角網の表示データ（補完点＋表示部品）。 */
 export interface SupplementDisplay {
   points: SupplementPointView[];

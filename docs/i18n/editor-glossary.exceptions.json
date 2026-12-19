@@ -2275,14 +2275,6 @@
     },
     {
       "type": "anchorExclusion",
-      "concept": "app",
-      "key": "settings.update_check_desc",
-      "ja": "新しい版があるとお知らせします。更新は「更新する」を選んだときだけ行います。Linux では Release のページを開きます。",
-      "en": "You will be notified when a new version is available. The app downloads only when you choose \"Update\". On Linux it opens the release page.",
-      "reason": "一般語の app（表計算ソフト・このアプリ自身）。Maplat アプリではない。錨の除外"
-    },
-    {
-      "type": "anchorExclusion",
       "concept": "asset",
       "key": "assetlist.count_label",
       "ja": "全{{num}}件",

@@ -369,7 +369,7 @@ const green = (r, msg, re) => {
       if (!step.uses) continue;
       assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, `${jobName}: action は 40 桁 SHA 固定（${step.uses}）`);
       if (step.uses.startsWith('actions/checkout@')) assert.equal(step.with?.['persist-credentials'], false, `${jobName}: checkout は persist-credentials: false`);
-      if (step.uses.startsWith('pnpm/action-setup@')) assert.equal(step.with?.version, 11, `${jobName}: pnpm/action-setup は version: 11`);
+      if (step.uses.startsWith('pnpm/action-setup@')) assert.equal(step.with?.version, 12, `${jobName}: pnpm/action-setup は version: 12（手元と同じ系）`);
     }
     const judgeSteps = job.steps.filter((s) => typeof s.run === 'string' && s.run.includes('scripts/ci/judge-test-results.mjs'));
     assert.equal(judgeSteps.length, 1, `${jobName}: 判定 step が 1 つ`);

@@ -8,7 +8,8 @@
 //
 // 設定（updaterSettings）: autoDownload・autoInstallOnAppQuit・allowPrerelease・allowDowngrade・fullChangelog
 // はすべて偽。allowPrerelease が偽なので GitHub の更新元は「最新のリリース」（prerelease を含まない）だけを見る
-// ＝ RC と win-signed-cache を拾わない。allowDowngrade が偽なので古い版へは戻さない。
+// ＝ RC と過去の署名キャッシュ Release win-signed-cache（削除するまで実在）を拾わない。
+// allowDowngrade が偽なので古い版へは戻さない。
 //
 // macOS（electron-updater 6.8.10 で確かめた）: autoInstallOnAppQuit が偽なので、downloadUpdate() の後に
 // Squirrel.Mac（nativeUpdater.checkForUpdates）は動かない（MacUpdater.js 220〜227 行）。Squirrel が取得と入れ替えを
@@ -19,9 +20,11 @@ import path from 'node:path'
 // electron-updater は CJS で、autoUpdater は getter（初回の参照で更新器を作る）。ESM の名前つき import では
 // 取り出せないので default で受け、configureUpdater() の中で初めて参照する
 import electronUpdater from 'electron-updater'
-import type { AppUpdater, UpdateCheckResult } from 'electron-updater'
+import type { AppUpdater, CancellationToken, UpdateCheckResult } from 'electron-updater'
 import { applyUpdaterSettings, resolveUpdateFeed } from '../utils/updateFeed'
 import { verifyWindowsUpdateSignature } from '../utils/windowsUpdateSignature'
+import type { ProgressState } from '../utils/updateProgressView'
+import { UpdateProgressWindow } from './UpdateProgressWindow'
 
 export type UpdateEventName =
   | 'checking-for-update'
@@ -69,9 +72,14 @@ export function checkForUpdates(): Promise<UpdateCheckResult | null> {
   return configureUpdater().checkForUpdates()
 }
 
-/** 確かめた更新をダウンロードする（sha512 が合わなければ reject） */
-export function downloadUpdate(): Promise<string[]> {
-  return configureUpdater().downloadUpdate()
+/** 取り消しの札を作る（ダウンロードを途中でやめるとき。やめると electron-updater が途中のファイルを消す） */
+export function createCancelToken(): CancellationToken {
+  return new electronUpdater.CancellationToken()
+}
+
+/** 確かめた更新をダウンロードする（sha512 が合わなければ reject。札を取り消すと reject） */
+export function downloadUpdate(token?: CancellationToken): Promise<string[]> {
+  return configureUpdater().downloadUpdate(token)
 }
 
 /** ダウンロード済みの更新で入れ替えて再起動する */
@@ -101,6 +109,26 @@ export function installUpdateTestHook(): void {
   ;(globalThis as Record<string, unknown>).__maplatUpdateTest = {
     checkForUpdates,
     downloadUpdate,
+    // #347 進み具合の小窓を、更新元なしで段階ごとに出す（写真と文の確かめ用。OS を問わない）
+    progress: {
+      window: null as UpdateProgressWindow | null,
+      cancelled: 0,
+      show(lang: string, state: ProgressState) {
+        if (!this.window) {
+          this.window = new UpdateProgressWindow(lang, null, { show: true })
+          this.window.onCancel(() => { this.cancelled += 1 })
+        }
+        this.window.show(state)
+      },
+      close() {
+        this.window?.close()
+        this.window = null
+      },
+      inspect() {
+        const { view, window } = this.window?.inspect() ?? { view: null, window: null }
+        return { view, windowId: window && !window.isDestroyed() ? window.id : null, cancelled: this.cancelled }
+      },
+    },
     inspect() {
       const u = configureUpdater()
       return {

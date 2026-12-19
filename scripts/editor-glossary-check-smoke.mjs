@@ -125,8 +125,18 @@ const summarize = (r) => `exit=${r.status} ${r.out.split('\n').slice(-12).join('
  * 同じ鍵（type・concept・key・locale）に文違いの例外が並ぶと、鍵だけの引き当ては別の例外を拾う。
  * still は記録した文が今の文と一致するもの（消し待ちでも locale の変更待ちでもない）。
  */
+// 本物の木に元からある「消し待ち」の例外（locale を直した後、正本だけの PR で消すまでの間の警告）。
+// 試験が足した例外の警告だけを数えるため、元の木の警告を除く（本物の木の状態に試験が左右されないように）
+let baselineUnused;
+const unusedSig = (w) => `${w.type}|${w.concept}|${w.locale ?? '-'}|${w.key}`;
+function freshUnused(r) {
+  baselineUnused ??= new Set((run(makeRepo('baseline-unused')).report?.warnings ?? [])
+    .filter((w) => w.kind === 'unused-exception').map(unusedSig));
+  return (r.report?.warnings ?? []).filter((w) => w.kind === 'unused-exception' && !baselineUnused.has(unusedSig(w)));
+}
+
 function matchUnusedExceptions(dir, r) {
-  const unused = r.report?.warnings?.filter((w) => w.kind === 'unused-exception') ?? [];
+  const unused = freshUnused(r);
   const exList = readJson(path.join(dir, 'docs', 'i18n', 'editor-glossary.exceptions.json')).exceptions;
   const localeCache = {};
   const cur = (lang, key) => key.split('.').reduce((n, p) => n?.[p], (localeCache[lang] ??= readJson(path.join(dir, 'public', 'locales', lang, 'translation.json'))));
@@ -384,14 +394,14 @@ try {
     });
     run(dir, ['--write']); // md は例外の件数を載せる
     const r = run(dir);
-    const stale = (r.report?.warnings ?? []).filter((w) => w.kind === 'unused-exception');
+    const stale = freshUnused(r);
     check('例外: 同じ type・concept・key で文だけ違う 2 件は重複にならない（合わない方は失効した例外として警告で済む）',
       r.status === 0 && findings(r, (v) => v.kind === 'structure').length === 0 && stale.length === 3
         && [u.key, o.key, a.key].every((k) => stale.some((w) => w.key === k)), summarize(r));
     setValue(dir, o.locale, o.key, `${o.value}（新）`);
     run(dir, ['--write']);
     const r2 = run(dir);
-    const stale2 = (r2.report?.warnings ?? []).filter((w) => w.kind === 'unused-exception');
+    const stale2 = freshUnused(r2);
     check('例外: 文を変えると旧い例外が失効した例外として警告で済む', r2.status === 0 && stale2.length === 3 && stale2.some((w) => w.key === o.key && w.type === o.type), summarize(r2));
   }
   {

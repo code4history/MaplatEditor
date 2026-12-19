@@ -182,8 +182,9 @@ function blockFrom(src, start) {
   };
   const head = defaultsOf(read('electron/services/SettingsService.ts'));
   /**
-   * 基点の defaultSettings を解決する。CI の actions/checkout は深さ 1 で origin/master を持たない ∴
-   * (1) origin/master → (2) ・が名指しした基点 d77eb63 → (3) その既知の 4 キーの字面、の順に落とす。
+   * 基点の defaultSettings を解決する。共有履歴がある場合は merge-base を使い、
+   * 遅れた作業ブランチを origin/master の新しい設定へ誤って比較しない。
+   * 浅い checkout では (2) ・が名指しした基点 d77eb63 → (3) その既知の 4 キーの字面へ落とす。
    * (3) は期待値を緩めるものではない: d77eb63 の defaultSettings はこの 4 キーだけであり（実測）、
    * キー集合の完全一致と元の値の字面の一致を同じ強さで検査する。
    */
@@ -194,9 +195,10 @@ function blockFrom(src, start) {
   const hasRev = (rev) => git('rev-parse', '--verify', '--quiet', `${rev}^{commit}`).status === 0;
   let base;
   let baseLabel;
-  if (hasRev('origin/master')) {
-    base = baseFromRev('origin/master');
-    baseLabel = 'origin/master';
+  const mergeBase = git('merge-base', 'HEAD', 'origin/master');
+  if (mergeBase.status === 0) {
+    base = baseFromRev(mergeBase.stdout.trim());
+    baseLabel = 'merge-base';
   } else if (hasRev('d77eb63')) {
     base = baseFromRev('d77eb63');
     baseLabel = 'd77eb63';

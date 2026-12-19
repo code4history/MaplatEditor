@@ -32,10 +32,19 @@ try {
   const entry = path.join(workDir, 'entry.mjs');
   const outDir = path.join(workDir, 'dist');
   await writeFile(electronStub, `
-    export const app = { isPackaged: true, getVersion: () => '1.0.0' };
+    export const app = { isPackaged: true, getVersion: () => '1.0.0', on: () => {}, removeListener: () => {} };
     export const progressValues = [];
-    const win = { setProgressBar: (value) => progressValues.push(value) };
-    export const BrowserWindow = { getAllWindows: () => [win] };
+    // 進み具合の小窓（#347・UpdateProgressWindow）が作る窓。この smoke は Windows の進み具合の棒と署名だけを見るので、
+    // 窓の操作は何もしない仮のものにする（知らない口は何もしない関数、executeJavaScript は解決済みの Promise）
+    const inert = (extra = {}) => new Proxy(extra, {
+      get: (target, key) => (key in target ? target[key] : (key === 'then' ? undefined : () => undefined)),
+    });
+    const fakeWebContents = () => inert({ executeJavaScript: () => Promise.resolve() });
+    const win = inert({ setProgressBar: (value) => progressValues.push(value), isDestroyed: () => false, webContents: fakeWebContents() });
+    export class BrowserWindow {
+      constructor() { return inert({ isDestroyed: () => false, webContents: fakeWebContents() }); }
+      static getAllWindows() { return [win]; }
+    }
     export const dialogs = [];
     export const dialog = { showMessageBox: async (...args) => {
       const options = args.at(-1);
@@ -51,7 +60,9 @@ try {
       verifyUpdateCodeSignature = async () => null;
       checkForUpdates = async () => ({ isUpdateAvailable: true, updateInfo: { version: '2.0.0' } });
     }
-    export default { NsisUpdater, autoUpdater: new NsisUpdater() };
+    // ダウンロードの取り消し（#347）に使う。この smoke では取り消さない
+    class CancellationToken { cancelled = false; cancel() { this.cancelled = true; } dispose() {} }
+    export default { NsisUpdater, CancellationToken, autoUpdater: new NsisUpdater() };
   `);
   await writeFile(processStub, `
     export const calls = [];
@@ -290,14 +301,15 @@ try {
       } finally {
         console.warn = warn;
       }
-      assert.equal(warnings.length, fail ? 1 : 0);
+      assert.equal(warnings.length, fail ? 1 : 0, JSON.stringify(warnings.map((w) => w.map(String))));
       if (fail) assert.equal(warnings[0][1].message, 'signature timed out');
-      assert.deepEqual(observed, [0.5, 2]);
-      assert.deepEqual(api.progressValues, [0.5, 2, -1]);
+      // 2（不定）で始まる: 最初の進み具合が届くまでは「ダウンロードを始めています」（#347）
+      assert.deepEqual(observed, [2, 0.5, 2]);
+      assert.deepEqual(api.progressValues, [2, 0.5, 2, -1]);
       assert.equal(updater.listenerCount('download-progress'), 1, 'only the permanent service listener remains');
       assert.equal(api.dialogs.at(-1).type, fail ? 'error' : 'info');
       // The failure dialog waits for the user: the bar must already be cleared when it opens.
-      if (fail) assert.deepEqual(api.dialogs.at(-1).progressAtOpen, [0.5, 2, -1]);
+      if (fail) assert.deepEqual(api.dialogs.at(-1).progressAtOpen, [2, 0.5, 2, -1]);
       assert.equal(api.calls.length, 1);
     });
   }

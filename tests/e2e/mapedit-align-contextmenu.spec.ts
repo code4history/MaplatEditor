@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { routeOfflineBaseMapTiles } from './helpers/offlineBaseMapTiles';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -36,6 +37,7 @@ async function launch(e2eRoot: string, lang: 'ja' | 'en'): Promise<{ app: Electr
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
+  await routeOfflineBaseMapTiles(page);
   // i18n は起動時に settings の lang を読む（src/i18n.ts:11）∴ 設定後に再読み込みする
   await page.evaluate((next) => window.settings.set('lang', next), lang);
   await page.reload();

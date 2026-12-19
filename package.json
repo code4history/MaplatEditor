@@ -304,11 +304,11 @@
     "smoke:slug-case-fold": "node scripts/slug-case-fold-smoke.mjs",
     "smoke:tmp-folder": "node --experimental-strip-types scripts/tmp-folder-smoke.mjs",
     "smoke:progress-phase-end": "node scripts/progress-phase-end-smoke.mjs",
-    "smoke:cache-publish-guard": "node scripts/cache-publish-guard-smoke.mjs",
     "test:e2e:draft-discard": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/draft-discard-no-rewrite.spec.ts tests/e2e/discard-then-single-edit.spec.ts",
     "smoke:update-foundation": "node scripts/update-foundation-smoke.mjs",
     "test:e2e:update-feed": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/update-feed.spec.ts",
     "smoke:update-ux": "node --experimental-strip-types scripts/update-ux-smoke.mjs",
+    "smoke:update-progress": "node --experimental-strip-types scripts/update-progress-smoke.mjs",
     "test:e2e:update-ux": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/update-ux.spec.ts",
     "smoke:app-scheme-realpath": "node --experimental-strip-types scripts/app-scheme-realpath-smoke.mjs",
     "test:e2e:app-scheme-realpath": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/app-scheme-realpath.spec.ts",
@@ -379,7 +379,7 @@
     "test:e2e:map-cache-exclusion": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/map-cache-exclusion.spec.ts",
     "smoke:editor-ui-grammar": "node scripts/editor-ui-grammar-check.mjs --report editor-ui-grammar-report.json",
     "smoke:editor-ui-grammar-fixtures": "node scripts/editor-ui-grammar-check-smoke.mjs",
-    "smoke:editor-operation-notice": "node --experimental-strip-types scripts/editor-operation-notice-smoke.mjs",
+    "smoke:editor-operation-notice": "node scripts/editor-operation-notice-smoke.mjs",
     "test:e2e:editor-ui-grammar": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/editor-ui-grammar.spec.ts --grep after",
     "smoke:editor-native-confirm": "node scripts/editor-native-confirm-smoke.mjs",
     "smoke:poisource-path-token": "node scripts/poisource-path-token-smoke.mjs",
@@ -393,7 +393,8 @@
     "smoke:m4-tin-v2-mode": "node --experimental-strip-types scripts/m4-tin-v2-mode-smoke.mjs",
     "smoke:tin-incremental-worker": "node --experimental-strip-types scripts/tin-incremental-worker-smoke.mjs",
     "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
-    "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs"
+    "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs",
+    "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs"
   },
   "dependencies": {
     "@c4h/atlas": "^1.0.0",

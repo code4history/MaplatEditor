@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MaplatEditor</title>
+    <link rel="stylesheet" href="update-progress.css">
+</head>
+<body>
+    <!-- #347 更新のダウンロード中の小窓。script を持たない（renderer CSP のまま）。文と値は main が入れる（UpdateProgressWindow.ts） -->
+    <main>
+        <p id="heading" class="heading" role="status" aria-live="polite"></p>
+        <progress id="bar" max="1"></progress>
+        <p id="amount" class="amount"></p>
+        <p id="note" class="note"></p>
+        <div class="actions">
+            <span id="reason" class="reason"></span>
+            <a id="cancel" class="button" href="#cancel" role="button"></a>
+        </div>
+    </main>
+</body>
+</html>

@@ -55,6 +55,8 @@ interface J6Fixture {
     gcps: [[number, number], [number, number]][];
     edges: unknown[];
   };
+  /** 副層つきの fixture だけが持つ。 */
+  subMaps?: unknown[];
   estimation: {
     selectedId: string;
     crs: CrsObject;
@@ -140,13 +142,14 @@ async function seedFixtureMap(
         height: fixtureData.wh[1],
         gcps: fixtureData.inputMap.gcps,
         edges: fixtureData.inputMap.edges ?? [],
-        sub_maps: [],
+        sub_maps: fixtureData.subMaps ?? [],
         strictMode: fixtureData.strictMode,
         vertexMode: fixtureData.vertexMode,
         crs: fixtureData.inputMap.crs,
         status: 'New',
       },
-      tins: [],
+      // 保存は tins の数だけ副層を書く。副層がある fixture は、まだ三角網の無い層として渡す（開くと作り直す）
+      tins: (fixtureData.subMaps ?? []).length > 0 ? Array(1 + fixtureData.subMaps.length).fill('pending') : [],
     });
     if (!r || r.result !== 'Success') {
       throw new Error(`Failed to seed fixture ${fixtureData.id}: ${JSON.stringify(r)}`);
@@ -188,6 +191,17 @@ async function openMapInGcpsTab(page: Page, uid: string): Promise<void> {
     }),
     { timeout: 15_000 },
   ).toBe(true);
+}
+
+/** 「CRS を推定」は副機能選択の「CRS の推定」の行にある。行を選んでから押す */
+async function selectCrsEstimationRow(page: Page): Promise<void> {
+  await page.getByTestId('map-function-select').selectOption('crs');
+  await expect(page.getByTestId('map-edit-estimate-crs')).toBeVisible();
+}
+
+async function clickEstimateCrs(page: Page): Promise<void> {
+  await selectCrsEstimationRow(page);
+  await page.getByTestId('map-edit-estimate-crs').click();
 }
 
 async function fitMercViewToCoords(
@@ -438,6 +452,74 @@ async function expectRecommendedTarget(page: Page, fixture: J6Fixture): Promise<
   await expect(target).toContainText(`変換の形：${setupLabel}`);
 }
 
+/** 通知が操作帯・画面・祖先の overflow に切られず、本文の 1 行分以上を表示すること。 */
+async function expectAdoptionFeedbackFullyVisible(page: Page): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const feedback = document.querySelector('[data-testid="crs-adoption-feedback-local"]') as HTMLElement | null;
+    const diagnostic = feedback?.querySelector('.editor-diagnostic') as HTMLElement | null;
+    if (!feedback || !diagnostic) return null;
+    const r = diagnostic.getBoundingClientRect();
+    const style = getComputedStyle(diagnostic);
+    const lineHeight = Number.parseFloat(style.lineHeight) || Number.parseFloat(style.fontSize) * 1.2;
+    let visible = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    for (let ancestor = diagnostic.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const css = getComputedStyle(ancestor);
+      const clipsX = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowX);
+      const clipsY = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowY);
+      if (!clipsX && !clipsY) continue;
+      const a = ancestor.getBoundingClientRect();
+      if (clipsX) { visible.left = Math.max(visible.left, a.left); visible.right = Math.min(visible.right, a.right); }
+      if (clipsY) { visible.top = Math.max(visible.top, a.top); visible.bottom = Math.min(visible.bottom, a.bottom); }
+    }
+    return {
+      fullyVisible: r.left >= visible.left && r.right <= visible.right
+        && r.top >= visible.top && r.bottom <= visible.bottom,
+      height: r.height, lineHeight,
+      scrollHeight: diagnostic.scrollHeight, clientHeight: diagnostic.clientHeight,
+    };
+  });
+  expect(metrics).not.toBeNull();
+  expect(metrics!.fullyVisible, JSON.stringify(metrics)).toBe(true);
+  expect(metrics!.height).toBeGreaterThanOrEqual(metrics!.lineHeight);
+  expect(metrics!.clientHeight).toBeGreaterThanOrEqual(metrics!.lineHeight);
+  expect(metrics!.scrollHeight).toBeLessThanOrEqual(metrics!.clientHeight);
+}
+
+/** 失敗後の採用ボタンがスクロールせず、祖先の overflow を含めて全体表示されること。 */
+async function expectAdoptionButtonsFullyVisible(page: Page): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const actions = document.querySelector('[data-testid="crs-panel-actions"]') as HTMLElement | null;
+    if (!actions) return null;
+    const buttons = ['crs-adopt-recommended', 'crs-adopt-button'].map((testId) => {
+      const element = document.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+      if (!element) return { testId, visible: false };
+      const r = element.getBoundingClientRect();
+      let visible = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const css = getComputedStyle(ancestor);
+        const clipsX = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowX);
+        const clipsY = ['hidden', 'clip', 'auto', 'scroll'].includes(css.overflowY);
+        if (!clipsX && !clipsY) continue;
+        const a = ancestor.getBoundingClientRect();
+        if (clipsX) { visible.left = Math.max(visible.left, a.left); visible.right = Math.min(visible.right, a.right); }
+        if (clipsY) { visible.top = Math.max(visible.top, a.top); visible.bottom = Math.min(visible.bottom, a.bottom); }
+      }
+      return {
+        testId,
+        visible: r.width > 0 && r.height > 0 && r.left >= visible.left && r.right <= visible.right
+          && r.top >= visible.top && r.bottom <= visible.bottom,
+      };
+    });
+    return { scrollTop: actions.scrollTop, buttons };
+  });
+  expect(metrics).not.toBeNull();
+  expect(metrics!.scrollTop).toBe(0);
+  expect(metrics!.buttons).toEqual([
+    { testId: 'crs-adopt-recommended', visible: true },
+    { testId: 'crs-adopt-button', visible: true },
+  ]);
+}
+
 async function setRangeValue(slider: Locator, value: number): Promise<void> {
   await slider.evaluate((el, val) => {
     const input = el as HTMLInputElement;
@@ -451,6 +533,8 @@ async function dragMercGcpMarker(
   page: Page,
   gcpIndex: number,
   targetMerc: [number, number],
+  /** 掴んで動かした後、離す前に呼ぶ（操作の途中に別の処理を始める試験用） */
+  beforeRelease?: () => Promise<void>,
 ): Promise<void> {
   const coords = await page.evaluate((idx) => {
     const mercMap = (window as any).testDebug.mercMapInfo().map;
@@ -490,6 +574,7 @@ async function dragMercGcpMarker(
   await page.mouse.move(points.fromX, points.fromY);
   await page.mouse.down();
   await page.mouse.move(points.toX, points.toY, { steps: 6 });
+  await beforeRelease?.();
   await page.mouse.up();
 }
 
@@ -569,6 +654,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       }, 'j6-gate');
 
       await openMapInGcpsTab(page, seeded.uid);
+      await selectCrsEstimationRow(page);
       const estimateBtn = page.getByTestId('map-edit-estimate-crs');
       const helpBtn = page.getByTestId('map-edit-estimate-crs-help');
       await expect(estimateBtn).toBeDisabled();
@@ -582,6 +668,585 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
 
       await expect(estimateBtn).toBeEnabled({ timeout: 10_000 });
       await expect(helpBtn).toBeHidden();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('推定後に GCP が変わると採用を止め、再推定で解除する', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-t5-stale-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-stale');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      await dragMercGcpMarker(page, 0, [merc[0] + 5_000, merc[1] + 2_000]);
+      await expect(page.getByTestId('crs-panel-stale')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
+      await expect(page.getByTestId('crs-adopt-button')).toBeDisabled();
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeVisible();
+      const disabledReasonWithinActions = await page.evaluate(() => {
+        const reason = document.querySelector('[data-testid="crs-adoption-disabled-reason"]')?.getBoundingClientRect();
+        const actions = document.querySelector('[data-testid="crs-panel-actions"]')?.getBoundingClientRect();
+        return !!reason && !!actions && reason.top >= actions.top && reason.bottom <= actions.bottom;
+      });
+      expect(disabledReasonWithinActions).toBe(true);
+      await expect(page.getByTestId('crs-panel-comparison')).toBeHidden();
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('GCP などが変わったため');
+
+      await page.getByTestId('editor-undo').click();
+      await expect(page.getByTestId('crs-panel-stale')).toBeVisible();
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
+      await page.getByTestId('crs-stale-reestimate').click();
+      await expect(page.getByTestId('crs-panel-stale')).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeEnabled();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('採用後に GCP を動かすと採用通知が消え、stale の理由が GCP 変更になる', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-gcp-edit-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-gcp-edit');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      await dragMercGcpMarker(page, 0, [merc[0] + 5_000, merc[1] + 2_000]);
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeHidden({ timeout: 15_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).not.toContainText('採用しました');
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('GCP などが変わったため');
+      await expect(page.getByTestId('crs-panel-stale')).not.toContainText('採用したので');
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('候補 2 行目の選択が IPC を通って反映される', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-t5-candidate-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-candidate');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      const candidateRows = page.locator('[data-testid^="crs-panel-candidate-row-"]');
+      expect(await candidateRows.count()).toBeGreaterThan(1);
+      const secondCandidate = candidateRows.nth(1);
+      await secondCandidate.click();
+      await expect(secondCandidate).toHaveClass(/table-primary/, { timeout: 30_000 });
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText('「推奨のまま採用」で入るもの：');
+      await expect(page.getByTestId('crs-adopt-manual-target')).toContainText('「この変換の形を採用」で入るもの：');
+      await expect(page.getByTestId('crs-candidate-error')).toBeHidden();
+      const firstCandidate = candidateRows.first();
+      await firstCandidate.click();
+      await secondCandidate.focus();
+      await page.keyboard.press('Enter');
+      await expect(secondCandidate).toHaveClass(/table-primary/);
+      await firstCandidate.click();
+      await secondCandidate.focus();
+      await page.keyboard.press('Space');
+      await expect(secondCandidate).toHaveClass(/table-primary/);
+
+      // 再推定で単体候補のキャッシュを空にしてから handler を外し、IPC 失敗が行のそばに出ることを確かめる。
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await evalMain(app, ({ ipcMain }) => ipcMain.removeHandler('crs:estimateCandidate'));
+      await candidateRows.nth(1).click();
+      await expect(page.getByTestId('crs-candidate-error')).toBeVisible();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('CRS の採用に失敗しても対象と操作ボタンを残し、理由を操作帯に表示する', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-failure-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('ビューアが未対応の CRS 定義のため採用できません');
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toBeHidden();
+      await expectAdoptionButtonsFullyVisible(page);
+      await expectAdoptionFeedbackFullyVisible(page);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('de 1024×768: 採用失敗後も操作帯を送らずに両ボタンが見える', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-failure-de-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await page.evaluate(() => window.settings.set('lang', 'de'));
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1024, 768);
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure-de');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('Kann nicht übernommen werden');
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
+      await expectAdoptionButtonsFullyVisible(page);
+      await expectAdoptionFeedbackFullyVisible(page);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('窓の最小（1000×640）: 採用失敗後も操作帯を送らずに両ボタンが見える（帯に高さの上限を付けると切れる）', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-failure-min-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await page.evaluate(() => window.settings.set('lang', 'ja'));
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1000, 640);
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-failure-min');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+
+      await page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toContainText('ビューアが未対応の CRS 定義のため採用できません');
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-button')).toBeVisible();
+      await expectAdoptionButtonsFullyVisible(page);
+      await expectAdoptionFeedbackFullyVisible(page);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('CRS 採用の知らせは採用の Undo で隠れ、Redo で戻る', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-undo-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-undo');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+      const mode = page.getByTestId('map-viewpoint-mode');
+      const adoptedMode = await mode.inputValue();
+      await mode.selectOption(adoptedMode === 'grid' ? 'constant' : 'grid');
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('editor-undo').click();
+      await expect(mode).toHaveValue(adoptedMode);
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('editor-undo').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
+      await page.getByTestId('editor-redo').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('Fixture B: 採用後の Undo で知らせを隠し、Redo で戻す', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-undo-b-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1280, 800);
+      });
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-undo-b');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      const adoptionButtons = await page.evaluate(() => {
+        const panel = document.querySelector('.crs-estimation-panel');
+        const scroll = panel?.querySelector('.crs-estimation-panel__scroll');
+        if (!scroll) return null;
+        const visibleRect = scroll.getBoundingClientRect();
+        return ['crs-adopt-recommended', 'crs-adopt-button'].map((testId) => {
+          const button = document.querySelector(`[data-testid="${testId}"]`);
+          if (!button) return { testId, visible: false };
+          const rect = button.getBoundingClientRect();
+          return {
+            testId,
+            visible: rect.width > 0 && rect.height > 0
+              && rect.left >= visibleRect.left && rect.right <= visibleRect.right
+              && rect.top >= visibleRect.top && rect.bottom <= visibleRect.bottom
+              && rect.left >= 0 && rect.right <= window.innerWidth
+              && rect.top >= 0 && rect.bottom <= window.innerHeight,
+          };
+        });
+      });
+      expect(adoptionButtons).toEqual([
+        { testId: 'crs-adopt-recommended', visible: true },
+        { testId: 'crs-adopt-button', visible: true },
+      ]);
+      const scrollReachability = await page.evaluate(() => {
+        const content = document.querySelector('.crs-estimation-panel__content-scroll') as HTMLElement | null;
+        const comparison = document.querySelector('[data-testid="crs-panel-comparison"]') as HTMLElement | null;
+        const residualTable = document.querySelector('[data-testid="crs-panel-residual-table"]') as HTMLElement | null;
+        if (!content || !comparison || !residualTable) return null;
+        const inside = (element: HTMLElement) => {
+          const region = content.getBoundingClientRect();
+          const rect = element.getBoundingClientRect();
+          return rect.top >= region.top && rect.bottom <= region.bottom;
+        };
+        content.scrollTop = 0;
+        const comparisonReachable = inside(comparison);
+        content.scrollTop = content.scrollHeight;
+        const tableReachable = inside(residualTable);
+        content.scrollTop = 0;
+        return { scrollable: content.scrollHeight > content.clientHeight, comparisonReachable, tableReachable };
+      });
+      expect(scrollReachability).toEqual({ scrollable: true, comparisonReachable: true, tableReachable: true });
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expectAdoptionFeedbackFullyVisible(page);
+      await expect(page.getByTestId('crs-adoption-disabled-reason')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-button')).toBeHidden();
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+      await expect(page.getByTestId('map-crs-diagnostics')).toContainText('EPSG:3021');
+      const outerRowScrollTop = await page.evaluate(() => {
+        const panel = document.querySelector('.crs-estimation-panel');
+        return panel?.parentElement?.parentElement?.scrollTop ?? null;
+      });
+      expect(outerRowScrollTop).toBe(0);
+
+      await page.getByTestId('editor-undo').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
+      await page.getByTestId('editor-redo').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).toContainText('EPSG:3021');
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('de 1024×768: 採用後の知らせ全体が操作帯に収まる', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-feedback-de-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      await page.evaluate(() => window.settings.set('lang', 'de'));
+      await evalMain(app, ({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1024, 768);
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-feedback-de');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 30_000 });
+      await expectAdoptionFeedbackFullyVisible(page);
+      const outerRowScrollTop = await page.evaluate(() => {
+        const panel = document.querySelector('.crs-estimation-panel');
+        return panel?.parentElement?.parentElement?.scrollTop ?? null;
+      });
+      expect(outerRowScrollTop).toBe(0);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('採用の失敗の後に別の候補を選ぶと前の失敗理由が消え、実ボタンで採用し直せる', async () => {
+    test.setTimeout(180_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-retry-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-b.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-retry');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      const failAdoption = () => page.evaluate(async () => (window as any).testDebug.adoptCrsEstimation({
+        selected: { coreCompatible: false }, setup: 'B',
+      }));
+      const feedback = page.getByTestId('crs-adoption-feedback-local');
+      const failureText = 'ビューアが未対応の CRS 定義のため採用できません';
+
+      // 失敗の後に別の候補を選ぶ: 前の対象の失敗理由は消え、新しい対象（入るもの）の行が戻る
+      await failAdoption();
+      await expect(feedback).toContainText(failureText, { timeout: 30_000 });
+      const candidateRows = page.locator('[data-testid^="crs-panel-candidate-row-"]');
+      await candidateRows.nth(1).click();
+      await expect(candidateRows.nth(1)).toHaveClass(/table-primary/, { timeout: 30_000 });
+      await expect(feedback).toBeHidden();
+      await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-manual-target')).toBeVisible();
+
+      // 失敗の後に変換の形を選び直しても消える
+      await failAdoption();
+      await expect(feedback).toContainText(failureText, { timeout: 30_000 });
+      const otherSetup = page.locator('[data-testid^="crs-setup-card-"]:not(.btn-primary):not(:disabled)').first();
+      await otherSetup.click();
+      await expect(feedback).toBeHidden();
+
+      // 失敗の後に、実際の「推奨のまま採用」で採用し直す: 失敗の理由が成功の知らせに置き換わる
+      await failAdoption();
+      await expect(feedback).toContainText(failureText, { timeout: 30_000 });
+      await expectAdoptionButtonsFullyVisible(page);
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.mapData.value?.crs?.epsg), { timeout: 30_000 })
+        .toBe(Number(fixture.autoAdoption.selectedId.split(':')[1]));
+      await expect(feedback).toContainText(fixture.autoAdoption.selectedId, { timeout: 30_000 });
+      await expect(feedback).not.toContainText(failureText);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('採用の成功の後に再推定でき、同じ CRS をもう一度採用して Undo しても知らせと文書が食い違わない', async () => {
+    test.setTimeout(240_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-adoption-twice-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-non3857.json');
+      const adoptedEpsg = Number(fixture.autoAdoption.selectedId.split(':')[1]);
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-adoption-twice');
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      const feedback = page.getByTestId('crs-adoption-feedback-local');
+      const epsg = () => page.evaluate(() => (window as any).testDebug.mapData.value?.crs?.epsg ?? 3857);
+      const snapshot = () => page.evaluate(() => {
+        const debug = (window as any).testDebug;
+        const { crs, tinEnabled, worldFile, viewpointMode } = debug.mapData.value;
+        // 2 回目の推定は採用後の座標から求めるので、worldFile は浮動小数の丸めの分（相対 1e-12 ほど）だけ変わる。小数 6 桁で比べる
+        return JSON.stringify({ crs, tinEnabled, worldFile, viewpointMode },
+          (_key, value) => (typeof value === 'number' ? Number(value.toFixed(6)) : value));
+      });
+
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(feedback).toContainText(fixture.autoAdoption.selectedId, { timeout: 30_000 });
+      await expect.poll(epsg).toBe(adoptedEpsg);
+      const afterFirst = await snapshot();
+
+      // 採用の成功の後の再推定: 古い結果の知らせと前の採用の知らせが消え、今の CRS と比べた結論で採用ボタンが押せる
+      await expect(page.getByTestId('crs-panel-stale')).toContainText('採用したので');
+      await page.getByTestId('crs-stale-reestimate').click();
+      await expect(page.getByTestId('crs-panel-stale')).toBeHidden({ timeout: 60_000 });
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 60_000 });
+      await expect(feedback).toBeHidden();
+      await expect(page.getByTestId('crs-panel-comparison')).toContainText(`今の ${fixture.autoAdoption.selectedId} のまま`);
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeEnabled({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-adopt-recommended-target')).toContainText(fixture.autoAdoption.selectedId);
+
+      // 同じ CRS をもう一度採用する: 結果が押した場所のそばに出て、文書は 1 回目の後と同じ（丸めの差を除く）
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(feedback).toContainText(fixture.autoAdoption.selectedId, { timeout: 30_000 });
+      expect(await snapshot()).toBe(afterFirst);
+
+      // Undo を、文書の CRS が元（EPSG:3857）へ戻るまで押す。途中のどの段でも、採用の知らせは文書の CRS と食い違わない
+      const undo = page.getByTestId('editor-undo');
+      let undoCount = 0;
+      while (await epsg() === adoptedEpsg) {
+        expect(undoCount).toBeLessThan(3);
+        await expect(undo).toBeEnabled();
+        await undo.click();
+        undoCount += 1;
+        await page.waitForTimeout(500);
+        if (await epsg() === adoptedEpsg) {
+          expect(await snapshot()).toBe(afterFirst);
+          await expect(page.getByTestId('map-crs-diagnostics')).toContainText(fixture.autoAdoption.selectedId);
+        }
+      }
+      test.info().annotations.push({ type: 'undo-presses-to-revert-two-adoptions', description: String(undoCount) });
+      await expect(feedback).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('map-crs-diagnostics')).toBeHidden();
+      // Redo を同じ回数押すと、採用の後の文書と知らせに戻る
+      for (let i = 0; i < undoCount; i += 1) {
+        await page.getByTestId('editor-redo').click();
+        await page.waitForTimeout(300);
+      }
+      await expect.poll(epsg).toBe(adoptedEpsg);
+      expect(await snapshot()).toBe(afterFirst);
+      await expect(page.getByTestId('map-crs-diagnostics')).toContainText(fixture.autoAdoption.selectedId);
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("strictMode が 'loose' の地図: エラーモードは「簡易」が選ばれて見え、切り替えと Undo に追従する", async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'error-mode-loose-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = { ...(await loadFixture('fixture-a.json')), strictMode: 'loose' as const };
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'error-mode-loose');
+      await openMapInGcpsTab(page, seeded.uid);
+      const strict = page.getByTestId('map-error-mode-strict');
+      const auto = page.getByTestId('map-error-mode-auto');
+      const loose = page.getByTestId('map-error-mode-loose');
+      const strictModeOf = () => page.evaluate(() => (window as any).testDebug.mapData.value.strictMode);
+      expect(await strictModeOf()).toBe('loose');
+      await expect(loose).toBeChecked();
+      await expect(strict).not.toBeChecked();
+      await expect(auto).not.toBeChecked();
+      await expect(page.locator('label[for="errLoose"]')).toHaveText('簡易');
+
+      await strict.click();
+      await expect.poll(strictModeOf).toBe('strict');
+      await expect(strict).toBeChecked();
+      await page.getByTestId('editor-undo').click();
+      await expect.poll(strictModeOf).toBe('loose');
+      await expect(loose).toBeChecked();
+      // 「簡易」へは、ほかの値からも選んで戻せる
+      await auto.click();
+      await expect.poll(strictModeOf).toBe('auto');
+      await loose.click();
+      await expect.poll(strictModeOf).toBe('loose');
+      await expect(loose).toBeChecked();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('視点の変換モードは画面から変更でき、Undo と Redo に反映される', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'viewpoint-mode-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'viewpoint-mode');
+      await openMapInGcpsTab(page, seeded.uid);
+      const mode = page.getByTestId('map-viewpoint-mode');
+      await expect(mode).toHaveValue('grid');
+
+      await mode.selectOption('constant');
+      await expect(mode).toHaveValue('constant');
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.mapData.value.viewpointMode)).toBe('constant');
+      await page.getByTestId('editor-undo').click();
+      await expect(mode).toHaveValue('grid');
+      await page.getByTestId('editor-redo').click();
+      await expect(mode).toHaveValue('constant');
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });
@@ -630,7 +1295,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(baselineA.isDirty).toBe(false);
       expect(baselineA.draftCount).toBe(0);
 
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId(`crs-panel-candidate-row-${fixtureA.estimation.selectedId}`)).toBeVisible();
       await expect(page.getByTestId('crs-setup-card-A')).toContainText('推奨');
@@ -753,6 +1418,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       // Fixture A 採用 -> 保存 -> 既知点変換一致
       await expectRecommendedTarget(page, fixtureA);
       await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeFocused();
       await expect.poll(() => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main?.setup)).toBe('A');
       await expect.poll(() => page.evaluate(() => (window as any).testDebug.saveMapAfterConfirm())).toBe(true);
       const storedA = await page.evaluate((id) => window.mapedit.request(id), seededA.uid);
@@ -764,7 +1430,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(fixtureB.expectedAdoption.crs.epsg).not.toBe(3857);
       await openMapInGcpsTab(page, seededB.uid);
       await fitMercViewToCoords(page, fixtureB.expectedAdoption.knownPixels.slice(0, 4).map((k) => k.mercatorCoord));
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-setup-card-B')).toContainText('推奨');
       await expectRecommendedTarget(page, fixtureB);
@@ -838,10 +1504,23 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixtureBc, 'j6-fixbc');
 
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-setup-card-B')).toContainText('推奨');
       await expect(page.getByTestId('crs-setup-card-C')).toContainText('推奨');
+
+      const originalCandidate = page.locator('[data-testid^="crs-panel-candidate-row-"].table-primary');
+      const originalCandidateId = await originalCandidate.getAttribute('data-testid');
+      const alternateCandidate = page.locator('[data-testid^="crs-panel-candidate-row-"]:not(.table-primary)').first();
+      const alternateCandidateId = await alternateCandidate.getAttribute('data-testid');
+      expect(alternateCandidateId).toBeTruthy();
+      await alternateCandidate.click();
+      const recommendationState = async () => ({
+        B: (await page.getByTestId('crs-setup-card-B').getByTestId('crs-setup-recommended').count()) > 0,
+        C: (await page.getByTestId('crs-setup-card-C').getByTestId('crs-setup-recommended').count()) > 0,
+      });
+      const alternateRecommendationBeforeAdoption = await recommendationState();
+      await page.getByTestId(originalCandidateId!).click();
 
       // 比較プレビュー B を選ぶと降格プレビュー注意が出る
       await page.getByTestId('crs-preview-mode-B').click();
@@ -863,7 +1542,14 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
         fallbackReason: fixtureBc.expectedAdoption.fallbackReason,
       });
       await expect(page.getByTestId('map-crs-diagnostics')).toBeVisible();
-      await expect(page.getByTestId('map-crs-diagnostics')).toContainText('外挿');
+      await expect(page.getByTestId('map-crs-diagnostics')).toContainText('変換の形は三角網＋扇形外挿に切り替え');
+      await expect(page.getByTestId('crs-setup-card-C')).toContainText('推奨');
+      await page.getByTestId(`crs-panel-candidate-row-EPSG:${fixtureBc.expectedAdoption.crs.epsg}`).click();
+      await expect(page.getByTestId('crs-setup-card-C')).toContainText('推奨');
+      await expect(page.getByTestId('crs-setup-card-B')).not.toContainText('推奨');
+
+      await page.getByTestId(alternateCandidateId!).click();
+      await expect.poll(recommendationState).toEqual(alternateRecommendationBeforeAdoption);
 
       await expect.poll(() => page.evaluate(() => (window as any).testDebug.saveMapAfterConfirm())).toBe(true);
       const stored = await page.evaluate((id) => window.mapedit.request(id), seeded.uid);
@@ -893,7 +1579,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixtureNon, 'j6-non3857');
 
       await openMapInGcpsTab(page, seeded.uid);
-      await page.getByTestId('map-edit-estimate-crs').click();
+      await clickEstimateCrs(page);
       await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('crs-panel-candidate-row-' + fixtureNon.estimation.selectedId)).toBeVisible();
       await expect(page.getByTestId('crs-panel-comparison')).toContainText(fixtureNon.estimation.selectedId);
@@ -986,6 +1672,95 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
         const b = mtAfter.xy2MercWithLayer(kp.pixel)![1];
         expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(1e-6);
       }
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('推定の途中に GCP を動かすと、届いた結果は古い扱いになり採用できない', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-t5-midedit-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-midedit');
+      await openMapInGcpsTab(page, seeded.uid);
+      await selectCrsEstimationRow(page);
+      const generationBefore = await page.evaluate(() => (window as any).testDebug.editGeneration.value as number);
+
+      // 対応点を掴んだまま推定を始め、推定が走っている間に離す（編集の確定が推定の途中に入る）
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      let estimatingAtRelease = false;
+      await dragMercGcpMarker(page, 0, [merc[0] + 5_000, merc[1] + 2_000], async () => {
+        await page.evaluate(() => {
+          (document.querySelector('[data-testid="map-edit-estimate-crs"]') as HTMLButtonElement).click();
+        });
+        await expect(page.getByTestId('crs-panel-cancel-estimate')).toBeVisible();
+        estimatingAtRelease = true;
+      });
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.editGeneration.value as number))
+        .toBeGreaterThan(generationBefore);
+      expect(estimatingAtRelease).toBe(true);
+
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-cancel-estimate')).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-panel-stale')).toBeVisible();
+      await expect(page.getByTestId('crs-adopt-recommended')).toBeDisabled();
+      await expect(page.getByTestId('crs-adopt-button')).toBeDisabled();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('対応線のある層・副層でも、B・C の試し表示と視点の変換モードの推奨が出る', async () => {
+    test.setTimeout(180_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-t5-edges-sub-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-edges-sublayer.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), fixture, 'j6-edges-sub');
+      await openMapInGcpsTab(page, seeded.uid);
+      const layout = await page.evaluate(() => {
+        const debug = (window as any).testDebug;
+        return { edges: debug.edges.value.length, subMaps: debug.sub_maps.value.length };
+      });
+      expect(layout).toEqual({ edges: 1, subMaps: 1 });
+
+      // --- 主図（対応線 1 本）: 推奨の形は B。三角網から出す推奨と、B・C の試し表示が出る ---
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('crs-setup-card-B')).toContainText('推奨');
+      await expect(page.getByTestId('crs-recommended-viewpoint-recommendation')).toContainText('この変換の形で採用すると', { timeout: 30_000 });
+      for (const mode of ['B', 'C'] as const) {
+        await page.getByTestId(`crs-preview-mode-${mode}`).click();
+        const state = await waitForMercRasterReady(page, mode);
+        expect(state.vectorFeatures).toBeGreaterThan(0);
+      }
+      await page.getByTestId('crs-panel-close').click();
+      await expect(page.getByTestId('crs-estimation-panel')).toBeHidden();
+
+      // --- 副層（bounds と対応線 1 本）: C の試し表示と、選んだ形の推奨が出る ---
+      await page.evaluate(() => { (window as any).testDebug.currentEditingLayer.value = 1; });
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.edges.value.length)).toBe(1);
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.gcps.value.length)).toBe(4);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('crs-setup-card-C').click();
+      const stateC = await waitForMercRasterReady(page, 'C');
+      expect(stateC.vectorFeatures).toBeGreaterThan(0);
+      await expect(
+        page.getByTestId('crs-manual-viewpoint-recommendation').or(page.getByTestId('crs-recommended-viewpoint-recommendation')).first(),
+      ).toContainText('この変換の形で採用すると', { timeout: 30_000 });
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });

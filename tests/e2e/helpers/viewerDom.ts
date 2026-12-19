@@ -31,8 +31,24 @@ export async function waitViewerSplashHidden(scope: Scope, timeout = 30_000): Pr
 
 /** 地図情報の窓を開き、窓の locator を返す（旧 UI の `.ol-copyright button` → `.modal_map`） */
 export async function openViewerMapInfo(scope: Scope, timeout = 20_000): Promise<Locator> {
-  await viewerPart(scope, 'info').locator('button').click({ timeout });
+  const button = viewerPart(scope, 'info').locator('button');
   const modal = viewerPart(scope, 'map-info-modal');
-  await expect(modal).toBeVisible({ timeout });
-  return modal;
+  const deadline = Date.now() + timeout;
+  let lastError: unknown;
+  // MaplatUI の #openMapInfo は #appReady が false の間は何もせず戻る
+  // (node_modules/@maplat/ui/src/element/maplat-ui.ts)。viewer の再 bind 中は、前の ready 状態で
+  // 表示されたボタンが新しい app の ready 前にクリック可能なことがあり、その click は捨てられる。
+  // モーダルが見えるまで再操作して、app-ready 後の操作を確認する。
+  while (Date.now() < deadline) {
+    await button.click({ timeout: Math.max(1, deadline - Date.now()) });
+    try {
+      await expect(modal).toBeVisible({ timeout: Math.min(3_000, Math.max(1, deadline - Date.now())) });
+      return modal;
+    } catch (error) {
+      lastError = error;
+      if (Date.now() >= deadline) break;
+      await expect(button).toBeVisible({ timeout: Math.min(3_000, Math.max(1, deadline - Date.now())) });
+    }
+  }
+  throw lastError ?? new Error('地図情報ダイアログが開きませんでした');
 }

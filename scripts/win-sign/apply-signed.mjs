@@ -50,7 +50,7 @@ function walk(dir, out = []) {
  */
 export function applySigned({ phase, manifest, signed, signer, releaseDir, signedDir = null, cwd = process.cwd(), deps = defaultDeps() }) {
   if (!['payload', 'uninstaller', 'installer'].includes(phase)) throw new Error(`phase が不正: ${phase}`);
-  if (!['artifact-signing', 'esigner'].includes(signer)) throw new Error(`signer が不正: ${signer}`);
+  if (signer !== 'artifact-signing') throw new Error(`signer が不正: ${signer}`);
   if (phase !== 'installer' && !signedDir) throw new Error(`phase ${phase} には --signed-dir が要る`);
   const errors = [];
   const items = JSON.parse(readFileSync(manifest, 'utf8'));

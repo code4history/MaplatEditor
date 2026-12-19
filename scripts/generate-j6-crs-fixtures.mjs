@@ -633,6 +633,42 @@ async function buildFixtureNon3857() {
   };
 }
 
+/**
+ * Fixture B に対応線と副層を足したもの（対応線のある層・副層でも、B・C の試し表示と視点の変換モードの推奨が出ることの確認用）。
+ * 推定は対応線を見ないので、主図の推定の期待値は Fixture B と同じ。副層は主図の対応点の一部と、その間の対応線を持つ。
+ */
+function buildFixtureEdgesSublayer(fixtureB) {
+  const { gcps } = fixtureB.inputMap;
+  const midpoint = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  // 対応線: [画像の側の中継点, 地図の側の中継点, [始点の番号, 終点の番号]]
+  const edgeOf = (points, start, end) => [
+    [midpoint(points[start][0], points[end][0])],
+    [roundPair(midpoint(points[start][1], points[end][1]), 6)],
+    [start, end],
+  ];
+  const subGcps = [gcps[0], gcps[1], gcps[5], gcps[4]];
+  return {
+    id: 'fixture-edges-sublayer',
+    title: 'Fixture Edges-Sublayer（Fixture B＋対応線＋副層）',
+    seed: fixtureB.seed,
+    wh: fixtureB.wh,
+    imageAsset: fixtureB.imageAsset,
+    strictMode: fixtureB.strictMode,
+    vertexMode: fixtureB.vertexMode,
+    inputMap: { crs: fixtureB.inputMap.crs, gcps, edges: [edgeOf(gcps, 4, 6)] },
+    subMaps: [{
+      crs: fixtureB.inputMap.crs,
+      priority: 1,
+      importance: 1,
+      bounds: [[8, 8], [248, 8], [248, 112], [8, 112]],
+      gcps: subGcps,
+      edges: [edgeOf(subGcps, 0, 2)],
+    }],
+    estimation: fixtureB.estimation,
+    autoAdoption: fixtureB.autoAdoption,
+  };
+}
+
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
@@ -647,6 +683,7 @@ async function main() {
   for (const build of [buildFixtureA, buildFixtureB, buildFixtureBcFallback, buildFixtureNon3857]) {
     fixtures.push(await build());
   }
+  fixtures.push(buildFixtureEdgesSublayer(fixtures.find((fixture) => fixture.id === 'fixture-b')));
 
   if (mode === 'write') {
     await fs.mkdir(ASSET_DIR, { recursive: true });
@@ -673,7 +710,7 @@ async function main() {
     assert.equal(existingText, expectedText, `${fixture.id}.json differs from deterministic generator`);
   }
   console.log(
-    `OK: grid-256.png (${sha256(pngBytes).slice(0, 12)}) + 4 J6 CRS fixtures verified byte-for-byte.`,
+    `OK: grid-256.png (${sha256(pngBytes).slice(0, 12)}) + ${fixtures.length} J6 CRS fixtures verified byte-for-byte.`,
   );
 }
 

@@ -77,7 +77,10 @@ test('MapEdit から採用中の操作拒否・降格・Undo・Redo・保存と 
       requestedOuterTransform: 'worldFile', outerTransform: 'extrapolate', fallbackReason: 'boundaryFlips',
     });
     expect(after.mapData.crs).toEqual({ epsg: 3857 });
-    expect(after.mapData.worldFile).toBeUndefined();
+    // B は大域の world file を文書の層の直下にも控える（三角網が作れない間の保存で B を失わないため。#368）。
+    // 三角網が作れたときの保存では compiled が正本で、層の直下には書かない（store_handler の hasPendingGlobalWorldFile）
+    expect(after.mapData.worldFile).toEqual(worldFile);
+    expect(after.mapData.tinEnabled).toBeUndefined();
     for (const [message, setup] of [['menu:undo', 'legacyV2'], ['menu:redo', 'B']]) {
       await evalMain(app, ({ BrowserWindow }, data: string) => BrowserWindow.getAllWindows()[0].webContents.send('main-process-message', data), message);
       await expect.poll(() => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main.setup)).toBe(setup);

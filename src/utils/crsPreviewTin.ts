@@ -32,6 +32,20 @@ export interface PreviewLayerContext {
   supplementPairs?: boolean;
 }
 
+/**
+ * 試し表示の層を素の値にする。画面の対応線・bounds・crs は Vue の reactive（proxy）で、
+ * structuredClone（座標の付け替え）と worker への postMessage は proxy を複製できない（DataCloneError）。
+ */
+export function plainPreviewContext(context: PreviewLayerContext): PreviewLayerContext {
+  const plain = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)) as T);
+  return { ...context, edges: plain(context.edges), bounds: plain(context.bounds), crs: plain(context.crs) };
+}
+
+/** 試しの三角網を worker に置く鍵。 */
+export function previewLayerKey(layerIndex: number): string {
+  return `preview#${layerIndex}`;
+}
+
 /** 三角網を作るときの設定（試しの三角網・推奨に渡す層・採用の側の層の buildOptions と同じ項目）。 */
 export function previewBuildOptions(context: PreviewLayerContext) {
   return {
@@ -78,6 +92,8 @@ export async function buildPreviewTin(
     gcps: candidateGcps(candidate),
     edges: edgesNew,
     index: context.layerIndex,
+    // 試しの三角網は、層の番号だけの鍵（"0"・"1"）ではなく専用の鍵で worker に置く（パネルを閉じるときに捨てる）
+    layerKey: previewLayerKey(context.layerIndex),
     bounds: (context.layerIndex === 0 ? [context.width, context.height] : context.bounds) as never,
     strict: context.strictMode,
     vertex: context.vertexMode,

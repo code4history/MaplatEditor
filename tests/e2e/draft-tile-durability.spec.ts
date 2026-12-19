@@ -22,8 +22,10 @@ import { evalMain } from './helpers/evalMain';
 
 /** main の一時領域。renderer からは読めないキーなので main から同じ規則で求める */
 async function readTmpFolder(app: ElectronApplication): Promise<string> {
-  const [temp, name] = await evalMain(app, ({ app: electronApp }) => [electronApp.getPath('temp'), electronApp.getName()]);
-  return path.join(temp, name);
+  const [temp, name, userData] = await evalMain(app, ({ app: electronApp }) => [
+    electronApp.getPath('temp'), electronApp.getName(), electronApp.getPath('userData'),
+  ]);
+  return process.platform === 'linux' ? path.join(userData, 'tmp') : path.join(temp, name);
 }
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');

@@ -11,8 +11,13 @@ import {
   comparedCandidateNotice, recommendedAdoptionTarget, candidateRows, compare3857, estimationResultFor,
   estimateGcpsFromLayer, isEstimationStale, manualSelection, previewCornerPolygonMercator, previewMeshMercator,
   previewTinEdges, residualArrows, residualRows, setupAdvice, setupLabelKey, usableEstimation, warningMessageKeys,
+  crsVerdict, currentCrsLabel,
 } from '../src/utils/crsEstimationPanel.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
+import { reactive } from 'vue';
+import { histMap2Store, normalizeStoredTransformKeys } from '../electron/utils/store_handler.ts';
+import { plainPreviewContext } from '../src/utils/crsPreviewTin.ts';
+import { deriveIntentFromStoredLayer } from '../src/utils/layerTransformIntent.ts';
 import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
 import { crsToMercator, geodesicDistanceMeters, lonLatToCrs, reprojectLayerCoords } from '../src/utils/crsProjection.ts';
 
@@ -112,6 +117,40 @@ test('3857 比較: 基準スコア欠損・0 以下・非有限は数値差を�
   assert.equal(kept.kind, 'keep');
 });
 
+test('今の CRS の見せ方: 識別子・EPSG 番号・proj4／WKT だけの定義・CRS なし', () => {
+  assert.deepEqual(currentCrsLabel(undefined), { kind: 'id', label: 'EPSG:3857' });
+  assert.deepEqual(currentCrsLabel({ epsg: 3857 }), { kind: 'id', label: 'EPSG:3857' });
+  assert.deepEqual(currentCrsLabel({ epsg: 30166, authority: 'EPSG', code: '30166' }), { kind: 'id', label: 'EPSG:30166' });
+  assert.deepEqual(currentCrsLabel({ authority: 'ESRI', code: 102012 }), { kind: 'id', label: 'ESRI:102012' });
+  // 識別子の無い定義を EPSG:3857 と言わない（再点検の指摘 2026-12-11）
+  assert.deepEqual(currentCrsLabel({ proj4: '+proj=tmerc +lat_0=36 +lon_0=136 +units=m' }), { kind: 'custom', format: 'proj4' });
+  assert.deepEqual(currentCrsLabel({ wkt: 'PROJCS["x"]' }), { kind: 'custom', format: 'WKT' });
+});
+
+test('推奨の結論: 今の CRS と比べて「このまま」「EPSG:3857 へ戻す」「〇〇 へ変更」を出し分け、比べた相手を持つ', () => {
+  const best = { score: 0.001, authority: 'EPSG', code: '6674' };
+  const switching = compare3857(0.05, best); // 最良候補が閾値を超えて良い
+  const keeping = compare3857(0.001, { score: 0.00099, authority: 'EPSG', code: '6674' }); // 差が閾値未満
+  const id = (label) => ({ kind: 'id', label });
+  // 今が 3857: 推奨が 3857 ならこのまま（最良候補との差・閾値未満）、別なら変更（3857 より小さい）
+  assert.deepEqual(crsVerdict(keeping, id('EPSG:3857')),
+    { kind: 'keep-current', crsLabel: 'EPSG:3857', bestLabel: 'EPSG:6674', percent: keeping.percent, reason: 'below-threshold' });
+  assert.deepEqual(crsVerdict(switching, id('EPSG:3857')),
+    { kind: 'switch', crsLabel: 'EPSG:6674', bestLabel: 'EPSG:6674', percent: switching.percent, reason: 'improves' });
+  // 今が別の CRS で、推奨が 3857: EPSG:3857 へ戻す
+  assert.deepEqual(crsVerdict(keeping, id('EPSG:3094')),
+    { kind: 'back-to-3857', crsLabel: 'EPSG:3857', bestLabel: 'EPSG:6674', percent: keeping.percent, reason: 'below-threshold' });
+  // 今が最良候補と同じ: このまま（3857 より小さい）
+  assert.equal(crsVerdict(switching, id('EPSG:6674')).kind, 'keep-current');
+  assert.equal(crsVerdict(switching, id('EPSG:6674')).reason, 'improves');
+  // 今が別の CRS で、推奨も別: 変更
+  assert.equal(crsVerdict(switching, id('EPSG:3094')).kind, 'switch');
+  // 識別子の無い定義は、どの推奨とも同じにならない
+  assert.equal(crsVerdict(keeping, { kind: 'custom', format: 'proj4' }).kind, 'back-to-3857');
+  assert.equal(crsVerdict(switching, { kind: 'custom', format: 'WKT' }).kind, 'switch');
+  assert.deepEqual(crsVerdict({ kind: 'unavailable' }, id('EPSG:3857')), { kind: 'unavailable' });
+});
+
 test('候補一覧は診断専用（順位・差）で、部分順位は選択に使わない', () => {
   const rows = candidateRows([rankedRow(), rankedRow({ id: 'ESRI:102012', authority: 'ESRI', code: '102012', score: 0.02, coreCompatible: false })], 0.05);
   assert.equal(rows.length, 2);
@@ -163,6 +202,8 @@ test('推奨 4 種（clear / borderline / birdeye / unavailable）', () => {
   const borderline = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain');
   assert.equal(borderline.reason, 'borderline');
   assert.deepEqual(borderline.cards.filter((c) => c.recommended).map((c) => c.key), ['B', 'C']);
+  assert.deepEqual(setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'plain', 'C').cards
+    .filter((c) => c.recommended).map((c) => c.key), ['C']);
   assert.equal(borderline.borderlineSetupKey, 'B');
   const birdeye = setupAdvice(estimationResultFor(candidate({ score: 0.032 })), 'birdeye');
   assert.equal(birdeye.reason, 'birdeye');
@@ -484,6 +525,10 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
   const mapEdit = await readFile(path.join(root, 'src/views/MapEdit.vue'), 'utf8');
   for (const needle of [
     'data-testid="map-edit-estimate-crs"',
+    // 推定のボタンは副機能選択の「CRS の推定」の行に置く（専用の 1 行を取らない。人間の指摘 2026-12-11）
+    '<option value="crs">{{ t("mapedit.edit_crs_estimate") }}</option>',
+    'v-if="mappingUIRow === \'crs\'"',
+    "t('mapedit.crs_current_state'",
     "t('mapedit.crs_estimate_button')",
     "t('mapedit.crs_estimate_disabled_help')",
     "t('mapedit.crs_cancel_estimate_button')",
@@ -499,7 +544,8 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
     "t('mapedit.crs_reproject_error')",
     "t('mapedit.crs_yaxis_mismatch_rebuild')",
     "t('mapedit.crs_gcp_edited_after_adopt')",
-    "t('mapedit.crs_adopted_notice'",
+    'crsAdoptedNotice.value.fallback',
+    "'mapedit.crs_adopted_notice'",
     "t('mapedit.crs_residual_label'",
     "'crsResidual'",
     "'crsPreviewVector'",
@@ -517,7 +563,7 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
     'isEstimationStale',
     'data-testid="crs-adopt-recommended"',
     "t('mapedit.crs_adopt_recommended_button')",
-    "t('mapedit.crs_adopt_recommended_borderline_note'",
+    "t('mapedit.crs_setup_borderline_note'",
     'data-testid="crs-adopt-button"',
     "t('mapedit.crs_adopt_button')",
     'crsApi.cancel()',
@@ -528,6 +574,9 @@ test('静的: 推定パネルは換算済み worldFile を再換算せず、単�
   // 三角網の作り方は、見た目の比較と推奨の共通の 1 か所（crsPreviewTin.ts）
   const preview = await readFile(path.join(root, 'src/utils/crsPreviewTin.ts'), 'utf8');
   assert.ok(preview.includes('resolveTinBuildOptions'), 'crsPreviewTin.ts に resolveTinBuildOptions が無い');
+  // 試しの三角網は専用の鍵で worker に置き、パネルを閉じるときに捨てる
+  assert.ok(preview.includes('layerKey: previewLayerKey(context.layerIndex)'));
+  assert.ok(panel.includes('editorComputeBackend.disposeLayer(previewLayerKey(index))'));
 });
 
 test('静的: 数値の意味の説明・推奨の採用先・最良候補と比較中の候補が画面に接続されている', async () => {
@@ -536,6 +585,22 @@ test('静的: 数値の意味の説明・推奨の採用先・最良候補と比
     'crs_col_score_help', 'crs_col_rms_help', 'crs_col_diff_help', 'crs_residuals_help', 'crs_residual_scale_help',
   ]) {
     assert.ok(panel.includes(`:text="t('mapedit.${key}')"`), `ContextHelp に mapedit.${key} が接続されていない`);
+  }
+  // 結論の 1 行と、内訳を入れた i。列の見出しは短い形にし、全名は i の題と読み上げに残す（人間の指摘 2026-12-11）
+  for (const needle of [
+    'data-testid="crs-panel-verdict"',
+    "'mapedit.crs_verdict_switch'",
+    "'mapedit.crs_verdict_keep_current'",
+    "'mapedit.crs_verdict_back_to_3857'",
+    "t('mapedit.crs_verdict_basis_below_threshold'",
+    "t('mapedit.crs_detail_best_vs_3857'",
+    "'crs-panel-cancel-estimate'",
+    'data-testid="crs-panel-details-help"',
+    "{{ t('mapedit.crs_col_rms_short') }}",
+    "{{ t('mapedit.crs_col_diff_short') }}",
+    ":title=\"t('mapedit.crs_col_rms')\"",
+  ]) {
+    assert.ok(panel.includes(needle), `CrsEstimationPanel.vue に ${needle} が無い`);
   }
   for (const needle of [
     'data-testid="crs-adopt-recommended-target"',
@@ -561,8 +626,8 @@ test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消
   ]) {
     assert.ok(mapEdit.includes(needle), `MapEdit.vue に ${needle} が無い`);
   }
-  assert.ok(/function restoreHistoryDocuments\(state: MapEditHistoryState\): void \{[\s\S]{0,600}crsAdoptedNotice\.value = null;/.test(mapEdit),
-    'restoreHistoryDocuments で採用済み通知をクリアしていない');
+  assert.ok(/const crsAdoptedNoticeVisible = computed\(\(\) => \{[\s\S]{0,500}sameSignature\(roundedSignature\(layer\.intent\), notice\.intentSignature\)/.test(mapEdit),
+    '採用通知が採用した intent の Undo/Redo 状態に連動していない');
   assert.ok(/function initializeLayerTransformState\(tins: any\[\] \| null\) \{[\s\S]{0,400}crsAdoptedNotice\.value = null;/.test(mapEdit),
     'initializeLayerTransformState で採用済み通知をクリアしていない');
   const panel = await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8');
@@ -626,3 +691,89 @@ test('推奨のまま採用でも prepareCrsAdoption の同じ経路を通る（
 });
 
 console.log('J6-T5a CRS 推定パネルの判定・§4.8・YAXIS_FOLLOW ベクタ比較・不変条件を確認');
+
+// ---- 横断レビューの直し（対応線・副層の試し表示／B の控え／推定中の編集） ----
+test('試し表示の層は reactive の対応線・bounds でも複製できる（DataCloneError で黙って出ないのを防ぐ）', () => {
+  const state = reactive({
+    edges: [[[[10, 10]], [[139.7, 35.6]], [0, 1]]],
+    bounds: [[0, 0], [100, 0], [100, 100], [0, 100]],
+    crs: { epsg: 4326 },
+  });
+  assert.throws(() => structuredClone({ bounds: state.bounds }), { name: 'DataCloneError' }, '前提: proxy は複製できない');
+  const context = plainPreviewContext({
+    layerIndex: 1, width: 0, height: 0, bounds: state.bounds, edges: state.edges, crs: state.crs,
+    strictMode: 'strict', vertexMode: 'plain',
+  });
+  // worker への postMessage と同じ複製が通る
+  assert.deepEqual(structuredClone(context).bounds, [[0, 0], [100, 0], [100, 100], [0, 100]]);
+  const edges = previewTinEdges(context.edges, context.crs, { epsg: 3857 }, 'invert');
+  assert.equal(edges.length, 1);
+  assert.deepEqual(edges[0][2], [0, 1]);
+  // 座標の付け替えは、proxy のままの対応点・対応線でも通る
+  const gcps = reactive([[[1, 1], [139.7, 35.6]]]);
+  const reprojected = reprojectLayerCoords(gcps, state.edges, { epsg: 4326 }, { epsg: 3857 });
+  assert.equal(reprojected.edges.length, 1);
+  assert.doesNotThrow(() => structuredClone(reprojected));
+  // 主図（bounds なし）はそのまま
+  assert.equal(plainPreviewContext({ ...context, layerIndex: 0, bounds: undefined }).bounds, undefined);
+});
+
+test('B を選んだ層は、三角網が作れない状態で保存しても world file を残し、開き直すと B のまま', async () => {
+  const crs = { epsg: 6677, proj4: '+proj=tmerc +lat_0=36 +lon_0=139.8333333333333 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs' };
+  const worldFile = { xScale: 2, xSkew: 0, xOrigin: 100, ySkew: 0, yScale: -2, yOrigin: 200 };
+  const gcps = [[[1, 1], [10, 10]], [[5, 5], [20, 20]]];
+  const sub = { crs, worldFile, gcps, edges: [], bounds: [[0, 0], [10, 0], [10, 10], [0, 10]], priority: 1, importance: 1 };
+  const doc = { title: 't', width: 1000, height: 800, crs, worldFile, gcps, edges: [], strictMode: 'strict', vertexMode: 'plain', sub_maps: [sub] };
+  const saved = await histMap2Store(doc, ['tooLessGcps', 'tooLessGcps']);
+  assert.deepEqual(saved.worldFile, worldFile);
+  assert.equal('tinEnabled' in saved, false, 'ワールドファイルだけの層にはしない');
+  assert.deepEqual(saved.sub_maps[0].worldFile, worldFile);
+  const reopened = normalizeStoredTransformKeys(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(deriveIntentFromStoredLayer(reopened), { setup: 'B', crs, worldFile });
+  assert.deepEqual(deriveIntentFromStoredLayer(reopened.sub_maps[0]), { setup: 'B', crs, worldFile });
+  // 編集画面は、作れなかった三角網を文字列で受け取る
+  assert.equal(deriveIntentFromStoredLayer(reopened, 'tooLessGcps').setup, 'B');
+
+  // C（world file の控えが無い）は今までどおり C
+  const savedC = await histMap2Store({ ...doc, worldFile: undefined, sub_maps: [] }, ['tooLessGcps']);
+  assert.equal('worldFile' in savedC, false);
+  assert.equal(deriveIntentFromStoredLayer(normalizeStoredTransformKeys(savedC)).setup, 'C');
+  // 三角網があるときは compiled が正本。外挿へ降りた compiled なら、層の直下の world file は読まずに C
+  const withCompiled = normalizeStoredTransformKeys({ crs, worldFile, compiled: { outerTransform: 'extrapolate' } });
+  assert.equal('worldFile' in withCompiled, false);
+  assert.equal(deriveIntentFromStoredLayer({ crs, worldFile }, { outerTransform: 'extrapolate' }).setup, 'C');
+  // crs の無い旧 V2・壊れた world file は残さない
+  assert.equal('worldFile' in normalizeStoredTransformKeys({ worldFile, gcps }), false);
+  assert.equal('worldFile' in normalizeStoredTransformKeys({ crs, worldFile: { xScale: 'x' }, gcps }), false);
+});
+
+test('静的: 推定の世代は推定の開始時に控える（推定中の編集で結果が古くなる）', async () => {
+  const panel = await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8');
+  const run = panel.slice(panel.indexOf('async function runEstimate()'), panel.indexOf('async function cancelEstimate()'));
+  const snapshotAt = run.indexOf('const generationSnapshot = props.editGeneration;');
+  const requestAt = run.indexOf('await trackRequest(crsApi.estimate(');
+  assert.ok(snapshotAt > 0 && requestAt > snapshotAt, '世代を、推定の依頼より前に控える');
+  assert.ok(run.includes('applyResponse(result, generationSnapshot)'));
+  const apply = panel.slice(panel.indexOf('function applyResponse('), panel.indexOf('async function selectCandidate('));
+  assert.ok(apply.includes('resultGeneration.value = generationAtStart;'));
+  assert.ok(!apply.includes('props.editGeneration'), '応答の到着時の世代を読まない');
+});
+
+// ---- 署名の比較（#365）: 再採用の丸めの差は同じ、利用者の編集は違う。北が上（回転の項が 0 に近い）でも ----
+test('sameSignature: 再採用の丸めの差（相対 1e-12）は同じと見なし、回転の項が 0 に近い world file でも食い違わない', async () => {
+  const { sameSignature } = await import('../src/utils/transformSignature.ts');
+  const wf = { xScale: 0.5, xSkew: 0, xOrigin: -12345.678, ySkew: 0, yScale: -0.5, yOrigin: 98765.4321 };
+  const sig = (w) => JSON.stringify({ setup: 'B', crs: { epsg: 6677 }, worldFile: w });
+  // 北が上: 回転の項が 0 と 1e-17 ほど（再採用で出る丸めの差）
+  assert.equal(sameSignature(sig(wf), sig({ ...wf, xSkew: 3.2e-17, ySkew: -1.1e-16, xOrigin: wf.xOrigin * (1 + 4e-13) })), true);
+  // わずかに回った図（回転 1e-4 rad）の丸めの差
+  const rot = { ...wf, xSkew: 5e-5, ySkew: 5e-5 };
+  assert.equal(sameSignature(sig(rot), sig({ ...rot, xSkew: rot.xSkew * (1 + 1e-12) })), true);
+  // GCP をドラッグで動かした（1 cm 以上）なら違う
+  const g = (dx) => JSON.stringify({ gcps: [[[10, 20], [139.7 * 1e5 + dx, 35.6 * 1e5]]], edges: [] });
+  assert.equal(sameSignature(g(0), g(0.01)), false);
+  assert.equal(sameSignature(g(0), g(1e-9)), true);
+  // 形が違えば違う
+  assert.equal(sameSignature(sig(wf), JSON.stringify({ setup: 'C', crs: { epsg: 6677 } })), false);
+  assert.equal(sameSignature(null, sig(wf)), false);
+});

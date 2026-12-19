@@ -131,6 +131,7 @@ export default class ContextMenu extends Control {
         // max-content と併せることで、短い項目は従来どおり詰まり、長い項目だけが上限で折り返す。
         container.style.width = 'max-content'
         container.style.maxWidth = `${this.options.width}px`
+        container.style.pointerEvents = 'none'
         container.classList.add(
             CSS_CLASSES.container,
             CSS_CLASSES.unselectable,
@@ -199,6 +200,7 @@ export default class ContextMenu extends Control {
 
     closeMenu() {
         this.opened = false
+        this.container.style.pointerEvents = 'none'
         this.container.classList.add(CSS_CLASSES.hidden)
         this.dispatchEvent(CustomEventTypes.CLOSE)
     }
@@ -333,6 +335,7 @@ export default class ContextMenu extends Control {
 
     protected openMenu(evt: MouseEvent) {
         this.opened = true
+        this.container.style.pointerEvents = 'auto'
         this.positionContainer()
         this.container.classList.remove(CSS_CLASSES.hidden)
 

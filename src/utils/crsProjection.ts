@@ -1,4 +1,5 @@
 import geographiclib from 'geographiclib-geodesic';
+import { cloneDeep } from 'lodash-es';
 import { builtinProjectionEngine, type CrsObject } from '@maplat/transform';
 import type { TransformLayer } from '../composables/useLayerTransformState';
 import { projectionEngineForCrs } from './compiledGeo.ts';
@@ -124,7 +125,7 @@ export function reprojectLayerCoords(
   };
   const nextGcps = gcps.map((gcp, index) => {
     if (!Array.isArray(gcp) || !finitePoint(gcp[1])) throw new CrsReprojectionError('transform_failed', { kind: 'gcp', index });
-    const copy = structuredClone(gcp);
+    const copy = cloneDeep(gcp);
     copy[1] = convert(gcp[1], { kind: 'gcp', index });
     return copy;
   });
@@ -136,7 +137,7 @@ export function reprojectLayerCoords(
       if (!finitePoint(node)) throw new CrsReprojectionError('transform_failed', { kind: 'edge', index, nodeIndex });
       return convert(node, { kind: 'edge', index, nodeIndex });
     });
-    const copy = structuredClone(edge);
+    const copy = cloneDeep(edge);
     copy[1] = nodes;
     return copy;
   });

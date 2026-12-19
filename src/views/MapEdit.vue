@@ -70,8 +70,10 @@ import {
 } from '../utils/editorLanguages';
 import { UndoStack } from '../services/editorUndoStack';
 import { useHistorySuppression } from '../composables/useHistorySuppression';
-import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin } from '../services/editorComputeBackend';
+import { buildEditorLayerTin, editorComputeBackend, finalizeEditorLayerTin, tinRequestOf } from '../services/editorComputeBackend';
+import { findReplaceableGcps, type CompiledForReplaceable, type ReplaceableGcp } from '../utils/replaceableGcps';
 import { normalizeIncrementalEdits } from '../utils/incrementalEditsSetting';
+import { sameSignature } from '../utils/transformSignature';
 import { TinMeshRenderer } from '../utils/tinMeshRenderer';
 import { createIdleRunner } from '../utils/idleRunner';
 import { createSpecialMeshLayers } from '../utils/specialMeshLayers';
@@ -106,17 +108,26 @@ import {
     transformMercatorToXy as transformMercatorToXyIn, transformXyToMercator as transformXyToMercatorIn,
     type LayerCoordTarget,
 } from '../utils/layerCoordTransform';
-import { compiledGeoJsonToMercator, compiledPointToMercator, projectionEngineForCrs } from '../utils/compiledGeo';
+import { compiledGeoJsonToMercator, compiledPointToExternalCrs, compiledPointToMercator, projectionEngineForCrs } from '../utils/compiledGeo';
 import {
-    supplementPointToGcp, supplementVertexText, supplementDisplayOf,
+    supplementPointToGcp, supplementVertexText, supplementDisplayOf, proportionalPositionsOnSide,
     type SupplementPointView, type SupplementDisplay,
 } from '../utils/supplementPoints';
+import {
+    BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
+    GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
+    PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
+    MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH,
+    TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH,
+    TRANSFORM_TEST_PIN_SVG, gcpMarkerSvg, svgDataUrl,
+} from '../utils/mapLegend';
+import MapLegend from '../components/mapedit/MapLegend.vue';
 import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
 import {
     compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
 } from '../utils/layerTransformIntent';
 import { prepareCrsAdoption, type CrsAdoptionSelection } from '../utils/crsAdoption';
-import { estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
+import { currentCrsLabel, estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
 import { createCrsPreviewRasterSource, type CrsPreviewEventPayload, type CrsRasterPreviewSpec } from '../utils/crsRasterOverlay';
 import CrsEstimationPanel from '../components/mapedit/CrsEstimationPanel.vue';
 import { GeoJSON } from 'ol/format';
@@ -129,7 +140,7 @@ import {
     createHomeViewpointTransform, createViewpointTransformCache, homeFromImageView, imageViewFromHome,
     recommendedViewpointModeFor, recommendedViewpointModeForMap,
 } from '../utils/viewpointTransform';
-import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
+import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, haloLineStyles, haloPointStyles, editSketchStyleFunction, escapeHtmlText, textAttributions } from '../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
 import { localizeTitle } from '../utils/langResource';
 import type { BaseMapSwitcher } from '../utils/mapOverlayTools';
@@ -625,6 +636,15 @@ const activeTab = ref('metadata');
 const gcps = ref<any[]>([]);
 const activeLayerCrs = computed<CrsObject | undefined>(() =>
     currentEditingLayer.value === 0 ? mapData.value.crs : sub_maps.value[currentEditingLayer.value - 1]?.crs);
+/** 編集中の層の今の CRS の名前（CRS の推定の行に出す）。識別子が無く proj4・WKT の定義だけの CRS は「独自の定義」と出す */
+const activeLayerCrsLabel = computed(() => {
+    const label = currentCrsLabel(activeLayerCrs.value);
+    return label.kind === 'id' ? label.label : t('mapedit.crs_custom_definition', { format: label.format });
+});
+/** 編集中の層の名前（CRS の推定の行に出す。推定と採用はこの層だけに効く） */
+const activeLayerName = computed(() => currentEditingLayer.value === 0
+    ? t('mapedit.map_mainlayer')
+    : `${t('mapedit.map_sublayer')}${currentEditingLayer.value}`);
 const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
 const homePosition = ref<any>(undefined);
@@ -718,6 +738,7 @@ type MapEditHistoryState = {
 
 const historyStack = ref<UndoStack<MapEditHistoryState> | null>(null);
 const historyReady = ref(false);
+let restoringHistoryDocuments = false;
 
 // 履歴診断（E2E 専用）。製品実行時はコストを持ち込まない
 // 露出ゲートは testDebug（:987）と同じ window.isE2E に揃える。
@@ -876,13 +897,18 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     sub_maps.value = cloneDeep(state.sub_maps);
     homePosition.value = cloneDeep(state.homePosition);
     mercZoom.value = state.mercZoom;
-    // Undo 復元で前回の採用済み通知・診断を残さない
-    crsAdoptedNotice.value = null;
-    crsAdoptionDiagnostic.value = null;
+    // 採用の Undo 中は通知を保持し、層の intent が採用状態へ戻る Redo で再表示する。
+    if (crsAdoptionDiagnostic.value?.code !== 'setup_fallback') crsAdoptionDiagnostic.value = null;
     const snapshot = layerTransformState.value.capture();
     documentLayerIds = snapshot.map(({ layerId }) => layerId);
     currentEditingLayer.value = Math.min(state.currentEditingLayer, snapshot.length - 1);
     applyLayerSnapshotToDocuments(snapshot);
+    const notice = crsAdoptedNotice.value;
+    const restoredNoticeLayer = notice && layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
+    if (notice && restoredNoticeLayer && sameSignature(roundedSignature(restoredNoticeLayer.intent), notice.intentSignature)) {
+        notice.geometrySignature = layerEditFingerprint(notice.layerId);
+        notice.generation = editGeneration.value;
+    }
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
@@ -913,9 +939,14 @@ async function syncRestoredTiles() {
 const restoreHistoryState = async (state: MapEditHistoryState) => {
     if (documentEditsBlocked.value) return;
     await withoutHistoryAsync('W1', () => {
-        const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
-        if (!result.restored) return;
-        restoreHistoryDocuments(state);
+        restoringHistoryDocuments = true;
+        try {
+            const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
+            if (!result.restored) return;
+            restoreHistoryDocuments(state);
+        } finally {
+            restoringHistoryDocuments = false;
+        }
     });
     await syncRestoredTiles();
 };
@@ -980,7 +1011,7 @@ const restoreSeeds = new Map<string, { tin: Tin; layer: TransformLayer }>();
 // 設定画面から戻ってこの画面を開き直したときに効く。
 const incrementalEditsSetting: Promise<boolean> = readIncrementalEditsSetting();
 // 三角網の網を描く部品。表示用の網（worker が持つ網の写し）の差分を、地図の上の三角形へ当てる
-const meshTriangleStyle = haloLineStyles('blue', 1.5, { fill: 'rgba(0, 0, 255, 0.05)', outline: false });
+const meshTriangleStyle = haloLineStyles(TIN_EDGE_COLOR, TIN_EDGE_WIDTH, { fill: TIN_FACE_FILL, outline: false });
 const meshRenderer = new TinMeshRenderer<OlFeature>({
     forwToMap: (position) => illstSource ? illstSource.xy2SysCoord(position) as number[] : false,
     bakwToMap: (position) => {
@@ -1114,9 +1145,27 @@ const layerLoadDiagnostics = ref<Record<string, unknown>[]>([]);
 // CRS 推定パネル（推定・比較・残差はすべて揮発の表示状態。文書へ書き込むのは adoptCrsEstimation だけ）
 const crsPanelVisible = ref(false);
 const crsPanelEstimating = ref(false);
+// パネルで推定を中止した回数（試験で、推定の完了と中止を見分けるため。画面には出さない）
+const crsPanelCancelCount = ref(0);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
-const crsAdoptedNotice = ref<{ crs: string; setupKey: string; changedViewpointMode?: ViewpointMode } | null>(null);
+const crsAdoptedNotice = ref<{
+    crs: string;
+    setupKey: string;
+    changedViewpointMode?: ViewpointMode;
+    fallback?: boolean;
+    layerId: string;
+    intentSignature: string;
+    geometrySignature: string;
+    generation: number;
+} | null>(null);
+const crsAdoptedNoticeVisible = computed(() => {
+    const notice = crsAdoptedNotice.value;
+    if (!notice) return false;
+    const layer = layerTransformState.value.layers.value.find((item) => item.layerId === notice.layerId);
+    return !!layer && sameSignature(roundedSignature(layer.intent), notice.intentSignature)
+        && sameSignature(layerEditFingerprint(notice.layerId), notice.geometrySignature);
+});
 const planAAdoptedLayerId = ref<string | null>(null);
 const planAFingerprint = ref<string | null>(null);
 const planAEditNotice = ref(false);
@@ -1176,13 +1225,23 @@ function closeCrsPanel() {
     void nextTick(() => illstMap?.updateSize?.());
 }
 
+// 採用は座標と world file を投影し直すので、同じ CRS を採用し直して Undo すると、浮動小数の丸め（相対 1e-12 ほど）
+// だけ違う値へ戻る。それを利用者の編集や別の採用と取り違えないよう、署名は許容差つきで比べる（sameSignature）
+function roundedSignature(value: unknown): string {
+    return JSON.stringify(value);
+}
 function layerEditFingerprint(layerId: string): string {
     const layer = layerTransformState.value.layers.value.find((item) => item.layerId === layerId);
-    return JSON.stringify({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
+    return roundedSignature({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
 }
 
 // Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
 watch(editGeneration, () => {
+    const notice = crsAdoptedNotice.value;
+    if (!restoringHistoryDocuments && notice
+        && !sameSignature(layerEditFingerprint(notice.layerId), notice.geometrySignature)) {
+        clearCrsAdoptionFeedback();
+    }
     const layerId = planAAdoptedLayerId.value;
     if (!layerId) {
         planAEditNotice.value = false;
@@ -1194,16 +1253,30 @@ watch(editGeneration, () => {
         return;
     }
     planAEditNotice.value = planAFingerprint.value !== null
-        && layerEditFingerprint(layerId) !== planAFingerprint.value;
-});
+        && !sameSignature(layerEditFingerprint(layerId), planAFingerprint.value);
+}, { flush: 'sync' });
+
+function clearCrsAdoptionFeedback() {
+    crsAdoptedNotice.value = null;
+    crsAdoptionDiagnostic.value = null;
+    clearOperationNotice('crs-adoption');
+}
+
+/** 採用の失敗の理由だけを消す（別の候補・変換の形を選び直したとき。前の対象の失敗を、新しい対象のそばに残さない）。成功の知らせは残す */
+function clearCrsAdoptionFailure() {
+    const code = crsAdoptionDiagnostic.value?.code;
+    if (code === undefined || code === 'setup_fallback') return;
+    crsAdoptionDiagnostic.value = null;
+    clearOperationNotice('crs-adoption');
+}
 
 const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     const items: DiagnosticItem[] = [];
-    if (crsAdoptedNotice.value) {
+    if (crsAdoptedNoticeVisible.value && crsAdoptedNotice.value) {
         items.push({
             key: 'crs-adopted',
             severity: 'success',
-            message: t('mapedit.crs_adopted_notice', {
+            message: t(crsAdoptedNotice.value.fallback ? 'mapedit.crs_adopted_fallback_notice' : 'mapedit.crs_adopted_notice', {
                 crs: crsAdoptedNotice.value.crs,
                 setup: t(crsAdoptedNotice.value.setupKey),
             }),
@@ -1220,7 +1293,7 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
         }
     }
     const diagnostic = crsAdoptionDiagnostic.value;
-    if (diagnostic) {
+    if (diagnostic && (diagnostic.code !== 'setup_fallback' || crsAdoptedNoticeVisible.value)) {
         const code = String(diagnostic.code ?? '');
         if (code === 'setup_fallback') {
             items.push({ key: 'crs-fallback', severity: 'warning', message: t('mapedit.crs_setup_fallback_notice') });
@@ -1244,6 +1317,10 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
     }
     return items;
 });
+// パネル内には採用の結果だけを置く。読み込み時の y 軸警告や GCP 編集の案内は全体欄に残す。
+const crsPanelAdoptionFeedbackItems = computed(() => crsDiagnosticItems.value.filter((item) =>
+    item.key.startsWith('crs-adopted') || item.key === 'crs-fallback'
+        || item.key === 'crs-core' || item.key === 'crs-reproject'));
 
 function drawCrsResiduals() {
     if (!crsResidualSource || !mercMap) return;
@@ -1267,6 +1344,8 @@ function drawCrsResiduals() {
                 radius: 6,
                 fill: new Fill({ color: '#d63384' }),
                 rotation: Math.atan2(dy, dx) + Math.PI / 2,
+                // 矢印の頭は間引かない（札だけを間引く。層は declutter）
+                declutterMode: 'none',
             }),
             text: new Text({
                 text: t('mapedit.crs_residual_label', {
@@ -1419,7 +1498,9 @@ function applyIntentToDocument(document: any, intent: LayerTransformIntent): voi
         document.worldFile = cloneDeep(intent.worldFile);
     } else {
         delete document.tinEnabled;
-        delete document.worldFile;
+        // B は大域の world file を層の直下にも控える。保存では、三角網が作れないときだけ書かれる（作れたら compiled が正本）
+        if (intent.setup === 'B') document.worldFile = cloneDeep(intent.worldFile);
+        else delete document.worldFile;
         delete document.outerTransform;
     }
 }
@@ -1528,12 +1609,19 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
                     : 'adoption_failed'),
             cause: outcome.error,
         };
+        await nextTick();
+        crsPanelRef.value?.focusAdoptionFeedback();
         return outcome;
     }
     if (outcome.status === 'adopted') {
+        const adoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
         crsAdoptedNotice.value = {
             crs: `${selection.selected.authority}:${selection.selected.code}`,
             setupKey: setupLabelKey(selection.setup),
+            layerId: targetLayerId,
+            intentSignature: roundedSignature(adoptedLayer?.intent ?? null),
+            geometrySignature: layerEditFingerprint(targetLayerId),
+            generation: editGeneration.value,
             ...(viewpointModeSelected.value !== viewpointModeBefore
                 ? { changedViewpointMode: viewpointModeSelected.value } : {}),
         };
@@ -1548,11 +1636,21 @@ async function adoptCrsEstimation(selection: CrsAdoptionSelection) {
         const volatile = layerTransformState.value.getTinState(targetLayerId);
         const diagnostics = volatile && 'diagnostics' in volatile ? volatile.diagnostics : undefined;
         if (diagnostics?.requestedOuterTransform === 'worldFile' && diagnostics?.outerTransform === 'extrapolate') {
+            crsAdoptedNotice.value.setupKey = setupLabelKey('C');
+            crsAdoptedNotice.value.fallback = true;
             crsAdoptionDiagnostic.value = {
                 code: 'setup_fallback', requestedOuterTransform: 'worldFile',
                 outerTransform: 'extrapolate', fallbackReason: diagnostics.fallbackReason,
             };
         }
+        const finalAdoptedLayer = layerTransformState.value.layers.value.find((item) => item.layerId === targetLayerId);
+        if (finalAdoptedLayer && crsAdoptedNotice.value) {
+            crsAdoptedNotice.value.intentSignature = roundedSignature(finalAdoptedLayer.intent);
+            crsAdoptedNotice.value.geometrySignature = layerEditFingerprint(targetLayerId);
+            crsAdoptedNotice.value.generation = editGeneration.value;
+        }
+        await nextTick();
+        crsPanelRef.value?.focusAdoptionFeedback();
     }
     return outcome;
 }
@@ -2004,6 +2102,7 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         layerBuildOptions,
         editGeneration,
         adoptionInProgress,
+        crsPanelCancelCount,
         tinDiagnostics,
         crsAdoptionDiagnostic,
         layerLoadDiagnostics,
@@ -2131,12 +2230,18 @@ const restoreHistoryNavigation = async (direction: 'undo' | 'redo') => {
     if (documentEditsBlocked.value || !historyStack.value) return;
     commitPendingBeforeNavigate();
     navigationRestoreState = undefined;
-    const restored = await withoutHistoryAsync('W1', () => {
-        const result = layerTransformState.value[direction]();
-        if (!result.restored || !navigationRestoreState) return false;
-        restoreHistoryDocuments(navigationRestoreState);
-        return true;
-    });
+    let restored: boolean;
+    restoringHistoryDocuments = true;
+    try {
+        restored = await withoutHistoryAsync('W1', () => {
+            const result = layerTransformState.value[direction]();
+            if (!result.restored || !navigationRestoreState) return false;
+            restoreHistoryDocuments(navigationRestoreState);
+            return true;
+        });
+    } finally {
+        restoringHistoryDocuments = false;
+    }
     if (restored) await syncRestoredTiles();
 };
 
@@ -2380,7 +2485,7 @@ const wmtsDirty = computed(() => mapData.value.wmtsHash !== mainLayerHash.value)
 // 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
 const wmtsEditReady = computed(() => {
     const tin = tinObjects.value[0];
-    if (mapData.value.tinEnabled === false || mapData.value.worldFile) return false;
+    if (mapData.value.tinEnabled === false) return false;
     return !!(mainLayerHash.value && wmtsDirty.value &&
               tin && typeof tin === 'object' && tin.strict_status === 'strict');
 });
@@ -2531,10 +2636,15 @@ let mercSupplementSource: VectorSource | null = null;
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の VectorSource（MaplatEditor#321）。同じく選択・ドラッグの対象外
 let illstTinDecorSource: VectorSource | null = null;
 let mercTinDecorSource: VectorSource | null = null;
+// 折れ点（人が打つ・対応線の頂点。用語集 bend-point）の印の VectorSource。対応線の Modify の対象（edges）とは分ける
+let illstBendPointSource: VectorSource | null = null;
+let mercBendPointSource: VectorSource | null = null;
+/** 折れ点の印。対応線と同じ色の不透明の点に、白の halo と濃い灰の細線（凡例と同じ出どころ） */
+const bendPointStyle = haloPointStyles(BEND_POINT_COLOR, BEND_POINT_RADIUS);
 // 補完点のツールチップを消す viewport の pointerleave リスナーの後始末（ol@10 は Map の 'pointerleave' を流さない）
 let supplementLeaveCleanups: Array<() => void> = [];
 
-const labelFontStyle = "Normal 12px Arial";
+const labelFontStyle = GCP_LABEL_FONT;
 
 const getTextWidth = ( _text: string | number, _fontStyle: string ) => {
   const canvas = document.createElement( "canvas" );
@@ -2552,6 +2662,8 @@ const edgesClear = () => {
     if (mercMap && mercMap.getSource('edges')) {
         mercMap.getSource('edges').clear();
     }
+    illstBendPointSource?.clear();
+    mercBendPointSource?.clear();
 };
 
 function worldFileSurfaceAt(index: number): WorldFileSurface | null {
@@ -2598,23 +2710,15 @@ const gcpsToMarkers = () => {
         
         let iconSrc;
         if (index === 'home') {
-             // ホームマーカー（赤い家のアイコン）
-             const homeSVG = `<svg version="1.1" id="Layer_2" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="20px" height="20px" viewBox="0 0 20 20" enable-background="new 0 0 20 20" xml:space="preserve">
-<polygon x="0" y="0" points="10,0 20,10 17,10 17,20 3,20 3,10 0,10 10,0" stroke="#FF0000" fill="#FF0000" stroke-width="2"></polygon></svg>`;
-             iconSrc = `data:image/svg+xml,${encodeURIComponent(homeSVG)}`;
+             // ホームマーカー（赤い家のアイコン。凡例と同じ SVG）
+             iconSrc = svgDataUrl(HOME_MARKER_SVG);
         } else {
-             // 通常 GCP マーカー（ラベル付き吹き出し形状）
+             // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ SVG）
              const isEdgeStart = index === newlyAddEdge.value;
-             const fillColor = isEdgeStart ? '#FF0000' : '#DEEFAE';
+             const fillColor = isEdgeStart ? GCP_EDGE_START_FILL : GCP_MARKER_FILL;
              const label = String(typeof index === 'number' ? index + 1 : (newGcp.value ? newGcp.value[2] : 'New'));
              const labelWidth = getTextWidth(label, labelFontStyle) + 10;
-             const svg = `<svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-x="0px" y="0px" width="${labelWidth}px" height="20px"
-viewBox="0 0 ${labelWidth} 20" enable-background="new 0 0 ${labelWidth} 20" xml:space="preserve">
-<polygon x="0" y="0" points="0,0 ${labelWidth},0 ${labelWidth},16 ${(labelWidth / 2 + 4)},16
-${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fill="${fillColor}" stroke-width="2"></polygon>
-<text x="5" y="13" fill="#000000" font-family="Arial" font-size="12" font-weight="normal">${label}</text></svg>`;
-             iconSrc = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+             iconSrc = svgDataUrl(gcpMarkerSvg(label, labelWidth, fillColor));
         }
 
         const iconStyle = new Style({
@@ -2664,7 +2768,7 @@ ${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fil
         const illst1 = illstSource.xy2SysCoord(gcp1[0]);
         const illst2 = illstSource.xy2SysCoord(gcp2[0]);
         // ui-map-overlay-proposal §5-7: 対応線（編集中の図形）に縁取りを付ける
-        const style = haloLineStyles('red', 2);
+        const style = haloLineStyles(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);
 
         const nativeCoords = [gcp1[1], ...edge[1], gcp2[1]];
         const mercCoords = nativeCoords.map((node: number[]) => crsToMercator(node, activeLayerCrs.value));
@@ -2684,6 +2788,15 @@ ${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fil
 
         if (illstMap && illstMap.setFeature) illstMap.setFeature(illstLine, style, 'edges');
         if (mercMap && mercMap.setFeature) mercMap.setFeature(mercLine, style, 'edges');
+
+        // 折れ点（人が打った面だけに出す。相手の面の位置は内分点として updateSupplementDisplay が描く）
+        const addBendPoint = (source: VectorSource | null, coord: number[]) => {
+            const feature = new OlFeature({ geometry: new Point(coord) });
+            feature.setStyle(bendPointStyle);
+            source?.addFeature(feature);
+        };
+        illstCoords.slice(1, -1).forEach((coord: number[]) => addBendPoint(illstBendPointSource, coord));
+        (mercCoords as number[][]).slice(1, -1).forEach((coord) => addBendPoint(mercBendPointSource, coord));
     });
 };
 
@@ -2856,12 +2969,7 @@ const addNewMarker = (arg: any, map: any) => {
 
   if (!newGcp.value) {
     const labelWidth = getTextWidth( number, labelFontStyle ) + 10;
-    const iconSVG = `<svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-x="0px" y="0px" width="${labelWidth}px" height="20px" viewBox="0 0 ${labelWidth} 20"
-enable-background="new 0 0 ${labelWidth} 20" xml:space="preserve">
-<polygon x="0" y="0" points="0,0 ${labelWidth},0 ${labelWidth},16 ${(labelWidth / 2 + 4)},16
-${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fill="#FFCCCC" stroke-width="2"></polygon>
-<text x="5" y="13" fill="#000000" font-family="Arial" font-size="12" font-weight="normal">${number}</text></svg>`;
+    const iconSVG = gcpMarkerSvg(String(number), labelWidth, GCP_PENDING_FILL);
 
     const iconStyle = new Style({
       "image": new Icon({
@@ -3614,10 +3722,10 @@ const tinStyle = (feature: any) => {
     const type = feature.getGeometry()?.getType();
     if (type === 'Polygon') {
         // ui-map-overlay-proposal §5-7: TIN の網（参考の図形）。線を 1.5px 以上にして白の縁取りだけを付ける（濃い灰の外線は編集中の図形だけ）
-        return haloLineStyles('blue', 1.5, { fill: 'rgba(0, 0, 255, 0.05)', outline: false });
+        return haloLineStyles(TIN_EDGE_COLOR, TIN_EDGE_WIDTH, { fill: TIN_FACE_FILL, outline: false });
     } else if (type === 'LineString') {
         // ui-map-overlay-proposal §5-7: 対対応線（編集中の図形）に縁取りを付ける
-        return haloLineStyles('red', 2);
+        return haloLineStyles(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);
     }
     // Point: kinks（交差エラー点）を黄色ダイヤ型アイコンで表示
     // 旧実装 mapedit.js L.731-743 に準拠
@@ -3765,7 +3873,9 @@ const tinResultUpdate = () => {
 const supplementPoints = ref<SupplementPointView[]>([]);
 const supplementTip = ref<{ side: 'illst' | 'merc'; text: string; x: number; y: number } | null>(null);
 
-/** 三角網の表示の凡例を出すか（三角網を持つ層を編集中のとき） */
+/** 地図の凡例を開いているか（左右の地図で同じ。画面を開いた直後は畳む） */
+const legendOpen = ref(false);
+/** 凡例に三角網の印（システムが置くもの）を出すか（三角網を持つ層を編集中のとき） */
 const tinLegendVisible = computed(() => {
     const tin = tinObject.value;
     return !!tin && typeof tin === 'object';
@@ -3775,33 +3885,33 @@ const tinLegendVisible = computed(() => {
 const supplementMarkerStyle = new Style({
     image: new RegularShape({
         points: 4,
-        radius: 8,
+        radius: SUPPLEMENT_POINT_RADIUS,
         // angle は付けない（RegularShape の既定が菱形。付けると四角になる。凡例の菱形とそろえる）
-        fill: new Fill({ color: '#0f9b8e' }),
+        fill: new Fill({ color: SUPPLEMENT_POINT_COLOR }),
         stroke: new Stroke({ color: '#ffffff', width: 2 }),
     }),
 });
 
-// 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色は凡例と同じ #3454d1
-const tinDecorColor = '#3454d1';
+// 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
+// 外挿四辺形は三角網の辺（青の実線）と見分けるため破線にする
 const tinQuadrilateralStyle = new Style({
-    stroke: new Stroke({ color: tinDecorColor, width: 2 }),
+    stroke: new Stroke({ color: TIN_DECOR_COLOR, width: TIN_QUADRILATERAL_WIDTH, lineDash: [...TIN_QUADRILATERAL_DASH] }),
 });
 const tinAuxiliaryVertexStyle = new Style({
     image: new RegularShape({
         points: 4,
-        radius: 5,
+        radius: TIN_AUXILIARY_VERTEX_RADIUS,
         angle: Math.PI / 4,
-        fill: new Fill({ color: tinDecorColor }),
+        fill: new Fill({ color: TIN_DECOR_COLOR }),
         stroke: new Stroke({ color: '#ffffff', width: 1 }),
     }),
 });
 const tinProportionalPointStyle = new Style({
     image: new RegularShape({
         points: 16,
-        radius: 5,
+        radius: PROPORTIONAL_POINT_RADIUS,
         fill: new Fill({ color: '#ffffff' }),
-        stroke: new Stroke({ color: tinDecorColor, width: 2 }),
+        stroke: new Stroke({ color: TIN_DECOR_COLOR, width: PROPORTIONAL_POINT_STROKE }),
     }),
 });
 
@@ -3861,9 +3971,15 @@ function updateSupplementDisplay() {
         addDecor('forw', tinAuxiliaryVertexStyle)(point.forw);
         addDecor('bakw', tinAuxiliaryVertexStyle)(point.bakw);
     }
-    for (const point of display.decor.proportionalPoints) {
-        addDecor('forw', tinProportionalPointStyle)(point.forw);
-        addDecor('bakw', tinProportionalPointStyle)(point.bakw);
+    // 内分点は Tin が求めた相手の面の位置だけ。人が打った折れ点の面には出さない（折れ点の印が別にある）
+    const illstBends = edges.value.flatMap((edge) => edge[0] as number[][]);
+    const mercBends = edges.value.flatMap((edge) => edge[1] as number[][]);
+    for (const position of proportionalPositionsOnSide(display.decor.proportionalPoints, 'forw', illstBends)) {
+        addDecor('forw', tinProportionalPointStyle)(position);
+    }
+    for (const position of proportionalPositionsOnSide(display.decor.proportionalPoints, 'bakw', mercBends,
+        (position) => compiledPointToExternalCrs(position, yaxisMode))) {
+        addDecor('bakw', tinProportionalPointStyle)(position);
     }
     const quad = display.decor.quadrilateral;
     if (quad) {
@@ -3943,6 +4059,86 @@ function selectSupplementPairs(enabled: boolean, event?: Event) {
     const input = event?.target;
     if (!applied && input instanceof HTMLInputElement) input.checked = !enabled;
 }
+
+// ---- 補完点で代わりがきく、手で打った対応点の検査（MaplatEditor#322） ----
+// 頼まれたときだけ走らせる（1 点につき三角網 1 回分）。知らせるだけで、文書は変えない。消すのは人間。
+const replaceableCheck = ref<
+    | { status: 'running'; done: number; total: number }
+    | { status: 'done'; items: ReplaceableGcp[]; checked: number }
+    | { status: 'failed' }
+    | null
+>(null);
+let replaceableGeneration = 0;
+
+/** 今の層の入力で、検査を始められるか（三角網を持つ層で、文書を書き換え中でない） */
+const replaceableCheckAvailable = computed(() => tinLegendVisible.value && !documentEditsBlocked.value);
+
+async function checkReplaceableGcps() {
+    if (!replaceableCheckAvailable.value) return;
+    const index = currentEditingLayer.value;
+    const layer = layerTransformState.value.layers.value[index];
+    if (!layer) return;
+    const generation = ++replaceableGeneration;
+    const isCurrent = () => generation === replaceableGeneration;
+    // 層の網とは別の鍵で計算し、層の網（局所更新の網）を汚さない
+    const layerKey = `${layer.layerId}#replaceable`;
+    // worker へ渡すので、reactive の proxy を外した素の値にする（proxy は postMessage で複製できない）
+    const plainLayer = JSON.parse(JSON.stringify(layer)) as Parameters<typeof tinRequestOf>[0];
+    const rebuild = async (gcpsIn: any[], edgesIn: any[]) => {
+        const request = tinRequestOf({ ...plainLayer, gcps: gcpsIn, edges: edgesIn } as Parameters<typeof tinRequestOf>[0], layerKey, index);
+        const [, compiled] = await editorComputeBackend.updateTin(request, isCurrent);
+        return compiled as CompiledForReplaceable | string;
+    };
+    replaceableCheck.value = { status: 'running', done: 0, total: 0 };
+    try {
+        const layerGcps = (plainLayer.gcps ?? []).map(([pixel, geo]: any) => [pixel, geo]) as any[];
+        const layerEdges = [...(plainLayer.edges ?? [])] as any[];
+        const baseline = await rebuild(layerGcps, layerEdges);
+        if (!isCurrent()) return;
+        if (typeof baseline === 'string') {
+            replaceableCheck.value = { status: 'failed' };
+            return;
+        }
+        let total = 0;
+        const items = await findReplaceableGcps({ gcps: layerGcps, edges: layerEdges, baseline }, rebuild, {
+            isCurrent,
+            onProgress: (progress) => {
+                total = progress.total;
+                if (isCurrent()) replaceableCheck.value = { status: 'running', ...progress };
+            },
+        });
+        if (!isCurrent() || !items) return;
+        replaceableCheck.value = { status: 'done', items, checked: total };
+    } catch (error) {
+        console.error('[replaceableGcps] check failed:', error);
+        if (isCurrent()) replaceableCheck.value = { status: 'failed' };
+    } finally {
+        void editorComputeBackend.disposeLayer(layerKey);
+    }
+}
+
+/** 検査の結果を閉じる（走っている検査もやめる） */
+function closeReplaceableCheck() {
+    replaceableGeneration++;
+    replaceableCheck.value = null;
+}
+
+/** 一覧の対応点を選ぶ（地図の上の印と表の行が選ばれる。消すのは人間） */
+function selectReplaceableGcp(item: ReplaceableGcp) {
+    editingID.value = String(item.gcpIndex + 1);
+    gcpsToMarkers();
+    // 押した結果が目の前で分かるよう、両方の地図をその対応点へ寄せる（縮尺は変えない）
+    const gcp = gcps.value[item.gcpIndex];
+    if (!gcp) return;
+    if (illstMap && illstSource) illstMap.getView().setCenter(illstSource.xy2SysCoord(gcp[0]) as number[]);
+    const mercator = crsToMercator(gcp[1], activeLayerCrs.value);
+    if (mercMap && mercator) mercMap.getView().setCenter(mercator as number[]);
+}
+
+// 対応点・層が変わったら、結果は古くなるので閉じる（走っている検査もやめる）
+watch([() => layerTransformState.value.layers.value[currentEditingLayer.value]?.gcps, currentEditingLayer], () => {
+    if (replaceableCheck.value) closeReplaceableCheck();
+});
 
 /**
  * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
@@ -4058,12 +4254,10 @@ const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
     const distMarkerLoc = isIllst ? distXy : illstSource.xy2SysCoord(distXy);
     distMap.getView().setCenter(distMarkerLoc);
 
-    const iconSVG = `<svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-x="0px" y="0px" width="10px" height="15px" viewBox="0 0 10 15" enable-background="new 0 0 10 15" xml:space="preserve">
-<polygon x="0" y="0" points="5,1 9,5 5,14 1,5 5,1" stroke="#FF0000" fill="#FFFF00" stroke-width="2"></polygon></svg>`;
     const style = new Style({
         image: new Icon({
-            src: `data:image/svg+xml,${encodeURIComponent(iconSVG)}`,
+            // 変換テストの点（凡例と同じ SVG）
+            src: svgDataUrl(TRANSFORM_TEST_PIN_SVG),
             anchor: [0.5, 1]
         })
     });
@@ -4107,8 +4301,9 @@ const initMaps = async () => {
     illstBoundsSource = illstBoundsVSrc;
     const illstBoundsLayer = new VectorLayer({
         source: illstBoundsVSrc,
-        // ui-map-overlay-proposal §5-7: 外郭は縁取り付き（白 1.5px の halo と濃い灰の細線）
-        style: haloLineStyles('red', 2, { fill: 'rgba(0,0,0,0)' })
+        // ui-map-overlay-proposal §5-7: 地図の外形は縁取り付き（白 1.5px の halo と濃い灰の細線）。
+        // 対応線（赤の実線）と見分けるため破線にする（凡例と同じ出どころ utils/mapLegend.ts）
+        style: haloLineStyles(MAP_OUTLINE_COLOR, MAP_OUTLINE_WIDTH, { fill: 'rgba(0,0,0,0)', dash: MAP_OUTLINE_DASH })
     });
     illstBoundsLayer.set('name', 'bounds');
     // json レイヤー（TIN 三角形メッシュ）
@@ -4138,12 +4333,18 @@ const initMaps = async () => {
     illstTinDecorSource = illstTinDecorVSrc;
     const illstTinDecorLayer = new VectorLayer({ source: illstTinDecorVSrc });
     illstTinDecorLayer.set('name', 'tinDecor');
+    // 折れ点の印（人が打つ）。対応線の上に描き、選択・ドラッグは対応線の Modify に任せる
+    const illstBendPointVSrc = new VectorSource({ wrapX: false });
+    illstBendPointSource = illstBendPointVSrc;
+    const illstBendPointLayer = new VectorLayer({ source: illstBendPointVSrc });
+    illstBendPointLayer.set('name', 'bendPoint');
     const illstOverlay = illstMap.getLayer('overlay');
     if (illstOverlay && illstOverlay.getLayers) {
         illstOverlay.getLayers().push(illstBoundsLayer);
         illstOverlay.getLayers().push(illstJsonLayer);
         illstOverlay.getLayers().push(illstEdgesLayer);
         illstOverlay.getLayers().push(illstTinDecorLayer);
+        illstOverlay.getLayers().push(illstBendPointLayer);
         illstOverlay.getLayers().push(illstSupplementLayer);
     }
     // check レイヤーはトップレベルに追加（overlay グループではない）
@@ -4204,8 +4405,9 @@ const initMaps = async () => {
     mercBoundsSource = mercBoundsVSrc;
     const mercBoundsLayer = new VectorLayer({
         source: mercBoundsVSrc,
-        // ui-map-overlay-proposal §5-7: 外郭は縁取り付き（白 1.5px の halo と濃い灰の細線）
-        style: haloLineStyles('red', 2, { fill: 'rgba(0,0,0,0)' })
+        // ui-map-overlay-proposal §5-7: 地図の外形は縁取り付き（白 1.5px の halo と濃い灰の細線）。
+        // 対応線（赤の実線）と見分けるため破線にする（凡例と同じ出どころ utils/mapLegend.ts）
+        style: haloLineStyles(MAP_OUTLINE_COLOR, MAP_OUTLINE_WIDTH, { fill: 'rgba(0,0,0,0)', dash: MAP_OUTLINE_DASH })
     });
     mercBoundsLayer.set('name', 'bounds');
     // json レイヤー（TIN 三角形メッシュ）
@@ -4235,12 +4437,17 @@ const initMaps = async () => {
     mercTinDecorSource = mercTinDecorVSrc;
     const mercTinDecorLayer = new VectorLayer({ source: mercTinDecorVSrc });
     mercTinDecorLayer.set('name', 'tinDecor');
+    const mercBendPointVSrc = new VectorSource({ wrapX: false });
+    mercBendPointSource = mercBendPointVSrc;
+    const mercBendPointLayer = new VectorLayer({ source: mercBendPointVSrc });
+    mercBendPointLayer.set('name', 'bendPoint');
     const mercOverlay = mercMap.getLayer('overlay');
     if (mercOverlay && mercOverlay.getLayers) {
         mercOverlay.getLayers().push(mercBoundsLayer);
         mercOverlay.getLayers().push(mercJsonLayer);
         mercOverlay.getLayers().push(mercEdgesLayer);
         mercOverlay.getLayers().push(mercTinDecorLayer);
+        mercOverlay.getLayers().push(mercBendPointLayer);
         mercOverlay.getLayers().push(mercSupplementLayer);
     }
     // checkレイヤーはトップレベルに追加
@@ -4259,7 +4466,9 @@ const initMaps = async () => {
     // CRS 推定の残差矢印とベクタ比較プレビューの専用レイヤ（表示のみ。文書は変えない）
     const mercResidualVSrc = new VectorSource({ wrapX: false });
     crsResidualSource = mercResidualVSrc;
-    const mercResidualLayer = new VectorLayer({ source: mercResidualVSrc });
+    // 残差の札「GCP #n: 〇 m」は、GCP が多い地図で重なり合って読めなくなる。重なる札は間引く（矢印の頭は残す）。
+    // 札を間引いた GCP の値は、パネルの残差の表と、ズームして重ならなくなったときの札で読める
+    const mercResidualLayer = new VectorLayer({ source: mercResidualVSrc, declutter: true });
     mercResidualLayer.set('name', 'crsResidual');
     mercMap.getLayers().push(mercResidualLayer);
     mercPreviewOverlayLayer = new Tile({ opacity: 0.7 });
@@ -6693,11 +6902,14 @@ const goBack = async () => {
                             <!-- Function Select -->
                             <div class="col-md-2">
                                 <label class="small fw-bold mb-0">{{ t("mapedit.map_function_select") }}</label>
-                                <!-- P1/P2 の間は完了まで他の機能に変わらないよう操作不可（P2 でも解除しない） -->
-                                <select class="form-select form-select-sm" v-model="mappingUIRow" :disabled="alignPhase !== 'P0'">
+                                <!-- P1/P2 の間は完了まで他の機能に変わらないよう操作不可（P2 でも解除しない）。
+                                     CRS の推定の途中も、中止のボタンを隠さないよう変えさせない -->
+                                <select class="form-select form-select-sm" v-model="mappingUIRow" data-testid="map-function-select"
+                                    :disabled="alignPhase !== 'P0' || crsPanelEstimating">
                                     <option value="layer">{{ t("mapedit.edit_layer") }}</option>
                                     <option value="coordinate">{{ t("mapedit.edit_coordinate") }}</option>
                                     <option value="basemap_align">{{ t("mapedit.edit_basemap_align") }}</option>
+                                    <option value="crs">{{ t("mapedit.edit_crs_estimate") }}</option>
                                 </select>
                             </div>
 
@@ -6789,9 +7001,10 @@ const goBack = async () => {
                                  </div>
                              </div>
 
-                             <!-- CRS 推定（J6-T5a）。押下条件は GCP 3 点以上・画像読込済み・通常相・編集中でないこと -->
-                             <div class="row g-2 align-items-center mt-1">
-                                 <div class="col-auto d-flex align-items-center gap-2">
+                             <!-- CRS 推定（J6-T5a）。副機能選択の「CRS の推定」の行に置く（専用の 1 行を取らない）。
+                                  押下条件は GCP 3 点以上・画像読込済み・通常相・編集中でないこと。結果は左のペインに開く -->
+                             <div class="col-md-10" v-if="mappingUIRow === 'crs'">
+                                 <div class="d-flex align-items-center flex-wrap gap-2">
                                      <button class="btn btn-sm btn-primary" data-testid="map-edit-estimate-crs"
                                          :disabled="estimateCrsDisabled" @click="onEstimateCrsClick">
                                          {{ crsPanelEstimating ? t('mapedit.crs_cancel_estimate_button') : t('mapedit.crs_estimate_button') }}
@@ -6799,6 +7012,12 @@ const goBack = async () => {
                                      <ContextHelp v-if="gcps.length < 3" data-testid="map-edit-estimate-crs-help"
                                          :text="t('mapedit.crs_estimate_disabled_help')"
                                          :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_estimate_button') })" />
+                                     <!-- 推定が変える値（この層の CRS と変換の形）の今の値を、ボタンのそばに出す -->
+                                     <span class="small" data-testid="map-edit-crs-current">{{ t('mapedit.crs_current_state', {
+                                         layer: activeLayerName,
+                                         crs: activeLayerCrsLabel,
+                                         setup: t(setupLabelKey(crsCurrentSetup)),
+                                     }) }}</span>
                                  </div>
                              </div>
                         </div>
@@ -6810,9 +7029,9 @@ const goBack = async () => {
                     data-testid="map-crs-diagnostics" />
 
                 <!-- Maps Container -->
-                <div class="row g-2 flex-grow-1 border-bottom px-2">
+                <div class="row gx-2 gy-0 flex-grow-1 border-bottom px-2" style="min-height: 0; overflow: hidden">
                     <!-- Left: Illustrated Map (Source) / CRS 推定パネル -->
-                    <div class="col-6 h-100 position-relative px-1">
+                    <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <CrsEstimationPanel
                             v-if="crsPanelVisible"
                             ref="crsPanelRef"
@@ -6827,15 +7046,24 @@ const goBack = async () => {
                             :height="crsLayerGeometry.height"
                             :bounds="crsLayerGeometry.bounds"
                             :current-setup="crsCurrentSetup"
+                            :viewpoint-mode="viewpointModeSelected"
+                            :adoption-feedback-items="crsPanelAdoptionFeedbackItems"
+                            :adoption-succeeded="crsAdoptedNoticeVisible && crsAdoptedNotice?.generation === editGeneration"
+                            :adoption-fallback="crsAdoptedNoticeVisible && Boolean(crsAdoptedNotice?.fallback)"
+                            :adoption-fallback-crs="crsAdoptedNoticeVisible ? crsAdoptedNotice?.crs ?? null : null"
+                            :adoption-notice-present="crsAdoptedNoticeVisible && crsAdoptedNotice?.generation === editGeneration"
                             :compute-other-layer-modes="crsOtherLayerModes"
                             :other-layers-mark="crsOtherLayersMark"
                             :supplement-pairs="supplementPairsEnabled"
                             @close="closeCrsPanel"
                             @estimating="crsPanelEstimating = $event"
+                            @estimate-start="clearCrsAdoptionFeedback"
                             @adopt="adoptCrsEstimation"
+                            @selection-change="clearCrsAdoptionFailure"
                             @residuals="onCrsResiduals"
                             @preview="onCrsPreview"
                             @pan-residual="onCrsPanResidual"
+                            @cancelled="crsPanelCancelCount += 1"
                         />
                         <!-- #illstMap は v-show で保持し、OpenLayers のインスタンスを壊さない -->
                         <div v-show="!crsPanelVisible" class="w-100 h-100">
@@ -6851,22 +7079,8 @@ const goBack = async () => {
                                     </button>
                                 </div>
                             </div>
-                            <!-- 三角網の表示の凡例（MaplatEditor#321。ui-map-overlay-proposal §5-6: 左下・色の見本と名前） -->
-                            <div v-if="tinLegendVisible" class="map-overlay-legend" data-testid="map-tin-legend-illst">
-                                <div class="map-overlay-legend__title">{{ t("mapedit.tin_legend_title") }}</div>
-                                <div class="map-overlay-legend__item">
-                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--supplement"></span>{{ t("mapedit.tin_supplement_point") }}
-                                </div>
-                                <div class="map-overlay-legend__item">
-                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--auxiliary"></span>{{ t("mapedit.tin_auxiliary_vertex") }}
-                                </div>
-                                <div class="map-overlay-legend__item">
-                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--quadrilateral"></span>{{ t("mapedit.tin_extrapolation_quadrilateral") }}
-                                </div>
-                                <div class="map-overlay-legend__item">
-                                    <span class="map-overlay-legend__swatch map-overlay-legend__swatch--proportional"></span>{{ t("mapedit.tin_proportional_point") }}
-                                </div>
-                            </div>
+                            <!-- 地図の凡例（MaplatEditor#321 の三角網の印に、人が置く印を足した。普段は畳み、押すと開く） -->
+                            <MapLegend side="illst" v-model:open="legendOpen" :show-tin="tinLegendVisible" />
                             <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                             <div v-if="supplementTip?.side === 'illst'" class="map-overlay-tip" data-testid="map-supplement-tip-illst"
                                  :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
@@ -6874,7 +7088,7 @@ const goBack = async () => {
                     </div>
 
                     <!-- Right: Mercator Map (Destination/Reference) -->
-                    <div class="col-6 h-100 position-relative px-1">
+                    <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <div id="mercMap" class="w-100 h-100"></div>
                         <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
                         <div class="map-overlay-tools" data-testid="map-overlay-tools-merc">
@@ -6887,22 +7101,8 @@ const goBack = async () => {
                                 </button>
                             </div>
                         </div>
-                        <!-- 三角網の表示の凡例（MaplatEditor#321） -->
-                        <div v-if="tinLegendVisible" class="map-overlay-legend" data-testid="map-tin-legend-merc">
-                            <div class="map-overlay-legend__title">{{ t("mapedit.tin_legend_title") }}</div>
-                            <div class="map-overlay-legend__item">
-                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--supplement"></span>{{ t("mapedit.tin_supplement_point") }}
-                            </div>
-                            <div class="map-overlay-legend__item">
-                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--auxiliary"></span>{{ t("mapedit.tin_auxiliary_vertex") }}
-                            </div>
-                            <div class="map-overlay-legend__item">
-                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--quadrilateral"></span>{{ t("mapedit.tin_extrapolation_quadrilateral") }}
-                            </div>
-                            <div class="map-overlay-legend__item">
-                                <span class="map-overlay-legend__swatch map-overlay-legend__swatch--proportional"></span>{{ t("mapedit.tin_proportional_point") }}
-                            </div>
-                        </div>
+                        <!-- 地図の凡例（MaplatEditor#321 の三角網の印に、人が置く印を足した。普段は畳み、押すと開く） -->
+                        <MapLegend side="merc" v-model:open="legendOpen" :show-tin="tinLegendVisible" />
                         <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                         <div v-if="supplementTip?.side === 'merc'" class="map-overlay-tip" data-testid="map-supplement-tip-merc"
                              :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
@@ -6910,26 +7110,65 @@ const goBack = async () => {
                 </div>
 
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ -->
-                <div v-if="supplementPoints.length" class="bg-white border-top p-2" data-testid="map-supplement-list">
-                    <div class="container-fluid">
-                        <div class="small fw-bold mb-1">{{ t("mapedit.tin_supplement_list_title") }}</div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <div v-for="view in supplementPoints" :key="view.key"
-                                 class="d-flex align-items-center gap-2 border rounded px-2 py-1 small">
-                                <span data-testid="map-supplement-info">{{ supplementPointDescription(view) }}</span>
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-supplement-promote"
-                                        :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
-                                    {{ t("mapedit.tin_supplement_promote") }}
-                                </button>
-                            </div>
+                <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
+                     補完点が無くても、三角網のある層では代わりがきく対応点の検査（#322）の入口として出す。ただし CRS の推定パネルを
+                     開いている間は、候補の表の高さを削らないよう、補完点が無ければ出さない。
+                     GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
+                     開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
+                <details v-if="supplementPoints.length || (tinLegendVisible && !crsPanelVisible)" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
+                    <summary class="small fw-bold" data-testid="map-supplement-list-summary">{{ t("mapedit.tin_supplement_list_title") }}（{{ supplementPoints.length }}）</summary>
+                    <div class="d-flex flex-wrap gap-2 map-supplement-list__items mt-1">
+                        <div v-for="view in supplementPoints" :key="view.key"
+                             class="d-flex align-items-center gap-2 border rounded px-2 py-1 small">
+                            <span data-testid="map-supplement-info">{{ supplementPointDescription(view) }}</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-supplement-promote"
+                                    :disabled="documentEditsBlocked" @click="promoteSupplement(view)">
+                                {{ t("mapedit.tin_supplement_promote") }}
+                            </button>
                         </div>
                     </div>
-                </div>
+                    <!-- 補完点で代わりがきく対応点の検査（MaplatEditor#322）。頼まれたときだけ走らせ、結果はこのすぐ下に出す。稀にしか使わないので、下の帯ではなく補完点の欄（普段は畳む）に置く。
+                         知らせるだけで、対応点は消さない（消すのは人間） -->
+                    <div class="mt-2 border-top pt-1 small" data-testid="map-replaceable-check">
+                        <span class="d-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-check-button"
+                                    :disabled="!replaceableCheckAvailable || replaceableCheck?.status === 'running'"
+                                    :title="replaceableCheckAvailable ? undefined : t('mapedit.tin_replaceable_unavailable')"
+                                    @click="checkReplaceableGcps">
+                                {{ t("mapedit.tin_replaceable_check") }}
+                            </button>
+                            <ContextHelp :text="t('mapedit.tin_replaceable_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mapedit.tin_replaceable_check') })" />
+                        </span>
+                        <div v-if="!tinLegendVisible" class="text-muted">{{ t("mapedit.tin_replaceable_unavailable") }}</div>
+                        <div v-if="replaceableCheck" class="mt-1 map-replaceable-result" role="status" data-testid="map-replaceable-result">
+                            <template v-if="replaceableCheck.status === 'running'">
+                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>{{ t("mapedit.tin_replaceable_running", { done: replaceableCheck.done, total: replaceableCheck.total }) }}
+                            </template>
+                            <DiagnosticFeedback v-else-if="replaceableCheck.status === 'failed'" scope="field"
+                                                :items="[{ key: 'replaceable-failed', severity: 'danger', message: t('mapedit.tin_replaceable_failed') }]"
+                                                data-testid="map-replaceable-failed" />
+                            <span v-else-if="replaceableCheck.items.length === 0">{{ t("mapedit.tin_replaceable_none", { count: replaceableCheck.checked }) }}</span>
+                            <template v-else>
+                                <div>{{ t("mapedit.tin_replaceable_found", { count: replaceableCheck.items.length }) }}</div>
+                                <div v-for="item in replaceableCheck.items" :key="item.gcpIndex"
+                                     class="d-flex align-items-center gap-2 mt-1" data-testid="map-replaceable-item">
+                                    <span>{{ t("mapedit.tin_replaceable_item", { gcp: item.gcpIndex + 1, edge: `${item.edge[0] + 1} – ${item.edge[1] + 1}` }) }}</span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" data-testid="map-replaceable-select"
+                                            @click="selectReplaceableGcp(item)">{{ t("mapedit.tin_replaceable_select") }}</button>
+                                </div>
+                            </template>
+                            <button v-if="replaceableCheck.status !== 'running'" type="button" class="btn btn-sm btn-link p-0 mt-1"
+                                    data-testid="map-replaceable-close" @click="closeReplaceableCheck">{{ t("common.close") }}</button>
+                        </div>
+                    </div>
+                </details>
 
                 <!-- Footer Status Bar -->
-                <div class="bg-light p-2 border-top">
+                <!-- CRS の推定パネルを開いている間は、見出しと選択肢を横 1 行に詰める（窓の最小 1000×640 で候補の表を
+                     3 行以上見せるため。値と操作は消さない。ui-operation-review U5・U8） -->
+                <div class="bg-light p-2 border-top gcp-status-bar" :class="{ 'gcp-status-bar--compact': crsPanelVisible }" data-testid="gcp-status-bar">
                     <div class="container-fluid">
-                         <div class="row g-2 align-items-center small">
+                         <div class="row g-2 align-items-center small gcp-status-grid">
                             <!-- Column 1: Map Outline -->
                              <div class="col-md-3">
                                  <div class="d-flex flex-column">
@@ -6953,12 +7192,17 @@ const goBack = async () => {
                                     <span class="fw-bold mb-1">{{ t("mapedit.map_error") }}</span>
                                     <div>
                                         <div class="form-check form-check-inline m-0 me-2">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" data-testid="map-error-mode-strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
                                             <label class="form-check-label" for="errStrict">{{ t("mapedit.map_error_valid") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" data-testid="map-error-mode-auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
                                             <label class="form-check-label" for="errAuto">{{ t("mapedit.map_error_auto") }}</label>
+                                        </div>
+                                        <!-- strictMode 'loose' の地図で、どれも選ばれていない見た目にしない（今の値を操作のそばに出す。ui-operation-review U8） -->
+                                        <div class="form-check form-check-inline m-0 ms-2">
+                                            <input class="form-check-input" type="radio" name="strictMode" id="errLoose" value="loose" data-testid="map-error-mode-loose" :checked="strictMode === 'loose'" @click="selectTinBuildOption('strictMode', 'loose', $event)">
+                                            <label class="form-check-label" for="errLoose">{{ t("mapedit.map_error_loose") }}</label>
                                         </div>
                                     </div>
                                  </div>
@@ -6967,7 +7211,7 @@ const goBack = async () => {
                              <!-- Column 3: 地図全体の項目。視点の変換モード（MaplatEditor#335。map JSON 最上位の
                                   viewpointMode。推定を経ない地図でも選べる）と、補完点の地図ごとの切り替え
                                   （MaplatEditor#321。map JSON 最上位の supplementPairs: false。全層に同じ値） -->
-                             <div class="col-md-2">
+                             <div class="col-md-3">
                                  <div class="d-flex flex-column mb-1">
                                      <span class="d-flex align-items-center gap-1 mb-1">
                                          <label class="fw-bold" for="viewpointModeSelect">{{ t("mapedit.viewpoint_mode_label") }}</label>
@@ -6987,15 +7231,10 @@ const goBack = async () => {
                                  </div>
                              </div>
 
-                             <!-- Column 4: Error Status (footer 素表示から DF section バナーへ。
-                                  「エラーなし」(strict) は非表示) -->
-                             <div class="col-md-2">
+                             <!-- Column 4: Error status and its action share one flexible column. -->
+                             <div class="col-md-3 gcp-error-actions">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                             </div>
-
-                             <!-- Column 5: View Error Button -->
-                             <div class="col-md-2 text-end">
-                                 <button class="btn btn-sm btn-outline-danger" v-show="errorStatus === 'strict_error'" @click="viewError">
+                                 <button class="btn btn-sm btn-outline-danger text-nowrap" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
                              </div>
@@ -7351,6 +7590,20 @@ const goBack = async () => {
 </template>
 
 <style scoped>
+/* 代わりがきく対応点の検査の結果も、件数が多いときは中で送る（地図を押し下げない。#322） */
+.map-replaceable-result {
+    max-height: 6.5rem;
+    overflow-y: auto;
+}
+/* 補完点の一覧は開いても 2 行分ほどに抑え、中で送る（地図と推定の結果を押し下げない） */
+.map-supplement-list__items {
+  max-height: 4.75rem;
+  overflow-y: auto;
+}
+.map-supplement-list > summary {
+  cursor: pointer;
+}
+
 /* 地図画像の幅・高さのラベル: i を置く高さのラベルと置かない幅のラベルを、i のボタンの高さ（1.5rem）にそろえる */
 .map-image-size-label {
     min-height: 1.5rem;
@@ -7359,6 +7612,74 @@ const goBack = async () => {
 .map-container {
     width: 100%;
     height: 100%;
+}
+@media (min-width: 768px) {
+    .gcp-status-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(240px, 1.5fr);
+        gap: 0.5rem;
+        margin: 0;
+    }
+    .gcp-status-grid > * {
+        width: auto;
+        max-width: none;
+        padding: 0;
+    }
+    .gcp-status-bar--compact {
+        padding-top: 0.25rem !important;
+        padding-bottom: 0.25rem !important;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 1rem;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid > * {
+        display: flex;
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        width: auto;
+        max-width: 100%;
+        margin-top: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .flex-column {
+        flex-direction: row !important;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .mb-1 {
+        margin-bottom: 0 !important;
+    }
+
+    .gcp-status-bar--compact .gcp-status-grid .form-select {
+        width: auto;
+    }
+
+    .gcp-error-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    .gcp-error-actions :deep(.editor-diagnostic) {
+        flex: 1 1 14rem;
+        min-width: 0;
+        margin: 0;
+    }
+    .gcp-error-actions > button {
+        flex: 0 0 auto;
+    }
 }
 .z-index-10 {
     z-index: 10;

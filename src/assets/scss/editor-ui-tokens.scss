@@ -84,4 +84,6 @@
 }
 .editor-ui-help-popover .popover-body {
   font-size: var(--editor-ui-font-size-sm);
+  /* 説明の文の改行（\n）を行として出す（CRS の推定の内訳の箇条書きなど）。改行の無い文は今までどおり */
+  white-space: pre-line;
 }

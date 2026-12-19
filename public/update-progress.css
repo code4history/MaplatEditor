@@ -1,0 +1,76 @@
+/* #347 更新のダウンロード中の小窓（update-progress.html）。CSP の style-src 'self' のため外出し */
+html, body {
+    margin: 0;
+    height: 100%;
+}
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans CJK JP", "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    color: #212529;
+    background: #fff;
+    user-select: none;
+    cursor: default;
+}
+main {
+    box-sizing: border-box;
+    height: 100%;
+    padding: 20px 24px 16px;
+    display: flex;
+    flex-direction: column;
+}
+p {
+    margin: 0;
+}
+.heading {
+    font-weight: 600;
+    line-height: 1.4;
+    min-height: 1.4em;
+}
+progress {
+    width: 100%;
+    height: 10px;
+    margin: 12px 0 6px;
+}
+.amount {
+    color: #495057;
+    font-variant-numeric: tabular-nums;
+    min-height: 1.4em;
+}
+.note {
+    color: #6c757d;
+    font-size: 12px;
+    margin-top: 4px;
+}
+.actions {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+.reason {
+    color: #6c757d;
+    font-size: 12px;
+}
+.button {
+    display: inline-block;
+    padding: 5px 14px;
+    border: 1px solid #6c757d;
+    border-radius: 4px;
+    color: #212529;
+    background: #fff;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.button:hover {
+    background: #e9ecef;
+}
+.button:focus-visible {
+    outline: 2px solid #0d6efd;
+    outline-offset: 2px;
+}
+.button[aria-disabled="true"] {
+    color: #adb5bd;
+    border-color: #dee2e6;
+    pointer-events: none;
+}

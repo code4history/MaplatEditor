@@ -184,6 +184,20 @@ function cleanCompiled(compiled: CompiledTransformData | undefined) {
   return cleaned;
 }
 
+/**
+ * 「三角網＋大域外挿」を選んだが三角網をまだ作れない層（対応点が足りないなど）の、大域の world file の控え。
+ * 三角網があるときは compiled.worldFile が正本なので、層の直下には置かない。
+ */
+export function hasPendingGlobalWorldFile(layer: StoredLayer): boolean {
+  if (layer.tinEnabled === false || layer.crs === undefined || layer.compiled || !layer.worldFile) return false;
+  try {
+    validateWorldFile(layer.worldFile);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function cleanStoredLayer<T extends StoredLayer>(layer: T): T {
   if (!layer || typeof layer !== "object" || Array.isArray(layer)) {
     throw new Error("地図の層はオブジェクトで指定してください");
@@ -192,7 +206,7 @@ function cleanStoredLayer<T extends StoredLayer>(layer: T): T {
   Reflect.deleteProperty(cleaned, "outerTransform");
   if (layer.tinEnabled !== false) {
     delete cleaned.tinEnabled;
-    delete cleaned.worldFile;
+    if (!hasPendingGlobalWorldFile(layer)) delete cleaned.worldFile;
     if (layer.compiled) cleaned.compiled = cleanCompiled(layer.compiled);
   }
   return cleaned;
@@ -399,6 +413,7 @@ async function store2HistMap_internal(
           sub.bounds = layer.bounds;
           sub.gcps = layer.gcps;
           sub.edges = layer.edges;
+          if (hasPendingGlobalWorldFile(layer)) sub.worldFile = layer.worldFile;
           tins.push(await createTinFromGcpsAsync(
             store.strictMode!, store.vertexMode!, store.yaxisMode,
             layer.gcps, layer.edges, undefined, layer.bounds
@@ -457,6 +472,8 @@ export async function histMap2Store(
     ret.strictMode = histmap.strictMode;
     ret.vertexMode = histmap.vertexMode;
     ret.yaxisMode = histmap.yaxisMode;
+    // 三角網が作れない間も「三角網＋大域外挿」の選択を残す（開き直すと外挿だけの形に変わるのを防ぐ）
+    if (hasPendingGlobalWorldFile(histmap)) ret.worldFile = histmap.worldFile;
   } else {
     ret.compiled = compiledForStore(tin);
   }
@@ -476,6 +493,7 @@ export async function histMap2Store(
       sub.gcps = layer.gcps;
       sub.edges = layer.edges;
       sub.bounds = layer.bounds;
+      if (hasPendingGlobalWorldFile(layer)) sub.worldFile = layer.worldFile;
     } else {
       sub.compiled = compiledForStore(tin);
       // Core は副層の直下の bounds を優先する。compiled と異なる明示値は引き継ぐ。
