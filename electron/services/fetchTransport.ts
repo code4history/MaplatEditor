@@ -2,7 +2,8 @@
 // 「どのスタックで実行するか」だけを持つ差し込み口。
 //
 // なぜ要るか: Node 24.22.1 で修正された CVE-2026-111497（Brotli 展開時の範囲外書き込み）は、
-// Electron 43.8.3 が同梱する Node 24.22.0 に残っている。Node の fetch（undici）は
+// Electron 43.8.3〜43.8.13 が同梱した Node 24.22.0 に残っていた（45.8.2 の Node 24.24.0 では直っている。
+// それでも、外から来た内容を main の Node の展開器に通さない形として net.fetch を続ける）。Node の fetch（undici）は
 // `Content-Encoding: br` の応答を Node 同梱の brotli で自動展開するため、外部 URL を
 // 読む経路がこの CVE を通る。Chromium のネットワークサービス（別プロセス）で取得・展開
 // すれば Node の brotli を通らない。
