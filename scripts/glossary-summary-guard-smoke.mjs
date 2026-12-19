@@ -118,6 +118,24 @@ await check('an empty summary posts nothing', async () => {
   assert.deepEqual(calls, []);
 });
 
+await check('a marker past the body cap survives truncation at the front', async () => {
+  const calls = [];
+  const long = `${'x'.repeat(MAX_BODY_CHARS + 100)}${MARKER}\nlate summary`;
+  await postGlossarySummary({ reportPath: writeReport(long), env, fetchImpl: fakeFetch(calls, []) });
+  const body = JSON.parse(calls.at(-1).body).body;
+  assert.ok(body.length <= MAX_BODY_CHARS, `body is ${body.length} chars`);
+  assert.ok(body.startsWith(MARKER), 'the marker must stay findable after truncation');
+  assert.ok(body.endsWith('(長すぎるため末尾を省略しました)'));
+});
+
+await check('a non-string summary is refused before anything is fetched', async () => {
+  for (const value of [42, { text: 'summary text' }, true]) {
+    const calls = [];
+    await postGlossarySummary({ reportPath: writeReport(value), env, fetchImpl: fakeFetch(calls, []) });
+    assert.deepEqual(calls, [], `summary ${JSON.stringify(value)} must not reach the API`);
+  }
+});
+
 await check('clampSummaryBody boundary', () => {
   assert.equal(clampSummaryBody('x'.repeat(MAX_BODY_CHARS)), 'x'.repeat(MAX_BODY_CHARS));
   assert.ok(clampSummaryBody('x'.repeat(MAX_BODY_CHARS + 1)).length <= MAX_BODY_CHARS);

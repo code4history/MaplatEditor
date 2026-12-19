@@ -272,6 +272,21 @@ try {
     assert.equal(await api.configureUpdater().verifyUpdateCodeSignature([subject], file), null);
   });
 
+  await check('thumbprints with surrounding whitespace still match the allowlist', async (api) => {
+    reply(api, { Chain: [chain[0], chain[1], `  ${chain[2]} `, `\t${chain[3]}\r\n`] });
+    assert.equal(await api.configureUpdater().verifyUpdateCodeSignature([subject], file), null);
+  });
+
+  await check('the chain is built with the certificates bundled in the signature in ExtraStore', async (api) => {
+    reply(api);
+    assert.equal(await api.configureUpdater().verifyUpdateCodeSignature([subject], file), null);
+    const command = Buffer.from(api.calls[0][1].at(-1), 'base64').toString('utf16le');
+    assert.ok(command.includes('ChainPolicy.ExtraStore.Add'), 'bundled certificates must enter ExtraStore');
+    assert.ok(command.includes('SignedCms'), 'the certificates bundled in the signature are the PKCS#7 ones');
+    assert.ok(command.indexOf('ExtraStore.Add') < command.indexOf('$chain.Build('),
+      'ExtraStore must be filled before the chain is built');
+  });
+
   for (const hostilePath of [
     "C:\\地図 O'Brien\\‘’“”`$() & %TEMP% [1];calc;\\Setup.exe",
     '\\\\server\\share\\地図\\Setup.exe',
@@ -402,7 +417,7 @@ try {
     console.log('ok: issuer thumbprint allowlist matches scripts/win-sign/signer-identity.json');
   }
 
-  assert.equal(passed, 46, 'all migrated cases must run');
+  assert.equal(passed, 48, 'all migrated cases must run');
   console.log(`windows update signature smoke: ${passed} cases PASS`);
 } finally {
   Object.defineProperty(process, 'platform', platform);

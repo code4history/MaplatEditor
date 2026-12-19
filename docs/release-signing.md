@@ -75,17 +75,17 @@
 
 ### C-2. environment `ci` に Mac 証明書2点を登録する（push ビルドの署名用・2026-08-21）
 
-push（master / glm52 / foss4g-hiroshima）ビルドでも Mac の Developer ID 署名を行う（公証はしない）ため、`ci` にも証明書2点を置く。
+push（master）ビルドでも Mac の Developer ID 署名を行う（公証はしない）ため、`ci` にも証明書2点を置く。
 
 1. Part A の .p12 ファイル原本とそのパスワードを用意する（見つからない場合は Part A の手順でキーチェーンから書き出し直す — 証明書自体はキーチェーンにある）
 2. ターミナルで `base64 -i <p12ファイル> | pbcopy`（クリップボードへ base64 文字列が入る）
 3. Settings → Environments → **ci** → **Environment secrets** → **Add environment secret**
    - Name: `APPLE_CERT_BASE64` / Value: 手順2の貼り付け
    - Name: `APPLE_CERT_PASSWORD` / Value: .p12 のパスワード
-4. ⚠️ **不変条件: `ci` に置いてよい secret はこの2点のみ。それ以外 — 特に `APPLE_ID` — は絶対に置かない。** glm52 ブランチの build.yml は公証環境変数ステップの条件に glm52 を含むため、`ci` に `APPLE_ID` が入ると glm52 への push のたびに公証が発火し（「署名のみ」の方針に反する）、かつ glm52 世代の electron-builder 設定には `notarize: false` が無いためビルドがクラッシュしうる
+4. ⚠️ **不変条件: `ci` に置いてよい secret はこの2点のみ。それ以外 — 特に `APPLE_ID` — は絶対に置かない。** 公証用の資格情報（表の3点）は `release` にだけ置く。公証は workflow_dispatch の `mode=full`（と `sign-check` + `notarize=true`）だけが行うもので、push（master）のビルドは Mac の署名のみ（公証なし）を方針とするため、`ci` に公証用の資格情報が入ると方針を崩す
 
 補足:
-- environment `ci` は push ビルドが現に使う environment である。deployment branch policy で master / glm52 / foss4g-hiroshima の3ブランチに限定してある（他の ref のビルドから証明書を読めなくするため）
+- environment `ci` は push ビルドが現に使う environment である。deployment branch policy で master に限定してある（他の ref のビルドから証明書を読めなくするため）
 - environment を使う関係で、push ビルドにも「deployment」記録が残る。GitHub の仕様で、動作への影響はない
 
 ---
@@ -113,7 +113,7 @@ push（master / glm52 / foss4g-hiroshima）ビルドでも Mac の Developer ID 
 `mode=full`・`sign-check` は、`expected_editor_sha` が **origin/master の祖先**でなければ prepare の最初の step で止まる（#140）。
 `mode=verify` も同じく止まる（Mac の署名を行うため）。`expected_editor_sha` を省いた verify は dispatch した ref の先端を確かめるので、
 **dispatch では**、master に入っていない作業ブランチの署名つきビルドは CI では作れない（加えて environment `release` のブランチの制限が
-master 以外の ref からの dispatch を拒む）。push（master・glm52・foss4g-hiroshima）のビルドは祖先を確かめない（push は Mac の
+master 以外の ref からの dispatch を拒む）。push（master）のビルドは祖先を確かめない（push は Mac の
 Developer ID 署名だけで、Windows は署名しない）。merge の前の確かめは手元の `electron-builder --dir`（署名なし）で行う。
 
 `mode=full` が使えるバージョン:
@@ -175,7 +175,7 @@ spctl -a -t open --context context:primary-signature -v "<配布物>.dmg"
 
 ## Part E: 仕様メモ（運用者向け）
 
-- **push（master / glm52 / foss4g-hiroshima）は Mac のみ Developer ID 署名（公証なし）・Win / Linux は無署名**。最初の署名の導入時の「push は全プラットフォーム無署名」は 2026-08-21 に部分差し戻しした（Mac 証明書2点を `ci` にも配置 — Part C-2）。glm52 のみ Hardened Runtime なしの署名プロファイルになる（設計で受容済みの差。公証経路の無いテストビルドのため利用上の差はない）
+- **push（master）は Mac のみ Developer ID 署名（公証なし）・Win / Linux は無署名**。最初の署名の導入時の「push は全プラットフォーム無署名」は 2026-08-21 に部分差し戻しした（Mac 証明書2点を `ci` にも配置 — Part C-2）
 - Windows の署名は electron-builder のフックで行うため、latest.yml と .exe.blockmap は**署名済みのバイナリから**作られる（electron-builder はインストーラーを署名してから blockmap と latest.yml を計算する）。`scripts/` の下の `resign-update-metadata.mjs` による再計算は冪等な安全網として残している
 - Linux（AppImage）は署名なし（現行方針）
 - 証明書の期限が切れたら: Apple → Part A をやり直して secrets 1・2 を **`release` と `ci` の両方**で更新する（push ビルドでも Mac を署名するために2箇所へ置いた運用コスト）

@@ -33,12 +33,38 @@ export const verifyWindowsUpdateSignature = (publisherNames, file) => {
     // Chain is built with RevocationMode NoCheck and attached as an extra property so the
     // original Status/Path/SignerCertificate serialization stays untouched (Status must keep
     // the same value the upstream verifier compares). Same shape as
-    // scripts/win-sign/signer-identity.cjs (PS_AUTHENTICODE).
+    // scripts/win-sign/signer-identity.cjs (PS_AUTHENTICODE). The certificates bundled in the
+    // signature go into ExtraStore first so chain building finds its intermediates without a
+    // network fetch (corporate proxies that block AIA must not reject a genuine update).
     '$signature = Get-AuthenticodeSignature -LiteralPath $updatePath',
     '$chainThumbs = @()',
     'if ($signature.SignerCertificate) {',
     '  $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()',
     "  $chain.ChainPolicy.RevocationMode = 'NoCheck'",
+    '  $bundled = @()',
+    '  try {',
+    '    Add-Type -AssemblyName System.Security',
+    '    $bytes = [System.IO.File]::ReadAllBytes($updatePath)',
+    '    $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)',
+    '    $opt = $pe + 24',
+    '    $dirs = $opt + $(if ([System.BitConverter]::ToUInt16($bytes, $opt) -eq 0x20B) { 112 } else { 96 })',
+    '    if ([System.BitConverter]::ToUInt32($bytes, $dirs - 4) -gt 4) {',
+    '      $off = [int][System.BitConverter]::ToUInt32($bytes, $dirs + 32)',
+    '      $size = [int][System.BitConverter]::ToUInt32($bytes, $dirs + 36)',
+    '      if ($off -gt 0 -and $size -gt 8) {',
+    '        $len = [int][System.BitConverter]::ToUInt32($bytes, $off) - 8',
+    '        if ($len -gt ($size - 8)) { $len = $size - 8 }',
+    '        if ($len -gt 0) {',
+    '          $pkcs7 = [byte[]]::new($len)',
+    '          [System.Array]::Copy($bytes, $off + 8, $pkcs7, 0, $len)',
+    '          $cms = [System.Security.Cryptography.Pkcs.SignedCms]::new()',
+    '          $cms.Decode($pkcs7)',
+    '          $bundled = @($cms.Certificates)',
+    '        }',
+    '      }',
+    '    }',
+    '  } catch { }',
+    '  foreach ($c in $bundled) { [void]$chain.ChainPolicy.ExtraStore.Add($c) }',
     '  [void]$chain.Build($signature.SignerCertificate)',
     '  $chainThumbs = @($chain.ChainElements | ForEach-Object { $_.Certificate.Thumbprint })',
     '}',
@@ -101,7 +127,7 @@ export const verifyWindowsUpdateSignature = (publisherNames, file) => {
         // the same Distinguished Name. Require one allowed issuer thumbprint at chain index
         // 2 or above. A chain that PowerShell could not build is never accepted.
         const raw = data.Chain
-        const chain = (Array.isArray(raw) ? raw : (raw ? [raw] : [])).map((t) => String(t).toUpperCase())
+        const chain = (Array.isArray(raw) ? raw : (raw ? [raw] : [])).map((t) => String(t).trim().toUpperCase())
         const upper = chain.slice(2)
         const allowed = new Set(UPDATE_ISSUER_THUMBPRINTS)
         if (!upper.some((t) => allowed.has(t))) {
