@@ -206,15 +206,28 @@ const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ 
   assert.match(m[1], /scheme\s*:\s*APP_SCHEME/);
   assert.match(
     m[1],
-    /privileges\s*:\s*appSchemePrivileges\(\s*VITE_DEV_SERVER_URL\s*\)/,
-    "privileges は appSchemePrivileges(VITE_DEV_SERVER_URL) から作る（本番で corsEnabled を付けない単一の決定点）",
+    /privileges\s*:\s*appSchemePrivileges\(\s*trustedDevServerUrl\s*\)/,
+    "privileges は appSchemePrivileges(trustedDevServerUrl) から作る（本番で corsEnabled を付けない単一の決定点）",
   );
+  assert.doesNotMatch(
+    mainTs,
+    /process\.env\[\s*['"]VITE_DEV_SERVER_URL['"]\s*\]/,
+    "main.ts は環境変数から dev サーバーの URL を別に読まない（trustedDevServerUrl が唯一の定義。包装後に環境変数で dev サーバーへ寄せる窓を作らない）",
+  );
+  assert.doesNotMatch(mainTs, /export const VITE_DEV_SERVER_URL/, "dev サーバーの URL の定義を main.ts から増やさない");
+  assert.match(
+    mainTs,
+    /if\s*\(\s*trustedDevServerUrl\s*\)\s*\{\s*win\.loadURL\(\s*trustedDevServerUrl\s*\)/,
+    "main window の読み込みも trustedDevServerUrl",
+  );
+  assert.match(mainTs, /installNavigationGuard\(win\.webContents,\s*trustedDevServerUrl\)/, "遷移ガードの許可 origin も trustedDevServerUrl");
+  assert.match(mainTs, /installNavigationGuard\(aboutWin\.webContents,\s*trustedDevServerUrl\)/, "About の遷移ガードも trustedDevServerUrl");
   assert.doesNotMatch(mainTs, /corsEnabled/, "main.ts に corsEnabled を直書きしない");
   assert.doesNotMatch(mainTs, /access-control-allow-origin/i, "ACAO で絞る方式は実行時に効かない（IR1）ので使わない");
   assert.match(mainTs, /protocol\.handle\(\s*APP_SCHEME\s*,\s*createAppSchemeHandler\(/, "handler は createAppSchemeHandler で作る");
   const appScheme = stripComments(await readFile(path.join(projectRoot, "electron/utils/appScheme.ts"), "utf8"));
   assert.doesNotMatch(appScheme, /access-control-allow-origin/i);
-  console.log("  [5/6] main.ts の配線（appSchemePrivileges(VITE_DEV_SERVER_URL)・createAppSchemeHandler・corsEnabled/ACAO 直書きなし）: PASS");
+  console.log("  [5/6] main.ts の配線（appSchemePrivileges(trustedDevServerUrl)・dev URL の定義は 1 つ・createAppSchemeHandler・corsEnabled/ACAO 直書きなし）: PASS");
 }
 
 // --- [6] renderer 複製の同期 ---

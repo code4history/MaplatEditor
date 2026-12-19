@@ -51,7 +51,12 @@ export function configureUpdater(): AppUpdater {
   const updater = electronUpdater.autoUpdater
   updater.logger = console
   applyUpdaterSettings(updater)
-  if (process.platform === 'win32' && updater instanceof electronUpdater.NsisUpdater) {
+  if (process.platform === 'win32') {
+    // Windows で更新に使えるのは NSIS 向けの実装だけ。違う実装のまま自前の署名確認を入れずに続行すると
+    // 上流の署名確認だけが残るため、例外にして止める（fail-closed）
+    if (!(updater instanceof electronUpdater.NsisUpdater)) {
+      throw new Error('Windows の更新器が NSIS 向けでないため、更新の署名確認を入れられません')
+    }
     updater.verifyUpdateCodeSignature = verifyWindowsUpdateSignature
   }
   const feed = resolveUpdateFeed({ isPackaged: app.isPackaged, env: process.env })

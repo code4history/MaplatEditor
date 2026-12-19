@@ -14,14 +14,23 @@ function checkExpectation(expect) {
   if (!['signed', 'notarized'].includes(expect)) throw new Error('--expect は signed または notarized が必要です。');
 }
 
+/** Developer ID の Team ID。署名者の名前だけでなく、この発行元の口座に固定する */
+export const DEVELOPER_ID_TEAM_ID = 'ACHHS77ZM5';
+
 /** spawnSync の終了コードと出力を受け取る。表示だけ成功しても終了コードが非ゼロなら失敗。 */
 export function judgeDmgOutputs({ codesignVerify, codesignDisplay, staplerValidate, spctl }, expect = 'signed') {
   checkExpectation(expect);
   const errors = [];
   if (!succeeded(codesignVerify)) errors.push(`codesign --verify が失敗しました: ${output(codesignVerify)}`);
-  const authority = output(codesignDisplay).split(/\r?\n/).find((line) => line.startsWith('Authority='));
+  const display = output(codesignDisplay);
+  const authority = display.split(/\r?\n/).find((line) => line.startsWith('Authority='));
   if (!succeeded(codesignDisplay) || !authority?.startsWith('Authority=Developer ID Application:')) {
-    errors.push(`DMG の署名者が Developer ID Application ではありません: ${output(codesignDisplay)}`);
+    errors.push(`DMG の署名者が Developer ID Application ではありません: ${display}`);
+  } else if (!authority.trimEnd().endsWith(` (${DEVELOPER_ID_TEAM_ID})`)) {
+    errors.push(`DMG の署名者の Team ID が ${DEVELOPER_ID_TEAM_ID} ではありません: ${authority}`);
+  }
+  if (!new RegExp(`^TeamIdentifier=${DEVELOPER_ID_TEAM_ID}\\r?$`, 'm').test(display)) {
+    errors.push(`DMG の TeamIdentifier が ${DEVELOPER_ID_TEAM_ID} ではありません: ${display}`);
   }
   if (expect === 'notarized') {
     if (!stapleValid(staplerValidate)) errors.push(`DMG の staple 検証が失敗しました: ${output(staplerValidate)}`);

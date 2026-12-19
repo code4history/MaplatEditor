@@ -99,6 +99,10 @@ The header is passed through `env` because some clients do not escape spaces ins
   the same port and receive the token your client sends. When the editor starts and finds the port already in use,
   the MCP tab shows *"Another program is using the same port…"*. If you see it, close that program and press
   **Regenerate**, then register the new command in your client again.
+- **Titles and IDs of imported maps are passed to the LLM client exactly as the map's author wrote them.** The
+  tools do not rewrite these values, so if a map ZIP of unknown origin contains text that looks like instructions,
+  the connected LLM may read it. **Do not connect a client with write tools** to a save folder into which you have
+  imported maps of unknown origin.
 
 ## Regenerating the token
 
