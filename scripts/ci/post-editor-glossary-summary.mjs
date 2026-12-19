@@ -51,6 +51,10 @@ export async function postGlossarySummary({ reportPath, env, fetchImpl = fetch }
     console.log('正本の変更が無いので、コメントは出さない');
     return;
   }
+  if (typeof summary !== 'string') {
+    console.log(`用語集の変更の要約が文字列でない（${typeof summary}）。コメントは出さない`);
+    return;
+  }
   const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr } = env;
   const api = env.GITHUB_API_URL || 'https://api.github.com';
   if (!token || !repo || !pr) {
@@ -58,7 +62,7 @@ export async function postGlossarySummary({ reportPath, env, fetchImpl = fetch }
     return;
   }
   const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
-  const body = clampSummaryBody(summary.includes(MARKER) ? summary : `${MARKER}\n${summary}`);
+  const body = clampSummaryBody(summary.startsWith(MARKER) ? summary : `${MARKER}\n${summary}`);
   let existing = null;
   for (let page = 1; page <= 10 && !existing; page++) {
     const res = await fetchImpl(`${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`, { headers });
