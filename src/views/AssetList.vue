@@ -23,8 +23,8 @@
         @create="createAsset"
         @delete="requestDeleteAsset"
         @duplicate="duplicateAsset"
-        :move-action="moveAction"
-        @move="moveAsset"
+        :plugin-row-actions="pluginRowActions"
+        @plugin-action="runAssetAction"
       />
     </div>
     <div class="asset-master-detail__detail flex-grow-1 min-w-0">
@@ -60,13 +60,16 @@
       </div>
     </div>
 
-    <!-- 外の置き場へ移す間の進み具合（ホストが口を差し出したときだけ）。終わるまで閉じられず、済んだら閉じる -->
+    <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->
     <ProgressModal
-      :visible="assetMove.moving.value"
-      text="move_external.progress"
-      :percent="100"
-      :progress-text="assetMove.progressMessage.value"
-      :enable-close="false"
+      :visible="assetActions.running.value"
+      :text="assetActions.unresponsive.value ? 'plugin_action.unresponsive' : 'plugin_action.progress'"
+      :percent="assetActions.progress.value.percent ?? 100"
+      progress-text=""
+      :message="assetActions.progress.value.message"
+      :enable-close="assetActions.unresponsive.value"
+      :close-label="t('common.close')"
+      @close="assetActions.closeUnresponsive()"
     />
     <!-- 共通削除確認 dialog（参照情報つき） -->
     <DeleteConfirmDialog
@@ -88,7 +91,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeleteConfirmDialog from "../components/resource-list/DeleteConfirmDialog.vue";
 import ProgressModal from "../components/ProgressModal.vue";
-import { useExternalMove } from "../composables/useExternalMove";
+import { usePluginActions } from "../composables/usePluginActions";
 import DiagnosticFeedback from "../components/editor-ui/DiagnosticFeedback.vue";
 import ResourceEmptyState from "../components/resource-list/ResourceEmptyState.vue";
 import { useTranslation } from "i18next-vue";
@@ -101,6 +104,7 @@ import { useResourceDelete } from "../composables/useResourceDelete";
 import { useRecentSearches } from "../composables/useRecentSearches";
 import { reserveCopySlug } from "../composables/useResourceDuplicate";
 import type { ImageAssetReference, ImageAssetRow } from "../electron";
+import type { ResourceListAction } from "../components/resource-list/resourceListTypes";
 import { resolveEditorLanguage } from "../utils/editorLanguages";
 import { localizeTitle } from "../utils/langResource";
 
@@ -194,38 +198,52 @@ function onLoaded(rows: ImageAssetRow[]): void {
   items.value = rows;
   listReady.value = true;
   void resolveSelected();
-  // 表示中の行の uid をまとめて 1 回だけ聞く（行ごとに呼ばない）
-  void queryAssetMove();
+  // 一覧を取り直したので、表示中の行の uid をまとめて聞き直す（行ごとに呼ばない）
+  assetActions.requery(rows.map((row) => row.uid));
 }
 
-// ホストが差し出したときだけある「外の置き場へ移す」口。口はホストが後から入れ替えることがあるので、
-// mount・focus・ポインタが乗ったときに読み直し、入れ替わったら表示中の行をまとめて聞き直す
-const assetMove = useExternalMove(() => window.imageAssets?.moveTarget);
+// プラグインが登録の表に載せた、行のメニューの操作（登録があるときだけ出る）。登録の出入りは表の知らせで
+// 届くので、ここでは読み直さない
 let isUnmounted = false;
-function queryAssetMove(): Promise<void> {
-  return assetMove.query(items.value.map((row) => row.uid));
-}
-function refreshMoveTarget(): void {
-  if (assetMove.refresh()) void queryAssetMove();
-}
-const moveAction = computed(() => {
-  const target = assetMove.target.value;
-  return target ? { label: target.label, movable: assetMove.movable.value, busy: assetMove.busy.value } : null;
+const assetActions = usePluginActions({
+  place: "assetList.row",
+  targetKind: "asset",
+  // 保存していない変更（下書き）がある行は、実行で失わせない（確かめの間に下書きができたときも止まる）
+  isClean: (uid) => !effectiveDraftUids.value.has(uid),
+  isSameTarget: () => true,
+  refresh: async () => {
+    // 実行の間に画面を離れたら、離れた先で読み直さない
+    if (isUnmounted) return;
+    await masterList.value?.reload();
+    await refreshDraftsNow();
+  },
 });
-async function moveAsset(row: ImageAssetRow): Promise<void> {
-  // 保存していない変更（下書き）がある行は移さない（操作は押せない形で出ている）
-  if (assetMove.busy.value || effectiveDraftUids.value.has(row.uid)) return;
-  await assetMove.run(
-    row.uid,
-    async () => {
-      // 移している間に画面を離れたら、離れた先で読み直さない
-      if (isUnmounted) return;
-      await masterList.value?.reload();
-      await refreshDraftsNow();
-    },
-    // 確かめの間に下書きができた（右の編集の画面で編集した）ときは移さない
-    () => (effectiveDraftUids.value.has(row.uid) ? t("move_external.save_first") : true),
-  );
+// 行ごとの、メニューに足す操作。1 件を実行している間（確かめの答えを待つ間も）は、どの行にも出さない
+// （二重に走らせない）。プラグインの操作は破壊的な色にしない（確かめは危険の確かめで出す）
+const pluginRowActions = computed(() => {
+  const byRow: Record<string, ResourceListAction[]> = {};
+  if (assetActions.busy.value) return byRow;
+  const actions = assetActions.actions.value;
+  for (const row of items.value) {
+    const list: ResourceListAction[] = [];
+    for (const action of actions) {
+      const state = assetActions.stateOf(action.name, row.uid);
+      if (!state.shown) continue;
+      list.push({
+        key: `plugin:${action.name}`,
+        labelKey: "",
+        label: action.title,
+        destructive: false,
+        enabled: state.enabled,
+        reason: state.enabled ? undefined : state.reason,
+      });
+    }
+    if (list.length > 0) byRow[row.uid] = list;
+  }
+  return byRow;
+});
+async function runAssetAction(name: string, row: ImageAssetRow): Promise<void> {
+  await assetActions.run(name, row.uid);
 }
 
 async function updateQuery(value: string): Promise<void> {
@@ -306,9 +324,6 @@ async function duplicateAsset(row: ImageAssetRow): Promise<void> {
 // 一覧は画面を移るたびに先頭から表示する。離れる前のスクロール位置は復元しない
 // （戻るボタンで戻る先は地図・アプリ・POI の一覧だけで、この一覧へは戻らない）
 onMounted(async () => {
-  assetMove.refresh();
-  window.addEventListener("focus", refreshMoveTarget);
-  document.addEventListener("pointerover", refreshMoveTarget);
   await Promise.all([masterList.value?.reload(), refreshDrafts()]);
 });
 
@@ -318,8 +333,6 @@ watch([selectedUid, isNew], () => { void resolveSelected(); });
 watch(selectedUid, () => { flushRecent(); });
 onBeforeUnmount(() => {
   isUnmounted = true;
-  window.removeEventListener("focus", refreshMoveTarget);
-  document.removeEventListener("pointerover", refreshMoveTarget);
   flushRecent();
   if (draftRefreshTimer) clearTimeout(draftRefreshTimer);
 });
