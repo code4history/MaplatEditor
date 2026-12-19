@@ -292,6 +292,7 @@
     "smoke:export-query-allowlist": "node scripts/export-query-allowlist-smoke.mjs",
     "smoke:draft-discard": "node scripts/draft-discard-smoke.mjs",
     "smoke:electron43": "node scripts/electron43-smoke.mjs",
+    "smoke:mac-minimum-system-version": "node scripts/mac-minimum-system-version-smoke.mjs",
     "smoke:signing-pipeline": "node scripts/signing-pipeline-smoke.mjs",
     "smoke:win-sign-nsis-message-order": "node scripts/win-sign-nsis-message-order-smoke.mjs",
     "smoke:credential-exposure": "node scripts/credential-exposure-smoke.mjs",

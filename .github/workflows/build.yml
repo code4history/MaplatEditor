@@ -303,6 +303,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || (inputs.mode == 'sign-check' && inputs.notarize))
         run: node scripts/release/resign-update-metadata.mjs release/${{ env.VERSION }} --ext .dmg --yml latest-mac.yml
 
+      # 自動更新の更新情報に動作環境の下限を足す（#348）。electron-updater は os.release()（Darwin の版）と比べるので
+      # macOS 13 = Darwin 22.0.0。electron-builder は latest-mac.yml に書かないため後処理で足す。staple 後の書き戻しの後・
+      # Upload の前に置き、全モードで足す（違う値が既にあれば失敗する）
+      - name: Set minimum system version in latest-mac.yml
+        run: node scripts/release/set-mac-minimum-system-version.mjs "release/${{ env.VERSION }}/latest-mac.yml" 22.0.0
+
       # dispatch は証明書の欠落も赤にする。push は証明書がある場合だけ検査する。
       - name: Verify the DMGs
         if: env.MAC_SIGN == 'true' || (github.event_name == 'workflow_dispatch' && inputs.mode != '')
