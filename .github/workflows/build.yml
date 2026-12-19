@@ -158,6 +158,13 @@ jobs:
           NOTARIZE: ${{ inputs.notarize }}
         run: node scripts/release/check-release-guard.mjs
 
+      # 同梱の Electron が同じメジャーの最新の正式版か（PF-A-01・#197）。フリーズから公開までの間に出た修正版の
+      # 取りこぼしを公開の build で止める。mode=full だけ落とし、ほかは警告。registry を読むだけ（依存なし）
+      - name: Check bundled Electron is the latest of its major
+        env:
+          MODE: ${{ inputs.mode }}
+        run: node scripts/release/check-electron-latest.mjs
+
       # 新ビューア出力の鮮度ガード。check-release-guard.mjs の直後に
       # 置くことで、full ビルド・未公開版の全ビルド経路（push / dispatch を問わない）が
       # 旧ビューア同梱で止まる。enforce/warn はスクリプトが規則表で決める
@@ -316,6 +323,11 @@ jobs:
           EXPECT: ${{ (inputs.mode == 'full' || (inputs.mode == 'sign-check' && inputs.notarize)) && 'notarized' || 'signed' }}
         run: node scripts/notarize/verify-dmg.mjs release/${{ env.VERSION }} --expect "$EXPECT"
 
+      # 包装した .app の実行ファイルの fuse を読み、electron-builder.config.cjs の electronFuses と照らす（SR-DEC26-C2-03）。
+      # 署名・公証は fuse のバイト列を変えない。全モードで走らせる
+      - name: Read Electron fuses of the macOS apps
+        run: node scripts/release/read-electron-fuses.mjs "release/${{ env.VERSION }}/mac/MaplatEditor.app/Contents/MacOS/MaplatEditor" "release/${{ env.VERSION }}/mac-arm64/MaplatEditor.app/Contents/MacOS/MaplatEditor"
+
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -407,6 +419,11 @@ jobs:
       # ∴ このステップより上のコメントにそれらの文字列を書かないこと（誤アンカーする）。
       - name: Verify Windows payload codec
         run: pnpm run verify:win-payload-codec release/${{ env.VERSION }}/MaplatEditor-Windows-${{ env.VERSION }}-x64-Setup.exe release/${{ env.VERSION }}/MaplatEditor-Windows-${{ env.VERSION }}-arm64-Setup.exe
+
+      # unpacked の MaplatEditor.exe（x64・arm64）の fuse を読み、electron-builder.config.cjs の electronFuses と照らす
+      # （SR-DEC26-C2-03）。後の段の Authenticode 署名は fuse のバイト列を変えない（署名は末尾に足すだけ）
+      - name: Read Electron fuses of the Windows apps
+        run: node scripts/release/read-electron-fuses.mjs "release/${{ env.VERSION }}/win-unpacked/MaplatEditor.exe" "release/${{ env.VERSION }}/win-arm64-unpacked/MaplatEditor.exe"
 
       # 署名の網羅の機械照合: インストーラーを展開し（$PLUGINSDIR/app-*.7z・アンインストーラーの中まで）、
       # 中身で判定した全 PE が署名フックに渡った（または Microsoft 署名済み）ことを記録と SHA-256 で照らし合わせる。
@@ -1433,13 +1450,25 @@ jobs:
       - name: Build Linux
         run: pnpm run dist:linux
 
+      # 自動更新の更新情報を arch ごとに確かめる（#222）。electron-updater は arm64 では latest-linux-arm64.yml を読む。
+      # 両方の yml があり、版・ファイル名・sha512・size が実物と合うこと
+      - name: Check Linux update metadata
+        run: node scripts/release/check-linux-update-metadata.mjs "release/${{ env.VERSION }}"
+
+      # unpacked の実行ファイル（x64・arm64）の fuse を読み、electronFuses と照らす（SR-DEC26-C2-03）
+      - name: Read Electron fuses of the Linux apps
+        run: node scripts/release/read-electron-fuses.mjs "release/${{ env.VERSION }}/linux-unpacked/maplat-editor" "release/${{ env.VERSION }}/linux-arm64-unpacked/maplat-editor"
+
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-artifacts
+          # 更新情報は arch ごとに 1 本（x64 は latest-linux.yml・arm64 は latest-linux-arm64.yml。#222）
           path: |
             release/${{ env.VERSION }}/*.AppImage
             release/${{ env.VERSION }}/latest-linux.yml
+            release/${{ env.VERSION }}/latest-linux-arm64.yml
+          if-no-files-found: error
 
   # ─────────────────────────────────────────────
   # GitHub Release 作成（mode=full + platforms=all のみ。許可条件は prepare の Guard で担保）

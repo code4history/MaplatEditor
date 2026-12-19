@@ -133,7 +133,8 @@ Developer ID 署名だけで、Windows は署名しない）。merge の前の�
      自分の起動と一致することを確かめる（親の作業場所の承認スクリプトは表示名を照合してから承認する）
    - `run-name`（`dispatch mode={0} signer={1} sha={2} ver={3}`）には `notarize` を含めない（承認スクリプトの完全一致照合を維持するため）。したがって、**同じ SHA で `notarize=false` と `notarize=true` の `mode=sign-check` を同時に未完了で走らせないこと**（一致する未完了の run が 2 本以上あると承認スクリプトは安全のため停止する）
 4. 完了後の確認:
-   - **Artifacts**: mac-artifacts（.dmg / .dmg.blockmap / .zip / .zip.blockmap / latest-mac.yml。zip は自動更新〔Squirrel.Mac〕用・Part J）、win-artifacts（Setup.exe / .exe.blockmap / latest.yml）、linux-artifacts（.AppImage / latest-linux.yml）
+   - **Artifacts**: mac-artifacts（.dmg / .dmg.blockmap / .zip / .zip.blockmap / latest-mac.yml。zip は自動更新〔Squirrel.Mac〕用・Part J）、win-artifacts（Setup.exe / .exe.blockmap / latest.yml）、linux-artifacts（.AppImage / latest-linux.yml〔x64〕/ latest-linux-arm64.yml〔arm64・#222〕）。latest-mac.yml には macOS 13 の下限 `minimumSystemVersion: 22.0.0`（Darwin の版。#348）が入る
+   - 包装の後に、3 OS とも実行ファイルの fuse を読み `electronFuses` と照らす（`scripts/release/read-electron-fuses.mjs`）。prepare は同梱の Electron が同じメジャーの最新か確かめ、`mode=full` で古ければ止まる（`scripts/release/check-electron-latest.mjs`。止まったら package.json と lock を上げ、その commit で full をやり直す）
    - `mode=full` かつ `platforms=all` のときだけ **Releases に draft** ができる → 内容を確認して人間が Publish する（自動公開はしない）
 5. 署名の確認（任意・初回推奨）:
    - Mac: `codesign -dv --verbose=2 MaplatEditor.app` / 公証まで見るなら `spctl -a -vv MaplatEditor.app`（`accepted` / `Notarized Developer ID`）
