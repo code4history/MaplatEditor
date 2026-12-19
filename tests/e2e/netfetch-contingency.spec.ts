@@ -2,7 +2,8 @@
 // Chromium のネットワークスタック（net.fetch）へ載せたことの e2e。
 //
 // 背景: Node 24.22.1 で直った CVE-2026-111497（Brotli 展開の範囲外書き込み）は
-// Electron 43.8.3 同梱の Node 24.22.0 に残っている。Node の fetch（undici）は
+// Electron 43.8.3〜43.8.13 同梱の Node 24.22.0 に残っていた（45.8.2 の Node 24.24.0 では直っている。
+// 外の内容を main の Node の展開器に通さない形として net.fetch は続ける）。Node の fetch（undici）は
 // `Content-Encoding: br` を Node 同梱 brotli で自動展開するため、外部 URL を読む
 // 経路がこの CVE を通る。net.fetch は Chromium 側で展開するので通らない。
 //

@@ -116,10 +116,10 @@ for (const f of installers) {
 }
 
 // (e) latest*.yml の version: フィールド照合（版はここでのみ照合 — 是正）
-const LATESTS = ['latest.yml', 'latest-mac.yml', 'latest-linux.yml'];
+const LATESTS = ['latest.yml', 'latest-mac.yml', 'latest-linux.yml', 'latest-linux-arm64.yml'];
 const latestFiles = files.filter((f) => LATESTS.includes(path.basename(f.abs)));
 if (latestFiles.length === 0) {
-  console.error('::error::latest*.yml（latest.yml / latest-mac.yml / latest-linux.yml）が 1 件も無い（(e) 失敗）');
+  console.error('::error::latest*.yml（latest.yml / latest-mac.yml / latest-linux.yml / latest-linux-arm64.yml）が 1 件も無い（(e) 失敗）');
   process.exit(1);
 }
 for (const f of latestFiles) {

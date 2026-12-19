@@ -271,7 +271,7 @@ try {
     const facade = await import(${JSON.stringify(rel('electron/mcp/readFacade.ts'))});
     const { z } = await import('zod');
     const { registerTools } = await import(${JSON.stringify(rel('electron/mcp/tools.ts'))});
-    const { registerMcpHandlers } = await import(${JSON.stringify(rel('electron/ipc/mcp.ts'))});
+    const { registerMcpHandlers, holdQuitUntilClipboardCleared, QUIT_CLEAR_TIMEOUT_MS } = await import(${JSON.stringify(rel('electron/ipc/mcp.ts'))});
     const { assertRendererSettingsKey } = await import(${JSON.stringify(rel('electron/services/settingsKeys.ts'))});
     const featureEnabled = ${JSON.stringify(featureEnabled)};
 
@@ -793,6 +793,76 @@ try {
         console.log('ok: D regenerate and disable through IPC');
         await controller.shutdown();
       }
+    }
+
+    // ---------------- E: asynchronous clipboard (Electron 44 and later return Promises) ----------------
+    // readText() takes the value when it is called and answers later while the gate is closed, like a slow read.
+    {
+      const trusted = { senderFrame: { url: 'app://bundle/index.html', parent: null }, sender: {} };
+      const call = (channel: string, event: any, ...args: any[]) => __handlers.get(channel)(event, ...args);
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const port = await freePort();
+      const store = createTokenStore(memoryBackend({ port }) as any);
+      recordTokens(store);
+      const controller = createMcpController({ store, version: () => '0', featureEnabled: true,
+        limits: { ...DEFAULT_LIMITS, clipboardClearMs: 100 } });
+      let clip = '';
+      let gate = false;
+      const held: Array<() => void> = [];
+      const release = () => { gate = false; held.splice(0).forEach((f) => f()); };
+      const clipboard = {
+        writeText: async (t: string) => { await sleep(1); clip = t; },
+        readText: () => { const v = clip; return gate ? new Promise<string>((r) => held.push(() => r(v))) : Promise.resolve(v); },
+        clear: () => { clip = ''; },
+      };
+      registerMcpHandlers({
+        controller,
+        clipboard,
+        showMessageBox: async () => ({ response: 0 }),
+        lang: () => 'en',
+        windowFor: () => null,
+        broadcast: () => {},
+      });
+      await controller.enable();
+
+      // (a) the timer's clear is still reading command A when the user copies command B: B must stay
+      assert.deepEqual(await call('mcp:copy-connection-command', trusted, 'claude-code'), { copied: true });
+      const commandA = clip;
+      gate = true;
+      await sleep(250); // the timer fired and its read of A is held
+      assert.equal(held.length, 1, 'E the timer clear is reading the clipboard');
+      const copyB = call('mcp:copy-connection-command', trusted, 'mcp-remote');
+      await sleep(50);
+      assert.equal(clip, commandA, 'E the new copy waits for the clear in progress before writing');
+      release();
+      assert.deepEqual(await copyB, { copied: true });
+      const commandB = clip;
+      assert.notEqual(commandB, commandA);
+      await sleep(20);
+      assert.equal(clip, commandB, 'E the clear of A did not wipe B');
+      console.log('ok: E a copy made while the timer clear is reading is kept');
+
+      // (b) quitting while the timer's clear is reading B waits for it; (c) the wait is capped at one second
+      gate = true;
+      await sleep(250);
+      assert.equal(held.length, 1, 'E the timer clear of B is reading the clipboard');
+      let prevented = false;
+      let quitAt = 0;
+      const start = Date.now();
+      assert.equal(holdQuitUntilClipboardCleared({ preventDefault: () => { prevented = true; } }, () => { quitAt = Date.now(); }), true,
+        'E the quit is held while a clear is still reading (the pending entry is not dropped before the read)');
+      assert.equal(prevented, true);
+      await sleep(300);
+      assert.equal(quitAt, 0, 'E the quit waits for the clear');
+      await sleep(QUIT_CLEAR_TIMEOUT_MS);
+      assert.ok(quitAt > 0, 'E the quit goes on after the cap even if the read never answers');
+      assert.ok(quitAt - start >= QUIT_CLEAR_TIMEOUT_MS - 20 && quitAt - start < QUIT_CLEAR_TIMEOUT_MS + 500, \`E the cap is about one second (\${quitAt - start} ms)\`);
+      release();
+      await sleep(20);
+      assert.equal(clip, '', 'E the held clear still removes B once the read answers');
+      assert.equal(holdQuitUntilClipboardCleared({ preventDefault: () => {} }, () => {}), false, 'E the quit is held only once');
+      console.log('ok: E quitting waits for a clear in progress, at most one second');
+      await controller.shutdown();
     }
 
     if (process.env.MCP_SMOKE_TOKEN_FILE) writeFileSync(process.env.MCP_SMOKE_TOKEN_FILE, issued.join('\\n') + '\\n', { mode: 0o600 });

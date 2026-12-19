@@ -7,11 +7,17 @@ import SettingsService from '../services/SettingsService';
 import { getMcpController, type McpClientKind, type McpController } from '../mcp/controller';
 import { mcpText } from '../mcp/messages';
 import { DEFAULT_LIMITS, isValidPort, type McpLimits } from '../mcp/limits';
+import { beginCopy, clearCopiedConnectionCommand, isLatestCopy, rememberCopied, setActiveClipboard } from '../mcp/copiedCommand';
+
+// Used by main.ts when quitting.
+export { clearCopiedConnectionCommand, holdQuitUntilClipboardCleared, QUIT_CLEAR_TIMEOUT_MS } from '../mcp/copiedCommand';
 
 export interface McpIpcDeps {
   controller: McpController;
   showMessageBox: (parent: BrowserWindow | null, options: MessageBoxOptions) => Promise<{ response: number }>;
-  clipboard: { writeText(text: string): void; readText(): string; clear(): void };
+  // Electron 44 から main の clipboard の読み書きは Promise を返す（W3C の Clipboard API に揃えた）。
+  // 試験の差し替えは同期のままでよい
+  clipboard: { writeText(text: string): Promise<void> | void; readText(): Promise<string> | string; clear(): void };
   lang: () => string | undefined;
   windowFor: (event: Electron.IpcMainInvokeEvent) => BrowserWindow | null;
   broadcast: (channel: string, payload: unknown) => void;
@@ -25,20 +31,6 @@ function invalidArgument(): never {
 
 function assertFeatureEnabled(controller: McpController): void {
   if (!controller.featureEnabled) throw new Error('feature disabled');
-}
-
-let pendingClipboard: { text: string; timer: ReturnType<typeof setTimeout> } | null = null;
-let activeClipboard: McpIpcDeps['clipboard'] | null = null;
-
-/** Clears the copied command if the clipboard still holds it. Called by the timer and before the app quits. */
-export function clearCopiedConnectionCommand(): void {
-  if (!pendingClipboard || !activeClipboard) return;
-  clearTimeout(pendingClipboard.timer);
-  try {
-    if (activeClipboard.readText() === pendingClipboard.text) activeClipboard.clear();
-  } finally {
-    pendingClipboard = null;
-  }
 }
 
 /**
@@ -73,7 +65,7 @@ function defaultDeps(): McpIpcDeps {
 export function registerMcpHandlers(overrides: Partial<McpIpcDeps> = {}): McpController {
   const deps: McpIpcDeps = { ...defaultDeps(), ...overrides };
   const { controller } = deps;
-  activeClipboard = deps.clipboard;
+  setActiveClipboard(deps.clipboard);
 
   controller.onStatusChange((status) => deps.broadcast('mcp:status', status));
 
@@ -126,10 +118,15 @@ export function registerMcpHandlers(overrides: Partial<McpIpcDeps> = {}): McpCon
       noLink: true,
     });
     if (response !== 0) return { copied: false };
-    clearCopiedConnectionCommand();
+    const generation = beginCopy();
+    // Wait for any clear in progress (it may still be reading the previous command) before writing the new one.
+    await clearCopiedConnectionCommand();
+    // A later copy was confirmed while waiting: that one writes, this one does not.
+    if (!isLatestCopy(generation)) return { copied: false };
     const text = controller.connectionCommand(client as McpClientKind);
-    deps.clipboard.writeText(text);
-    pendingClipboard = { text, timer: setTimeout(clearCopiedConnectionCommand, controller.limits.clipboardClearMs) };
+    await deps.clipboard.writeText(text);
+    if (!isLatestCopy(generation)) return { copied: false };
+    rememberCopied(text, generation, controller.limits.clipboardClearMs);
     return { copied: true };
   });
 

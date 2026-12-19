@@ -14,6 +14,7 @@ import { releasePageUrl, updateActionFor, WINDOWS_NOTIFY_ONLY } from '../utils/u
 import { resolveStartupDelayMs } from '../utils/updateFeed'
 import * as UpdateService from './UpdateService'
 import { UpdateProgressWindow } from './UpdateProgressWindow'
+import { clearCopiedConnectionCommand } from '../mcp/copiedCommand'
 import { runDownloadWithProgress } from '../utils/updateProgressView'
 
 /** 起動時の確認を走らせるか（設定が明示の false のときだけ止める。既定はオン） */
@@ -142,6 +143,9 @@ export async function check({ manual }: { manual: boolean }): Promise<void> {
     })
     if (restart !== 0) return
     installing = true
+    // 写した MCP の登録の命令（トークンを含む）を消し終えてから入れ替える。入れ替えの終了は before-quit を
+    // 待たずに進むことがあるため、ここで先に済ませる（失敗しても入れ替えは止めない）
+    await clearCopiedConnectionCommand().catch((error) => console.warn('[update] could not clear the copied MCP command', error))
     UpdateService.quitAndInstall()
   } catch (error) {
     // 自動の確認で起動のたびに失敗のダイアログを出さない
