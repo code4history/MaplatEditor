@@ -11,6 +11,7 @@ import { APP_SCHEME, appSchemePrivileges, createAppSchemeHandler } from './utils
 import { installNavigationGuard } from './navigation-guard'
 import { ipc, trustedDevServerUrl } from './ipc/registry'
 import { decidePermission } from './utils/permissionPolicy'
+import { installClientCertificatePolicy } from './utils/clientCertificatePolicy'
 import { resolveAppSchemeRoots } from './services/localRoots'
 // /0484: main プロセスの外向き fetch を Chromium の
 // ネットワークスタックへ載せる。IPC ハンドラ登録より前（module のトップレベル）で行うので、
@@ -179,17 +180,22 @@ autoUpdater.on('before-quit-for-update', () => {
 })
 
 // 旧実装 main.js L.88-93 に準拠: Cmd+Q 等でアプリ終了する場合のみ force_quit を立てる
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  // 写した MCP の登録の命令が残っていれば、消し終えてから終わり直す（上限 1 秒・1 度だけ）
+  if (holdQuitUntilClipboardCleared(event, () => app.quit())) return
   forceQuit = true
   // アプリ終了時にプレビューサーバを解放する
   void AppPreviewService.shutdown()
   void mcpController?.shutdown()
-  clearCopiedConnectionCommand()
+  void clearCopiedConnectionCommand()
   // 取り込みの下書きの預かり所に残っているものを消す（期限を待たない）
   clearAllIiifDrafts()
 })
 
 app.on('will-quit', disposeCrsEstimation)
+
+// クライアント証明書は送らない（Electron 44 から、応じる処理が無いと最初の一致を自動で送る）
+installClientCertificatePolicy(app)
 
 // 全ウィンドウが閉じられたときにアプリを終了する（macOSを除く）
 app.on('window-all-closed', () => {
@@ -225,7 +231,7 @@ import { registerSlugReservationHandlers } from './ipc/slugReservations'
 import { registerSearchHandlers } from './ipc/search'
 import { registerIiifImportHandlers } from './ipc/iiifimport'
 import { registerExternalLinkHandlers } from './ipc/externalLinks'
-import { registerMcpHandlers, clearCopiedConnectionCommand } from './ipc/mcp'
+import { registerMcpHandlers, clearCopiedConnectionCommand, holdQuitUntilClipboardCleared } from './ipc/mcp'
 import type { McpController } from './mcp/controller'
 
 // The local MCP server keeps running while the window is hidden on macOS; it stops only when it is turned

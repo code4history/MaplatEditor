@@ -35,6 +35,7 @@ function writeGreenFixtures(d) {
   writeFileSync(path.join(win, "latest.yml"), `version: ${VER}\nfiles:\n  - url: x.exe\n`);
   writeFileSync(path.join(mac, "latest-mac.yml"), `version: ${VER}\nfiles:\n  - url: x.dmg\n`);
   writeFileSync(path.join(linux, "latest-linux.yml"), `version: ${VER}\nfiles:\n  - url: x.AppImage\n`);
+  writeFileSync(path.join(linux, "latest-linux-arm64.yml"), `version: ${VER}\nfiles:\n  - url: y.AppImage\n`);
 }
 
 function run(dir) {
@@ -117,7 +118,20 @@ try {
     console.log("  [RED(e)] latest*.yml の version: 不一致 → exit 1: PASS");
   }
 
-  console.log("=== case 7 契約 fixture smoke: GREEN 1 + RED 5: PASS ===");
+  // --- RED (e): Linux arm64 の更新情報（latest-linux-arm64.yml。#222）の version: 不一致も見る ---
+  {
+    const d = path.join(root, "red-e-linux-arm64");
+    mkdirSync(d, { recursive: true });
+    writeGreenFixtures(d);
+    const linux = path.join(d, "linux-artifacts", "release", VER);
+    writeFileSync(path.join(linux, "latest-linux-arm64.yml"), "version: 9.9.9\n");
+    const r = run(d);
+    assert.equal(r.status, 1, "(e) latest-linux-arm64.yml の version 不一致は exit 1 になるべき");
+    assert.match(r.stderr, /latest-linux-arm64\.yml: 9\.9\.9/);
+    console.log("  [RED(e)] latest-linux-arm64.yml の version: 不一致 → exit 1: PASS");
+  }
+
+  console.log("=== case 7 契約 fixture smoke: GREEN 1 + RED 6: PASS ===");
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
