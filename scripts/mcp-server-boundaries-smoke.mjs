@@ -810,8 +810,10 @@ try {
       let gate = false;
       const held: Array<() => void> = [];
       const release = () => { gate = false; held.splice(0).forEach((f) => f()); };
+      // Each write waits for the next delay in this list (1 ms when it is empty), so a slow write can finish late.
+      const writeDelays: number[] = [];
       const clipboard = {
-        writeText: async (t: string) => { await sleep(1); clip = t; },
+        writeText: async (t: string) => { await sleep(writeDelays.shift() ?? 1); clip = t; },
         readText: () => { const v = clip; return gate ? new Promise<string>((r) => held.push(() => r(v))) : Promise.resolve(v); },
         clear: () => { clip = ''; },
       };
@@ -862,6 +864,22 @@ try {
       assert.equal(clip, '', 'E the held clear still removes B once the read answers');
       assert.equal(holdQuitUntilClipboardCleared({ preventDefault: () => {} }, () => {}), false, 'E the quit is held only once');
       console.log('ok: E quitting waits for a clear in progress, at most one second');
+
+      // (a2) three copies in a row where the second write is slow: the third must not be written before the second
+      // finishes, or the clipboard keeps the second command while only the third is remembered (and later cleared)
+      await sleep(250);
+      assert.deepEqual(await call('mcp:copy-connection-command', trusted, 'claude-code'), { copied: true });
+      writeDelays.push(200);
+      const copyC = call('mcp:copy-connection-command', trusted, 'mcp-remote');
+      await sleep(50); // C is writing (slowly)
+      const copyD = call('mcp:copy-connection-command', trusted, 'claude-code');
+      const [resultC, resultD] = await Promise.all([copyC, copyD]);
+      assert.deepEqual(resultD, { copied: true });
+      const commandD = clip;
+      assert.ok(commandD.startsWith('claude mcp add'), \`E the clipboard holds the last command D (got: \${commandD.slice(0, 20)}, C was \${JSON.stringify(resultC)})\`);
+      await sleep(250); // the timer clears what is remembered
+      assert.equal(clip, '', 'E the remembered command is the one on the clipboard, so the timer removes it');
+      console.log('ok: E consecutive copies write in order, so the remembered command is the one on the clipboard');
       await controller.shutdown();
     }
 

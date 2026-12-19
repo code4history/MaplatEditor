@@ -187,7 +187,7 @@ app.on('before-quit', (event) => {
   // アプリ終了時にプレビューサーバを解放する
   void AppPreviewService.shutdown()
   void mcpController?.shutdown()
-  void clearCopiedConnectionCommand()
+  clearCopiedConnectionCommand().catch((error) => console.warn('[mcp] could not clear the copied command on quit:', error))
   // 取り込みの下書きの預かり所に残っているものを消す（期限を待たない）
   clearAllIiifDrafts()
 })

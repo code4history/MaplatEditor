@@ -87,7 +87,25 @@ export function isLatestCopy(generation: number): boolean {
 }
 
 /** Remembers the written command and schedules its removal. */
-export function rememberCopied(text: string, generation: number, delayMs: number): void {
+function rememberCopied(text: string, generation: number, delayMs: number): void {
   if (pendingClipboard) clearTimeout(pendingClipboard.timer);
   pendingClipboard = { text, generation, timer: setTimeout(clearCopiedConnectionCommandLater, delayMs) };
+}
+
+/**
+ * Writes the command and remembers it, in the same queue as the clears: a write starts only after the previous
+ * write or clear has finished, so the clipboard and the remembered command cannot end up as two different copies.
+ * A copy that is no longer the latest when its turn comes does not write. Resolves to whether it wrote.
+ */
+export function writeCopiedCommand(text: string, generation: number, delayMs: number): Promise<boolean> {
+  clearsInFlight += 1;
+  const run = clearChain.then(async () => {
+    const target = activeClipboard;
+    if (!target || !isLatestCopy(generation)) return false;
+    await target.writeText(text);
+    rememberCopied(text, generation, delayMs);
+    return true;
+  }).finally(() => { clearsInFlight -= 1; });
+  clearChain = run.then(() => undefined, () => undefined);
+  return run;
 }
