@@ -78,7 +78,10 @@ overrides:
   fast-uri: "^3.1.9"
   file-type: "^21.3.1"
   ip-address: "^10.3.1"
-  minimatch: "^9.0.7"
+  # 2026-12-19（1 月トレイン m4）: minimatch GHSA-c859-jr93-m5j4（medium・>=7.4.0 <=11.0.7・11.0.8 で修正。9 系に修正版なし）。
+  # 9 系を引いていたのは glob 7 だけで、その glob 7 は下の @electron/asar 4 化と electron-builder-squirrel-windows の
+  # 除去で lock から消えた。よって全体も 11 系へ寄せ、親を指定した行の下限も 11.0.8 に揃える
+  minimatch: "^11.0.8"
   # 2026-11-02: minimatch GHSA-g3hv-75wg-m249（medium・<11.0.1。9・10 系に修正版なし）と
   # glob GHSA-3g3m-2fjr-6pw4（medium・>=9.0.0 <=14.0.1・14.0.2 で修正）。上の全体の minimatch は 9 系へ寄せるので、
   # 親を指定して 11 系へ上げる。経路はすべて開発時（eslint・vue-tsc・electron-builder・pwa-asset-generator）。
@@ -91,20 +94,46 @@ overrides:
   # glob: >=13.0.5 <=14.0.5 の medium（GHSA-qxr8-q827-836c）。14.0.6 で修正。14 系のまま下限を上げる
   # minimatch: >=11.0.0 <=11.0.6 の high（GHSA-cf2h-pxjq-68xw）。11.0.7 で修正。11 系のまま下限を上げる
   "js-beautify>glob": "^14.0.6"
-  "glob@14>minimatch": "^11.0.7"
-  "editorconfig>minimatch": "^11.0.7"
-  "eslint>minimatch": "^11.0.7"
-  "@eslint/config-array>minimatch": "^11.0.7"
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.7"
-  "@vue/language-core>minimatch": "^11.0.7"
-  "app-builder-lib>minimatch": "^11.0.7"
-  "@electron/asar>minimatch": "^11.0.7"
-  "@electron/universal>minimatch": "^11.0.7"
-  "dir-compare>minimatch": "^11.0.7"
-  "filelist>minimatch": "^11.0.7"
+  # 2026-12-19（m4）: glob GHSA-c6wh-w8c3-cv3g（medium・<=14.0.5・14.0.6 で修正）。@electron/asar 4 が引く glob 14 の下限も揃える
+  "@electron/asar>glob": "^14.0.6"
+  "glob@14>minimatch": "^11.0.8"
+  "editorconfig>minimatch": "^11.0.8"
+  "eslint>minimatch": "^11.0.8"
+  "@eslint/config-array>minimatch": "^11.0.8"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
+  "@vue/language-core>minimatch": "^11.0.8"
+  "app-builder-lib>minimatch": "^11.0.8"
+  "@electron/asar>minimatch": "^11.0.8"
+  "@electron/universal>minimatch": "^11.0.8"
+  "dir-compare>minimatch": "^11.0.8"
+  "filelist>minimatch": "^11.0.8"
   # 全体の brace-expansion: "^2.1.7" が minimatch 11 の brace-expansion まで 2 系へ寄せる。minimatch 11 は
   # brace-expansion 5 の名前つきの expand を使い、2 系では TypeError になる（実測）ので、宣言どおり 5 系へ戻す
   "minimatch@11>brace-expansion": "^5.0.12"
+  # 2026-12-19（1 月トレイン m4）: tar GHSA-5qxq-cgm8-6j7r・GHSA-343g-5v7x-x325（high・<8.0.0・8.0.0 で修正）。
+  # 経路は app-builder-lib 26（electronGet.js の tar.extract・targets/archive.js の tar.create）と
+  # @electron/rebuild > node-gyp 12（install.js の tar.extract）。どちらも build の時だけ。上流は
+  # electron-builder 27（27.0.0-alpha 系の app-builder-lib が tar ^8.0.2）と node-gyp 13（tar ^8.0.2）で 8 系へ移った。
+  # 8 系の CJS の export（extract・create・x・c）は 7 系と同じ名前で残っている（実測）。上流の 26 系が上がるまで全体を 8 系へ寄せる
+  tar: "^8.0.2"
+  # 2026-12-19（m4）: css-what GHSA-4x64-245j-54h4（medium・<8.1.0・8.1.0 で修正）。経路は pwa-asset-generator >
+  # cheerio 1.2.0 > cheerio-select 2.1.0・css-select 5.2.2（どちらも ^6.1.0 を宣言）。8 系は ESM だけだが、Node 22.12 以降の
+  # require(esm) で読め、親が使う parse・SelectorType・AttributeAction・isTraversal は同じ名前で残り、parse の結果も
+  # 6.2.2 と同一（実測）。css-select 7 は css-what ^8 だが cheerio 1.2.0 は css-select 5 系のままなので、css-what だけを上げる
+  css-what: "^8.1.0"
+  # 2026-12-19（m4）: glob 7（GHSA-c6wh-w8c3-cv3g）と、それが引く minimatch 9（GHSA-c859-jr93-m5j4）を lock から外す。
+  # glob 7 の経路は @electron/asar 3.4.1（app-builder-lib 26 が固定・@electron/universal 2.0.3・electron-winstaller）と
+  # electron-winstaller > temp > rimraf 2。@electron/asar 4 は glob 14 と minimatch 11 を使う。app-builder-lib 26 は
+  # asar を dynamicImport で読み、使う statFile・createPackageFromStreams は 4 系にもある。上流の electron-builder 27 も
+  # @electron/asar ^4.3.2 へ移っている
+  "@electron/asar": "^4.3.4"
+  # electron-winstaller（Squirrel.Windows）は app-builder-lib 26 の peer の electron-builder-squirrel-windows が
+  # 自動で入れるだけで、我々の Windows ターゲットは nsis なので使わない（上の allowBuilds の注記も参照）。
+  # その下の temp > rimraf 2 が glob 7 を引くので、"-" で依存から外す。app-builder-lib が squirrel を読むのは
+  # target に squirrel を指定したときだけ
+  # 以上 4 つ（tar・css-what・@electron/asar・squirrel の除去）は、electron-builder --linux AppImage --arm64 が通り、
+  # app.asar の展開結果が master の依存で作ったものと dompurify の差を除いて同一なことを実測した（2026-12-19）
+  electron-builder-squirrel-windows: "-"
   nanoid: "^3.3.18"
   # page@1.11.6 は 1.x の API を前提にするので、親を page に限って 1.9 系に留める。全体に掛けると
   # express 5（@modelcontextprotocol/sdk の推移依存）の router が要求する 8 系まで 1.9 系に押し込む
