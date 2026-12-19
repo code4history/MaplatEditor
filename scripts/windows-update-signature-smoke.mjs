@@ -1,12 +1,13 @@
 // Run with: node scripts/windows-update-signature-smoke.mjs
 // Bundle the real updater service with stubs; never start Electron or PowerShell.
 import assert from 'node:assert/strict';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import childProcess from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
+import { UPDATE_ISSUER_THUMBPRINTS } from '../electron/utils/windowsUpdateSignatureRuntime.mjs';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,11 +17,19 @@ const workDir = await makeSmokeScratch('windows-update-signature-');
 const platform = Object.getOwnPropertyDescriptor(process, 'platform');
 const file = 'C:\\Users\\test\\AppData\\Local\\updater\\Setup.exe';
 const subject = 'CN=Maplat, O=Maplat Project, S=Osaka, C=JP';
+// 0 is the leaf, 1 the direct issuer, 2 and 3 the issuer thumbprints the verifier allows
+// (same fixture chain as scripts/signing-pipeline-smoke.mjs).
+const chain = [
+  '279840BE7BA10A552A8185D0438E7883E55F42B6',
+  'C1E16A2011AA98EAA598F759A13BDA2E742D8881',
+  '8E750F459DAF9A79D6370DB747AD2226866AD818',
+  'F40042E2E5F7E8EF8189FED15519AECE42C3BFA2',
+];
 let passed = 0;
 
 function reply(api, data = {}, error = null, stderr = '') {
   api.rawReply(JSON.stringify({
-    Status: 0, Path: file, SignerCertificate: { Subject: subject }, ...data,
+    Status: 0, Path: file, SignerCertificate: { Subject: subject }, Chain: chain, ...data,
   }), error, stderr);
 }
 
@@ -222,6 +231,47 @@ try {
     }
   });
 
+  await check('issuer chain outside the allowlist is refused even with a matching publisher', async (api) => {
+    reply(api, { Chain: [chain[0], chain[1], '0'.repeat(40), '1'.repeat(40)] });
+    const result = await api.configureUpdater().verifyUpdateCodeSignature([subject], file);
+    assert.equal(typeof result, 'string');
+    assert.match(result, /chain/i);
+  });
+
+  await check('missing chain is refused instead of skipped', async (api) => {
+    reply(api, { Chain: undefined });
+    const result = await api.configureUpdater().verifyUpdateCodeSignature([subject], file);
+    assert.equal(typeof result, 'string');
+    assert.match(result, /chain/i);
+  });
+
+  await check('allowlist thumbprints only at chain index 0 or 1 are refused', async (api) => {
+    reply(api, { Chain: [chain[2], chain[3]] });
+    const result = await api.configureUpdater().verifyUpdateCodeSignature([subject], file);
+    assert.equal(typeof result, 'string');
+    assert.match(result, /chain/i);
+  });
+
+  await check('a single-element chain (PowerShell flattens one-element arrays) is refused', async (api) => {
+    reply(api, { Chain: chain[3] });
+    const result = await api.configureUpdater().verifyUpdateCodeSignature([subject], file);
+    assert.equal(typeof result, 'string');
+    assert.match(result, /chain/i);
+  });
+
+  await check('the observed chain thumbprints appear in the refusal message', async (api) => {
+    reply(api, { Chain: [chain[0], chain[1], 'A'.repeat(40), 'B'.repeat(40)] });
+    const result = await api.configureUpdater().verifyUpdateCodeSignature([subject], file);
+    assert.match(result, /A{40}/);
+    assert.match(result, /B{40}/);
+    assert.match(result, /279840BE7BA10A552A8185D0438E7883E55F42B6/, 'the observed chain is listed for diagnosis');
+  });
+
+  await check('lowercase thumbprints from PowerShell still match the allowlist', async (api) => {
+    reply(api, { Chain: [chain[0], chain[1], chain[2].toLowerCase()] });
+    assert.equal(await api.configureUpdater().verifyUpdateCodeSignature([subject], file), null);
+  });
+
   for (const hostilePath of [
     "C:\\地図 O'Brien\\‘’“”`$() & %TEMP% [1];calc;\\Setup.exe",
     '\\\\server\\share\\地図\\Setup.exe',
@@ -244,10 +294,10 @@ try {
     });
   }
 
-  await check('non-NSIS updater keeps its verifier on Windows', async (api) => {
+  await check('non-NSIS updater is refused on Windows instead of silently falling back', async (api) => {
     const original = async () => 'other updater';
     api.electronUpdater.autoUpdater = { verifyUpdateCodeSignature: original };
-    assert.equal(api.configureUpdater().verifyUpdateCodeSignature, original);
+    assert.throws(() => api.configureUpdater(), /NSIS/);
     assert.equal(api.calls.length, 0);
   });
 
@@ -324,7 +374,7 @@ try {
       childProcess.execFile = (...args) => {
         invocation = args;
         args.at(-1)(scenario === 'timeout' ? new Error('timed out') : null,
-          JSON.stringify({ Status: 0, Path: file, SignerCertificate: { Subject: subject } }),
+          JSON.stringify({ Status: 0, Path: file, SignerCertificate: { Subject: subject }, Chain: chain }),
           scenario === 'stderr' ? 'PowerShell error' : '');
       };
       syncBuiltinESMExports();
@@ -343,7 +393,16 @@ try {
     syncBuiltinESMExports();
   }
 
-  assert.equal(passed, 40, 'all migrated cases must run');
+  {
+    const identity = JSON.parse(await readFile(new URL('./win-sign/signer-identity.json', import.meta.url), 'utf8'));
+    const want = identity['artifact-signing'].issuerAllow.map((a) => String(a.thumbprint).toUpperCase()).sort();
+    for (const t of UPDATE_ISSUER_THUMBPRINTS) assert.match(t, /^[0-9A-F]{40}$/, `issuer thumbprint ${t} must be 40 uppercase hex digits`);
+    assert.deepEqual([...UPDATE_ISSUER_THUMBPRINTS].sort(), want,
+      'UPDATE_ISSUER_THUMBPRINTS must stay in sync with signer-identity.json artifact-signing.issuerAllow');
+    console.log('ok: issuer thumbprint allowlist matches scripts/win-sign/signer-identity.json');
+  }
+
+  assert.equal(passed, 46, 'all migrated cases must run');
   console.log(`windows update signature smoke: ${passed} cases PASS`);
 } finally {
   Object.defineProperty(process, 'platform', platform);

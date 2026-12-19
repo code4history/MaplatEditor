@@ -147,6 +147,18 @@ console.log(`ok: import wall holds for ${mcpFiles.length} files under electron/m
   console.log('ok: main.ts registers, starts on ready, stops on before-quit and not on window close');
 }
 
+// Usage docs: tool results carry map titles and ids exactly as their author wrote them, so the connected LLM
+// reads them. Both editions must warn about connecting write-tool clients to a save folder with maps of
+// unknown origin.
+{
+  for (const doc of ['docs/mcp.ja.md', 'docs/mcp.md']) {
+    const text = await readFile(rel(doc), 'utf8');
+    assert.match(text, /書き込みの道具を持つクライアント|client with write tools/, `${doc} warns about clients with write tools`);
+    assert.match(text, /作った人の文字のまま|exactly as the map's author wrote them/, `${doc} states that titles/ids pass through as authored`);
+  }
+  console.log('ok: usage docs warn that authored map titles reach the LLM and about write-tool clients');
+}
+
 // SDK placement: bundled into the main process code, so it is a devDependency and never an external import.
 {
   const pkg = JSON.parse(await readFile(rel('package.json'), 'utf8'));

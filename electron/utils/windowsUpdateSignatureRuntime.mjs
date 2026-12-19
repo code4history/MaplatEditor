@@ -9,6 +9,16 @@ import { win32 as path } from 'node:path'
 // https://github.com/code4history/MaplatEditor/actions/runs/42280636266
 export const SIGNATURE_TIMEOUT_MS = 120_000
 
+// Allowed issuer thumbprints, copied from scripts/win-sign/signer-identity.json
+// (artifact-signing.issuerAllow). The leaf and its direct issuer rotate quickly, so the
+// verifier only requires one of these to appear in the chain at index 2 or above
+// (0 = leaf, 1 = direct issuer). scripts/windows-update-signature-smoke.mjs asserts that
+// this list stays in sync with the identity file.
+export const UPDATE_ISSUER_THUMBPRINTS = Object.freeze([
+  '8E750F459DAF9A79D6370DB747AD2226866AD818',
+  'F40042E2E5F7E8EF8189FED15519AECE42C3BFA2',
+])
+
 /** @param {string[]} publisherNames @param {string} file @returns {Promise<string|null>} */
 export const verifyWindowsUpdateSignature = (publisherNames, file) => {
   // Only base64 data enters the script: quotes (including PowerShell smart quotes),
@@ -20,7 +30,19 @@ export const verifyWindowsUpdateSignature = (publisherNames, file) => {
     "$ErrorActionPreference = 'Stop'",
     '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     `$updatePath = [System.Text.Encoding]::Unicode.GetString([System.Convert]::FromBase64String('${encodedPath}'))`,
-    'Get-AuthenticodeSignature -LiteralPath $updatePath | ConvertTo-Json -Compress',
+    // Chain is built with RevocationMode NoCheck and attached as an extra property so the
+    // original Status/Path/SignerCertificate serialization stays untouched (Status must keep
+    // the same value the upstream verifier compares). Same shape as
+    // scripts/win-sign/signer-identity.cjs (PS_AUTHENTICODE).
+    '$signature = Get-AuthenticodeSignature -LiteralPath $updatePath',
+    '$chainThumbs = @()',
+    'if ($signature.SignerCertificate) {',
+    '  $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()',
+    "  $chain.ChainPolicy.RevocationMode = 'NoCheck'",
+    '  [void]$chain.Build($signature.SignerCertificate)',
+    '  $chainThumbs = @($chain.ChainElements | ForEach-Object { $_.Certificate.Thumbprint })',
+    '}',
+    '$signature | Add-Member -NotePropertyName Chain -NotePropertyValue $chainThumbs -PassThru -Force | ConvertTo-Json -Compress',
   ].join('\n')
 
   // Windows environment names are case-insensitive. Remove every spelling.
@@ -71,7 +93,22 @@ export const verifyWindowsUpdateSignature = (publisherNames, file) => {
             ? [...dn].every(([key, value]) => subject.get(key) === value)
             : name === subject.get('CN')
         })
-        resolve(matches ? null : `Update publisher does not match: ${publisherNames.join(' | ')}`)
+        if (!matches) {
+          resolve(`Update publisher does not match: ${publisherNames.join(' | ')}`)
+          return
+        }
+        // Subject alone cannot tell our signing chain from another certificate that repeats
+        // the same Distinguished Name. Require one allowed issuer thumbprint at chain index
+        // 2 or above. A chain that PowerShell could not build is never accepted.
+        const raw = data.Chain
+        const chain = (Array.isArray(raw) ? raw : (raw ? [raw] : [])).map((t) => String(t).toUpperCase())
+        const upper = chain.slice(2)
+        const allowed = new Set(UPDATE_ISSUER_THUMBPRINTS)
+        if (!upper.some((t) => allowed.has(t))) {
+          resolve(`Update signer chain does not include a trusted issuer thumbprint: ${chain.join(' | ') || '(no chain)'}`)
+          return
+        }
+        resolve(null)
       } catch (error) {
         reject(error)
       }

@@ -49,12 +49,12 @@ import { installUpdateTestHook } from './services/UpdateService'
 import * as UpdateController from './services/UpdateController'
 import { updateText } from './services/updateMessages'
 
-// 🚧 ['ENV_NAME'] 形式で参照: vite:define プラグインの誤変換を回避（Vite@2.x 起因）
-export const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
 export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron')
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
 
-process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
+// 開発用 dev サーバーの URL は ipc/registry の trustedDevServerUrl が唯一の定義（包装後は常に null）。
+// 環境変数をここで別に読むと、包装後の起動でも dev サーバーを読み込む窓と許可された origin ができる
+process.env.VITE_PUBLIC = trustedDevServerUrl ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
 
 // #105 / app:// を標準スキームとして登録する。registerSchemesAsPrivileged は
 // app の ready 前に1回だけ呼ぶ必要がある（module のトップレベルに置く）。
@@ -65,7 +65,7 @@ process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 
 protocol.registerSchemesAsPrivileged([
   {
     scheme: APP_SCHEME,
-    privileges: appSchemePrivileges(VITE_DEV_SERVER_URL),
+    privileges: appSchemePrivileges(trustedDevServerUrl),
   },
 ])
 
@@ -125,15 +125,15 @@ function createWindow() {
 
   // 同梱物（開発時は dev server）以外への main frame の遷移と新規ウィンドウを止める。
   // 止めないと、プレビュー内の POI の <a target="_top"> で外部ページが preload（IPC）ごと main window に載る
-  installNavigationGuard(win.webContents, VITE_DEV_SERVER_URL)
+  installNavigationGuard(win.webContents, trustedDevServerUrl)
 
   // レンダラープロセスへのメッセージ送信テスト
   win.webContents.on('did-finish-load', () => {
     win?.webContents.send('main-process-message', (new Date).toLocaleString())
   })
 
-  if (VITE_DEV_SERVER_URL) {
-    win.loadURL(VITE_DEV_SERVER_URL)
+  if (trustedDevServerUrl) {
+    win.loadURL(trustedDevServerUrl)
   } else {
     // #105: file:// 直読みをやめ、app:// スキーム経由で配信する（webSecurity:true の下で
     // ローカルリソースを許可経路に限定する）。実体解決は app.whenReady で登録した
@@ -553,7 +553,7 @@ function createAboutWindow() {
   });
   aboutWin.setMenu(null);
   // main window と同じ遷移ガード（about.html に外部リンクは無い ∴ 新規ウィンドウは一切開かない）
-  installNavigationGuard(aboutWin.webContents, VITE_DEV_SERVER_URL);
+  installNavigationGuard(aboutWin.webContents, trustedDevServerUrl);
 
   // publicフォルダからabout.htmlを読み込む。バージョン値は preload/contextBridge を使わず
   // query で渡す（インタフェース契約。露出面ゼロを保つ唯一の経路）。
