@@ -11,7 +11,9 @@ import { DEFAULT_LIMITS, isValidPort, type McpLimits } from '../mcp/limits';
 export interface McpIpcDeps {
   controller: McpController;
   showMessageBox: (parent: BrowserWindow | null, options: MessageBoxOptions) => Promise<{ response: number }>;
-  clipboard: { writeText(text: string): void; readText(): string; clear(): void };
+  // Electron 44 から main の clipboard の読み書きは Promise を返す（W3C の Clipboard API に揃えた）。
+  // 試験の差し替えは同期のままでよい
+  clipboard: { writeText(text: string): Promise<void> | void; readText(): Promise<string> | string; clear(): void };
   lang: () => string | undefined;
   windowFor: (event: Electron.IpcMainInvokeEvent) => BrowserWindow | null;
   broadcast: (channel: string, payload: unknown) => void;
@@ -31,14 +33,38 @@ let pendingClipboard: { text: string; timer: ReturnType<typeof setTimeout> } | n
 let activeClipboard: McpIpcDeps['clipboard'] | null = null;
 
 /** Clears the copied command if the clipboard still holds it. Called by the timer and before the app quits. */
-export function clearCopiedConnectionCommand(): void {
+export async function clearCopiedConnectionCommand(): Promise<void> {
   if (!pendingClipboard || !activeClipboard) return;
-  clearTimeout(pendingClipboard.timer);
-  try {
-    if (activeClipboard.readText() === pendingClipboard.text) activeClipboard.clear();
-  } finally {
-    pendingClipboard = null;
-  }
+  const pending = pendingClipboard;
+  const target = activeClipboard;
+  clearTimeout(pending.timer);
+  // Forget it before the asynchronous read: a copy made meanwhile sets its own pending entry and timer.
+  pendingClipboard = null;
+  if ((await target.readText()) === pending.text) target.clear();
+}
+
+/** How long quitting waits for the copied command to be cleared. */
+const QUIT_CLEAR_TIMEOUT_MS = 1000;
+let quitHeldForClipboard = false;
+
+/**
+ * Called first in `before-quit`. While a copied command may still be on the clipboard, it stops this quit once,
+ * clears the command (the read is asynchronous since Electron 44, so it cannot finish inside the event) and quits
+ * again. Waits at most one second. Returns true when it stopped the quit; the caller then returns at once.
+ */
+export function holdQuitUntilClipboardCleared(event: { preventDefault(): void }, quit: () => void): boolean {
+  if (quitHeldForClipboard || !pendingClipboard || !activeClipboard) return false;
+  quitHeldForClipboard = true;
+  event.preventDefault();
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, QUIT_CLEAR_TIMEOUT_MS));
+  void Promise.race([clearCopiedConnectionCommand(), timeout])
+    .catch((error) => console.warn('[mcp] could not clear the copied command before quitting:', error))
+    .finally(quit);
+  return true;
+}
+
+function clearCopiedConnectionCommandLater(): void {
+  clearCopiedConnectionCommand().catch((error) => console.warn('[mcp] could not clear the copied command:', error));
 }
 
 /**
@@ -126,10 +152,10 @@ export function registerMcpHandlers(overrides: Partial<McpIpcDeps> = {}): McpCon
       noLink: true,
     });
     if (response !== 0) return { copied: false };
-    clearCopiedConnectionCommand();
+    await clearCopiedConnectionCommand();
     const text = controller.connectionCommand(client as McpClientKind);
-    deps.clipboard.writeText(text);
-    pendingClipboard = { text, timer: setTimeout(clearCopiedConnectionCommand, controller.limits.clipboardClearMs) };
+    await deps.clipboard.writeText(text);
+    pendingClipboard = { text, timer: setTimeout(clearCopiedConnectionCommandLater, controller.limits.clipboardClearMs) };
     return { copied: true };
   });
 
