@@ -22,12 +22,6 @@ allowBuilds:
   electron: true
   esbuild: true
   less: true
-  # electron-builder 26 化で electron-builder-squirrel-windows 経由に
-  # 入ってきた。install スクリプトは vendor/7z-<arch>.exe を vendor/7z.exe へコピーするだけ
-  # （ネットワークアクセスなし・実読で確認）だが、**我々の Windows ターゲットは nsis であり
-  # Squirrel を使わない**ため実行する理由がない。false は「明示的に拒否」の意味で、
-  # 未記載のときの ERR_PNPM_IGNORED_BUILDS も出さない（pnpm 11 の仕様）。
-  electron-winstaller: false
 
 overrides:
   # eslint / vitest まわりが引く js-yaml。>=4.0.0 <4.3.1 の high。4系の最新へ留める。
@@ -60,51 +54,74 @@ overrides:
 # 第三者依存の脆弱性。上流の更新を待つしかないため恒久。
 # audit の下限（>=X）ではなく系列を留める spec を書くこと（>=X だと未検証の上位メジャーを引く）。
 #   例: path-to-regexp は page@1.11.6 が 1.x API 前提のため ~1.9.0 に留める（>=1.9.0 だと 8.4.2 へ解決して壊れる）。
-#
-# brace-expansion（GHSA-q2hr-2g5m-vwhr 等）: 再評価した（2026-10）。
-#   MaplatEditor の lock の brace-expansion は 2.x だけ（minimatch 9 系）で、下の override（^2.1.7）が修正版へ留めている。
-#   旧注記の前提（require("brace-expansion") を関数として呼ぶ minimatch 3.x・pwa-asset-generator > pretty > js-beautify の経路）は
-#   lock に存在しない。
   # ajv は経路を限定する。無指定だと 8.20.0 が workbox-build / app-builder-lib 側にも効き、
   # Quyuan のビルドが strict mode エラー（additionalItems is ignored...）で落ちる（実測）。
   # 脆弱経路は electron-store > conf > (ajv-formats >) ajv のみ。
   "conf>ajv": "^8.18.0"
   "ajv-formats>ajv": "^8.18.0"
-  # 2026-10-03 Dependabot（MaplatEditor 1.1.0-rc.2）: brace-expansion GHSA-6j4f-fj2g-mc7p / GHSA-qhr7-859c-m2p7（High）/
-  # GHSA-q2hr-2g5m-vwhr（Medium）は 2.1.7 で修正。経路は electron-builder（ビルド時）
-  brace-expansion: "^2.1.7"
   # 2026-10-03: fast-uri GHSA-hrr3-gc8f-f4qj（Medium）は 3.1.8 で修正。経路は electron-store（実行時）
   # 2026-10-28: GHSA-w74x-v6f9-j3xg・GHSA-wjr9-j795-jxcr（Medium）・GHSA-xhq7-xmqj-769h・GHSA-333x-w4r6-6crp（Low）は 3.1.9 で修正
   fast-uri: "^3.1.9"
   file-type: "^21.3.1"
   ip-address: "^10.3.1"
-  minimatch: "^9.0.7"
-  # 2026-11-02: minimatch GHSA-g3hv-75wg-m249（medium・<11.0.1。9・10 系に修正版なし）と
-  # glob GHSA-3g3m-2fjr-6pw4（medium・>=9.0.0 <=14.0.1・14.0.2 で修正）。上の全体の minimatch は 9 系へ寄せるので、
-  # 親を指定して 11 系へ上げる。経路はすべて開発時（eslint・vue-tsc・electron-builder・pwa-asset-generator）。
+  # minimatch: GHSA-g3hv-75wg-m249（medium・<11.0.1）・GHSA-cf2h-pxjq-68xw（high・<=11.0.6）・
+  # GHSA-c859-jr93-m5j4（medium・<=11.0.7・11.0.8 で修正）。9・10 系に修正版は無い。
+  # lock の minimatch は 11 系だけ（9 系を引いていた glob 7 は、下の @electron/asar 4 化と
+  # electron-builder-squirrel-windows の除去で 2026-12-19 に lock から消えた）。全体も親を指定した行も 11.0.8 を下限にする。
   # 各親が使う API（minimatch()・Minimatch#match・minimatch.match()）は 11 系にもあり、同じ結果を返す（実測）。
-  # @electron/asar と dir-compare は CJS で default を読むが、default は 9 系にも 11 系にも無く、振る舞いは変わらない。
-  # glob 7（@electron/asar と electron-winstaller > temp > rimraf が引く）は Minimatch#set の中身に頼り、
-  # minimatch 11 では何も一致しなくなる（実測）ので 9 系のまま残す。上流の electron-builder 26.18 も
-  # @electron/asar 3.4.1（glob 7）を固定しているため、それが上がるまでこの経路の警告は残る。
-  # glob 10・11 も minimatch 11 と組めないので、glob の下は親の版を 14 に限る
+  # @electron/asar と dir-compare は CJS で default を読むが、default は 11 系に無く、振る舞いは変わらない。
+  # glob 10・11 は minimatch 11 と組めないので、glob の下は親の版を 14 に限る
+  minimatch: "^11.0.8"
   # glob: >=13.0.5 <=14.0.5 の medium（GHSA-qxr8-q827-836c）。14.0.6 で修正。14 系のまま下限を上げる
   # minimatch: >=11.0.0 <=11.0.6 の high（GHSA-cf2h-pxjq-68xw）。11.0.7 で修正。11 系のまま下限を上げる
   "js-beautify>glob": "^14.0.6"
-  "glob@14>minimatch": "^11.0.7"
-  "editorconfig>minimatch": "^11.0.7"
-  "eslint>minimatch": "^11.0.7"
-  "@eslint/config-array>minimatch": "^11.0.7"
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.7"
-  "@vue/language-core>minimatch": "^11.0.7"
-  "app-builder-lib>minimatch": "^11.0.7"
-  "@electron/asar>minimatch": "^11.0.7"
-  "@electron/universal>minimatch": "^11.0.7"
-  "dir-compare>minimatch": "^11.0.7"
-  "filelist>minimatch": "^11.0.7"
-  # 全体の brace-expansion: "^2.1.7" が minimatch 11 の brace-expansion まで 2 系へ寄せる。minimatch 11 は
-  # brace-expansion 5 の名前つきの expand を使い、2 系では TypeError になる（実測）ので、宣言どおり 5 系へ戻す
+  # 2026-12-19（m4）: glob GHSA-c6wh-w8c3-cv3g（medium・<=14.0.5・14.0.6 で修正）。@electron/asar 4 が引く glob 14 の下限も揃える
+  "@electron/asar>glob": "^14.0.6"
+  "glob@14>minimatch": "^11.0.8"
+  "editorconfig>minimatch": "^11.0.8"
+  "eslint>minimatch": "^11.0.8"
+  "@eslint/config-array>minimatch": "^11.0.8"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
+  "@vue/language-core>minimatch": "^11.0.8"
+  "app-builder-lib>minimatch": "^11.0.8"
+  "@electron/asar>minimatch": "^11.0.8"
+  "@electron/universal>minimatch": "^11.0.8"
+  "dir-compare>minimatch": "^11.0.8"
+  "filelist>minimatch": "^11.0.8"
+  # minimatch 11 が使う brace-expansion 5 系の下限を留める（以前は全体の brace-expansion: "^2.1.7" から 5 系へ戻す役。
+  # 2 系を引いていた minimatch 9 が lock から消えたので、全体の行は 2026-12-19 に消した）
   "minimatch@11>brace-expansion": "^5.0.12"
+  # 2026-12-19（1 月トレイン m4）: tar GHSA-5qxq-cgm8-6j7r・GHSA-343g-5v7x-x325（high・<8.0.0・8.0.0 で修正）。
+  # 経路は app-builder-lib 26（electronGet.js の tar.extract({ file })・targets/archive.js の tar.create）と
+  # @electron/rebuild > node-gyp（ヘッダ取得の tar.extract）。どちらも build の時だけ。上流は
+  # electron-builder 27（27.0.0-alpha 系の app-builder-lib が tar ^8.0.2）と node-gyp 13（tar ^8.0.2）で 8 系へ移った。
+  # app-builder-lib が使う形（file 付きの extract・create）は 8 系にもある（実測）。上流の 26 系が上がるまで全体を 8 系へ寄せる
+  tar: "^8.0.2"
+  # node-gyp 12 のヘッダ取得（lib/install.js）は file なしの tar.extract() を stream として使い、tar 8 ではその形が
+  # 無いので必ず失敗する（TypeError: extract needs input or file）。@electron/rebuild 4.2.x は node-gyp ^12 を宣言するが、
+  # 使うのは node-gyp の programmatic API（commands の呼び出し）だけで、13 系にも同じ形で残る。
+  # node-gyp 13.2.0 は tar ^8.0.2 で、engines は ^22.22.2 || ^24.15.0 || >=26（CI は Node 24）。
+  # 13 系は undici ^8 を宣言するので、全体の undici（7 系）から外して 8 系の修正版へ寄せる
+  "@electron/rebuild>node-gyp": "^13.2.0"
+  "node-gyp@13>undici": "^8.12.2"
+  # 2026-12-19（m4）: css-what GHSA-4x64-245j-54h4（medium・<8.1.0・8.1.0 で修正）。経路は pwa-asset-generator >
+  # cheerio 1.2.0 > cheerio-select 2.1.0・css-select 5.2.2（どちらも ^6.1.0 を宣言）。8 系は ESM だけだが、Node 22.12 以降の
+  # require(esm) で読め、親が使う parse・SelectorType・AttributeAction・isTraversal は同じ名前で残り、parse の結果も
+  # 6.2.2 と同一（実測）。css-select 7 は css-what ^8 だが cheerio 1.2.0 は css-select 5 系のままなので、css-what だけを上げる
+  css-what: "^8.1.0"
+  # 2026-12-19（m4）: glob 7（GHSA-c6wh-w8c3-cv3g）と、それが引く minimatch 9（GHSA-c859-jr93-m5j4）を lock から外す。
+  # glob 7 の経路は @electron/asar 3.4.1（app-builder-lib 26 が固定・@electron/universal 2.0.3・electron-winstaller）と
+  # electron-winstaller > temp > rimraf 2。@electron/asar 4 は glob 14 と minimatch 11 を使う。app-builder-lib 26 は
+  # asar を dynamicImport で読み、使う statFile・createPackageFromStreams は 4 系にもある。上流の electron-builder 27 も
+  # @electron/asar ^4.3.2 へ移っている
+  "@electron/asar": "^4.3.4"
+  # electron-winstaller（Squirrel.Windows）は app-builder-lib 26 の peer の electron-builder-squirrel-windows が
+  # 自動で入れるだけで、我々の Windows ターゲットは nsis なので使わない（上の allowBuilds の注記も参照）。
+  # その下の temp > rimraf 2 が glob 7 を引くので、"-" で依存から外す。app-builder-lib が squirrel を読むのは
+  # target に squirrel を指定したときだけ
+  # 以上 4 つ（tar・css-what・@electron/asar・squirrel の除去）は、electron-builder --linux AppImage --arm64 が通り、
+  # app.asar の展開結果が master の依存で作ったものと dompurify の差を除いて同一なことを実測した（2026-12-19）
+  electron-builder-squirrel-windows: "-"
   nanoid: "^3.3.18"
   # page@1.11.6 は 1.x の API を前提にするので、親を page に限って 1.9 系に留める。全体に掛けると
   # express 5（@modelcontextprotocol/sdk の推移依存）の router が要求する 8 系まで 1.9 系に押し込む
