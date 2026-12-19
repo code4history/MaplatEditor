@@ -152,6 +152,10 @@ overrides:
   "@malept/cross-spawn-promise>cross-spawn": "^7.1.0"
   "@modelcontextprotocol/sdk>cross-spawn": "^7.1.0"
   "builder-util>cross-spawn": "^7.1.0"
+  # semver: >=7.0.0 <7.8.6 の medium（ReDoS・Dependabot MaplatEditor#394）。7.8.6 で修正。7.7 系に修正版は無い。
+  # 次の親は ~7.7.x を宣言して 7.7.4 に留まるので、親に限って 7 系のまま 7.8.6 以上へ上げる（7.8 は 7.7 と後方互換の minor）
+  "app-builder-lib>semver": "^7.8.6"
+  "electron-updater>semver": "^7.8.6"
   # ws: >=8.0.0 <8.23.0 の high（GHSA-37g9-w4hg-h9qr）。8.23.0 で修正。
   # 親は ^8 を宣言するので、親に限って 8 系のまま下限を上げる
   "puppeteer-core>ws": "^8.23.0"
