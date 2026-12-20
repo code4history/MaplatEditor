@@ -2,7 +2,7 @@
 // 表の実体はモジュールに 1 つで、この関数か入口を置く関数が初めて呼ばれた時に作る。
 // 入口を置かないホストでは登録する道がどこにも出ないので、取り出した表はいつも空で、
 // 「置かれていないとき」と「表が空のとき」が同じ動きになる（場合分けは要らない）。
-import type { EditorPluginEntry, EditorPluginImpl, EditorPluginRegistry } from "./contract";
+import type { EditorPluginEntry, EditorPluginImpl, EditorPluginRegistry, PanelHost } from "./contract";
 import { EDITOR_HOST_VERSION } from "./hostVersion";
 import { createEditorPluginRegistry } from "./registry";
 
@@ -30,10 +30,33 @@ export interface EditorPluginHostPort {
 
 let table: { registry: EditorPluginRegistry; port: EditorPluginHostPort } | null = null;
 
+// パネル（v2）の配信機能。最初の設置が成功した時だけ固定される（install.ts だけが呼ぶ）。
+// 内部 port を先に読んでも、ここは固定されない。
+let panelsHost: PanelHost | null = null;
+let panelsHostFixed = false;
+
 /** 表の実体（install.ts だけが読む） */
 export function getEditorPluginTable(): { registry: EditorPluginRegistry; port: EditorPluginHostPort } {
   table ??= createEditorPluginRegistry({ hostVersion: EDITOR_HOST_VERSION });
   return table;
+}
+
+/**
+ * 設置が成功した時に一度だけ呼ぶ。初回は設定を固定し、以降は引数なし又は同じ
+ * PanelHost の再呼出しを許して、別の設定への交換（後付けを含む）は例外にする。
+ */
+export function fixEditorPluginPanelsHost(panels: PanelHost | null): void {
+  if (panelsHostFixed) {
+    if (panels === null || panels === panelsHost) return;
+    throw new Error("the editor plugin panel host is already configured and cannot be replaced with another one");
+  }
+  panelsHostFixed = true;
+  panelsHost = panels;
+}
+
+/** 設置済みの配信機能。未設置・配信なしのときは null */
+export function getEditorPluginPanelHost(): PanelHost | null {
+  return panelsHost;
 }
 
 export function getEditorPluginHostPort(): EditorPluginHostPort {
