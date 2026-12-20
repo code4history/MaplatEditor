@@ -305,6 +305,27 @@ section('every outgoing response passes the final redirect guard', async () => {
   }
 });
 
+section('the url token and the revocation lease are separate one-time values', async () => {
+  assert.ok(delivery && built);
+  const server = await delivery.createPanelDelivery({ body: built, parentOrigin: PARENT_ORIGIN, ttlMs: 60000 });
+  try {
+    const ref = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
+    const first = await server.issue(ref, built.buildId);
+    const second = await server.issue(ref, built.buildId);
+    assert.ok(!first.url.includes(first.lease), 'the url does not carry the revocation value');
+    assert.ok(!second.url.includes(second.lease), 'no url carries its revocation value');
+    assert.notEqual(first.lease, second.lease, 'two issues get different leases');
+    assert.notEqual(first.url, second.url, 'two issues get different urls');
+    // lease でその発行だけを失効できる
+    await server.revoke(first.lease);
+    nonExecutable(await get(first.url));
+    // 他の発行には影響しない
+    assert.equal((await get(second.url)).status, 200, 'the other issue still serves');
+  } finally {
+    await server.close();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // SDK（src/plugins/panelSdk.ts）。模擬の親・要素・受信検査で試す
 // ---------------------------------------------------------------------------

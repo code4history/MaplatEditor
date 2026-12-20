@@ -292,19 +292,26 @@ export async function createPanelDelivery(options) {
       if (buildId !== body.buildId) {
         return Promise.reject(new Error('the build id does not match the delivered body'));
       }
-      const id = crypto.randomBytes(16).toString('hex');
-      const url = `${api.origin}/panel/${id}`;
-      leases.set(id, {
-        id,
+      // 本文を取る一回限りの値（URL に入れる）と、親が失効に使う値（lease）は別の値にする
+      const pathToken = crypto.randomBytes(16).toString('hex');
+      let leaseId = crypto.randomBytes(16).toString('hex');
+      while (leaseId === pathToken) {
+        leaseId = crypto.randomBytes(16).toString('hex');
+      }
+      leases.set(pathToken, {
+        id: pathToken,
+        leaseId,
         used: false,
         ref: { ...ref },
         expiresAt: Date.now() + ttlMs,
       });
-      return Promise.resolve({ url, lease: id });
+      return Promise.resolve({ url: `${api.origin}/panel/${pathToken}`, lease: leaseId });
     },
-    /** 受け取った lease を失効させる（無い lease でも例外にしない） */
+    /** 受け取った lease に対応する発行を失効させる（無い lease でも例外にしない） */
     revoke(lease) {
-      leases.delete(lease);
+      for (const [token, record] of leases) {
+        if (record.leaseId === lease) leases.delete(token);
+      }
       return Promise.resolve();
     },
     /** 次の有効な要求の送出直前に応答を注入する（転送遮断の試験用。任意の status と任意の Location を入れられる） */
