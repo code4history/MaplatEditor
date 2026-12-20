@@ -216,9 +216,11 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     try {
       host?.revoke(issuedLease)?.catch(() => {
         // 失効の失敗は内部に記録する（URL も lease も載せない。期限切れに頼る）
+        console.error("[plugins] パネルの配信権の失効に失敗した");
       });
     } catch {
       // 同期で例外が出る契約違反の実装: 失効は期限切れに任せる
+      console.error("[plugins] パネルの配信権の失効に失敗した");
     }
   };
 
@@ -405,6 +407,12 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
       events.onUpdated();
       return;
     }
+    // 地図の差し替えか登録の消失が先。台帳の値によらず閉じ、自動では開き直さない
+    if (mapChanged() || !rowActive()) {
+      revokeIssued(issued.lease);
+      closeSession();
+      return;
+    }
     // 返却時の台帳の再照合: 台帳は通知を待たずに変わっていることがある
     const status = panelRowStatus(parentOrigin(), host, current);
     if (status.kind !== "launchable" || !samePanelAsset(asset, status.asset)) {
@@ -418,11 +426,6 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
       // 台帳の値が変わり、なお起動できる。新しい値で準備だけやり直す
       teardownGeneration();
       startLaunch(current, status);
-      return;
-    }
-    if (mapChanged() || !rowActive()) {
-      revokeIssued(issued.lease);
-      closeSession();
       return;
     }
     lease = issued.lease;

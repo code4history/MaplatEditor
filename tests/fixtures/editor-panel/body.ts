@@ -8,12 +8,12 @@ import { POINT_GUIDE_ELEMENT, pointGuideElementFactory } from "./pointGuide";
 
 declare const PANEL_BODY_PARENT_ORIGIN: string;
 
-// 本文のスクリプトが走った印（試験が SDK 実行済みを確かめるための物）
-(window as unknown as { __panelBodyRan?: boolean }).__panelBodyRan = true;
-
 startPanelSdk({
   parentOrigin: PANEL_BODY_PARENT_ORIGIN,
   element: POINT_GUIDE_ELEMENT,
   elementFactory: pointGuideElementFactory,
   checks: { parsePortMessage, checkEditorToPanel },
 });
+
+// SDK の起動を終えた印（試験が SDK 実行済みを確かめるための物）。例外が出た時は立たない
+(window as unknown as { __panelBodyRan?: boolean }).__panelBodyRan = true;

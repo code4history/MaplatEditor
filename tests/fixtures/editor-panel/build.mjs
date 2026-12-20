@@ -20,10 +20,6 @@ import electron from 'vite-plugin-electron/simple';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const targetRoot = path.resolve(process.argv[2] ?? '');
-if (process.argv.length !== 3 || !targetRoot.startsWith(path.sep)) {
-  console.error('usage: node tests/fixtures/editor-panel/build.mjs <専用ルート>');
-  process.exit(1);
-}
 
 /**
  * 失敗時に削除してよいのは、helper が .tmp の直下に mkdtemp で作る「panel-host-」で始まる
@@ -34,6 +30,12 @@ function isPanelHostScratch(candidate) {
     path.dirname(candidate) === path.join(repoRoot, '.tmp') &&
     path.basename(candidate).startsWith('panel-host-')
   );
+}
+
+if (process.argv.length !== 3 || !targetRoot.startsWith(path.sep) || !isPanelHostScratch(targetRoot)) {
+  // 専用ルートの形でなければ何も書かない（リポジトリのルートや製品の出力先を壊さない）
+  console.error('usage: node tests/fixtures/editor-panel/build.mjs <.tmp/panel-host-* の専用ルート>');
+  process.exit(1);
 }
 
 const sha256Base64 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('base64');

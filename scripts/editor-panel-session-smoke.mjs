@@ -46,7 +46,7 @@ const tableFile = await bundle(
 const panelsFile = await bundle(
   'panels',
   `export { usePluginPanels } from ${JSON.stringify(path.join(root, 'src/composables/usePluginPanels.ts'))};\n` +
-    `export { ref, effectScope } from 'vue';\n`,
+    `export { ref, effectScope, toRaw } from 'vue';\n`,
 );
 const tableApi = await import(pathToFileURL(tableFile).href);
 const vue = await import(pathToFileURL(panelsFile).href);
@@ -889,6 +889,54 @@ section('an issue result whose ledger value changed is discarded and re-prepared
   await flush();
   assert.equal(env.panels.frame.value.state, 'shown');
   assert.deepEqual(env.host.revoked, ['lease-1']);
+});
+
+section('a map change seen only at the issue result closes before the ledger re-check re-prepares', async () => {
+  const env = makeEnv();
+  env.host.issueImpl = (ref, buildId, index) =>
+    new Promise((resolve) => {
+      env.host.settle = () => resolve({ url: `${ASSET.origin}/${buildId}/${ref.panelId}`, lease: `lease-${index}` });
+    });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  // 知らせの来ない読み取り元を模して、反応を起こさずに地図の世代だけを進める
+  vue.toRaw(env.state.value).mapGen = 2;
+  // 台帳も知らせなしで、なお起動できる別の値に変える
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-2' } }], { notify: false });
+  env.host.settle();
+  await flush();
+  assert.equal(env.channels.created.length, 0, 'nothing opens after the map change');
+  assert.equal(env.host.issueCalls.length, 1, 'the session does not re-prepare on its own after the map change');
+  assert.deepEqual(env.host.revoked, ['lease-1']);
+  assert.equal(env.panels.frame.value, null, 'the session is closed');
+});
+
+section('a revoke failure of an unused issue result is recorded without the url', async () => {
+  const env = makeEnv({ hostHooks: { failRevoke: true } });
+  env.host.issueImpl = (ref, buildId, index) =>
+    new Promise((resolve) => {
+      env.host.settle = () => resolve({ url: `${ASSET.origin}/${buildId}/${ref.panelId}`, lease: `lease-${index}` });
+    });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  env.host.replaceEntries([], { notify: false });
+  const logged = [];
+  const originalError = console.error;
+  console.error = (...args) => logged.push(args.map((item) => String(item)).join(' '));
+  try {
+    env.host.settle();
+    await flush();
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(env.channels.created.length, 0);
+  assert.ok(logged.length >= 1, 'the failed release of the unused result is recorded');
+  for (const line of logged) {
+    assert.equal(line.includes('https://'), false, `no url in the log: ${line}`);
+    assert.equal(line.includes('lease-'), false, `no lease in the log: ${line}`);
+  }
 });
 
 // ---------------------------------------------------------------------------
