@@ -64,7 +64,7 @@ export interface EditorContributions {
   exportHooks?: { targets: Array<"map" | "app"> };
   /** 予約。v1 は中身を読まない */
   storage?: unknown;
-  /** v2 の印。正整数でなければ Editor は panels を読まない */
+  /** v2 の印。印が無い時は panels を読まない。印があって正の整数でない時は invalid-manifest */
   panelVersion?: number;
   /** 予約（v2 の本文）。印が無ければ従来どおり中身を読まない */
   panels?: unknown;
