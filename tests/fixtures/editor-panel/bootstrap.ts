@@ -1,0 +1,74 @@
+// 試験ビルド限定の設定（renderer 側）。製品の src/main.ts の初回の設置呼出しに、build.mjs の
+// Vite の変換でこの部品を渡す（起動後に設定を差し替える方法は使わない）。
+// 台帳は試験用 main が URL の query に固定で載せる。lookup は同期で凍結値を返し、
+// 発行と失効は試験用 preload を経る（main frame からだけ受け付ける）。
+import type { PanelAsset, PanelHost, PanelRef } from "../../../src/plugins/contract";
+
+/** 試験用 preload が載せる橋。試験専用の経路でやり取りする値は参照・ビルド ID・URL・lease だけ */
+export interface PanelTestBridge {
+  /** 台帳（URL の query から読んだ固定値） */
+  ledger: { ref: PanelRef; asset: PanelAsset } | null;
+  /** 本文のビルド ID（既定の物と、hello の送信先だけを変えた物） */
+  builds: { default: string; wrongTarget: string };
+  issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }>;
+  revoke(lease: string): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    __maplatPanelTest?: PanelTestBridge;
+  }
+}
+
+function readBridge(): PanelTestBridge | null {
+  return (window as unknown as { __maplatPanelTest?: PanelTestBridge }).__maplatPanelTest ?? null;
+}
+
+/** 台帳を URL の query から読む（試験用 main が起動時に載せる固定値） */
+function readLedgerFromUrl(): { ref: PanelRef; asset: PanelAsset } | null {
+  try {
+    const raw = new URLSearchParams(window.location.search).get("panelLedger");
+    if (typeof raw !== "string" || raw === "") return null;
+    const parsed = JSON.parse(raw) as { ref?: PanelRef; asset?: PanelAsset };
+    if (!parsed.ref || !parsed.asset) return null;
+    return { ref: parsed.ref, asset: parsed.asset };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 設置呼出しに渡す設定。台帳は固定で、lookup は毎回凍結した同値を返す。
+ * 発行と失効は橋（preload 経由）に流し、橋が無い環境では発行を拒む。
+ */
+export function editorPanelTestHost(): { panels: PanelHost } {
+  const panels: PanelHost = {
+    lookup(ref: PanelRef): Readonly<PanelAsset> | null {
+      const ledger = readLedgerFromUrl();
+      if (!ledger) return null;
+      if (
+        ledger.ref.pluginId !== ref.pluginId ||
+        ledger.ref.version !== ref.version ||
+        ledger.ref.panelId !== ref.panelId
+      ) {
+        return null;
+      }
+      return Object.freeze({ ...ledger.asset });
+    },
+    issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }> {
+      const bridge = readBridge();
+      if (!bridge) return Promise.reject(new Error("the panel test bridge is not installed"));
+      return bridge.issue(ref, buildId);
+    },
+    async revoke(lease: string): Promise<void> {
+      const bridge = readBridge();
+      if (!bridge) return;
+      await bridge.revoke(lease);
+    },
+    subscribe(): () => void {
+      // 台帳は試験の間は固定なので、知らせは無い
+      return () => {};
+    },
+  };
+  return { panels };
+}
