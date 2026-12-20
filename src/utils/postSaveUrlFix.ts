@@ -94,7 +94,12 @@ export function createPostSaveUrlFix(
 
   const fixUrl = async (savedUid: string, startedOn: EditScreenIdentity): Promise<boolean> =>
     enqueueRouteWrite(router, async () => {
-      // 確定前の移動（一覧へ戻る・画面移動・履歴の戻る）が無いか、書き換えの直前に見る
+      // 確定前の移動（一覧へ戻る・画面移動）があれば、その確定（または取り消し）を待ってから
+      // 改めて照合する。移動が確定して画面が変われば下の照合で書き換えない。取り消されて
+      // 同じ編集画面に留まったときは、ここで書き換えて new=1 を残さない
+      for (let round = 0; round < 5 && inflight.size > 0; round += 1) {
+        await Promise.allSettled([...inflight]);
+      }
       if (inflight.size > 0) return false;
       if (historyMovePending(router)) return false;
       const now = editScreenIdentity(router.currentRoute.value);

@@ -49,7 +49,8 @@ function oneShotGate() {
   const remove = (router) => router.beforeEach(async () => {
     if (!armed) return;
     armed = false;
-    await gate.promise;
+    // gate.resolve(false) で移動を取り消す（ガードの戻り値 false は移動の中止）
+    return await gate.promise;
   });
   return { gate, remove };
 }
@@ -94,17 +95,38 @@ function clearQuery(router) {
   const removeGuard = remove(router);
   // 一覧への移動を「開始したまま確定しない」状態で止める（ガードを Promise で握る）
   const leave = router.push({ query: mergeMasterDetailQuery(queryOf(router), { uid: null }) });
-  const rewritten = await fix.fixUrl("uid-1", startedOn);
-  assert.equal(rewritten, false,
+  const fixing = fix.fixUrl("uid-1", startedOn);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(queryOf(router).new, "1",
     "case 2: push が確定前のうちは URL を書き換えない（push を呼んでからガードに届くまでのすきも同じ）");
-  assert.equal(queryOf(router).new, "1", "case 2: new の印は動かさない");
   gate.resolve();
-  const leaveResult = await leave;
+  const [leaveResult, rewritten] = await Promise.all([leave, fixing]);
   removeGuard();
+  assert.equal(rewritten, false, "case 2: 移動の確定後は一覧なので書き換えない");
   assert.equal(isNavigationFailure(leaveResult), false,
     "case 2: 確定前の一覧への移動は URL 直しに取り消されない");
   assert.equal(router.currentRoute.value.fullPath, "/basemaps",
     "case 2: 一覧へ戻ったまま");
+}
+
+// --- case 2b: 確定前の移動が取り消されて同じ編集画面に留まる → その後で URL を直す ---
+{
+  const router = await makeRouter("/basemaps?uid=uid-1&new=1");
+  const startedOn = editScreenIdentity(router.currentRoute.value);
+  const fix = createPostSaveUrlFix(router);
+  const { gate, remove } = oneShotGate();
+  const removeGuard = remove(router);
+  const leave = router.push({ query: mergeMasterDetailQuery(queryOf(router), { uid: null }) });
+  const fixing = fix.fixUrl("uid-1", startedOn);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(queryOf(router).new, "1", "case 2b: 取り消しの前は書き換えない");
+  gate.resolve(false);
+  const [leaveResult, rewritten] = await Promise.all([leave, fixing]);
+  removeGuard();
+  assert.equal(isNavigationFailure(leaveResult), true, "case 2b: 一覧への移動は取り消された");
+  assert.equal(rewritten, true, "case 2b: 取り消し後、同じ編集画面なので URL を直す");
+  assert.equal(queryOf(router).new, undefined, "case 2b: new=1 が残らない");
+  assert.equal(queryOf(router).uid, "uid-1", "case 2b: uid は保存結果のまま");
 }
 
 // --- case 3: 一覧へ戻る確定済み → 保存応答（route が違うので書き換えない） ---
