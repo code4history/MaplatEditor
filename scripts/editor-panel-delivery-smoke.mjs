@@ -153,6 +153,11 @@ section('the parent origin is validated as exactly one origin and shared by the 
     'editor.example.invalid', // scheme が無い
     '', // 空
     42, // 文字列以外
+    'https://*.example.invalid', // ホスト名の中のワイルドカード
+    'https://panel*.example.invalid', // ホスト名の一部のワイルドカード
+    'https://editor_example.invalid', // DNS のホスト名に使えない文字
+    'app://other', // app の親は bundle 以外のホストを許さない
+    'app://bundle:39999', // app の親は port を運ばない
   ]) {
     await assert.rejects(
       () =>

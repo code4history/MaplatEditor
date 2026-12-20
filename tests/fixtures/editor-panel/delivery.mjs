@@ -19,7 +19,9 @@ const sha256Base64 = (text) => crypto.createHash('sha256').update(text, 'utf8').
 
 /**
  * 許可する親 origin として、確かめた値を 1 つだけ受け付ける。
- * ワイルドカード・複数の origin・パスや資格情報を含む値は拒む。通ったら正規形を返す。
+ * ワイルドカード・複数の origin・パスや資格情報を含む値は拒む。
+ * ホスト名は scheme ごとに絞る（http・https は DNS の名前に使える文字だけ、app は bundle だけ）。
+ * 通ったら正規形を返す。
  */
 function validateParentOrigin(value) {
   if (typeof value !== 'string' || value === '') {
@@ -39,6 +41,15 @@ function validateParentOrigin(value) {
   }
   if (parsed.hostname === '') {
     throw new Error('the parent origin needs a host');
+  }
+  if (parsed.protocol === 'app:') {
+    // app の親 origin は host も port も固定の 1 つだけ
+    if (parsed.hostname !== 'bundle' || parsed.port !== '') {
+      throw new Error('an app parent origin is app://bundle only');
+    }
+  } else if (!/^[a-z0-9.-]+$/.test(parsed.hostname)) {
+    // ホスト名にワイルドカードなど DNS の名前に使えない文字を混ぜさせない
+    throw new Error('the parent origin host uses dns name characters only');
   }
   if (parsed.username !== '' || parsed.password !== '') {
     throw new Error('the parent origin carries no credentials');
