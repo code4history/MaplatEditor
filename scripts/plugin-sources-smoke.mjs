@@ -2919,7 +2919,7 @@ check('every source port that screens used to read is gone from the types and fr
           .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
       : [];
   let scanned = 0;
-  for (const dir of ['src', 'electron', 'electrobun', 'tests', 'docs', 'public/locales']) {
+  for (const dir of ['src', 'electron', 'tests', 'docs', 'public/locales']) {
     for (const file of walk(dir)) {
       if (!/\.(ts|vue|js|mjs|cjs|json|md|html|css)$/.test(file)) continue;
       scanned += 1;

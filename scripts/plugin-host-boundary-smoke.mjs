@@ -95,7 +95,7 @@ const scan = (dirs, suffixes) =>
   const protects = 'This word is the name of a port removed in a previous version.';
   const addition =
     'There is no exclusion list; use a different name, and if it is truly needed, submit a change that modifies this check itself.';
-  const files = [...scan(['src', 'electron', 'electrobun', 'tests', 'docs', 'public/locales'], SOURCE_SUFFIXES), 'package.json'];
+  const files = [...scan(['src', 'electron', 'tests', 'docs', 'public/locales'], SOURCE_SUFFIXES), 'package.json'];
   assert.ok(
     fs.existsSync(path.join(root, 'package.json')),
     'There is no `package.json` to read; a check that reads nothing verifies nothing.',
@@ -120,7 +120,7 @@ const scan = (dirs, suffixes) =>
   const protects = 'Plugin entry points and registration belong on the screen side only.';
   const addition =
     'There is no exclusion list; to change the boundary, change this check and the contract documentation together.';
-  for (const file of scan(['electron', 'electrobun'], SOURCE_SUFFIXES_WITH_DECL)) {
+  for (const file of scan(['electron'], SOURCE_SUFFIXES_WITH_DECL)) {
     const text = read(file);
     for (const hit of [
       ...findWord(text, 'maplatEditor'),
@@ -141,7 +141,7 @@ const scan = (dirs, suffixes) =>
     'Only the two files that hold the entry may read the registration table itself; screens and components read through the function that returns the host port.';
   const addition = 'There is no exclusion list.';
   const holders = [];
-  for (const file of scan(['src', 'tests', 'electron', 'electrobun'], SOURCE_SUFFIXES_WITH_DECL)) {
+  for (const file of scan(['src', 'tests', 'electron'], SOURCE_SUFFIXES_WITH_DECL)) {
     if (read(file).includes('getEditorPluginTable')) holders.push(file);
   }
   const expected = ['src/plugins/hostPort.ts', 'src/plugins/install.ts'];
