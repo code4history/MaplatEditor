@@ -4644,6 +4644,15 @@ const markRuntimeTileUrlDerived = () => {
     lastDerivedUrl = (mapData.value?.url ?? '') as string;
 };
 
+// 地図のタイルの持ち主（登録した画像・その最初の保存）が替わった回数。
+// 「地図タイル URL」欄の確定は、着手時に見た回数と着地時の回数が違うとき、
+// 登録した画像に負けて書き込まない（保存されるものと表示が一致するように）。
+let tileOwnerEpoch = 0;
+// 登録した画像の、最初の保存の途中。この間に着地する欄の URL の確定も、登録した画像に負ける
+let imageFirstSaveInFlight = false;
+// 登録した画像の一時の置き場の URL。その画像の最初の保存を見分ける印
+let registeredImageTileUrl: string | null = null;
+
 /**
  * url に対応する url_ を main から取り直して mapData へ反映する。
  *
@@ -4663,6 +4672,7 @@ const refreshRuntimeTileUrl = async (
     // 「url は新しいが url_ は古い」中間エントリができ、Undo が1回で編集前へ戻らない（実測）。
     const captured = mapData.value;
     const whReady = !!(captured?.width && captured?.height);
+    const ownerEpochAtStart = tileOwnerEpoch;
 
     let derived: string | undefined;
     if (whReady) {
@@ -4672,6 +4682,9 @@ const refreshRuntimeTileUrl = async (
         );
         // await を跨いで mapData が差し替わっていたら破棄する（後着の処理が正しい状態を作る）
         if (mapData.value !== captured) return false;
+        // 欄の URL の確定は、着地までに地図の画像の登録・その最初の保存に競うと負ける
+        // （登録した画像が勝つ。保存されるものと表示が一致するように、負けた確定は何も書かない）
+        if (applyUrl && (tileOwnerEpoch !== ownerEpochAtStart || imageFirstSaveInFlight)) return false;
         lastDerivedUrl = requested;
     }
 
@@ -4706,9 +4719,14 @@ const onTileUrlCommitted = async (event: Event) => {
     pendingTileUrlCommits.value += 1;
     try {
         const next = (event.target as HTMLInputElement).value;
+        const ownerEpochAtStart = tileOwnerEpoch;
         if (await refreshRuntimeTileUrl(next, { applyUrl: true, exchange: true })) {
             // await を跨いで着地した編集なので明示確定する（mapUpload と同型）
             commitHistorySnapshot();
+        } else if (tileOwnerEpoch !== ownerEpochAtStart || imageFirstSaveInFlight) {
+            // 登録した画像（の最初の保存）に負けた確定は、欄も文書の値へ戻す
+            // （負けた字を欄に残すと、保存されるものと欄が食い違う）
+            (event.target as HTMLInputElement).value = tileUrlEntry.value;
         }
     } finally {
         pendingTileUrlCommits.value -= 1;
@@ -5493,10 +5511,19 @@ const applyMapImageResult = async (arg: any): Promise<void> => {
             mapData.value.imageExtension = arg.imageExtension;
         }
         delete mapData.value.delivery;
+        // 登録した画像が地図の画像そのものなので、手入力タイル URL は残さない
+        // （配信先から画像を選んだときと同じ扱い。残すと保存後の読み込みで欄の URL から
+        // 表示用の URL が導かれ、保存のときに見えていた登録した画像と食い違う）
+        mapData.value.url = '';
         if (Array.isArray(arg.warnings) && arg.warnings.length > 0) {
             notifyOperation({ type: 'info', message: t('mapedit.picker.thumbnail_unavailable') });
         }
     }
+    // 登録で地図のタイルの持ち主が替わる。着手済みの欄の URL の確定は、これより後で負ける
+    tileOwnerEpoch++;
+    registeredImageTileUrl = arg.delivery ? null : (arg.url ?? null);
+    // 欄の URL を消した（あるいは替えた）ので、同じ URL の再入力が早期 return で無視されないようにする
+    markRuntimeTileUrlDerived();
     // await を跨いで着地した編集を履歴に確定してから、地図の源と対応点を作り直す。
     // U17: await を跨いで着地した編集。直後に W2 を内包する loadMapTiles() へ入るため、
     // ここで明示確定しないと履歴に残らない。
@@ -5743,6 +5770,11 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
         const tins = latestTins.map((tin) => typeof tin === 'string' ? tin : tin.getCompiled());
         pendingSave = { saveValue, sentDocument, tins, sendUid, copyFromUid };
         mapSaveSucceeded = false;
+        // 登録した画像の最初の保存。この保存が地図のタイルを確定させるまでの間、
+        // 着地する欄の URL の確定は登録した画像に負け（保存されるものと表示が一致する）
+        if (registeredImageTileUrl && saveValue.url_ === registeredImageTileUrl) {
+            imageFirstSaveInFlight = true;
+        }
         try {
             if (sendUid) await performSave();
             else await performSave({ expectedRevision: undefined });
@@ -5752,6 +5784,12 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
             saveOperationError.value = t('mapedit.error_saving');
             return false;
         } finally {
+            if (imageFirstSaveInFlight) {
+                imageFirstSaveInFlight = false;
+                registeredImageTileUrl = null;
+                // 保存の前後に着手した欄の URL の確定より、登録した画像（のタイル）を勝たせる
+                tileOwnerEpoch++;
+            }
             pendingSave = null;
         }
     });
