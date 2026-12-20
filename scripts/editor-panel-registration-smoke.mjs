@@ -303,6 +303,20 @@ section('panels enumerate from active rows, folded-id first, declaration order w
   assert.equal(rows[0].declaration.element, 'sample-point-guide', 'the enumeration keeps the declaration');
 });
 
+section('case folding decides the order when the raw code units disagree', async () => {
+  const { registry } = makeTable();
+  // 生の符号単位では '@example/Beta' の 'B' が '@example/alpha' の 'a' より前になる組。
+  // 畳み込みが順を決めている事を、この組で確かめる
+  addKeyed(registry, panelManifest('@example/Beta', { panelVersion: 1, panels: [guidePanel({ id: 'b' })] }), {});
+  addKeyed(registry, panelManifest('@example/alpha', { panelVersion: 1, panels: [guidePanel({ id: 'a' })] }), {});
+  const rows = api.activeContributions(registry.list(), 'panels', 'mapEdit.header');
+  assert.deepEqual(
+    rows.map((row) => row.pluginId),
+    ['@example/alpha', '@example/Beta'],
+    'the folded order puts alpha before Beta even though the raw code units disagree',
+  );
+});
+
 section('a panel at an unknown place is skipped for that panel only', async () => {
   const { registry } = makeTable();
   addKeyed(
