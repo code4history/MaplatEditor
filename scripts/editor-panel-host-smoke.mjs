@@ -307,14 +307,37 @@ section('the accepted origin shapes are https and a localhost on another port', 
     const status = assetApi.panelRowStatus(parent, host, ROW);
     assert.equal(status.kind, 'launchable', `${parent} against ${origin}`);
   };
-  // SaaS の形（https の別ホスト）
+  const disabledWith = (parent, origin) => {
+    const host = makeHost({ entries: [{ ref: REF, asset: { ...ASSET, origin } }] });
+    assert.deepEqual(
+      assetApi.panelRowStatus(parent, host, ROW),
+      { kind: 'disabled', reason: 'invalid_asset' },
+      `${parent} against ${origin}`,
+    );
+  };
+  // SaaS の形（https の親は https の配信元だけ）
   launchableWith('https://editor.example.invalid', 'https://panels.example.invalid');
-  // 試験の形（http://localhost の別ポート）。app://bundle の親も通る
+  disabledWith('https://editor.example.invalid', 'http://panels.example.invalid');
+  disabledWith('https://editor.example.invalid', 'http://localhost:8123');
+  disabledWith('https://editor.example.invalid', 'app://bundle');
+  // 試験の形（app://bundle の親は http://localhost の配信元だけ）
   launchableWith('app://bundle', 'http://localhost:8123');
+  disabledWith('app://bundle', 'https://panels.example.invalid');
+  disabledWith('app://bundle', 'http://127.0.0.1:8123');
+  // 試験の形（http://localhost の親は http://localhost の別ポートだけ）
   launchableWith('http://localhost:8123', 'http://localhost:8124');
+  disabledWith('http://localhost:8123', 'https://panels.example.invalid');
+  disabledWith('http://localhost:8123', 'http://localhost:8123');
   // 親と同一の app://bundle は不可
   const same = makeHost({ entries: [{ ref: REF, asset: { ...ASSET, origin: 'app://bundle' } }] });
   assert.deepEqual(assetApi.panelRowStatus('app://bundle', same, ROW), { kind: 'disabled', reason: 'invalid_asset' });
+  // 種類の分からない親・配信元は拒む（判定不能は許可と同じにしない）
+  const unknownParent = makeHost();
+  assert.deepEqual(assetApi.panelRowStatus('not a url', unknownParent, ROW), { kind: 'disabled', reason: 'invalid_asset' });
+  assert.deepEqual(assetApi.panelRowStatus('http://editor.example.invalid', unknownParent, ROW), {
+    kind: 'disabled',
+    reason: 'invalid_asset',
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -355,6 +378,16 @@ section('an issued url is checked against the asset origin, credentials, and fra
     assert.equal(bad.ok, false);
     assert.equal('url' in bad, false, 'a rejected check carries no url');
   }
+  // 台帳も親と同じ origin になった入力: URL は台帳と一致するので、親との比較だけで拒まれる
+  assert.deepEqual(
+    check('https://editor.example.invalid/build-1/guide', { ...ASSET, origin: 'https://editor.example.invalid' }),
+    { ok: false, code: 'origin' },
+  );
+  // 判定できない親は、URL が台帳と一致していても拒む
+  assert.deepEqual(check('https://panels.example.invalid/build-1/guide', ASSET, 'not a url'), {
+    ok: false,
+    code: 'origin',
+  });
 });
 
 // ---------------------------------------------------------------------------
