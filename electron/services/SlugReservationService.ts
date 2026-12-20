@@ -58,8 +58,14 @@ export function createSlugReservationService(deps: Deps) {
 
   type ReservationInput = { slug: string; assetUid: string; assetKind: string; draftUid: string };
 
+  // uid の所有判定は大小文字を区別しない。画像アセットは保存時に uid を小文字へ揃えるため、
+  // 予約（大文字のまま来た uid）と promote（小文字に揃えた uid）が一致しないと、自分の
+  // 予約が他者所有と誤認されて保存が ID 重複で止まる。findAsset が引く前に小文字へ
+  // 揃えるのと同じ規約に揃える
+  const sameUid = (a: unknown, b: unknown): boolean =>
+    String(a).toLowerCase() === String(b).toLowerCase();
   const conflictsWithOtherOwner = (row: any, assetUid?: string): boolean => {
-    if (!row || (assetUid != null && String(row.asset_uid) === assetUid)) return false;
+    if (!row || (assetUid != null && sameUid(row.asset_uid, assetUid))) return false;
     const leaseLive = String(row.lease_expires_at) > now();
     if (leaseLive) return true;
     return draftExists(
@@ -110,7 +116,7 @@ export function createSlugReservationService(deps: Deps) {
           ).get(p.toSlug) as any;
           if (conflictsWithOtherOwner(existing, p.assetUid)) return { result: 'conflict' };
           if (p.fromSlug && p.fromSlug !== p.toSlug) {
-            db.prepare('DELETE FROM slug_reservations WHERE slug = ? AND asset_uid = ?').run(p.fromSlug, p.assetUid);
+            db.prepare('DELETE FROM slug_reservations WHERE slug = ? AND LOWER(asset_uid) = LOWER(?)').run(p.fromSlug, p.assetUid);
           }
           const acquired = acquireWithin({ ...p, slug: p.toSlug });
           if (acquired.result === 'conflict') throw moveConflict;
@@ -123,14 +129,14 @@ export function createSlugReservationService(deps: Deps) {
     },
 
     release(p: { slug: string; assetUid: string }): void {
-      db.prepare('DELETE FROM slug_reservations WHERE slug = ? AND asset_uid = ?').run(p.slug, p.assetUid);
+      db.prepare('DELETE FROM slug_reservations WHERE slug = ? AND LOWER(asset_uid) = LOWER(?)').run(p.slug, p.assetUid);
     },
 
     check(p: { slug: string; excludeUid?: string }): SlugCheckResult {
       // registryを先に判定する。予約表にも異常な重複行がある場合でも、永続資産の
       // occupied状態を公開契約の taken として優先する。
       const owner = registryOwner(p.slug);
-      if (owner != null && owner !== p.excludeUid) return 'taken';
+      if (owner != null && (p.excludeUid == null || !sameUid(owner, p.excludeUid))) return 'taken';
       const row = db.prepare(
         'SELECT asset_uid, asset_kind, draft_uid, lease_expires_at FROM slug_reservations WHERE slug = ?'
       ).get(p.slug) as any;
@@ -146,7 +152,7 @@ export function createSlugReservationService(deps: Deps) {
       ).get(p.slug) as any;
       if (conflictsWithOtherOwner(row, p.assetUid)) return { ok: false, reason: 'conflict' };
       // 成立: 自 asset_uid の予約を消化(registry unique 制約が最終防衛)
-      txDb.prepare('DELETE FROM slug_reservations WHERE slug = ? AND asset_uid = ?').run(p.slug, p.assetUid);
+      txDb.prepare('DELETE FROM slug_reservations WHERE slug = ? AND LOWER(asset_uid) = LOWER(?)').run(p.slug, p.assetUid);
       return { ok: true };
     },
 
