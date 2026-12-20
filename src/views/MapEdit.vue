@@ -126,6 +126,9 @@ import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinReq
 import {
     compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
 } from '../utils/layerTransformIntent';
+import {
+    tinInputIssueMessage, tinInputIssuesFromError, validateTinInputs, type TinInputIssue, type TinInputIssueMessage,
+} from '../utils/tinInputValidation';
 import { prepareCrsAdoption, type CrsAdoptionSelection } from '../utils/crsAdoption';
 import { currentCrsLabel, estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
 import { createCrsPreviewRasterSource, type CrsPreviewEventPayload, type CrsRasterPreviewSpec } from '../utils/crsRasterOverlay';
@@ -645,6 +648,14 @@ const activeLayerCrsLabel = computed(() => {
 const activeLayerName = computed(() => currentEditingLayer.value === 0
     ? t('mapedit.map_mainlayer')
     : `${t('mapedit.map_sublayer')}${currentEditingLayer.value}`);
+/** 層の番号（0 が主層）から、画面に出す層の名前を作る（対応点・必須エッジの検査の知らせ用。MaplatEditor#375） */
+const layerLabelOf = (layerIndex: number) => layerIndex === 0
+    ? t('mapedit.map_mainlayer')
+    : `${t('mapedit.map_sublayer')}${layerIndex}`;
+/** 合わない対応点・必須エッジ 1 件を、画面に出す文の鍵と引数にする。無ければ共通の文 */
+const tinInputIssueMessageOf = (issue: TinInputIssue | undefined): TinInputIssueMessage =>
+    issue ? tinInputIssueMessage(issue, layerLabelOf(issue.layerIndex))
+        : { key: 'mapedit.map_error_input', params: {} };
 const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
 const homePosition = ref<any>(undefined);
@@ -685,6 +696,16 @@ const gcpErrorStatusMessage = computed(() => {
         case 'tooLinear': return t('mapedit.map_error_linear');
         case 'pointsOutside': return t('mapedit.map_error_outside');
         case 'edgeError': return t('mapedit.map_error_crossing');
+        // 対応点・必須エッジの形が合わない（MaplatEditor#375）。今の編集状態から、どの点かをもう一度確かめて出す
+        case 'invalidInput': {
+            const issues = validateTinInputs([{
+                layerIndex: currentEditingLayer.value,
+                gcps: gcps.value,
+                edges: edges.value,
+            }]);
+            const message = tinInputIssueMessageOf(issues[0]);
+            return t(message.key, message.params);
+        }
         case 'strict_error': return t('mapedit.map_error_number', { num: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
@@ -3527,6 +3548,12 @@ onMounted(async () => {
             }
         } catch (e) {
             console.error("Failed to load map data:", e);
+            // 対応点・必須エッジが三角網に合わない地図は、どの層のどの対応点・どの必須エッジかを出して止める（MaplatEditor#375）
+            const issues = tinInputIssuesFromError(e);
+            if (issues) {
+                const message = tinInputIssueMessageOf(issues[0]);
+                notifyOperation({ type: 'error', message: t(message.key, message.params) });
+            }
         }
     }
 
@@ -6098,6 +6125,10 @@ const importMap = async () => {
             } else if (arg.err === 'Corrupt') {
                 // adm-zip・zlib の読み取りの例外。原文は出さない
                 modalFinish('dataupload.error_corrupt');
+            } else if (arg.err === 'InvalidTinInput') {
+                // 対応点・必須エッジが三角網に合わない地図。どの層のどの対応点・どの必須エッジかを出す（MaplatEditor#375）
+                const message = tinInputIssueMessageOf(arg.errIssue);
+                modalFinish(message.key, message.params);
             } else {
                 console.error('[importMap]', arg.err);
                 modalFinish('dataupload.error_upload');

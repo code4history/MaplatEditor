@@ -212,6 +212,7 @@
     "smoke:roundtrip-end-to-end": "node scripts/roundtrip-end-to-end-smoke.mjs",
     "test:e2e:map-package-roundtrip": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/map-package-roundtrip.spec.ts",
     "test:e2e:import-draft-cleanup": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/import-draft-cleanup.spec.ts",
+    "test:e2e:tin-input-import": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/tin-input-import.spec.ts",
     "smoke:slug-rule-hyphen": "node scripts/slug-rule-hyphen-smoke.mjs",
     "smoke:import-slug-resolver": "node scripts/import-slug-resolver-smoke.mjs",
     "smoke:map-import-slug-collision": "node scripts/map-import-slug-collision-smoke.mjs",
@@ -396,7 +397,8 @@
     "smoke:tin-incremental-worker": "node --experimental-strip-types scripts/tin-incremental-worker-smoke.mjs",
     "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
     "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs",
-    "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs"
+    "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs",
+    "smoke:tin-input-validation": "node --experimental-strip-types scripts/tin-input-validation-smoke.mjs"
   },
   "dependencies": {
     "@c4h/atlas": "^1.0.0",

@@ -3660,6 +3660,12 @@
         "ja"
       ]
     },
+    "mapedit.map_error_input": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_error_linear": {
       "by": [
         "en",
@@ -3697,6 +3703,18 @@
       ]
     },
     "mapedit.testerror_too_short": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_edge_endpoint": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_gcp": {
       "by": [
         "en",
         "ja"
@@ -5517,7 +5535,31 @@
         "ja"
       ]
     },
+    "mapedit.map_error_input": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.testerror_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_edge_bend": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_edge_bend_count": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_edge_endpoint": {
       "by": [
         "en",
         "ja"
@@ -5532,6 +5574,18 @@
       ]
     },
     "mapedit.legend_hint_drag_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_edge_bend": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_input_edge_bend_count": {
       "by": [
         "en",
         "ja"

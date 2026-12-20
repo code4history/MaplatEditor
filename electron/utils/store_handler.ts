@@ -18,6 +18,7 @@ import {
 import type { Position } from "geojson";
 import { projectionEngineForCrs } from "../../src/utils/compiledGeo.ts";
 import { isAllowedDeliveryUrl } from "../../src/utils/ipClassify.ts";
+import { TinInputError, validateTinInputs } from "../../src/utils/tinInputValidation.ts";
 import { isViewpointMode, type ViewpointMode } from "../../src/utils/viewpointMode.ts";
 type LangResource = string | Record<string, string>;
 type TinLike = string | Transform | CompiledTransformData;
@@ -279,7 +280,26 @@ function readStoredTin(layer: StoredLayer, isSubMap = false): Transform | undefi
   return transform;
 }
 
+/**
+ * 地図（取り込んだ物・保存してある物）の各層の対応点・必須エッジを、三角網の計算へ渡す前に
+ * 確かめる（MaplatEditor#375）。合わない物があれば、どの層のどの対応点・どの必須エッジかを
+ * 例外に載せて止める（画面の文言は受け取った側が局所化する）。
+ */
+function assertStoredTinInputs(store: HistMapStore): void {
+  const issues = validateTinInputs([
+    { layerIndex: 0, gcps: store.gcps, edges: store.edges, tinEnabled: store.tinEnabled },
+    ...(store.sub_maps ?? []).map((sub, index) => ({
+      layerIndex: index + 1,
+      gcps: sub.gcps,
+      edges: sub.edges,
+      tinEnabled: sub.tinEnabled,
+    })),
+  ]);
+  if (issues.length > 0) throw new TinInputError(issues);
+}
+
 export function validateStoredTransformLayers(store: HistMapStore): void {
+  assertStoredTinInputs(store);
   [store, ...(store.sub_maps ?? [])].forEach((layer, index) => {
     if (layer.tinEnabled === false) readWorldFileSurface(layer, index > 0);
     else if (hasLayerTransformDeclaration(layer)) readStoredTin(layer, index > 0);
@@ -344,6 +364,8 @@ async function store2HistMap_internal(
   coreLogic: boolean
 ): Promise<[HistMapStore, TinLike[]]> {
   const store = normalizeStoredTransformKeys(input);
+  // 取り込み・読み込みの両方で、対応点・必須エッジを三角網の計算へ渡す前に確かめる（MaplatEditor#375）
+  assertStoredTinInputs(store);
   const ret: any = coreLogic ? store : {};
   const tins: TinLike[] = [];
   keys.forEach(key => {

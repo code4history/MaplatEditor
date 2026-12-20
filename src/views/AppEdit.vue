@@ -59,6 +59,7 @@ import {
 import type { SlugFieldState } from "../composables/useSlugAvailability";
 import { runEditorExportDecision } from "../composables/useEditorExportDecision";
 import { isEditableElement } from "../utils/nativeTextUndo";
+import { tinInputIssueMessage, tinInputIssuesFromError } from "../utils/tinInputValidation";
 import { isTranslationMode } from "../utils/editorLanguageMode";
 import { navigateBackToList } from "../utils/listBackNavigation";
 import type { AppSaveResult } from "../electron";
@@ -1450,6 +1451,16 @@ function sourceThumbnail(source: AppSource): string {
 }
 
 function translatePreviewError(e: unknown): string {
+  // 対応点・必須エッジが三角網に合わない地図（MaplatEditor#375）。どの層のどの対応点・どの必須エッジかを出す
+  const issues = tinInputIssuesFromError(e);
+  if (issues) {
+    const issue = issues[0];
+    const layer = issue.layerIndex === 0
+      ? t("mapedit.map_mainlayer")
+      : `${t("mapedit.map_sublayer")}${issue.layerIndex}`;
+    const message = tinInputIssueMessage(issue, layer);
+    return t(message.key, message.params);
+  }
   const message = e instanceof Error ? e.message : String(e);
   return message.startsWith("appedit.") ? t(message) : message;
 }

@@ -27,6 +27,7 @@ import { runGuarded } from '../utils/inflightGuard';
 import Tin from '@maplat/tin';
 import type { Options as TinOptions, BoundaryDiagnostics } from '@maplat/tin';
 import { applyTinGeometry, resolveTinBuildOptions } from '../../src/utils/tinOptions';
+import { validateTinInputs } from '../../src/utils/tinInputValidation';
 import { csvGeoCoordToTarget } from '../../src/utils/crsProjection';
 
 // composeDownloadMapJson は mapDownloadZip.ts へ移設した。
@@ -36,8 +37,10 @@ import { csvGeoCoordToTarget } from '../../src/utils/crsProjection';
 export { composeDownloadMapJson } from '../utils/mapDownloadZip';
 
 async function createTinFromGcpsAsync(
-    gcps: any[], edges: any[], wh: any, bounds: any, strict: any, vertex: any, tinOptions?: TinOptions
+    gcps: any[], edges: any[], wh: any, bounds: any, strict: any, vertex: any, tinOptions?: TinOptions, layerIndex = 0
 ): Promise<{ compiled: any; boundaryDiagnostics: BoundaryDiagnostics | null } | string> {
+    // 対応点・必須エッジの形と数を、計算に入る前に確かめる（MaplatEditor#375）
+    if (validateTinInputs([{ layerIndex, gcps, edges }]).length > 0) return 'invalidInput';
     if (gcps.length < 3) return 'tooLessGcps';
     return new Promise((resolve, reject) => {
         // tinOptions があるときは、それがそのまま Tin の作り方。古い strict / vertex は無いときの代わりだけ。
@@ -113,7 +116,7 @@ export const registerMapEditHandlers = () => {
             const wh = index === 0 ? bounds : null;
             const bd = index !== 0 ? bounds : null;
             const compiled = await runGuarded('mapedit:updateTin',
-                () => createTinFromGcpsAsync(gcps, edges, wh, bd, strict, vertex, tinOptions));
+                () => createTinFromGcpsAsync(gcps, edges, wh, bd, strict, vertex, tinOptions, index));
             if (typeof compiled === 'string') return [index, compiled, null];
             return [index, compiled.compiled, compiled.boundaryDiagnostics];
         } catch (e) {
