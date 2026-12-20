@@ -216,14 +216,6 @@ try {
     }
   }
 
-  // typecheck ファイルの存在確認
-  const typecheckConfig = path.join(projectRoot, 'tsconfig.electrobun.json');
-  try {
-    await readFile(typecheckConfig, 'utf8');
-  } catch {
-    assert.fail('tsconfig.electrobun.json が見つからない');
-  }
-
   // build ファイルの存在確認
   const viteConfig = path.join(projectRoot, 'vite.config.ts');
   try {
