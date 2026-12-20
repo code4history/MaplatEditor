@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -98,6 +99,19 @@ function cspOf(response) {
     directives.set(name, rest);
   }
   return directives;
+}
+
+/** 要求行を任意の形で送る（http.get では要求行を固定できない）。応答の全文を返す */
+function rawRequest(port, raw) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(raw);
+    });
+    const chunks = [];
+    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('error', reject);
+    socket.on('close', () => resolve(Buffer.concat(chunks).toString('utf8')));
+  });
 }
 
 /** html から script と style の中身を取り出す */
@@ -272,6 +286,41 @@ section('the delivery serves the body once per path with the matching CSP', asyn
     // 要求からは何も書き込まない
     const after = fs.readdirSync(path.join(workDir, 'body'), { recursive: true }).sort().join('\n');
     assert.equal(after, built.scratchBefore, 'serving writes nothing');
+  } finally {
+    await server.close();
+  }
+});
+
+section('an unparseable request line is refused as a non-executable 400', async () => {
+  assert.ok(delivery && built);
+  const server = await delivery.createPanelDelivery({
+    body: built,
+    parentOrigin: PARENT_ORIGIN,
+    ttlMs: 60000,
+    avoidPorts: [PREVIEW_PORT],
+  });
+  try {
+    // Host は正しい localhost:<port> のまま、要求行の URL を解析できない形にする。
+    // node の parser はこの要求行を handler まで通すので、配信自身の 400 の分岐を踏む
+    const raw = await rawRequest(
+      server.port,
+      `GET //[ HTTP/1.1\r\nHost: localhost:${server.port}\r\nConnection: close\r\n\r\n`,
+    );
+    assert.match(
+      raw,
+      /^HTTP\/1\.1 400 /,
+      `the unparseable request line gets a 400 (got ${JSON.stringify(raw.split('\r\n')[0])})`,
+    );
+    assert.ok(!/^location:/im.test(raw), 'the 400 for an unparseable request line carries no Location');
+    assert.ok(!/^set-cookie:/im.test(raw), 'the 400 for an unparseable request line sets no cookie');
+    assert.ok(
+      raw.includes("script-src 'none'"),
+      'the 400 for an unparseable request line cannot run scripts',
+    );
+    // 配信は落ちず、続く正常な要求もそのまま応える
+    const ref = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
+    const issued = await server.issue(ref, built.buildId);
+    assert.equal((await get(issued.url)).status, 200, 'a normal request still serves');
   } finally {
     await server.close();
   }
