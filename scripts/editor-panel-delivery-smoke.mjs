@@ -228,9 +228,18 @@ section('the delivery serves the body once per path with the matching CSP', asyn
     const badPath = await get(`${server.origin}/panel/${'0'.repeat(24)}`);
     nonExecutable(badPath);
 
-    // Host の照合（Host が自身の物でなければ応じない）
-    const tampered = await get(issued.url, { headers: { host: 'evil.example' } });
-    nonExecutable(tampered);
+    // Host の照合（未使用の URL で試す: 不正な Host を拒み、続けて正しい Host で成功する）
+    const hostChecked = await server.issue(ref, built.buildId);
+    const badHost = await get(hostChecked.url, { headers: { host: 'evil.example' } });
+    nonExecutable(badHost);
+    const goodHost = await get(hostChecked.url);
+    assert.equal(goodHost.status, 200, 'the same unused url serves with the correct Host');
+    // Host の値が URL の解析に使えなくても、配信は落ちずに実行できない 4xx で拒む
+    const malformed = await server.issue(ref, built.buildId);
+    const brokenHost = await get(malformed.url, { headers: { host: 'evil example' } });
+    nonExecutable(brokenHost);
+    const stillFine = await get(malformed.url);
+    assert.equal(stillFine.status, 200, 'the delivery survives the malformed Host');
 
     // 失効
     const another = await server.issue(ref, built.buildId);

@@ -213,15 +213,23 @@ export async function createPanelDelivery(options) {
   };
 
   const server = http.createServer((request, response) => {
+    // Host を先に照合する（要求の Host の値を URL の解析に使わない）
     const host = request.headers.host ?? '';
-    const url = new URL(request.url ?? '/', `http://${host || 'localhost'}`);
+    if (host !== `localhost:${server.address().port}`) {
+      serveFailure(response, 403);
+      return;
+    }
+    // 解析は既知の自分の origin を基準にする。解析できない要求も実行できない 4xx に揃える
+    let url;
+    try {
+      url = new URL(request.url ?? '/', `http://localhost:${server.address().port}`);
+    } catch {
+      serveFailure(response, 400);
+      return;
+    }
     const match = /^\/panel\/([0-9a-f]+)$/.exec(url.pathname);
     if (!match || request.method !== 'GET') {
       serveFailure(response);
-      return;
-    }
-    if (host !== `localhost:${server.address().port}`) {
-      serveFailure(response, 403);
       return;
     }
     const lease = leases.get(match[1]);
