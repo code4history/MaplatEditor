@@ -211,6 +211,17 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
       });
   };
 
+  /** 受け取った発行の失効要求。契約を破って同期で例外を出す配信元でも処理を止めない */
+  const revokeIssued = (issuedLease: string): void => {
+    try {
+      host?.revoke(issuedLease)?.catch(() => {
+        // 失効の失敗は内部に記録する（URL も lease も載せない。期限切れに頼る）
+      });
+    } catch {
+      // 同期で例外が出る契約違反の実装: 失効は期限切れに任せる
+    }
+  };
+
   /** この世代の後始末: 世代失効 → 監視と時計の解除 → port の終了 → iframe の除去 → 失効要求 */
   const teardownGeneration = (): void => {
     launch += 1; // 先に無効にする（遅着を受け付けない）
@@ -371,26 +382,46 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     });
   };
 
-  /** 発行の答えを、登録・世代・台帳と照らしてから M に渡す */
+  /** 発行の答えを、登録・世代・台帳と照らしてから通信部品に渡す */
   const consumeIssued = (my: number, epoch: number, issued: { url: string; lease: string }): void => {
     if (my !== launch || epoch !== issueEpoch || state !== "preparing") {
-      host?.revoke(issued.lease).catch(() => {});
+      revokeIssued(issued.lease);
       return;
     }
     const asset = capturedAsset;
-    if (asset === null) return;
+    const current = row;
+    if (asset === null || current === null) {
+      // 到達し得ないが防御: 台帳の値が無ければ URL を使わず失効させる
+      revokeIssued(issued.lease);
+      return;
+    }
     const check = verifyIssuedPanelUrl(parentOrigin(), issued.url, asset);
     if (!check.ok) {
       // 拒否した URL は DOM に渡さず、失効させる
-      host?.revoke(issued.lease).catch(() => {});
+      revokeIssued(issued.lease);
       teardownGeneration();
       state = "failed";
       failure = "delivery";
       events.onUpdated();
       return;
     }
+    // 返却時の台帳の再照合: 台帳は通知を待たずに変わっていることがある
+    const status = panelRowStatus(parentOrigin(), host, current);
+    if (status.kind !== "launchable" || !samePanelAsset(asset, status.asset)) {
+      // 台帳が選んだ時と違う。URL を渡さず失効させる
+      revokeIssued(issued.lease);
+      if (status.kind !== "launchable") {
+        // 台帳が空・不適合・許可の消失。閉じる
+        closeSession();
+        return;
+      }
+      // 台帳の値が変わり、なお起動できる。新しい値で準備だけやり直す
+      teardownGeneration();
+      startLaunch(current, status);
+      return;
+    }
     if (mapChanged() || !rowActive()) {
-      host?.revoke(issued.lease).catch(() => {});
+      revokeIssued(issued.lease);
       closeSession();
       return;
     }
@@ -421,25 +452,25 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     pendingIssues -= 1;
     if (epoch !== issueEpoch || my !== launch) {
       // 遅れた旧結果は失効だけする（付け替えない）
-      host.revoke(issued.lease).catch(() => {});
+      revokeIssued(issued.lease);
       return;
     }
     if (state === "closed") {
-      host.revoke(issued.lease).catch(() => {});
+      revokeIssued(issued.lease);
       return;
     }
     // key が消えていたら通知まで保留する（保留の中で consumeIssued を呼ぶ）。
     // 世代がその前に終わったら discard が失効だけする
     if (!gate()) {
-      const revokeIssued = () => {
-        host?.revoke(issued.lease).catch(() => {});
+      const revokeIssuedLate = () => {
+        revokeIssued(issued.lease);
       };
       heldReceipts.push({
         run: () => {
           if (my === launch && epoch === issueEpoch && state !== "closed") consumeIssued(my, epoch, issued);
-          else revokeIssued();
+          else revokeIssuedLate();
         },
-        discard: revokeIssued,
+        discard: revokeIssuedLate,
       });
       return;
     }

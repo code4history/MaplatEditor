@@ -139,7 +139,9 @@ function makeHost(hooks = {}) {
     failRevoke: hooks.failRevoke ?? false,
     revoked: [],
     listeners: new Set(),
+    lookupCalls: 0,
     lookup(ref) {
+      host.lookupCalls += 1;
       const found = host.entries.find(
         (entry) =>
           entry.ref.pluginId === ref.pluginId &&
@@ -165,8 +167,9 @@ function makeHost(hooks = {}) {
       host.listeners.add(onChange);
       return () => host.listeners.delete(onChange);
     },
-    replaceEntries(entries) {
+    replaceEntries(entries, options = {}) {
       host.entries = entries;
+      if (options.notify === false) return; // 台帳を変えるだけで知らせを遅らせる
       for (const listener of [...host.listeners]) listener();
     },
   };
@@ -757,6 +760,71 @@ section('a delivery url that fails verification never reaches the channel', asyn
   assert.equal(env.panels.frame.value.state, 'failed');
   assert.equal(env.panels.frame.value.failure, 'delivery');
   assert.deepEqual(env.host.revoked, ['lease-1'], 'the lease of the rejected url is released');
+});
+
+// 発行の返却時の台帳の再照合（知らせが遅れている台帳の変化でも開かせない）
+section('an issue result is re-checked against the ledger and a silently emptied ledger opens nothing', async () => {
+  const env = makeEnv();
+  env.host.issueImpl = (ref, buildId, index) =>
+    new Promise((resolve) => {
+      env.host.settle = () => resolve({ url: `${ASSET.origin}/${buildId}/${ref.panelId}`, lease: `lease-${index}` });
+    });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  assert.equal(env.host.issueCalls.length, 1);
+  const lookupsBeforeConsume = env.host.lookupCalls;
+  // 発行の待ちの間に台帳を空にして、知らせは出さずに置いておく
+  env.host.replaceEntries([], { notify: false });
+  env.host.settle();
+  await flush();
+  assert.ok(
+    env.host.lookupCalls > lookupsBeforeConsume,
+    'the ledger is looked up again when the issued url returns',
+  );
+  assert.equal(env.channels.created.length, 0, 'a body never opens against a silently emptied ledger');
+  assert.equal(env.panels.frame.value, null, 'the session closes');
+  assert.deepEqual(env.host.revoked, ['lease-1'], 'the lease of the unused url is released');
+  // 遅れて知らせが届いても閉じたまま（二重の失効は無い）
+  env.host.replaceEntries([]);
+  await flush();
+  assert.equal(env.panels.frame.value, null);
+  assert.deepEqual(env.host.revoked, ['lease-1']);
+});
+
+section('an issue result whose ledger value changed is discarded and re-prepared with the new value', async () => {
+  const env = makeEnv();
+  let settleCount = 0;
+  env.host.issueImpl = (ref, buildId, index) =>
+    new Promise((resolve) => {
+      env.host.settle = () => {
+        settleCount += 1;
+        resolve({ url: `${ASSET.origin}/${buildId}/${ref.panelId}`, lease: `lease-${index}` });
+      };
+    });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  // 発行の待ちの間に台帳の値を変えて、知らせは出さずに置いておく
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-2' } }], { notify: false });
+  env.host.settle();
+  await flush();
+  assert.equal(env.channels.created.length, 0, 'the url for the old ledger value opens nothing');
+  assert.deepEqual(env.host.revoked, ['lease-1'], 'the old result is released without being used');
+  assert.equal(env.host.issueCalls.length, 2, 'the session re-issues for the new ledger value');
+  assert.equal(env.host.issueCalls[1].buildId, 'build-2');
+  assert.equal(settleCount, 1);
+  env.host.settle();
+  await flush();
+  const channel = env.channels.created.at(-1);
+  assert.ok(channel, 'the fresh ledger value opens the body');
+  assert.equal(channel.url.includes('build-2'), true);
+  channel.fireReady();
+  await flush();
+  channel.fireMounted();
+  await flush();
+  assert.equal(env.panels.frame.value.state, 'shown');
+  assert.deepEqual(env.host.revoked, ['lease-1']);
 });
 
 // ---------------------------------------------------------------------------
