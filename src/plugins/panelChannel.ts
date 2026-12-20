@@ -1,4 +1,4 @@
-// パネル（v2）の Editor 側の通信（M）。M だけが iframe を作成・除去する。
+// パネル（v2）の Editor 側の通信。この部品だけが iframe を作成・除去する。
 // 検査済みの URL に使い捨ての乱数を fragment として足して本文を読み込み、
 // 本文 SDK が MessageChannel を作り hello と共に 1 つの port を移譲してくるのを受け取り、
 // 以降は port 上の JSON 文字列で通信する（hello 以外の窓間の通信は無い）。
@@ -26,7 +26,7 @@ export interface PanelChannelEvents {
 }
 
 export interface PanelChannel {
-  /** M が作った iframe（題・寸法など枠の飾りは呼び出し側が付ける） */
+  /** この部品が作った iframe（題・寸法など枠の飾りは呼び出し側が付ける） */
   readonly frame: HTMLIFrameElement | null;
   /** この世代の終了。監視・port・iframe を片付ける。重複呼び出しは無害 */
   dispose(): void;
@@ -44,7 +44,7 @@ const NONCE_BYTES = 16;
 type Phase = "arming" | "ready" | "mounted" | "done";
 
 /**
- * 通信を開く。呼び出し側（L）は検査済みの URL と要素名を渡す。乱数が使えなければ
+ * 通信を開く。呼び出し側は検査済みの URL と要素名を渡す。乱数が使えなければ
  * onFailure("random") を返して何も作らない。失敗・close・error の後は呼び出し側が
  * dispose を呼ばなくても通信と文書は破棄済みになる。
  */

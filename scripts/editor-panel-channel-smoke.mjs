@@ -1,7 +1,7 @@
 // パネル（v2）の Editor 側の通信（panelProtocol.ts / panelChannel.ts）の smoke。
 // 使い捨ての乱数と fragment・監視と sandbox の準備・hello の検査・port 上の JSON 文字列の受信検査
 // （文字列 → 文字数 → UTF-8 バイト数 → JSON 解析の順）・開始・初期値・更新の順を確かめる。
-// 実 DOM は無いので、window・document・crypto・TextEncoder・JSON を模擬する（実 frame での対照は F）。
+// 実 DOM は無いので、window・document・crypto・TextEncoder・JSON を模擬する（実 frame での対照は実機の試験が担う）。
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';

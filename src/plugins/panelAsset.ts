@@ -49,7 +49,7 @@ export function samePanelAsset(a: Readonly<PanelAsset>, b: Readonly<PanelAsset>)
   return a.buildId === b.buildId && a.element === b.element && a.allowPointCount === b.allowPointCount;
 }
 
-/** 行の状態。設計 §3 の順で区別し、両理由が重なれば設定不備（invalid_asset）を優先する */
+/** 行の状態。非表示・無効・起動可の順で区別し、両理由が重なれば設定不備（invalid_asset）を優先する */
 export type PanelRowStatus =
   | { kind: "hidden" }
   | { kind: "disabled"; reason: "invalid_asset" | "point_count_denied" }
@@ -89,7 +89,7 @@ export type PanelUrlCheck =
 /**
  * issue が返した URL を、台帳の正規化した専用 origin と照らして検査する。
  * 相対・別 origin・親と同一の origin・資格情報・既存の fragment（空の # を含む）を拒否する。
- * 通ったときは正規化した絶対 URL だけを返す（M に渡す URL のオブジェクト）。
+ * 通ったときは正規化した絶対 URL だけを返す（iframe に読ませる URL のオブジェクト）。
  */
 export function verifyIssuedPanelUrl(
   parentOrigin: string,

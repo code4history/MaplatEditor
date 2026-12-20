@@ -234,13 +234,13 @@ section('the ledger and the delivery functions ride on none of window, the publi
 });
 
 // ---------------------------------------------------------------------------
-// panelAsset.ts：行の状態（設計 §3 の順）
+// panelAsset.ts：行の状態（非表示・無効・起動可の順）
 // ---------------------------------------------------------------------------
 section('panelAsset.ts is bundled', () => {
   assert.ok(assetApi, 'src/plugins/panelAsset.ts must bundle on its own');
 });
 
-section('the row status distinguishes hidden, disabled, and launchable in the §3 order', async () => {
+section('the row status distinguishes hidden, disabled, and launchable in the fixed priority order', async () => {
   assert.ok(assetApi, 'panelAsset.ts is not bundled');
   // 配信機能なし → 非表示
   assert.deepEqual(assetApi.panelRowStatus(PARENT, null, ROW), { kind: 'hidden' });

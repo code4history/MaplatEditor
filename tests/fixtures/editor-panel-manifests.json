@@ -1,5 +1,5 @@
 {
-  "$comment": "パネル（v2）の登録試験の入力と期待値。タスク設計 2026-12-20-editor-plugin-v2-task-design.md §4.1 の表の各行。v1 は旧ホスト（印と予約欄を読まない）の記録で、基準版の検証器で採取するために残す。この smoke が検査するのは v2 の欄だけ。row 7・8 の「配信機能なし」「台帳」「配信元・要素の不適合」「点数の許可」は配信側（H・L）の判定で、ここでは登録の可否だけを見る。",
+  "$comment": "パネルの宣言の正例と負例。Core の conformance と同じ名前と値。editor の manifest に panelVersion の印と panels の宣言を書いたときの登録の可否を 1 行ごとに固定する。v1 は印と予約欄を読まない旧ホスト向けの記録で、旧版の検証器で採取するために残す。配信元の適合・要素名の一致・点数の許可は配信機能を持つ側の判定で、ここでは登録の可否だけを見る。",
   "cases": [
     {
       "name": "actions-and-sources-with-unmarked-reserved-panels",
@@ -472,7 +472,7 @@
     {
       "name": "known-place-panel-for-the-ledger",
       "row": "8",
-      "$comment": "行 8 の「配信元・要素の不適合」「点数の許可」は台帳を持つ側（H・L）の判定。登録としては有効。",
+      "$comment": "配信元の適合・要素名の一致・点数の許可は配信機能を持つ側の判定。登録としては有効。",
       "input": {
         "manifestVersion": 1,
         "id": "@example/known-place",

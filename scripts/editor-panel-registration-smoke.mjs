@@ -1,5 +1,5 @@
 // パネル（v2）の登録の検査と列挙の smoke。
-// tests/fixtures/editor-panel-manifests.json の §4.1 の各行を独立に確かめ、
+// tests/fixtures/editor-panel-manifests.json の各行を独立に確かめ、
 // 列挙（active のみ・畳んだ id の符号単位順・行内は宣言順・未知の置き場は空）を試す。
 // 束ね方は plugin-registry-smoke と同じ（vite で束ねて node で動かす。Electron は起動しない）。
 import assert from 'node:assert/strict';
@@ -132,15 +132,15 @@ const actionGo = () => ({ id: 'go', title: 'Go', places: ['mapEdit.header'] });
 const panelIds = (entries) => api.activeContributions(entries, 'panels', 'mapEdit.header').map((row) => `${row.pluginId}/${row.declaration.id}`);
 
 // ---------------------------------------------------------------------------
-// §4.1 の各行（fixture）
+// fixture の各行
 // ---------------------------------------------------------------------------
-section('each fixture row of the task design §4.1 registers with its v2 expectation', async () => {
-  assert.ok(Array.isArray(fixtures.cases) && fixtures.cases.length >= 20, 'the fixture carries the §4.1 rows');
+section('each fixture row registers with its expected state', async () => {
+  assert.ok(Array.isArray(fixtures.cases) && fixtures.cases.length >= 20, 'the fixture carries the registration rows');
   const seen = new Set();
   for (const testCase of fixtures.cases) {
     assert.ok(!seen.has(testCase.name), `duplicate fixture case name: ${testCase.name}`);
     seen.add(testCase.name);
-    assert.match(String(testCase.row), /^[1-9]$/, `${testCase.name}: the row points at §4.1`);
+    assert.match(String(testCase.row), /^[1-9]$/, `${testCase.name}: the row is one of the registration rows`);
     assert.equal(typeof testCase.v1, 'string', `${testCase.name}: the v1 expectation is recorded for the baseline validator`);
     const { registry } = makeTable();
     const input = structuredClone(testCase.input);
