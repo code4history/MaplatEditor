@@ -54,7 +54,7 @@ async function buildTestHost(root: string): Promise<void> {
  */
 export const test = base.extend<{ panelTestBuild: string; panelTestApp: PanelTestApp }>({
   panelTestBuild: [
-    async ({}, use) => {
+    async (_fixtures, use) => {
       await mkdir(scratchRoot, { recursive: true });
       const root = await mkdtemp(path.join(scratchRoot, 'panel-host-'));
       try {
