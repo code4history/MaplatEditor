@@ -1,7 +1,7 @@
 // 試験用の Electron main。製品の main は変えない。この main が持つのは:
 // - app:// スキームで隔離ルートの dist を配る（製品と同じ枠組み・CSP）
 // - 設定（settings:get / settings:set）を製品の SettingsService で（保存先は MAPLAT_E2E_ROOT 隔離）
-// - 固定見本配信（S と同じ規則: 一回用パス・期限・失効・Host 照合・転送遮断・frame-ancestors）
+// - 固定見本配信（本文の配信と同じ規則: 一回用パス・期限・失効・Host 照合・転送遮断・frame-ancestors）
 // - 試験専用の発行・失効・転送注入の IPC（electron/ipc/registry 経由。親の main frame だけ）
 // 台帳と本文のビルド ID は親頁の URL の query に固定で載せる（bootstrap と試験が読む）。
 import { app, BrowserWindow, Menu, net, protocol, session } from 'electron';

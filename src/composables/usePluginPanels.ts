@@ -79,7 +79,7 @@ export interface PluginPanels {
   retry(): void;
   /** 明示の終了（地図差替え・CRS・離脱もここを通る） */
   close(): void;
-  /** 枠が容器を用意した・片付けた（iframe は M が入れる） */
+  /** 枠が容器を用意した・片付けた（iframe は通信部品が入れる） */
   setContainer(element: HTMLElement | null): void;
 }
 

@@ -177,7 +177,7 @@ async function buildAll() {
     build: { outDir: distDir, emptyOutDir: true },
   });
 
-  // 2) 親頁から動的に読む Editor 側の通信（M）の束ね。親の CSP が許す assets の下に置く
+  // 2) 親頁から動的に読む Editor 側の通信部品の束ね。親の CSP が許す assets の下に置く
   //    （親の CSP は変えない）
   const driverFile = await bundleLibrary(
     'panel-test-driver',

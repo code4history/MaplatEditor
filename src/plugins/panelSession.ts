@@ -1,5 +1,5 @@
 // パネル（v2）の画面の寿命と登録の交代（合成部品の中核。Vue に依らない）。
-// 選ばれた行の発行（issue）・URL の検査・通信（M）の起動・初期値と更新・時間切れ・終了の
+// 選ばれた行の発行（issue）・URL の検査・通信部品の起動・初期値と更新・時間切れ・終了の
 // 後始末と、登録の表の通知での同一性判定（sameContribution）をここで持つ。
 // 表は EditorPluginHostPort 経由、配信機能は PanelHost として注入する。
 // 通信は既定で panelChannel を開くが差し替えられ、時計も模擬できる（試験用）。
@@ -228,7 +228,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     clearDeadline();
     const old = channel;
     channel = null;
-    old?.dispose(); // port を閉じて iframe を除くのは M の中の順番
+    old?.dispose(); // port を閉じて iframe を除くのは通信部品の中の順番
     revokeLease();
     holding = false;
     for (const held of heldReceipts) held.discard();
@@ -329,7 +329,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     },
     onClose(): void {
       receive(my, () => {
-        // 通信と枠内文書は M が片付け済み。時計を止めて状態だけ閉じる
+        // 通信と枠内文書は通信部品が片付け済み。時計を止めて状態だけ閉じる
         launch += 1;
         clearDeadline();
         channel = null;
@@ -367,7 +367,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
 
   // --- 起動 ---------------------------------------------------------------------
 
-  /** 検査済みの URL と容器が揃ったら M に渡す */
+  /** 検査済みの URL と容器が揃ったら通信部品に渡す */
   const openBody = (my: number): void => {
     if (my !== launch || state !== "preparing" || channel !== null || parkedUrl === null) return;
     const container = getContainer();
