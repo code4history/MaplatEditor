@@ -203,6 +203,9 @@ ipc.handle('panel-test:revoke', (_event, lease: string) => {
 ipc.handle('panel-test:arm-redirect', (_event, injection: { status: number; location: string }) => {
   delivery.armRedirect(injection);
 });
+// ダウンロードの拒否の証拠: 本文の iframe からのダウンロードが main まで届かないことを数える
+let downloadAttempts = 0;
+ipc.handle('panel-test:download-count', () => downloadAttempts);
 // 設定は製品の SettingsService で（保存先は MAPLAT_E2E_ROOT の隔離ルート）
 ipc.handle('settings:get', (_event, key: string) => {
   assertRendererSettingsKey(key);
@@ -251,6 +254,10 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // ダウンロードの試行を数える（本文の iframe から来た物かどうかは試験側で見る）
+  session.defaultSession.on('will-download', () => {
+    downloadAttempts += 1;
+  });
   // 既定の session の権限は拒否が既定（製品と同じ判定）
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
     callback(decidePermission(permission, details.requestingUrl, null));

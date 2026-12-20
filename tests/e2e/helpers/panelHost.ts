@@ -54,7 +54,10 @@ async function buildTestHost(root: string): Promise<void> {
  */
 export const test = base.extend<{ panelTestBuild: string; panelTestApp: PanelTestApp }>({
   panelTestBuild: [
-    async (_fixtures, use) => {
+    // この fixture は他の fixture を使わない。Playwright は第 1 引数が分割代入である事を
+    // 実行時に要求し、空の分割以外は受け付けない（rest 要素も拒まれる）
+    // eslint-disable-next-line no-empty-pattern -- Playwright の fixture の引数の形の要求による
+    async ({}, use) => {
       await mkdir(scratchRoot, { recursive: true });
       const root = await mkdtemp(path.join(scratchRoot, 'panel-host-'));
       try {
