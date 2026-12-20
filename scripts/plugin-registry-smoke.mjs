@@ -2,6 +2,7 @@
 // Editor の vite の設定を読まずに vite で束ね、node で動かして振る舞いを確かめる。
 // 文字列の照合は最後の 1 つ（src/main.ts が入口を置く位置）だけ。
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -58,6 +59,34 @@ const installFile = await bundle(
 );
 const contractFile = await bundle('contract', `export * from ${src('contract.ts')};\n`);
 const bridgeFile = await bundle('bridge', `export * from ${src('coreManifestTypes.bridge.ts')};\n`);
+// 本文 SDK が契約の型を参照するときの形（import type だけ）で束ねる。
+// 束ねた結果に親の実装（登録の表・入口）が混ざらないことを見る。
+const sdkTypesFile = await bundle(
+  'sdk-types',
+  [
+    'import type {',
+    '  EditorPanelPlace,',
+    '  EditorToPanel,',
+    '  PanelAsset,',
+    '  PanelHello,',
+    '  PanelHost,',
+    '  PanelRef,',
+    '  PanelStateValue,',
+    '  PanelToEditor,',
+    `} from ${src('contract.ts')};`,
+    'export type PanelSdkShape = {',
+    '  place: EditorPanelPlace;',
+    '  host: PanelHost | null;',
+    '  ref: PanelRef | null;',
+    '  asset: PanelAsset | null;',
+    '  hello: PanelHello;',
+    '  state: PanelStateValue;',
+    '  toEditor: PanelToEditor;',
+    '  toPanel: EditorToPanel;',
+    '};',
+    '',
+  ].join('\n'),
+);
 
 const api = await import(pathToFileURL(allFile).href);
 let freshCount = 0;
@@ -2295,6 +2324,11 @@ section('type-only files bundle to nothing and package.json does not leak into t
       .trim();
   assert.equal(stripped(contractFile), '', 'the runtime contract has no runtime code');
   assert.equal(stripped(bridgeFile), '', 'the manifest type bridge has no runtime code');
+  assert.equal(
+    stripped(sdkTypesFile),
+    '',
+    'an SDK that only references the contract types pulls in no parent implementation',
+  );
   for (const file of [allFile, installFile]) {
     const text = fs.readFileSync(file, 'utf8');
     for (const leak of ['smoke:plugin-registry', 'electron-builder', 'devDependencies', packageJson.description]) {
@@ -2303,6 +2337,198 @@ section('type-only files bundle to nothing and package.json does not leak into t
     }
     assert.ok(text.includes(packageJson.version), 'the version itself is in the bundle');
   }
+});
+
+// ---------------------------------------------------------------------------
+// パネルの契約の型（v2）
+// ---------------------------------------------------------------------------
+section('contract.ts re-exports the panel declaration types from the manifest bridge', () => {
+  const contract = fs.readFileSync(path.join(root, 'src/plugins/contract.ts'), 'utf8');
+  const list = contract.match(/export type \{[^{}]*\} from "\.\/coreManifestTypes\.bridge";/);
+  assert.ok(list, 'contract.ts re-exports the manifest types from the bridge');
+  for (const name of [
+    'EditorActionDeclaration',
+    'EditorContributions',
+    'EditorPanelContributions',
+    'EditorPanelDeclaration',
+    'EditorSourceDeclaration',
+    'PluginManifest',
+  ]) {
+    assert.ok(list[0].includes(name), `the re-export list still names ${name}`);
+  }
+  assert.match(
+    contract,
+    /^import type \{ PluginManifest \} from "\.\/coreManifestTypes\.bridge";$/m,
+    'contract.ts keeps reading the manifest types as types',
+  );
+});
+
+section('the panel contract types accept the designed input and reject the broken one', async () => {
+  const fixture = [
+    "// パネル契約の型の検証。実行する部品は無く、tsc が通るかどうかだけを見る。",
+    "import type {",
+    "  EditorContributions,",
+    "  EditorPanelContributions,",
+    "  EditorPanelDeclaration,",
+    "  EditorPanelPlace,",
+    "  EditorToPanel,",
+    "  PanelAsset,",
+    "  PanelHello,",
+    "  PanelHost,",
+    "  PanelRef,",
+    "  PanelStateValue,",
+    "  PanelToEditor,",
+    "  PluginManifest,",
+    "} from '../../src/plugins/contract';",
+    "",
+    "// 旧入力（panelVersion も panels も無い）はそのまま通る",
+    "const legacyOnly: EditorContributions = {",
+    "  actions: [{ id: 'go', title: 'Go', places: ['mapEdit.header'] }],",
+    "};",
+    "const legacyManifest: PluginManifest = {",
+    "  manifestVersion: 1,",
+    "  id: '@example/alpha',",
+    "  version: '1.0.0',",
+    "  name: 'Alpha',",
+    "  kind: 'editor',",
+    "  license: 'MIT',",
+    "  contributes: { editor: legacyOnly },",
+    "};",
+    "// 予約欄 panels は unknown のまま。旧入力が何を置いていても壊さない",
+    "const legacyReserved: EditorContributions = { panels: { any: 'shape' } };",
+    "// 印は数値なら型としては通る（読むかどうかは Editor が決める）",
+    "const unknownVersion: EditorContributions = { panelVersion: 2 };",
+    "",
+    "// 新型の利用例（設計 §2 の宣言）",
+    "const guide: EditorPanelDeclaration = {",
+    "  id: 'guide',",
+    "  title: { ja: '対応点ガイド', en: 'Point guide' },",
+    "  place: 'mapEdit.header',",
+    "  element: 'sample-point-guide',",
+    "  context: 'point-count',",
+    "};",
+    "const withoutContext: EditorPanelDeclaration = {",
+    "  id: 'guide2',",
+    "  title: 'Guide',",
+    "  place: 'mapEdit.header',",
+    "  element: 'sample-point-guide-2',",
+    "};",
+    "",
+    "// 検証の後の型。旧型にもそのまま使える",
+    "const validated: EditorPanelContributions = {",
+    "  ...legacyOnly,",
+    "  panelVersion: 1,",
+    "  panels: [guide, withoutContext],",
+    "};",
+    "const validatedAsLegacy: EditorContributions = validated;",
+    "",
+    "// 不正な負例",
+    "// @ts-expect-error 絞り込み後の panelVersion は 1 だけ",
+    "const wrongVersion: EditorPanelContributions = { ...validated, panelVersion: 2 };",
+    "// @ts-expect-error panels は空ではいけない",
+    "const emptyPanels: EditorPanelContributions = { ...validated, panels: [] };",
+    "// @ts-expect-error 検証後の型に未知の欄は足せない",
+    "const extraField: EditorPanelContributions = { ...validated, unknownField: 1 };",
+    "// @ts-expect-error 宣言の id は文字列",
+    "const badId: EditorPanelDeclaration = { ...guide, id: 1 };",
+    "// @ts-expect-error 宣言の title は必須",
+    "const noTitle: EditorPanelDeclaration = { id: 'guide3', place: 'mapEdit.header', element: 'sample-point-guide-3' };",
+    "// @ts-expect-error 宣言の element は必須",
+    "const noElement: EditorPanelDeclaration = { id: 'guide4', title: 'G', place: 'mapEdit.header' };",
+    "// @ts-expect-error 宣言の place は必須",
+    "const noPlace: EditorPanelDeclaration = { id: 'guide5', title: 'G', element: 'sample-point-guide-5' };",
+    "// @ts-expect-error context は none / point-count だけ",
+    "const badContext: EditorPanelDeclaration = { ...guide, context: 'other' };",
+    "// @ts-expect-error 宣言からは本文の URL を受け取らない",
+    "const withUrl: EditorPanelDeclaration = { ...guide, url: 'https://example.invalid/' };",
+    "",
+    "// ホストと通信の型",
+    "const place: EditorPanelPlace = 'mapEdit.header';",
+    "const ref: PanelRef = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };",
+    "const asset: PanelAsset = {",
+    "  origin: 'https://panels.example.invalid',",
+    "  buildId: 'b-1',",
+    "  element: 'sample-point-guide',",
+    "  allowPointCount: true,",
+    "};",
+    "const host: PanelHost = {",
+    "  lookup(current) {",
+    "    return current.panelId === 'guide' ? asset : null;",
+    "  },",
+    "  issue: async (current, buildId) => ({ url: asset.origin + '/' + buildId + '/' + current.panelId, lease: 'lease-1' }),",
+    "  revoke: async () => {},",
+    "  subscribe: () => () => {},",
+    "};",
+    "const hello: PanelHello = { type: 'hello', v: 1, nonce: '00112233445566778899aabbccddeeff' };",
+    "const withPoints: PanelStateValue = { locale: 'ja', theme: 'light', revision: 1, context: { pointCount: 3 } };",
+    "const withoutPoints: PanelStateValue = { locale: 'en', theme: 'light', revision: 2, context: null };",
+    "const fromPanel: PanelToEditor[] = [",
+    "  { type: 'ready' },",
+    "  { type: 'mounted' },",
+    "  { type: 'close' },",
+    "  { type: 'error', code: 'protocol' },",
+    "];",
+    "const toPanel: EditorToPanel[] = [",
+    "  { type: 'start', element: 'sample-point-guide' },",
+    "  { type: 'init', ...withPoints },",
+    "  { type: 'update', ...withoutPoints },",
+    "];",
+    "",
+    "// 通信の負例",
+    "// @ts-expect-error hello に余分な欄は無い",
+    "const extraHello: PanelHello = { type: 'hello', v: 1, nonce: 'x', port: 1 };",
+    "// @ts-expect-error 未知の命令は無い",
+    "const unknownCommand: PanelToEditor = { type: 'unknown' };",
+    "// @ts-expect-error error の符号は固定値だけ",
+    "const freeError: PanelToEditor = { type: 'error', code: '自由な文' };",
+    "// @ts-expect-error theme は light だけ（dark は予約）",
+    "const darkTheme: PanelStateValue = { locale: 'ja', theme: 'dark', revision: 1, context: null };",
+    "// @ts-expect-error init は全量を必須とする",
+    "const bareInit: EditorToPanel = { type: 'init' };",
+    "// @ts-expect-error start の要素名は文字列",
+    "const numericElement: EditorToPanel = { type: 'start', element: 1 };",
+    "",
+    "export {",
+    "  legacyOnly, legacyManifest, legacyReserved, unknownVersion,",
+    "  guide, withoutContext, validated, validatedAsLegacy,",
+    "  wrongVersion, emptyPanels, extraField, badId, noTitle, noElement, noPlace, badContext, withUrl,",
+    "  place, ref, asset, host, hello, withPoints, withoutPoints, fromPanel, toPanel,",
+    "  extraHello, unknownCommand, freeError, darkTheme, bareInit, numericElement,",
+    "};",
+    '',
+  ].join('\n');
+  const fixtureFile = path.join(workDir, 'panel-contract.fixture.ts');
+  const configFile = path.join(workDir, 'panel-contract.tsconfig.json');
+  await writeFile(fixtureFile, fixture);
+  await writeFile(
+    configFile,
+    JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+          strict: true,
+          noEmit: true,
+          skipLibCheck: true,
+          noUnusedLocals: false,
+          noUnusedParameters: false,
+        },
+        files: ['panel-contract.fixture.ts'],
+      },
+      null,
+      2,
+    ),
+  );
+  const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+  const result = spawnSync(process.execPath, [tsc, '-p', configFile], { encoding: 'utf8' });
+  assert.ok(!result.error, `tsc could not run: ${result.error}`);
+  assert.equal(
+    result.status,
+    0,
+    `the panel contract fixture must type-check:\n${(result.stdout || '') + (result.stderr || '')}`,
+  );
 });
 
 section('the renderer installs the entry point before anything asynchronous', async () => {
