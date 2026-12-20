@@ -4,6 +4,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { installLeaveNavGate } from './helpers/leaveNavGate';
 import { openViewerMapInfo, waitViewerSplashHidden } from './helpers/viewerDom';
 import { routeOsmTilesToFixture } from './helpers/exportedApp';
 
@@ -125,6 +126,52 @@ test('新規作成の保存の直後に一覧へ戻ると、保存後の再選�
   await page.evaluate(() => { location.hash = '/basemaps'; });
   await expect(page.getByTestId('basemap-title')).toHaveCount(0);
   await page.waitForTimeout(3000);
+  await expect(page.getByTestId('basemap-title')).toHaveCount(0);
+  expect(await page.evaluate(() => location.hash)).toBe('#/basemaps');
+ } finally { await quitElectronApplication(app); }
+});
+
+test('新規作成の保存後に一覧への遷移が確定しないうちに読み直しが終わっても、遷移が生き残る', async () => {
+ test.setTimeout(180000);
+ const { app, page } = await launch();
+ try {
+  const slug = `basemap-race-${Date.now()}`;
+  await page.evaluate(() => { location.hash = '/basemaps'; });
+  await page.getByTestId('basemap-new').click();
+  await page.getByTestId('basemap-kind-tms').click();
+  await expect(page.getByTestId('basemap-title')).toBeVisible();
+  for (const [testid, value] of [
+    ['basemap-slug', slug],
+    ['basemap-title', '遷移競合テスト'],
+    ['basemap-attr', '© 遷移競合テスト'],
+    ['basemap-url', 'https://metadata.example.test/{z}/{x}/{y}.png'],
+  ] as const) {
+   await page.getByTestId(testid).fill(value);
+   await page.getByTestId(testid).press('Tab');
+  }
+  // 保存の後の一覧の読み直しを遅らせる（読み直しの完了が遷移の確定より先に来る順序を作る）
+  await evalMain(app, ({ ipcMain }) => {
+   const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+   const original = handlers.get('search:baseMaps');
+   if (!original) throw new Error('search:baseMaps の handler がない');
+   ipcMain.removeHandler('search:baseMaps');
+   ipcMain.handle('search:baseMaps', async (...args: unknown[]) => {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    return (original as any)(...args);
+   });
+  });
+  // 一覧への遷移を「開始したまま確定しない」ように止める
+  const gate = await installLeaveNavGate(page, '/basemaps');
+  await expect(page.getByTestId('editor-save')).toBeEnabled();
+  await page.getByTestId('editor-save').click();
+  await expect(page.getByTestId('editor-save-state')).toHaveText(/保存済み|saved/i);
+  // 読み直しが終わる前に一覧への遷移を始める（遷移はまだ確定しない）
+  await page.evaluate(() => { location.hash = '/basemaps'; });
+  await page.waitForFunction(() => (window as any).__leaveNavGate.hit, undefined, { timeout: 15000 });
+  // 読み直しが完了するのを待つ（遷移はまだ確定しないまま）
+  await page.waitForTimeout(3000);
+  await gate.release();
+  // 先行の遷移が生き残り、編集画面は閉じたまま
   await expect(page.getByTestId('basemap-title')).toHaveCount(0);
   expect(await page.evaluate(() => location.hash)).toBe('#/basemaps');
  } finally { await quitElectronApplication(app); }
