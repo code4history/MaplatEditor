@@ -411,6 +411,114 @@ section('init waits for ready and update waits for mounted', async () => {
 });
 
 // ---------------------------------------------------------------------------
+// 送信側の検査: 欄を明示して組み立て、値と上限を確かめてから送る
+// ---------------------------------------------------------------------------
+section('outbound messages carry only the fixed fields and pass the size check', async () => {
+  assert.ok(api);
+  // start の要素名が上限を超えると、何も送らず世代を固定理由で落とす
+  await withEnvironment(async (environment) => {
+    const events = makeEvents();
+    const longElement = `a-${'a'.repeat(4400)}`;
+    const launched = launch(environment, events, { element: longElement });
+    const port = shakeHands(launched);
+    assert.deepEqual(events.log, [['failure', 'protocol']], 'an oversized start fails with the fixed code');
+    assert.equal(port.sent.length, 0, 'nothing is put on the wire');
+    assert.equal(port.closed, true);
+    assert.equal(environment.iframe.removed, true);
+  });
+  // 表示値に余分な欄があっても、 wire に載るのは規定の欄だけ
+  await withEnvironment(async (environment) => {
+    const events = makeEvents();
+    const launched = launch(environment, events);
+    const port = shakeHands(launched);
+    launched.sendToPort(port, json({ type: 'ready' }));
+    launched.channel.sendInit({ ...STATE, uid: 'map-1' });
+    assert.equal(port.sent.length, 2);
+    assert.deepEqual(
+      JSON.parse(port.sent[1]),
+      { type: 'init', locale: 'ja', theme: 'light', revision: 1, context: { pointCount: 3 } },
+      'only the fixed fields ride the wire',
+    );
+  });
+  // 値が受信検査と同じ形に通らなければ送らない
+  for (const [title, state] of [
+    ['a zero revision', { ...STATE, revision: 0 }],
+    ['the reserved dark theme', { ...STATE, theme: 'dark' }],
+    ['an empty locale', { ...STATE, locale: '' }],
+  ]) {
+    await withEnvironment(async (environment) => {
+      const events = makeEvents();
+      const launched = launch(environment, events);
+      const port = shakeHands(launched);
+      launched.sendToPort(port, json({ type: 'ready' }));
+      launched.channel.sendInit(state);
+      assert.deepEqual(events.log, [['ready'], ['failure', 'protocol']], `${title}: fails with the fixed code`);
+      assert.equal(port.sent.length, 1, `${title}: nothing is sent`);
+      assert.equal(environment.iframe.removed, true);
+    });
+  }
+});
+
+section('the outbound size boundary is enforced at 4096 bytes', async () => {
+  assert.ok(api);
+  const encoder = new TextEncoder();
+  // 4096 バイトちょうどの init と 4097 バイトの init を作る（ASCII）
+  const base = json({ type: 'init', locale: '', theme: 'light', revision: 1, context: null });
+  const fitLength = 4096 - base.length; // 空の値を L 字にすると全体は base.length + L 字
+  assert.equal(encoder.encode(base).length, base.length, 'the base is pure ascii');
+  const fits = json({ type: 'init', locale: 'a'.repeat(fitLength), theme: 'light', revision: 1, context: null });
+  const oversize = json({ type: 'init', locale: 'a'.repeat(fitLength + 1), theme: 'light', revision: 1, context: null });
+  assert.equal(encoder.encode(fits).length, 4096, 'the boundary input is exactly 4096 bytes');
+  assert.equal(encoder.encode(oversize).length, 4097, 'the over input is 4097 bytes');
+  // 多バイト: 文字数は 4096 以内だがバイト数が 4097
+  const multibyteOver = json({
+    type: 'init',
+    locale: 'a'.repeat(fitLength - 1) + 'é',
+    theme: 'light',
+    revision: 1,
+    context: null,
+  });
+  assert.equal(multibyteOver.length, 4096, 'the multibyte input fits the utf-16 count');
+  assert.equal(encoder.encode(multibyteOver).length, 4097, 'the multibyte input exceeds the byte limit');
+  for (const [title, text, sent] of [
+    ['exactly 4096 bytes is sent', fits, true],
+    ['4097 bytes is not sent', oversize, false],
+    ['a multibyte 4097 bytes is not sent', multibyteOver, false],
+  ]) {
+    await withEnvironment(async (environment) => {
+      const events = makeEvents();
+      const launched = launch(environment, events);
+      const port = shakeHands(launched);
+      launched.sendToPort(port, json({ type: 'ready' }));
+      launched.channel.sendInit(JSON.parse(text));
+      if (sent) {
+        assert.equal(port.sent[1], text, `${title}`);
+        assert.deepEqual(events.log, [['ready']]);
+      } else {
+        assert.deepEqual(events.log, [['ready'], ['failure', 'protocol']], `${title}: fails with the fixed code`);
+        assert.equal(port.sent.length, 1, `${title}: nothing is sent`);
+        assert.equal(port.closed, true);
+      }
+    });
+  }
+  // update も同じ境界で止まる
+  await withEnvironment(async (environment) => {
+    const events = makeEvents();
+    const launched = launch(environment, events);
+    const port = shakeHands(launched);
+    launched.sendToPort(port, json({ type: 'ready' }));
+    launched.channel.sendInit(STATE);
+    launched.sendToPort(port, json({ type: 'mounted' }));
+    launched.channel.sendUpdate(JSON.parse(oversize));
+    assert.ok(
+      events.log.some((entry) => entry[0] === 'failure' && entry[1] === 'protocol'),
+      'an oversized update fails with the fixed code',
+    );
+    assert.equal(port.sent.filter((text) => text.includes('"update"')).length, 0, 'no update is sent');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 受信検査（M・S 共用）: 文字列 → 文字数 → バイト数 → JSON 解析の順
 // ---------------------------------------------------------------------------
 section('the receive check runs string, length, bytes, and json in that order', async () => {

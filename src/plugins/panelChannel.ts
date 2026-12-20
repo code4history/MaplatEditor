@@ -4,7 +4,13 @@
 // 以降は port 上の JSON 文字列で通信する（hello 以外の窓間の通信は無い）。
 // 監視と sandbox は URL を設定する前に準備し、初回の実文書の load だけを受け入れる。
 import type { PanelStateValue } from "./contract";
-import { checkPanelHello, checkPanelToEditor, parsePortMessage } from "./panelProtocol";
+import {
+  checkEditorToPanel,
+  checkPanelHello,
+  checkPanelToEditor,
+  parsePortMessage,
+  serializePortMessage,
+} from "./panelProtocol";
 
 /** この世代を続けられなくなった理由（固定。自由文は表示も記録もしない） */
 export type PanelChannelFailureCode = "random" | "document" | "hello" | "protocol";
@@ -103,6 +109,26 @@ export function openPanelChannel(options: {
     events.onFailure(code);
   };
 
+  /**
+   * init・update を規定の欄だけで組み立てて、値とバイト数を確かめてから送る。
+   * 通らなければ false（呼び出し側は固定理由で落とす）。余分な欄は組み立ての時に置かない。
+   */
+  const sendState = (type: "init" | "update", state: PanelStateValue): boolean => {
+    const message = {
+      type,
+      locale: state.locale,
+      theme: state.theme,
+      revision: state.revision,
+      context: state.context === null ? null : { pointCount: state.context.pointCount },
+    };
+    const checked = checkEditorToPanel(message);
+    if (!checked.ok) return false;
+    const serialized = serializePortMessage(checked.message);
+    if (!serialized.ok) return false;
+    heldPort?.postMessage(serialized.text);
+    return true;
+  };
+
   /** start を一度だけ送り、port の通信を始める */
   const adopt = (): void => {
     if (adopted || done) return;
@@ -148,7 +174,12 @@ export function openPanelChannel(options: {
       teardown();
       events.onError(message.code);
     };
-    port.postMessage(JSON.stringify({ type: "start", element }));
+    const start = serializePortMessage({ type: "start", element });
+    if (!start.ok) {
+      fail("protocol");
+      return;
+    }
+    port.postMessage(start.text);
   };
 
   loadHandler = () => {
@@ -204,11 +235,15 @@ export function openPanelChannel(options: {
     dispose: teardown,
     sendInit(state: PanelStateValue): void {
       if (done || phase !== "ready") return;
-      heldPort?.postMessage(JSON.stringify({ type: "init", ...state }));
+      if (!sendState("init", state)) {
+        fail("protocol");
+      }
     },
     sendUpdate(state: PanelStateValue): void {
       if (done || phase !== "mounted") return;
-      heldPort?.postMessage(JSON.stringify({ type: "update", ...state }));
+      if (!sendState("update", state)) {
+        fail("protocol");
+      }
     },
   };
 }

@@ -26,6 +26,19 @@ export function parsePortMessage(value: unknown): PortMessageParseResult {
   }
 }
 
+export type PortMessageSerializeResult = { ok: true; text: string } | { ok: false };
+
+/**
+ * port に載せる JSON 文字列の送信側の検査。受信側と同じ上限に収まらなければ
+ * text を返さない（送らない）。値の形は各メッセージの検査に任せる。
+ */
+export function serializePortMessage(value: unknown): PortMessageSerializeResult {
+  const text = JSON.stringify(value);
+  if (typeof text !== "string" || text.length > PORT_MESSAGE_MAX_UTF16_UNITS) return { ok: false };
+  if (new TextEncoder().encode(text).length > PORT_MESSAGE_MAX_BYTES) return { ok: false };
+  return { ok: true, text };
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
