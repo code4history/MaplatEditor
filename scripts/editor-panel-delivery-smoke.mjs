@@ -294,7 +294,9 @@ async function withSdkEnvironment(fn) {
   const defined = new Map();
   const appended = [];
   const keydowns = [];
+  const documentElement = { lang: '' };
   globalThis.document = {
+    documentElement,
     body: { appendChild: (element) => appended.push(element) },
     createElement: (name) => {
       const ctor = defined.get(name);
@@ -324,7 +326,7 @@ async function withSdkEnvironment(fn) {
     }
   };
   try {
-    return await fn({ channels, sentToParent, defined, appended, keydowns });
+    return await fn({ channels, sentToParent, defined, appended, keydowns, documentElement });
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];
@@ -489,6 +491,20 @@ section('init inserts the element, applies the light variables, and only then re
     started.sdkPort.onmessage?.({ data: json({ type: 'init', ...STATE }) });
     assert.deepEqual(JSON.parse(started.sdkPort.sent[1]), { type: 'error', code: 'render' });
     assert.equal(started.sdkPort.closed, true);
+  });
+});
+
+section('the body language follows the display locale on init and update', async () => {
+  assert.ok(sdkApi);
+  await withSdkEnvironment(async (environment) => {
+    const started = startSdk(environment);
+    assert.equal(environment.documentElement.lang, '', 'the mock document starts neutral');
+    started.sdkPort.onmessage?.({ data: json({ type: 'start', element: ELEMENT }) });
+    started.sdkPort.onmessage?.({ data: json({ type: 'init', ...STATE }) });
+    assert.equal(environment.documentElement.lang, 'ja', 'init sets the document language');
+    started.sdkPort.onmessage?.({ data: json({ type: 'update', ...STATE, locale: 'en', revision: 2 }) });
+    assert.equal(environment.documentElement.lang, 'en', 'update moves the document language');
+    assert.deepEqual(environment.appended[0].applied.at(-1), { lang: 'en', pointCount: 3 });
   });
 });
 

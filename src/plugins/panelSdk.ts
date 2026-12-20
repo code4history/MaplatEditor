@@ -84,6 +84,7 @@ export function startPanelSdk(options: {
   const applyValues = (message: { locale: string; context: null | { pointCount: number } }): void => {
     const target = instance;
     if (target === null) throw new Error("the element is not mounted");
+    document.documentElement.lang = message.locale;
     for (const [name, value] of Object.entries(LIGHT_COLOR_VARIABLES)) {
       target.style.setProperty(name, value);
     }
