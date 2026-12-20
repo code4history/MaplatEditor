@@ -335,6 +335,53 @@ section('the url token and the revocation lease are separate one-time values', a
   }
 });
 
+section('the receive checks baked into the body enforce the byte boundary', async () => {
+  assert.ok(delivery && built);
+  // 配信の HTML に検査そのものが入っている
+  assert.ok(built.html.includes('CHECK_MAX_UTF16_UNITS'), 'the body carries the utf-16 limit of the checks');
+  assert.ok(built.html.includes('CHECK_MAX_BYTES'), 'the body carries the byte limit of the checks');
+  assert.ok(built.html.includes('TextEncoder'), 'the body carries the byte measurement');
+  // HTML に入る検査そのものに境界値を通す
+  const vm = await import('node:vm');
+  let encodes = 0;
+  const context = vm.createContext({
+    TextEncoder: class CountingTextEncoder {
+      encode(text) {
+        encodes += 1;
+        return new TextEncoder().encode(text);
+      }
+    },
+  });
+  const checks = vm.runInContext(`${delivery.BODY_CHECKS_SOURCE}\nchecks;`, context);
+  const encoder = new TextEncoder();
+  // 文字列でなければ符号化を呼ばない
+  encodes = 0;
+  assert.equal(checks.parsePortMessage(42).ok, false);
+  assert.equal(checks.parsePortMessage(null).ok, false);
+  assert.equal(encodes, 0, 'a non-string is not encoded');
+  // UTF-16 の 4097 字は符号化も解析も呼ばない
+  assert.equal(checks.parsePortMessage('x'.repeat(4097)).ok, false);
+  assert.equal(encodes, 0, 'a too-long string is not encoded');
+  // 境界: UTF-8 ちょうど 4096 バイトの JSON 文字列は通る
+  const exact = '"' + 'a'.repeat(4094) + '"';
+  assert.equal(encoder.encode(exact).length, 4096);
+  const exactResult = checks.parsePortMessage(exact);
+  assert.equal(exactResult.ok, true);
+  assert.equal(exactResult.value, 'a'.repeat(4094));
+  // 境界: 4096 字・4097 バイト（多バイト 1 字を含む）はバイト超過として拒む
+  const over = '"' + 'a'.repeat(4093) + 'é"';
+  assert.equal(over.length, 4096);
+  assert.equal(encoder.encode(over).length, 4097);
+  assert.equal(checks.parsePortMessage(over).ok, false);
+  assert.ok(encodes >= 1, 'the byte measurement ran for the multibyte string');
+  // JSON 以外
+  assert.equal(checks.parsePortMessage('not json').ok, false);
+  // 値の検査も本文側で機能する（余分な欄・不正な値）
+  assert.equal(checks.checkEditorToPanel({ type: 'start', element: ELEMENT }).ok, true);
+  assert.equal(checks.checkEditorToPanel({ type: 'start', element: ELEMENT, extra: 1 }).ok, false);
+  assert.equal(checks.checkEditorToPanel({ type: 'init', ...STATE, revision: 0 }).ok, false);
+});
+
 // ---------------------------------------------------------------------------
 // SDK（src/plugins/panelSdk.ts）。模擬の親・要素・受信検査で試す
 // ---------------------------------------------------------------------------

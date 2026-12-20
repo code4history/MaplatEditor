@@ -55,8 +55,9 @@ function validateParentOrigin(value) {
 /**
  * 通信契約の型に沿う受信検査（この配信だけの仮の実装。実機の試験ビルドは Editor 側の共通の値検査を渡す）。
  * 文字列型 → 文字数 → バイト数 → JSON 解析の順は共通の形と同じ。
+ * この原文がそのまま本文の HTML に入るので、試験はここに境界値を通す。
  */
-const CHECKS_SOURCE = `
+export const BODY_CHECKS_SOURCE = `
 const CHECK_MAX_UTF16_UNITS = 4096;
 const CHECK_MAX_BYTES = 4096;
 const checks = {
@@ -148,7 +149,7 @@ export async function buildFixedPanelBody(options) {
     [
       `import { startPanelSdk } from ${sdkPath};`,
       `import { pointGuideElementFactory } from ${pointGuidePath};`,
-      CHECKS_SOURCE,
+      BODY_CHECKS_SOURCE,
       `startPanelSdk({ parentOrigin: ${JSON.stringify(canonicalParentOrigin)}, element: ${JSON.stringify(element)}, elementFactory: pointGuideElementFactory, checks });`,
       '',
     ].join('\n'),
