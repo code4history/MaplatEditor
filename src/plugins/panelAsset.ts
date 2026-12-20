@@ -38,7 +38,10 @@ export function panelRefOf(row: {
   });
 }
 
-/** origin を構成する値（scheme・host・port）に分ける。解釈できないときは null */
+/**
+ * origin を構成する値（scheme・host・port）に分ける。解釈できないときは null。
+ * パス・query・fragment・資格情報を運ぶ値は origin とは判定しない（null を返して拒む）。
+ */
 function originParts(value: string): { scheme: string; host: string; port: string } | null {
   let parsed: URL;
   try {
@@ -48,6 +51,9 @@ function originParts(value: string): { scheme: string; host: string; port: strin
   }
   const host = parsed.hostname.toLowerCase();
   if (host === "") return null;
+  if (parsed.username !== "" || parsed.password !== "") return null;
+  if (parsed.pathname !== "" && parsed.pathname !== "/") return null;
+  if (parsed.search !== "" || parsed.hash !== "") return null;
   return { scheme: parsed.protocol.toLowerCase(), host, port: parsed.port };
 }
 
@@ -138,6 +144,7 @@ export function verifyIssuedPanelUrl(
   const origin = normalizeOrigin(parsed.href);
   const allowed = normalizeOrigin(asset.origin);
   if (origin === null || allowed === null || origin !== allowed) return { ok: false, code: "origin" };
-  if (!allowedPanelOrigins(parentOrigin, parsed.href)) return { ok: false, code: "origin" };
+  // 共用検査には origin の形だけで渡す（URL そのものはパスを運ぶため判定できない形になる）
+  if (!allowedPanelOrigins(parentOrigin, origin)) return { ok: false, code: "origin" };
   return { ok: true, url: parsed.href };
 }

@@ -341,6 +341,26 @@ section('the accepted origin shapes are https and a localhost on another port', 
   });
 });
 
+section('an origin carrying a path, query, fragment, or credentials is unjudgeable and rejected', async () => {
+  assert.ok(assetApi, 'panelAsset.ts is not bundled');
+  const disabledWith = (parent, origin) => {
+    const host = makeHost({ entries: [{ ref: REF, asset: { ...ASSET, origin } }] });
+    assert.deepEqual(
+      assetApi.panelRowStatus(parent, host, ROW),
+      { kind: 'disabled', reason: 'invalid_asset' },
+      `${parent} against ${origin}`,
+    );
+  };
+  // 親 origin にパス・query・fragment・資格情報が乗っていても origin とは見なさない
+  disabledWith('https://editor.example.invalid/panel', 'https://panels.example.invalid');
+  disabledWith('https://editor.example.invalid?q=1', 'https://panels.example.invalid');
+  disabledWith('https://editor.example.invalid#top', 'https://panels.example.invalid');
+  disabledWith('https://user:pass@editor.example.invalid', 'https://panels.example.invalid');
+  // 配信元 origin に乗っていても同じ
+  disabledWith('https://editor.example.invalid', 'https://panels.example.invalid/panel');
+  disabledWith('https://editor.example.invalid', 'https://user@panels.example.invalid');
+});
+
 // ---------------------------------------------------------------------------
 // panelAsset.ts：URL の検査
 // ---------------------------------------------------------------------------
