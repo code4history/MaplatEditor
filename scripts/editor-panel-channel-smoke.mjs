@@ -241,7 +241,7 @@ section('panelProtocol.ts and panelChannel.ts are bundled', () => {
   assert.ok(api, 'src/plugins/panelProtocol.ts and panelChannel.ts must bundle');
 });
 
-section('the launch prepares monitoring and sandbox before the url, with a fresh 16-byte nonce', async () => {
+section('the launch sets monitoring, sandbox, and the url before the frame enters the dom, with a fresh 16-byte nonce', async () => {
   assert.ok(api);
   await withEnvironment(async (environment) => {
     const events = makeEvents();
@@ -252,9 +252,9 @@ section('the launch prepares monitoring and sandbox before the url, with a fresh
       'referrerPolicy',
       'iframe-listener',
       'window-listener',
-      'append',
       'src',
-    ], 'monitoring and sandbox come before the url');
+      'append',
+    ], 'monitoring and sandbox come first, and the url is set before the frame enters the dom');
     assert.equal(environment.iframe.__sandbox, 'allow-scripts');
     assert.equal(environment.iframe.__referrerPolicy, 'no-referrer');
     assert.equal(launched.nonce, environment.iframe.__src.slice(-32));

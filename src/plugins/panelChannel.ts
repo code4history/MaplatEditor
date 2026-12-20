@@ -193,9 +193,11 @@ export function openPanelChannel(options: {
   };
   window.addEventListener("message", windowHandler);
 
-  container.appendChild(frame);
-  // URL に使い捨ての乱数を fragment として付けるのは iframe に設定する直前だけ
+  // URL に使い捨ての乱数を fragment として付けるのは iframe に設定する直前だけ。
+  // DOM に足す前に src を置く: src の無い iframe を足すと about:blank の load が起き、
+  // その後の本文の load を二度目（再読込）と誤るので、初回の load を本文に揃える。
   frame.src = `${url}#${nonce}`;
+  container.appendChild(frame);
 
   return {
     frame,
