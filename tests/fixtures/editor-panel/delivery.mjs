@@ -229,30 +229,40 @@ export async function createPanelDelivery(options) {
       serveFailure(response);
       return;
     }
-    // 送出直前の検査。3xx または Location 付きの応答は出さず、配信権を失効させる
-    if (armed) {
-      const injected = armed;
+    // 送出する応答を組み立てる。注入がある時はその内容を、無い時は本文を返す
+    let prepared;
+    if (armed !== null) {
+      prepared = armed;
       armed = null;
-      assert.ok(injected.status === 302 || injected.status === 307, 'the injection is a redirect');
-      assert.ok(typeof injected.location === 'string' && injected.location !== '', 'the injection carries a Location');
+    } else {
+      prepared = {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy': [
+            "default-src 'none'",
+            `script-src ${body.scriptHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
+            `style-src ${body.styleHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
+            "base-uri 'none'",
+            "form-action 'none'",
+            `frame-ancestors ${canonicalParentOrigin}`,
+          ].join('; '),
+          'cache-control': 'no-store',
+        },
+        body: body.html,
+      };
+    }
+    // 最後の検査。通常・注入を問わず、3xx か Location 付きの応答は出さずに配信権を失効させ、
+    // Location の無い実行できない 4xx にする（失敗応答は最初からこの形）
+    const headers = prepared.headers ?? {};
+    if ((prepared.status >= 300 && prepared.status < 400) || headers.location !== undefined) {
       leases.delete(lease.id);
       serveFailure(response, 409);
       return;
     }
     lease.used = true;
-    response.writeHead(200, {
-      'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': [
-        "default-src 'none'",
-        `script-src ${body.scriptHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
-        `style-src ${body.styleHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
-        "base-uri 'none'",
-        "form-action 'none'",
-        `frame-ancestors ${canonicalParentOrigin}`,
-      ].join('; '),
-      'cache-control': 'no-store',
-    });
-    response.end(body.html);
+    response.writeHead(prepared.status, headers);
+    response.end(prepared.body);
   });
 
   let port = 0;
@@ -297,9 +307,13 @@ export async function createPanelDelivery(options) {
       leases.delete(lease);
       return Promise.resolve();
     },
-    /** 次の有効な要求の送出直前に 3xx を注入する（転送遮断の試験用） */
-    armRedirect(injection) {
-      armed = { status: injection.status, location: injection.location };
+    /** 次の有効な要求の送出直前に応答を注入する（転送遮断の試験用。任意の status と任意の Location を入れられる） */
+    armResponse(injection) {
+      armed = {
+        status: injection.status,
+        headers: injection.location ? { location: injection.location } : {},
+        body: '',
+      };
     },
   };
   return api;

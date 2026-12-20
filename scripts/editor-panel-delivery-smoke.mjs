@@ -263,13 +263,13 @@ section('the delivery serves the body once per path with the matching CSP', asyn
   }
 });
 
-section('the delivery blocks injected redirects and revokes the lease', async () => {
+section('every outgoing response passes the final redirect guard', async () => {
   assert.ok(delivery && built);
   const server = await delivery.createPanelDelivery({ body: built, parentOrigin: PARENT_ORIGIN, ttlMs: 60000 });
   try {
     const ref = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
     // 302（同一 origin・fragment なしの Location）を送出直前に注入する
-    server.armRedirect({ status: 302, location: `${server.origin}/elsewhere` });
+    server.armResponse({ status: 302, location: `${server.origin}/elsewhere` });
     const first = await server.issue(ref, built.buildId);
     const blocked = await get(first.url);
     nonExecutable(blocked);
@@ -278,14 +278,26 @@ section('the delivery blocks injected redirects and revokes the lease', async ()
     nonExecutable(await get(first.url));
 
     // 307（別 origin・fragment なしの Location）
-    server.armRedirect({ status: 307, location: 'https://evil.example.invalid/next' });
+    server.armResponse({ status: 307, location: 'https://evil.example.invalid/next' });
     const second = await server.issue(ref, built.buildId);
     nonExecutable(await get(second.url));
     nonExecutable(await get(second.url));
 
-    // 注入が無ければ元のように応える
+    // 3xx だけでも遮断する（Location が無くても 3xx は出さない）
+    server.armResponse({ status: 302 });
     const third = await server.issue(ref, built.buildId);
-    const ok = await get(third.url);
+    nonExecutable(await get(third.url), 'a 3xx without a Location is blocked');
+    nonExecutable(await get(third.url), 'the revoked path answers no more');
+
+    // Location だけでも遮断する（3xx 以外でも Location 付きは出さない）
+    server.armResponse({ status: 200, location: 'https://evil.example.invalid/next' });
+    const fourth = await server.issue(ref, built.buildId);
+    nonExecutable(await get(fourth.url), 'a Location on a non-3xx status is blocked');
+    nonExecutable(await get(fourth.url), 'the revoked path answers no more');
+
+    // 注入が無ければ元のように応える
+    const fifth = await server.issue(ref, built.buildId);
+    const ok = await get(fifth.url);
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.location, undefined);
   } finally {
