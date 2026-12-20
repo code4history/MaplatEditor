@@ -9,4 +9,5 @@ contextBridge.exposeInMainWorld("__maplatPanelTest", {
   revoke: (lease: string) => ipcRenderer.invoke("panel-test:revoke", lease),
   armRedirect: (injection: { status: number; location: string }) =>
     ipcRenderer.invoke("panel-test:arm-redirect", injection),
+  downloadCount: () => ipcRenderer.invoke("panel-test:download-count"),
 });

@@ -2,9 +2,9 @@
 //
 // 試験ホスト（tests/fixtures/editor-panel/build.mjs が作る試験ビルド。helpers/panelHost.ts の
 // worker 単位の fixture が用意する）で、実 Electron の app://bundle の親ページから、
-// 試験専用の空の親コンテナを通して Editor 側の通信（M）と本文の SDK（S）を実際につなぐ。
+// 試験専用の空の親コンテナを通して Editor 側の通信部品と本文の SDK を実際につなぐ。
 // 通信成立の正例が無ければ隔離成功と判定しない。iframe の実対照は模擬では替えられない
-// （前の作業の見直しで分かった通り）ので、実機で hello・隔離・転送の両面を確かめる。
+// ので、実機で hello・隔離・転送の両面を確かめる。
 import http from 'node:http';
 import { expect, test } from './helpers/panelHost';
 
@@ -16,9 +16,15 @@ async function startProbe() {
   const hits: string[] = [];
   const server = http.createServer((request, response) => {
     hits.push(request.url ?? '');
-    if ((request.url ?? '').startsWith('/parent-page')) {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`);
+    if (url.pathname === '/parent-page') {
+      // 別の親の頁。query の target をそのまま iframe にする（Electron の親頁から埋め込まれる）
+      const target = url.searchParams.get('target') ?? '';
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-      response.end('<!doctype html><title>Wrong parent</title><body><div id="host"></div></body>');
+      response.end(
+        `<!doctype html><title>Wrong parent</title><body><div id="host"></div>` +
+          `<script>\nconst frame = document.createElement('iframe');\nframe.src = ${JSON.stringify(target)};\ndocument.getElementById('host').appendChild(frame);\n</script></body>`,
+      );
       return;
     }
     response.writeHead(204, { 'cache-control': 'no-store' });
@@ -36,7 +42,7 @@ async function startProbe() {
   };
 }
 
-/** 空の親コンテナで M を開き、発行の結果を記録する窓を頁に置く */
+/** 空の親コンテナで通信を開き、発行の結果を記録する窓を頁に置く */
 async function openChannelInParent(page: import('@playwright/test').Page, buildId: string) {
   await page.evaluate(
     ({ ref, buildId, element }) => {
@@ -99,6 +105,11 @@ function panelLogOf(page: import('@playwright/test').Page) {
   return page.evaluate(() => (window as unknown as { __panelLog?: string[] }).__panelLog ?? []);
 }
 
+/** 発行された URL の子 frame を探す（実 URL は fragment が付いた形で読まれている） */
+function childFrameOfIssued(page: import('@playwright/test').Page, issuedUrl: string) {
+  return page.frames().find((candidate) => candidate.url().startsWith(issuedUrl));
+}
+
 test('正しい親で hello・start・初期値・mounted が通り、本文に表示値が届く', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   const builds = await readBuilds(page);
@@ -141,7 +152,7 @@ test('正しい親で hello・start・初期値・mounted が通り、本文に�
 
   // iframe は sandbox・no-referrer・検査済み URL・使い捨ての乱数付きで読まれている
   const issued = await page.evaluate(() => (window as unknown as { __panelIssued: { url: string } }).__panelIssued);
-  const frame = page.frames().find((candidate) => candidate.url().startsWith(issued.url.slice(0, issued.url.indexOf('#'))));
+  const frame = childFrameOfIssued(page, issued.url);
   expect(frame).toBeDefined();
   const frameInfo = await page.evaluate(() => {
     const frameElement = document.querySelector<HTMLIFrameElement>('#panel-container iframe');
@@ -186,30 +197,30 @@ test('本文の応答は CSP と親の限定を載せ、一回しか使えない
   expect((second.headers.get('content-security-policy') ?? '').includes("script-src 'none'")).toBe(true);
 });
 
-test('frame-ancestors は別の親（Web 用の親）を拒否する', async ({ panelTestApp }) => {
+test('frame-ancestors は別の親を拒否する', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   const probe = await startProbe();
   try {
     const builds = await readBuilds(page);
     const url = await issueOnly(page, builds.default);
-    // 別の親（http://localhost の頁）に埋め込むと、応答の frame-ancestors に拒まれる
-    const { chromium } = await import('@playwright/test');
-    const browser = await chromium.launch({ headless: true });
-    const parentPage = await browser.newPage();
+    // 親の CSP は frame-src に http://localhost を許しているので、別の親の頁を
+    // 親の頁（app://bundle）の iframe として埋め、その中に本文の URL を iframe で置く。
+    // 祖先に別の親が入るので、応答の frame-ancestors に拒まれる
     const refusals: string[] = [];
-    parentPage.on('console', (message) => refusals.push(message.text()));
-    await parentPage.goto(`${probe.origin}/parent-page`);
-    await parentPage.evaluate((frameUrl) => {
-      const frameElement = document.createElement('iframe');
-      frameElement.src = frameUrl;
-      document.getElementById('host')!.appendChild(frameElement);
-    }, url);
-    // 埋め込みを拒む文が頁の窓に届く（実 Chromium が frame-ancestors を守った）
+    const onConsole = (message: { text(): string }) => refusals.push(message.text());
+    page.on('console', onConsole);
+    await page.evaluate(
+      (wrongParentUrl) => {
+        const frameElement = document.createElement('iframe');
+        frameElement.src = wrongParentUrl;
+        document.body.appendChild(frameElement);
+      },
+      `${probe.origin}/parent-page?target=${encodeURIComponent(url)}`,
+    );
+    // 埋め込みを拒む文が頁の窓に届く（実 Electron の Chromium が frame-ancestors を守った）
     await expect
       .poll(() => refusals.some((text) => text.includes('frame-ancestors')), { timeout: 10000 })
       .toBe(true);
-    await parentPage.close();
-    await browser.close();
   } finally {
     await probe.close();
   }
@@ -223,6 +234,20 @@ test('SDK の送信先だけを別の親にすると、実行済みでも hello 
   // 実際の親を埋め込み許可したままなので iframe は読める
   await page.waitForSelector('#panel-container iframe');
   await page.waitForTimeout(3000);
+  // 本文のスクリプトが確かに走っていることを子 frame の中で確かめる
+  const issuedUrl = await page.evaluate(
+    () => (window as unknown as { __panelIssued: { url: string } }).__panelIssued.url,
+  );
+  const frame = childFrameOfIssued(page, issuedUrl);
+  expect(frame).toBeDefined();
+  const inside = await frame!.evaluate(() => ({
+    ran: (window as unknown as { __panelBodyRan?: boolean }).__panelBodyRan === true,
+    readyState: document.readyState,
+    hasDocument: Boolean(document.body),
+  }));
+  expect(inside.ran).toBe(true);
+  expect(['interactive', 'complete']).toContain(inside.readyState);
+  expect(inside.hasDocument).toBe(true);
   // hello が targetOrigin に拒まれて届かない。ready にも mounted にも失敗にも進まない
   const log = await panelLogOf(page);
   expect(log).toEqual(['opened']);
@@ -256,14 +281,54 @@ test('転送負例: 配信は 302・307 を遮断し、実行不能な 4xx に�
     expect(sameResponse.headers.get('location')).toBeNull();
     // 実際の iframe で読んでも、転送先への到達・hello・start はゼロ
     await arm(302, `${probe.origin}/redirect-target`);
+    const panelResponses: { url: string; status: number; location: string | null }[] = [];
+    const onResponse = (response: { url(): string; status(): number; headers(): Record<string, string> }) => {
+      panelResponses.push({
+        url: response.url(),
+        status: response.status(),
+        location: response.headers()['location'] ?? null,
+      });
+    };
+    page.on('response', onResponse);
     await openChannelInParent(page, builds.default);
     await page.waitForSelector('#panel-container iframe');
     await page.waitForTimeout(3000);
+    page.removeListener('response', onResponse);
     expect(await panelLogOf(page)).toEqual(['opened']);
     expect(probe.hits.filter((hit) => hit === '/redirect-target')).toEqual([]);
+    // 子 frame の要求は遮断後の失敗応答（Location の無い 4xx）に当たっている
+    const issuedUrl = await page.evaluate(
+      () => (window as unknown as { __panelIssued: { url: string } }).__panelIssued.url,
+    );
+    const child = panelResponses.filter((entry) => entry.url === issuedUrl);
+    expect(child.length).toBeGreaterThan(0);
+    for (const entry of child) {
+      expect(entry.status).toBeGreaterThanOrEqual(400);
+      expect(entry.location).toBeNull();
+    }
   } finally {
     await probe.close();
   }
+});
+
+test('失効した lease の URL はすぐに使えなくなる', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  const builds = await readBuilds(page);
+  const issued = await page.evaluate(
+    ({ ref, buildId }) =>
+      (window as unknown as { __maplatPanelTest: { issue(ref: unknown, buildId: string): Promise<{ url: string; lease: string }> } })
+        .__maplatPanelTest.issue(ref, buildId),
+    { ref: REF, buildId: builds.default },
+  );
+  // 先に読んでパスを消費しない。失効の要求は親の頁から main まで届く
+  await page.evaluate(
+    (lease) =>
+      (window as unknown as { __maplatPanelTest: { revoke(lease: string): Promise<void> } }).__maplatPanelTest.revoke(lease),
+    issued.lease,
+  );
+  const blocked = await fetch(issued.url);
+  expect(blocked.status).toBeGreaterThanOrEqual(400);
+  expect((blocked.headers.get('content-security-policy') ?? '').includes("script-src 'none'")).toBe(true);
 });
 
 test('子は親の DOM・登録表・preload・IPC に届かず、別窓・上位遷移・ダウンロード・権限・外部資源を許されない', async ({ panelTestApp }) => {
@@ -346,10 +411,15 @@ test('子は親の DOM・登録表・preload・IPC に届かず、別窓・上�
       anchor.click();
     });
     await page.waitForTimeout(1500);
+    // 外部資源の読込は本文の CSP に遮られる（覗き窓には届かない）
     expect(probe.hits.filter((hit) => hit === '/external-probe.png')).toEqual([]);
-    expect(
-      consoleMessages.some((text) => text.includes('frame-ancestors') || text.includes('allow-downloads') || text.includes("default-src 'none'")),
-    ).toBe(true);
+    expect(consoleMessages.some((text) => text.includes("default-src 'none'"))).toBe(true);
+    // ダウンロードは sandbox に遮られる。main までダウンロードが届かないことで独立に確かめる
+    const downloads = await page.evaluate(
+      () => (window as unknown as { __maplatPanelTest: { downloadCount(): Promise<number> } })
+        .__maplatPanelTest.downloadCount(),
+    );
+    expect(downloads).toBe(0);
   } finally {
     await probe.close();
   }
