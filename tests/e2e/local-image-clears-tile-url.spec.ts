@@ -64,7 +64,12 @@ async function stubMessageBoxOk(app: ElectronApplication): Promise<void> {
 async function holdMainHandler(
   app: ElectronApplication,
   channel: string,
-): Promise<{ arm: () => Promise<void>; release: () => Promise<void> }> {
+): Promise<{
+  arm: () => Promise<void>;
+  release: () => Promise<void>;
+  reached: () => Promise<boolean>;
+  returned: () => Promise<boolean>;
+}> {
   await evalMain(app, ({ ipcMain }, name) => {
     const state = globalThis as any;
     const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
@@ -74,17 +79,23 @@ async function holdMainHandler(
     ipcMain.removeHandler(name);
     ipcMain.handle(name, async (...args: unknown[]) => {
       const hold = state[`holdWait_${name}`];
-      if (hold) {
-        state[`holdWait_${name}`] = null;
-        await hold;
+      if (!hold) return state[`holdOriginal_${name}`](...args);
+      state[`holdWait_${name}`] = null;
+      state[`holdReached_${name}`] = true;
+      await hold;
+      try {
+        return await state[`holdOriginal_${name}`](...args);
+      } finally {
+        state[`holdReturned_${name}`] = true;
       }
-      return state[`holdOriginal_${name}`](...args);
     });
   }, channel);
   return {
     arm: () =>
       evalMain(app, (_electron, name) => {
         const state = globalThis as any;
+        state[`holdReached_${name}`] = false;
+        state[`holdReturned_${name}`] = false;
         state[`holdWait_${name}`] = new Promise((resolve) => {
           state[`holdRelease_${name}`] = resolve;
         });
@@ -95,6 +106,8 @@ async function holdMainHandler(
         state[`holdRelease_${name}`]?.();
         state[`holdRelease_${name}`] = null;
       }, channel),
+    reached: () => evalMain(app, (_electron, name) => Boolean((globalThis as any)[`holdReached_${name}`]), channel),
+    returned: () => evalMain(app, (_electron, name) => Boolean((globalThis as any)[`holdReturned_${name}`]), channel),
   };
 }
 
@@ -214,7 +227,7 @@ test.describe('ローカル画像の登録で地図タイル URL の欄が消え
       await deriveHold.arm();
       await urlInput(page).fill(TYPED_URL);
       await urlInput(page).blur();
-      await page.waitForTimeout(500);
+      await expect.poll(() => deriveHold.reached(), { timeout: 30_000 }).toBe(true);
       // まだ着地していない（欄の値は打った字のまま、文書は元の URL）
       expect((await mapUrlPair(page)).url).toBe(EXT_URL);
 
@@ -226,11 +239,13 @@ test.describe('ローカル画像の登録で地図タイル URL の欄が消え
       const saveHold = await holdMainHandler(app, 'mapedit:save');
       await saveHold.arm();
       await page.getByTestId('editor-save').click();
-      await page.waitForTimeout(500);
+      await expect.poll(() => saveHold.reached(), { timeout: 60_000 }).toBe(true);
 
       // 保存の途中に、打った字の確定を届かせる
       await deriveHold.release();
-      await page.waitForTimeout(1000);
+      await expect.poll(() => deriveHold.returned(), { timeout: 30_000 }).toBe(true);
+      // main の答えが renderer で着地するまでの短い猶予（IPC の返りの処理）
+      await page.waitForTimeout(300);
       await saveHold.release();
       await expect.poll(
         async () => {
@@ -273,17 +288,19 @@ test.describe('ローカル画像の登録で地図タイル URL の欄が消え
       await deriveHold.arm();
       await urlInput(page).fill(TYPED_URL);
       await urlInput(page).blur();
-      await page.waitForTimeout(500);
+      await expect.poll(() => deriveHold.reached(), { timeout: 30_000 }).toBe(true);
 
       // 保存を、答えが届くまで止める
       const saveHold = await holdMainHandler(app, 'mapedit:save');
       await saveHold.arm();
       await page.getByTestId('editor-save').click();
-      await page.waitForTimeout(500);
+      await expect.poll(() => saveHold.reached(), { timeout: 60_000 }).toBe(true);
 
       // 保存の途中に、打った字の確定を届かせる
       await deriveHold.release();
-      await page.waitForTimeout(1000);
+      await expect.poll(() => deriveHold.returned(), { timeout: 30_000 }).toBe(true);
+      // main の答えが renderer で着地するまでの短い猶予（IPC の返りの処理）
+      await page.waitForTimeout(300);
       await saveHold.release();
       await expect.poll(
         async () => {
@@ -323,12 +340,14 @@ test.describe('ローカル画像の登録で地図タイル URL の欄が消え
       await deriveHold.arm();
       await urlInput(page).fill(TYPED_URL);
       await urlInput(page).blur();
-      await page.waitForTimeout(500);
+      await expect.poll(() => deriveHold.reached(), { timeout: 30_000 }).toBe(true);
 
       // 打った字の確定を待たせたまま、ローカル画像を登録し、その後に確定を届かせる
       const { width, height } = await uploadLocalImage(app, page, e2eRoot);
       await deriveHold.release();
-      await page.waitForTimeout(1000);
+      await expect.poll(() => deriveHold.returned(), { timeout: 30_000 }).toBe(true);
+      // main の答えが renderer で着地するまでの短い猶予（IPC の返りの処理）
+      await page.waitForTimeout(300);
 
       // 登録した画像が勝つ: 欄の URL は残らず、表示用の URL も登録した画像のまま
       expect((await mapUrlPair(page)).url ?? '').toBeFalsy();
@@ -366,12 +385,14 @@ test.describe('ローカル画像の登録で地図タイル URL の欄が消え
       await deriveHold.arm();
       await urlInput(page).fill(TYPED_URL);
       await urlInput(page).blur();
-      await page.waitForTimeout(500);
+      await expect.poll(() => deriveHold.reached(), { timeout: 30_000 }).toBe(true);
 
       // 保存を最後まで済ませてから、打った字の確定を届かせる
       await saveAndWaitImageTiles(page, uid);
       await deriveHold.release();
-      await page.waitForTimeout(1000);
+      await expect.poll(() => deriveHold.returned(), { timeout: 30_000 }).toBe(true);
+      // main の答えが renderer で着地するまでの短い猶予（IPC の返りの処理）
+      await page.waitForTimeout(300);
 
       // 登録した画像が勝つ: 欄の URL は残らず、保存されるものと表示が一致する
       expect((await mapUrlPair(page)).url ?? '').toBeFalsy();
