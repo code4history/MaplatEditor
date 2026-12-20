@@ -83,6 +83,7 @@
     "smoke:poi-language-boundary": "node scripts/poi-language-boundary-smoke.mjs",
     "smoke:poi-package": "node scripts/poi-package-smoke.mjs",
     "smoke:master-detail": "node scripts/master-detail-smoke.mjs",
+    "smoke:post-save-url-fix": "node --experimental-strip-types scripts/post-save-url-fix-smoke.mjs",
     "smoke:shell-tokens": "node scripts/shell-tokens-smoke.mjs",
     "smoke:list-primitives": "node scripts/list-primitives-smoke.mjs",
     "smoke:slug-reservation": "node --experimental-strip-types scripts/slug-reservation-smoke.mjs",

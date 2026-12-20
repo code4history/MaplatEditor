@@ -484,8 +484,10 @@
 <script setup lang="ts">
 import { BASE_MAP_META_LANG_ATTRS, type BaseMapMetaLangKey } from "../../utils/langResource";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
+import { editScreenIdentity, type EditScreenIdentity } from "../../utils/masterDetailRouteState";
 import EnvelopeEditorModal from "../EnvelopeEditorModal.vue";
 import LangResourceInput from "../LangResourceInput.vue";
 import DraftConflictDialog from "../editor-ui/DraftConflictDialog.vue";
@@ -559,7 +561,8 @@ function duplicateInitial(source: BaseMapCatalogItem, uid: string): BaseMapEditD
   const doc = fromBaseMapCatalogItem(source);
   return { ...doc, uid, scope: "user", slug: props.presetSlug || `${doc.slug}-copy` };
 }
-const emit = defineEmits<{ back: []; saved: [uid: string]; changed: []; reload: [uid: string]; "draft-state": [uid: string, hasDraft: boolean]; flushed: [] }>();
+const emit = defineEmits<{ back: []; saved: [uid: string, startedOn: EditScreenIdentity]; changed: []; reload: [uid: string]; "draft-state": [uid: string, hasDraft: boolean]; flushed: [] }>();
+const route = useRoute();
 const { t } = useTranslation();
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -886,6 +889,11 @@ let sessionOpened = false;
 let sessionTransition = Promise.resolve();
 const sessionTransitionPending = ref(false);
 let pendingSavedIdentity: { uid: string; revision: number } | null = null;
+// 同じ状態への再通知（watch のソースが配列なので、要素が同じでも再発火する）では
+// セッションを作り直さない。作り直すと保存前の Undo 履歴が消える
+let handledSessionKey: string | null = null;
+const sessionKeyOf = (uid: string, itemRevision: number | undefined, isNew: boolean): string =>
+  `${String(uid)}|${String(itemRevision)}|${String(isNew)}`;
 watch(
   () => [props.uid, props.item?.revision, props.isNew] as const,
   ([uid, itemRevision, isNew]) => {
@@ -899,18 +907,22 @@ watch(
         emit("flushed");
       }
       if (uid !== props.uid || itemRevision !== props.item?.revision || isNew !== props.isNew) return;
-      if (
-        pendingSavedIdentity &&
-        !isNew &&
-        uid === pendingSavedIdentity.uid &&
-        itemRevision === pendingSavedIdentity.revision
-      ) {
-        pendingSavedIdentity = null;
-        await draftLifecycle.open(uid, itemRevision);
-        sessionOpened = true;
-        establishDraftState(uid);
-        return;
+      const sessionKey = sessionKeyOf(uid, itemRevision, isNew);
+      if (sessionKey === handledSessionKey) return;
+      if (pendingSavedIdentity && uid === pendingSavedIdentity.uid) {
+        if (!isNew && itemRevision === pendingSavedIdentity.revision) {
+          handledSessionKey = sessionKey;
+          pendingSavedIdentity = null;
+          await draftLifecycle.open(uid, itemRevision);
+          sessionOpened = true;
+          establishDraftState(uid);
+          return;
+        }
+        // 保存後の URL 直しと一覧の読み直しは独立に動く。片方だけが先に来る合間は
+        // reset せず、両方が揃うのを待つ（reset すると保存前の Undo 履歴が消える）
+        if (isNew || props.item == null) return;
       }
+      handledSessionKey = sessionKey;
       resetSession(props.item, uid);
       if (props.item?.scope !== "builtin") await draftLifecycle.open(uid, itemRevision ?? null);
       sessionOpened = props.item?.scope !== "builtin";
@@ -1069,6 +1081,9 @@ function saveFailure(result: BaseMapSaveResult): string {
 }
 
 async function save(): Promise<void> {
+  // 保存を始めた時の編集画面を控える。保存の応答で URL を書き換える直前に、
+  // いまの route がまだこの画面かを照合するため（一覧へ戻る等と競合しないため）
+  const startedOn = editScreenIdentity(route);
   await sessionTransition;
   if (!editable.value || !dirty.value || !validation.value.valid) return;
   if (overwritePending.value) {
@@ -1160,7 +1175,7 @@ async function save(): Promise<void> {
     draftLifecycle.rebase(result.uid, result.revision);
     await draftLifecycle.flush();
     pendingSavedIdentity = { uid: result.uid, revision: result.revision };
-    emit("saved", result.uid);
+    emit("saved", result.uid, startedOn);
   } catch (cause) {
     console.error("Failed to save base map", cause);
     error.value = t("basemap.errors.save_failed");

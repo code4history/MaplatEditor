@@ -29,7 +29,7 @@
     </div>
     <div class="asset-master-detail__detail flex-grow-1 min-w-0">
       <AssetEdit
-        v-if="selectedUid && (selectedItem || isNew)"
+        v-if="selectedUid && (selectedItem || isNew || postSaveRefreshing)"
         ref="editor"
         :uid="selectedUid"
         :is-new="isNew"
@@ -107,12 +107,15 @@ import type { ImageAssetReference, ImageAssetRow } from "../electron";
 import type { ResourceListAction } from "../components/resource-list/resourceListTypes";
 import { resolveEditorLanguage } from "../utils/editorLanguages";
 import { localizeTitle } from "../utils/langResource";
+import { enqueueRouteWrite, mergeMasterDetailFilters, type EditScreenIdentity } from "../utils/masterDetailRouteState";
 import { revealInScroller } from "../utils/revealInScroller";
 
 const { t } = useTranslation();
 const route = useRoute();
 const router = useRouter();
-const { select, selectDuplicate, clearSelection, selectSavedAfterReload } = useMasterDetailRouteState();
+// 画像アセットの uid は保存時に小文字へ揃う（SqliteDataService.createAssetRow）ので、
+// 保存結果の照合は大小を区別しない
+const { select, selectDuplicate, clearSelection, selectSavedAfterReload } = useMasterDetailRouteState({ uidCaseInsensitive: true });
 const { draftUids, draftSummaries, latestNewDraft, refreshDrafts } = useAssetDraftBadges("image-asset");
 // recent-search-chips: 直近の検索条件（electron-store の `recentSearches` を画面ごとに記憶）
 const {
@@ -265,7 +268,9 @@ async function runAssetAction(name: string, row: ImageAssetRow): Promise<void> {
 async function updateQuery(value: string): Promise<void> {
   // 入力のたびに呼ぶ（記録は 800 ms 停止後。変換中は予約しない）
   recordRecent(value);
-  await router.replace({ query: { ...route.query, q: value || undefined } });
+  // 絞り込みの書き換えは保存後の URL 直しと同じ列で直列化し、実行時の query を組み立てる
+  // （古い写しで重なると検索語が消える・new の印が戻る）
+  await enqueueRouteWrite(router, () => router.replace({ query: mergeMasterDetailFilters(router.currentRoute.value.query, { q: value || null }) }));
 }
 // チップの適用: 選択中の uid を保ったまま q だけ書き換える
 function onApplyRecent(q: string): void {
@@ -286,11 +291,20 @@ async function closeEditor(): Promise<void> {
   await clearSelection();
   await refreshDraftsNow();
 }
-async function saved(uid: string): Promise<void> {
-  await selectSavedAfterReload(uid, async () => {
-    await masterList.value?.reload();
-    await refreshDraftsNow();
-  });
+// 保存後の URL 直しが一覧の読み直しより先に来るため、読み直しが終わるまで編集画面を消さない
+// （new の印が先に外れると保存済み行が一覧に着くまで編集画面が閉じる）
+const postSaveRefreshing = ref(false);
+
+async function saved(uid: string, startedOn: EditScreenIdentity): Promise<void> {
+  postSaveRefreshing.value = true;
+  try {
+    await selectSavedAfterReload(uid, startedOn, async () => {
+      await masterList.value?.reload();
+      await refreshDraftsNow();
+    });
+  } finally {
+    postSaveRefreshing.value = false;
+  }
 }
 async function reloadEditor(): Promise<void> { await masterList.value?.reload(); }
 

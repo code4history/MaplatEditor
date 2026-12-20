@@ -228,8 +228,8 @@ assert.equal(slugCheckResultIsAvailable("reserved-by-other"), false);
     now,
     draftExists,
     registryOwner: (slug) => {
-      const row = db.prepare("SELECT uid FROM asset_registry WHERE slug=?").get(slug);
-      return row == null ? null : String(row.uid);
+      const row = db.prepare("SELECT uid, kind FROM asset_registry WHERE slug=?").get(slug);
+      return row == null ? null : { uid: String(row.uid), kind: String(row.kind) };
     },
   });
   db.prepare("INSERT INTO asset_registry(uid, kind, slug) VALUES (?, ?, ?)")
@@ -1347,3 +1347,69 @@ console.log("smoke Part L: OK");
   db.close();
 }
 console.log("smoke Part N: OK");
+
+// --- Part O: uid の大小の所有判定は資産の種類に従う ---
+// 画像アセット（asset）は保存時に uid を小文字へ揃える（SqliteDataService.createAssetRow）ので
+// 予約と promote の照合は大小を区別しない。背景地図などは完全一致で、大小だけが違う uid は
+// 別の資産（別の行）として扱う。所有判定を一律に大小区別しないと、大小だけが違う別の背景地図を
+// 同じ所有者として扱ってしまう。
+{
+  const UPPER = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
+  const lower = UPPER.toLowerCase();
+  const now = () => new Date("2026-07-15T00:00:00Z").toISOString();
+
+  // (1) 背景地図（base_map）: 大小だけが違う uid は別の所有者
+  {
+    const db = makeDb();
+    const svc = createSlugReservationService({ db, instanceId: "inst-A", now });
+    assert.equal(svc.reserve({ slug: "case-map", assetUid: UPPER, assetKind: "base_map", draftUid: UPPER }).result, "ok");
+    assert.equal(svc.promoteWithin(db, { slug: "case-map", assetUid: lower }).ok, false,
+      "base_map では大小だけが違う uid は別所有者で promote は conflict");
+    assert.equal(svc.check({ slug: "case-map", excludeUid: lower }), "reserved-by-other",
+      "base_map では大小だけが違う uid の予約は他者予約");
+    svc.release({ slug: "case-map", assetUid: lower });
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM slug_reservations WHERE slug=?").get("case-map").c, 1,
+      "base_map の予約は大小だけが違う uid からの release では消えない");
+    assert.deepEqual(svc.promoteWithin(db, { slug: "case-map", assetUid: UPPER }), { ok: true },
+      "base_map では完全一致の uid で promote は成立");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM slug_reservations WHERE slug=?").get("case-map").c, 0,
+      "base_map の予約は完全一致の promote で消化される");
+    db.close();
+  }
+
+  // (2) 画像アセット（asset）: 保存時に uid が小文字へ揃っても自分の予約として扱う
+  {
+    const db = makeDb();
+    const svc = createSlugReservationService({ db, instanceId: "inst-A", now });
+    assert.equal(svc.reserve({ slug: "case-asset", assetUid: UPPER, assetKind: "asset", draftUid: UPPER }).result, "ok");
+    assert.deepEqual(svc.promoteWithin(db, { slug: "case-asset", assetUid: lower }), { ok: true },
+      "asset では保存時に小文字へ揃えた uid でも自分の予約として promote が成立する");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM slug_reservations WHERE slug=?").get("case-asset").c, 0,
+      "asset の予約は大小が違っても promote で消化される");
+    db.close();
+  }
+
+  // (3) registry の所有判定も同じ規約
+  {
+    const db = makeDb();
+    const svc = createSlugReservationService({
+      db,
+      instanceId: "inst-A",
+      now,
+      registryOwner: (slug) => {
+        const row = db.prepare("SELECT uid, kind FROM asset_registry WHERE slug=?").get(slug);
+        return row == null ? null : { uid: String(row.uid), kind: String(row.kind) };
+      },
+    });
+    db.prepare("INSERT INTO asset_registry(uid, kind, slug) VALUES (?, ?, ?)").run(UPPER, "base_map", "reg-map");
+    assert.equal(svc.check({ slug: "reg-map", excludeUid: lower }), "taken",
+      "base_map の registry 行は大小だけが違う uid からも他者所有");
+    assert.equal(svc.check({ slug: "reg-map", excludeUid: UPPER }), "available",
+      "base_map の registry 行は完全一致の uid から自分のもの");
+    db.prepare("INSERT INTO asset_registry(uid, kind, slug) VALUES (?, ?, ?)").run(lower, "asset", "reg-asset");
+    assert.equal(svc.check({ slug: "reg-asset", excludeUid: UPPER }), "available",
+      "asset の registry 行は大小だけが違えど自分のもの");
+    db.close();
+  }
+}
+console.log("smoke Part O: OK");

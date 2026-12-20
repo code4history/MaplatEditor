@@ -805,8 +805,8 @@ class SqliteDataService {
         now: () => new Date().toISOString(),
         draftExists: (kind, draftUid) => this.slugReservationDraftExists(kind, draftUid),
         registryOwner: (slug) => {
-          const row = activeDb.prepare('SELECT uid FROM asset_registry WHERE slug = ?').get(slug) as any;
-          return row == null ? null : String(row.uid);
+          const row = activeDb.prepare('SELECT uid, kind FROM asset_registry WHERE slug = ?').get(slug) as any;
+          return row == null ? null : { uid: String(row.uid), kind: String(row.kind) };
         },
       });
       db = null; // 成功: finally での close を抑制

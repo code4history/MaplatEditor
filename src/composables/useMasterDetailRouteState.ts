@@ -1,56 +1,19 @@
-import { useRoute, useRouter, type Router } from "vue-router";
-import { mergeMasterDetailQuery } from "../utils/masterDetailRouteState";
+import { useRoute, useRouter } from "vue-router";
+import { mergeMasterDetailQuery, type EditScreenIdentity } from "../utils/masterDetailRouteState";
+import { createPostSaveUrlFix } from "../utils/postSaveUrlFix";
 
-// 保存後の URL 直し（new の印を外す・uid を保存結果へ揃える）は、確定した route の値で
-// 判断するだけでは足りない。遷移の確定前は route が編集画面の値のままで、そのすきに
-// replace が先行の遷移（履歴の戻る・clearSelection() など）をキャンセルして編集 URL を
-// 残してしまう。そこで router の移動を数えて、保存の後（保存の開始より後）に別の移動が
-// 始まった・移動の途中なら URL を触らない（BaseMap/Asset の master-detail 共通）。
-interface NavProbe {
-  /** 選択・画面が変わる移動が開始した回数 */
-  moves: number;
-  /** 開始したがまだ確定していない移動の数 */
-  inFlight: number;
-}
-const navProbes = new WeakMap<Router, NavProbe>();
-
-// 絞り込み（検索語・範囲・頁）だけの変更は移動に数えない。選び直して new の印を
-// 外すときに、絞り込みの変更を「別の画面へ移った」と誤認しないため
-function isSelectionMove(
-  to: { path: string; query: Record<string, unknown> },
-  from: { path: string; query: Record<string, unknown> },
-): boolean {
-  return to.path !== from.path
-    || String(to.query.uid ?? "") !== String(from.query.uid ?? "")
-    || String(to.query.new ?? "") !== String(from.query.new ?? "")
-    || String(to.query.duplicateFrom ?? "") !== String(from.query.duplicateFrom ?? "");
-}
-
-function navProbe(router: Router): NavProbe {
-  const existing = navProbes.get(router);
-  if (existing) return existing;
-  const probe: NavProbe = { moves: 0, inFlight: 0 };
-  navProbes.set(router, probe);
-  router.beforeEach((to, from) => {
-    if (!isSelectionMove(to, from)) return;
-    probe.moves++;
-    probe.inFlight++;
-  });
-  // afterEach は成功・中断・重複のどれでも流れるので、ここで必ず閉じる
-  router.afterEach((to, from) => {
-    if (!isSelectionMove(to, from)) return;
-    probe.inFlight = Math.max(0, probe.inFlight - 1);
-  });
-  return probe;
-}
-
-export function useMasterDetailRouteState() {
+// 保存後の URL 直し（保存結果の uid に揃え new の印を外す）は、保存の応答が返った直後に
+// 一度だけ行い、一覧の読み直しの完了は待たない。書き換えの直前に、いまの route が
+// 保存を始めた編集画面と同じか（name・params・選択の uid）で判断し、確定前の移動
+// （一覧へ戻る・履歴の戻る）が無いかを見て、違うなら書き換えない（BaseMap/Asset の
+// master-detail 共通）。
+//
+// uid の大小の扱いは資産の種類ごとに揃える: 画像アセットは保存結果の uid が小文字へ
+// 揃うので照合も書き換えも大小を区別しない。背景地図などは完全一致。
+export function useMasterDetailRouteState(options: { uidCaseInsensitive?: boolean } = {}) {
   const route = useRoute();
   const router = useRouter();
-  // ガードは登録順に動くため、移動の計数は画面の setup で先に差し込む。
-  // 保存の直前に差し込むと、途中で止まる遷移のガードの後ろへ並び、
-  // 数えられないまま URL 直しが走る（BaseMap/Asset の master-detail 共通）
-  const probe = navProbe(router);
+  const postSave = createPostSaveUrlFix(router, options);
 
   const select = async (uid: string, isNew = false) => {
     if (route.query.uid === uid && Boolean(route.query.new) === isNew && !route.query.duplicateFrom) return;
@@ -73,28 +36,14 @@ export function useMasterDetailRouteState() {
     await router.push({ query: mergeMasterDetailQuery(route.query, { uid: null }) });
   };
 
-  // 保存の後: 一覧を読み直してから保存した行を選ぶ。読み直しの間に利用者が別の画面や行へ
-  // 移ったら、保存した行へ引き戻さない（BaseMap/Asset の master-detail 共通）。
-  // 検索語だけの変更は移動に数えない（選び直して new の印を外す。検索語は残る）
-  const selectSavedAfterReload = async (uid: string, reload: () => Promise<void>) => {
-    const pathAtSave = route.path;
-    const uidAtSave = route.query.uid;
-    const movesAtSave = probe.moves;
-    const inFlightAtSave = probe.inFlight;
-    await reload();
-    // 保存の後（保存の開始より後）に別の移動が始まった・移動の途中なら URL を触らない。
-    // 確定前の route は編集画面の値のままで、ここで replace すると先行の遷移が
-    // 取り消されて編集 URL が残る（BaseMap/Asset の master-detail 共通）
-    if (inFlightAtSave > 0 || probe.inFlight > 0 || probe.moves !== movesAtSave) return;
-    if (route.path !== pathAtSave || route.query.uid !== uidAtSave) return;
-    // いま保存した行が編集画面に開かれているときだけ、URL を保存結果の uid に揃えて
-    // new の印を外す。uid 付きの push は、保存の直後に利用者が一覧へ戻ったときの移動を
-    // 上書きして編集画面へ引き戻す経路になるため replace で行う。
-    // URL の uid は大文字を含んでいても同じ行（アセットは保存時に小文字へ揃えられる）
-    if (typeof uidAtSave !== "string" || uidAtSave.toLowerCase() !== uid.toLowerCase()) return;
-    if (route.query.uid !== uid || route.query.new || route.query.duplicateFrom) {
-      await router.replace({ query: mergeMasterDetailQuery(route.query, { uid, isNew: false }) });
-    }
+  // 保存の後: URL を保存結果へ写すのを先に走らせ、一覧の読み直しはそれを待たずに動かす。
+  // 読み直しの完了を待ってから URL を直すと、その間に利用者の「一覧へ戻る」と競合する。
+  const selectSavedAfterReload = async (
+    savedUid: string,
+    startedOn: EditScreenIdentity,
+    reload: () => Promise<void>,
+  ) => {
+    await postSave.fixAfterSave(savedUid, startedOn, reload);
   };
 
   return { select, selectDuplicate, clearSelection, selectSavedAfterReload };
