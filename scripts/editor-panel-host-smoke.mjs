@@ -322,6 +322,7 @@ section('the accepted origin shapes are https and a localhost on another port', 
   disabledWith('https://editor.example.invalid', 'app://bundle');
   // 試験の形（app://bundle の親は http://localhost の配信元だけ）
   launchableWith('app://bundle', 'http://localhost:8123');
+  disabledWith('app://other', 'http://localhost:8123');
   disabledWith('app://bundle', 'https://panels.example.invalid');
   disabledWith('app://bundle', 'http://127.0.0.1:8123');
   // 試験の形（http://localhost の親は http://localhost の別ポートだけ）

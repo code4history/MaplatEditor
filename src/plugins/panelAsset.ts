@@ -64,7 +64,7 @@ export function allowedPanelOrigins(parentOrigin: string, assetOrigin: string): 
   if (normalizeOrigin(parentOrigin) === normalizeOrigin(assetOrigin)) return false;
   if (parent.scheme === "https:") return asset.scheme === "https:";
   const isTestParent =
-    (parent.scheme === "app:") ||
+    (parent.scheme === "app:" && parent.host === "bundle") ||
     (parent.scheme === "http:" && parent.host === "localhost");
   if (!isTestParent) return false;
   return asset.scheme === "http:" && asset.host === "localhost";
