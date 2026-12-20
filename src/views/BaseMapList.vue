@@ -34,7 +34,7 @@
     <div class="base-map-master-detail__detail flex-grow-1 min-w-0">
       <BaseMapEdit
         ref="editor"
-        v-if="selectedUid && (selectedItem || isNew)"
+        v-if="selectedUid && (selectedItem || isNew || postSaveRefreshing)"
         :uid="selectedUid"
         :is-new="isNew"
         :item="selectedItem"
@@ -101,7 +101,7 @@ import type { BaseMapCatalogItem } from "../utils/baseMapEditorDocument";
 import { useBboxRangeFilter } from "../composables/useBboxRangeFilter";
 import { baseMapSearchAdapter } from "./resource-adapters/baseMapSearchAdapter";
 import { localizeTitle } from "../utils/langResource";
-import { mergeMasterDetailFilters } from "../utils/masterDetailRouteState";
+import { enqueueRouteWrite, mergeMasterDetailFilters, type EditScreenIdentity } from "../utils/masterDetailRouteState";
 
 const { t } = useTranslation();
 const route = useRoute();
@@ -113,6 +113,7 @@ const {
   apply: applyRangeFilter,
   clear: clearRangeFilter,
 } = useBboxRangeFilter({ route, router });
+// 背景地図の uid は保存しても大小が変わらないので、保存結果の照合は完全一致（既定）
 const { select, selectDuplicate, clearSelection, selectSavedAfterReload } = useMasterDetailRouteState();
 const { draftUids, draftSummaries, latestNewDraft, refreshDrafts } = useAssetDraftBadges("base-map");
 // recent-search-chips: 直近の検索条件（electron-store の `recentSearches` を画面ごとに記憶）
@@ -171,8 +172,10 @@ async function refreshDraftsNow(): Promise<void> {
   reconcileDraftOverrides();
 }
 
+// 絞り込みの書き換えは保存後の URL 直しと同じ列で直列化し、実行時の query を組み立てる
+// （古い写しで重なると検索語が消える・new の印が戻る）
 async function updateFilters(filters: { q?: string | null; bbox?: string | null }): Promise<void> {
-  await router.replace({ query: mergeMasterDetailFilters(route.query, filters) });
+  await enqueueRouteWrite(router, () => router.replace({ query: mergeMasterDetailFilters(router.currentRoute.value.query, filters) }));
 }
 
 function updateSearchQuery(value: string): void {
@@ -222,8 +225,17 @@ async function closeEditor(): Promise<void> {
   await refreshDraftsNow();
 }
 
-async function saved(uid: string): Promise<void> {
-  await selectSavedAfterReload(uid, loadBaseMaps);
+// 保存後の URL 直しが一覧の読み直しより先に来るため、読み直しが終わるまで編集画面を消さない
+// （new の印が先に外れると保存済み行が一覧に着くまで編集画面が閉じる）
+const postSaveRefreshing = ref(false);
+
+async function saved(uid: string, startedOn: EditScreenIdentity): Promise<void> {
+  postSaveRefreshing.value = true;
+  try {
+    await selectSavedAfterReload(uid, startedOn, loadBaseMaps);
+  } finally {
+    postSaveRefreshing.value = false;
+  }
 }
 
 async function reloadEditor(): Promise<void> {

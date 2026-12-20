@@ -131,8 +131,10 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
+import { editScreenIdentity, type EditScreenIdentity } from "../../utils/masterDetailRouteState";
 import LangResourceInput from "../LangResourceInput.vue";
 import DraftConflictDialog from "../editor-ui/DraftConflictDialog.vue";
 import EditorActionHeader from "../editor-ui/EditorActionHeader.vue";
@@ -191,7 +193,8 @@ const props = withDefaults(defineProps<{
   duplicateSourceItem: null,
   presetSlug: "",
 });
-const emit = defineEmits<{ back: []; saved: [uid: string]; changed: []; reload: [uid: string]; "draft-state": [uid: string, hasDraft: boolean]; flushed: [] }>();
+const emit = defineEmits<{ back: []; saved: [uid: string, startedOn: EditScreenIdentity]; changed: []; reload: [uid: string]; "draft-state": [uid: string, hasDraft: boolean]; flushed: [] }>();
+const route = useRoute();
 const { t } = useTranslation();
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -324,6 +327,11 @@ let sessionOpened = false;
 let sessionTransition = Promise.resolve();
 const sessionTransitionPending = ref(false);
 let pendingSavedIdentity: { uid: string; revision: number } | null = null;
+// 同じ状態への再通知（watch のソースが配列なので、要素が同じでも再発火する）では
+// セッションを作り直さない。作り直すと保存前の Undo 履歴が消える
+let handledSessionKey: string | null = null;
+const sessionKeyOf = (uid: string, itemRevision: number | undefined, isNew: boolean): string =>
+  `${String(uid)}|${String(itemRevision)}|${String(isNew)}`;
 watch(
   () => [props.uid, props.item?.revision, props.isNew] as const,
   ([uid, itemRevision, isNew]) => {
@@ -335,6 +343,8 @@ watch(
         emit("flushed");
       }
       if (uid !== props.uid || itemRevision !== props.item?.revision || isNew !== props.isNew) return;
+      const sessionKey = sessionKeyOf(uid, itemRevision, isNew);
+      if (sessionKey === handledSessionKey) return;
       if (
         pendingSavedIdentity &&
         props.item &&
@@ -342,6 +352,7 @@ watch(
         uid === pendingSavedIdentity.uid &&
         itemRevision === pendingSavedIdentity.revision
       ) {
+        handledSessionKey = sessionKey;
         pendingSavedIdentity = null;
         const persisted = fromImageAssetRow(props.item);
         const snapshot = history.snapshot();
@@ -375,6 +386,10 @@ watch(
         establishDraftState(uid);
         return;
       }
+      // 保存後の URL 直しと一覧の読み直しは独立に動く。片方だけが先に来る合間は
+      // reset せず、両方が揃うのを待つ（reset すると保存前の Undo 履歴が消える）
+      if (pendingSavedIdentity && uid === pendingSavedIdentity.uid && (isNew || props.item == null)) return;
+      handledSessionKey = sessionKey;
       resetSession(props.item, uid);
       void refreshPreview();
       await draftLifecycle.open(uid, itemRevision ?? null);
@@ -573,6 +588,9 @@ function saveFailure(result: ImageAssetSaveResult): string {
 }
 
 async function save(): Promise<void> {
+  // 保存を始めた時の編集画面を控える。保存の応答で URL を書き換える直前に、
+  // いまの route がまだこの画面かを照合するため（一覧へ戻る等と競合しないため）
+  const startedOn = editScreenIdentity(route);
   await sessionTransition;
   if (!dirty.value || !validation.value.valid) return;
   if (overwritePending.value) {
@@ -640,7 +658,7 @@ async function save(): Promise<void> {
     draftLifecycle.rebase(result.uid, result.revision);
     await draftLifecycle.flush();
     pendingSavedIdentity = { uid: result.uid, revision: result.revision };
-    emit("saved", result.uid);
+    emit("saved", result.uid, startedOn);
   } catch (cause) {
     console.error("Failed to save image asset", cause);
     error.value = t("assetlist.errors.internal");

@@ -25,8 +25,9 @@ interface Deps {
   now: () => string; // ISO 文字列
   leaseMs?: number;  // 既定 120000 (2分)
   draftExists?: (assetKind: string, draftUid: string | null) => boolean;
-  // asset_registry の所有者。check の三値判定を予約判定と同じ Single Source に集約する。
-  registryOwner?: (slug: string) => string | null;
+  // asset_registry の所有者（uid と資産の種類）。check の三値判定を予約判定と同じ
+  // Single Source に集約する。所有判定の uid の大小の扱いは種類に従うので kind も返す。
+  registryOwner?: (slug: string) => { uid: string; kind: string } | null;
 }
 
 const LEASE_MS = 120_000;
@@ -58,8 +59,28 @@ export function createSlugReservationService(deps: Deps) {
 
   type ReservationInput = { slug: string; assetUid: string; assetKind: string; draftUid: string };
 
+  // uid の所有判定は資産の種類ごとの既存の比較に揃える。画像アセット（asset）は保存時に
+  // uid を小文字へ揃えて登録する（SqliteDataService.createAssetRow / findAsset）ので、
+  // 予約（大文字のまま来た uid）と保存時の promote（小文字へ揃えた uid）が大小だけで
+  // ずれないよう、asset の所有判定は大小を区別しない。それ以外（map/app/base_map/
+  // poi_source）は完全一致 — 大小だけが違う uid は別の行になり得る別の資産であり、
+  // 同じ所有者として扱ってはいけない
+  const sameOwnerUid = (assetKind: unknown, ownerUid: unknown, otherUid: unknown): boolean => {
+    const a = String(ownerUid ?? "");
+    const b = String(otherUid ?? "");
+    return String(assetKind ?? "") === "asset"
+      ? a.toLowerCase() === b.toLowerCase()
+      : a === b;
+  };
+  // 自分の予約の削除も所有判定と同じ規約（asset 行は大小を区別しない）
+  const deleteOwnedReservation = (db: DatabaseSync, slug: string, assetUid: string): void => {
+    db.prepare(
+      `DELETE FROM slug_reservations
+       WHERE slug = ? AND (asset_uid = ? OR (asset_kind = 'asset' AND LOWER(asset_uid) = LOWER(?)))`
+    ).run(slug, assetUid, assetUid);
+  };
   const conflictsWithOtherOwner = (row: any, assetUid?: string): boolean => {
-    if (!row || (assetUid != null && String(row.asset_uid) === assetUid)) return false;
+    if (!row || (assetUid != null && sameOwnerUid(row.asset_kind, row.asset_uid, assetUid))) return false;
     const leaseLive = String(row.lease_expires_at) > now();
     if (leaseLive) return true;
     return draftExists(
@@ -110,7 +131,7 @@ export function createSlugReservationService(deps: Deps) {
           ).get(p.toSlug) as any;
           if (conflictsWithOtherOwner(existing, p.assetUid)) return { result: 'conflict' };
           if (p.fromSlug && p.fromSlug !== p.toSlug) {
-            db.prepare('DELETE FROM slug_reservations WHERE slug = ? AND asset_uid = ?').run(p.fromSlug, p.assetUid);
+            deleteOwnedReservation(db, p.fromSlug, p.assetUid);
           }
           const acquired = acquireWithin({ ...p, slug: p.toSlug });
           if (acquired.result === 'conflict') throw moveConflict;
@@ -123,14 +144,14 @@ export function createSlugReservationService(deps: Deps) {
     },
 
     release(p: { slug: string; assetUid: string }): void {
-      db.prepare('DELETE FROM slug_reservations WHERE slug = ? AND asset_uid = ?').run(p.slug, p.assetUid);
+      deleteOwnedReservation(db, p.slug, p.assetUid);
     },
 
     check(p: { slug: string; excludeUid?: string }): SlugCheckResult {
       // registryを先に判定する。予約表にも異常な重複行がある場合でも、永続資産の
       // occupied状態を公開契約の taken として優先する。
       const owner = registryOwner(p.slug);
-      if (owner != null && owner !== p.excludeUid) return 'taken';
+      if (owner != null && (p.excludeUid == null || !sameOwnerUid(owner.kind, owner.uid, p.excludeUid))) return 'taken';
       const row = db.prepare(
         'SELECT asset_uid, asset_kind, draft_uid, lease_expires_at FROM slug_reservations WHERE slug = ?'
       ).get(p.slug) as any;
@@ -146,7 +167,7 @@ export function createSlugReservationService(deps: Deps) {
       ).get(p.slug) as any;
       if (conflictsWithOtherOwner(row, p.assetUid)) return { ok: false, reason: 'conflict' };
       // 成立: 自 asset_uid の予約を消化(registry unique 制約が最終防衛)
-      txDb.prepare('DELETE FROM slug_reservations WHERE slug = ? AND asset_uid = ?').run(p.slug, p.assetUid);
+      deleteOwnedReservation(txDb, p.slug, p.assetUid);
       return { ok: true };
     },
 
