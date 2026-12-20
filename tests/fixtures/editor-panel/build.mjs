@@ -25,6 +25,17 @@ if (process.argv.length !== 3 || !targetRoot.startsWith(path.sep)) {
   process.exit(1);
 }
 
+/**
+ * 失敗時に削除してよいのは、helper が .tmp の直下に mkdtemp で作る「panel-host-」で始まる
+ * 専用ルートだけ。ほかの絶対パスは誤って渡されても削除しない。
+ */
+function isPanelHostScratch(candidate) {
+  return (
+    path.dirname(candidate) === path.join(repoRoot, '.tmp') &&
+    path.basename(candidate).startsWith('panel-host-')
+  );
+}
+
 const sha256Base64 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('base64');
 
 const distDir = path.join(targetRoot, 'dist');
@@ -210,8 +221,10 @@ try {
   await buildAll();
   console.log(`panel test host build: ok (${targetRoot})`);
 } catch (error) {
-  // 失敗時に自分の出力先を片付けてから非 0 で終わる
+  // 失敗時に片付けるのは helper が作る形の専用ルートだけ
   console.error('panel test host build failed:', error);
-  rmSync(targetRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  if (isPanelHostScratch(targetRoot)) {
+    rmSync(targetRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
   process.exit(1);
 }
