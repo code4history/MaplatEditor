@@ -18,6 +18,41 @@ const pointGuidePath = JSON.stringify(path.join(root, 'tests/fixtures/editor-pan
 const sha256Base64 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('base64');
 
 /**
+ * 許可する親 origin として、確かめた値を 1 つだけ受け付ける。
+ * ワイルドカード・複数の origin・パスや資格情報を含む値は拒む。通ったら正規形を返す。
+ */
+function validateParentOrigin(value) {
+  if (typeof value !== 'string' || value === '') {
+    throw new Error('the parent origin must be a non-empty string');
+  }
+  if (/\s/.test(value)) {
+    throw new Error('the parent origin is a single origin without whitespace');
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('the parent origin must be a single parseable origin');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' && parsed.protocol !== 'app:') {
+    throw new Error('the parent origin scheme must be http, https, or app');
+  }
+  if (parsed.hostname === '') {
+    throw new Error('the parent origin needs a host');
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new Error('the parent origin carries no credentials');
+  }
+  if (parsed.pathname !== '' && parsed.pathname !== '/') {
+    throw new Error('the parent origin carries no path');
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    throw new Error('the parent origin carries no query or fragment');
+  }
+  return `${parsed.protocol}//${parsed.host}`;
+}
+
+/**
  * C の型に沿う受信検査（この配信だけの仮の実装。実機の試験ビルドは Editor 側の共通の値検査を渡す）。
  * 文字列型 → 文字数 → バイト数 → JSON 解析の順は共通の形と同じ。
  */
@@ -92,11 +127,12 @@ async function buildEntry(scratchDir, name, entrySource) {
 
 /**
  * 固定 SDK・見本要素・スタイルを単一 HTML にまとめ、応答に載せるハッシュを計算する。
- * 親 origin（hello の送信先）と要素名はここで固定する。
+ * 親 origin（hello の送信先）と要素名はここで固定する。親 origin は確かめた値を
+ * 1 つだけ受け付け、正規形を結果に載せて返す（配信の応答と本文で共有するため）。
  */
 export async function buildFixedPanelBody(options) {
   const { scratchDir, parentOrigin, element } = options;
-  assert.ok(typeof parentOrigin === 'string' && parentOrigin !== '', 'the parent origin is a build input');
+  const canonicalParentOrigin = validateParentOrigin(parentOrigin);
   assert.ok(typeof element === 'string' && element !== '', 'the element name is a build input');
   await mkdir(scratchDir, { recursive: true });
   const stylesModule = await buildEntry(
@@ -113,7 +149,7 @@ export async function buildFixedPanelBody(options) {
       `import { startPanelSdk } from ${sdkPath};`,
       `import { pointGuideElementFactory } from ${pointGuidePath};`,
       CHECKS_SOURCE,
-      `startPanelSdk({ parentOrigin: ${JSON.stringify(parentOrigin)}, element: ${JSON.stringify(element)}, elementFactory: pointGuideElementFactory, checks });`,
+      `startPanelSdk({ parentOrigin: ${JSON.stringify(canonicalParentOrigin)}, element: ${JSON.stringify(element)}, elementFactory: pointGuideElementFactory, checks });`,
       '',
     ].join('\n'),
   );
@@ -139,6 +175,8 @@ export async function buildFixedPanelBody(options) {
     scriptHashes: [sha256Base64(scriptBlock)],
     styleHashes: [sha256Base64(styleBlock)],
     buildId: crypto.createHash('sha256').update(html, 'utf8').digest('hex'),
+    /** 本文の SDK が hello を送る、確かめた親 origin 1 つ。配信の応答と共有する */
+    parentOrigin: canonicalParentOrigin,
   };
 }
 
@@ -153,7 +191,11 @@ const DEFAULT_TTL_MS = 30000;
 export async function createPanelDelivery(options) {
   const { body, parentOrigin, ttlMs = DEFAULT_TTL_MS, avoidPorts = [] } = options;
   assert.ok(body && typeof body.html === 'string' && typeof body.buildId === 'string', 'the built body is required');
-  assert.ok(typeof parentOrigin === 'string' && parentOrigin !== '', 'the parent origin is required');
+  const canonicalParentOrigin = validateParentOrigin(parentOrigin);
+  // 本文の SDK の送り先と応答の frame-ancestors は同じ親 origin 1 つでなければならない
+  if (body.parentOrigin !== canonicalParentOrigin) {
+    throw new Error('the delivery parent origin must match the one the body was built for');
+  }
   const leases = new Map();
   let armed = null;
 
@@ -206,7 +248,7 @@ export async function createPanelDelivery(options) {
         `style-src ${body.styleHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
         "base-uri 'none'",
         "form-action 'none'",
-        `frame-ancestors ${parentOrigin}`,
+        `frame-ancestors ${canonicalParentOrigin}`,
       ].join('; '),
       'cache-control': 'no-store',
     });

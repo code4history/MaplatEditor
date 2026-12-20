@@ -142,6 +142,44 @@ section('the fixed body is a single html whose parent origin comes from the buil
   built.scratchBefore = fs.readdirSync(path.join(workDir, 'body'), { recursive: true }).sort().join('\n');
 });
 
+section('the parent origin is validated as exactly one origin and shared by the body and the response', async () => {
+  assert.ok(delivery && built);
+  // 台帳ではなく単一の origin だけを許す
+  for (const bad of [
+    '*', // ワイルドカード
+    'https://a.example.invalid https://b.example.invalid', // 複数
+    'https://editor.example.invalid/panel', // パス付き
+    'https://user:pass@editor.example.invalid', // 資格情報付き
+    'editor.example.invalid', // scheme が無い
+    '', // 空
+    42, // 文字列以外
+  ]) {
+    await assert.rejects(
+      () =>
+        delivery.buildFixedPanelBody({
+          scratchDir: path.join(workDir, 'bad-body'),
+          parentOrigin: bad,
+          element: ELEMENT,
+        }),
+      Error,
+      `the parent origin ${JSON.stringify(bad)} is rejected`,
+    );
+  }
+  // 正常なビルドの結果は、確かめた親 origin を 1 つ運ぶ
+  assert.equal(built.parentOrigin, PARENT_ORIGIN, 'the built body carries the validated parent origin');
+  // 配信は本文と同じ親 origin だけを受け付ける（SDK の送り先と CSP の frame-ancestors の共有）
+  await assert.rejects(
+    () => delivery.createPanelDelivery({ body: built, parentOrigin: 'http://localhost:40000', ttlMs: 60000 }),
+    Error,
+    'a delivery with a different parent origin is rejected',
+  );
+  await assert.rejects(
+    () => delivery.createPanelDelivery({ body: built, parentOrigin: '*', ttlMs: 60000 }),
+    Error,
+    'a delivery with a wildcard parent origin is rejected',
+  );
+});
+
 section('the delivery serves the body once per path with the matching CSP', async () => {
   assert.ok(delivery && built);
   const server = await delivery.createPanelDelivery({
