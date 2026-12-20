@@ -1,0 +1,624 @@
+{
+  "$comment": "パネル（v2）の登録試験の入力と期待値。タスク設計 2026-12-20-editor-plugin-v2-task-design.md §4.1 の表の各行。v1 は旧ホスト（印と予約欄を読まない）の記録で、基準版の検証器で採取するために残す。この smoke が検査するのは v2 の欄だけ。row 7・8 の「配信機能なし」「台帳」「配信元・要素の不適合」「点数の許可」は配信側（H・L）の判定で、ここでは登録の可否だけを見る。",
+  "cases": [
+    {
+      "name": "actions-and-sources-with-unmarked-reserved-panels",
+      "row": "1",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/plain",
+        "version": "1.0.0",
+        "name": "Plain",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }],
+            "sources": [{ "id": "pick", "title": "Pick", "place": "asset" }],
+            "storage": { "a": 1 },
+            "panels": [1, { "any": true }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "active"
+    },
+    {
+      "name": "unmarked-reserved-panels-only",
+      "row": "2",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/reserved-only",
+        "version": "1.0.0",
+        "name": "Reserved only",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panels": [{ "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }]
+          }
+        }
+      },
+      "v1": "blocked/invalid-manifest",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "unmarked-empty-editor",
+      "row": "2",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/empty-editor",
+        "version": "1.0.0",
+        "name": "Empty editor",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": { "editor": {} }
+      },
+      "v1": "blocked/invalid-manifest",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "unmarked-empty-panels-only",
+      "row": "2",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/empty-panels",
+        "version": "1.0.0",
+        "name": "Empty panels",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": { "editor": { "panels": [] } }
+      },
+      "v1": "blocked/invalid-manifest",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "panel-alone",
+      "row": "3",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/panel-alone",
+        "version": "1.0.0",
+        "name": "Panel alone",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              {
+                "id": "guide",
+                "title": { "ja": "対応点ガイド", "en": "Point guide" },
+                "place": "mapEdit.header",
+                "element": "sample-point-guide",
+                "context": "point-count"
+              }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/invalid-manifest",
+      "v2": "active"
+    },
+    {
+      "name": "panel-beside-action",
+      "row": "4",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/panel-beside-action",
+        "version": "1.0.0",
+        "name": "Panel beside action",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              {
+                "id": "guide",
+                "title": { "ja": "対応点ガイド", "en": "Point guide" },
+                "place": "mapEdit.header",
+                "element": "sample-point-guide",
+                "context": "point-count"
+              }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "active"
+    },
+    {
+      "name": "unknown-panel-version-alone",
+      "row": "5",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/unknown-version",
+        "version": "1.0.0",
+        "name": "Unknown version",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 2,
+            "panels": [
+              {
+                "id": "guide",
+                "title": "Guide",
+                "place": "mapEdit.header",
+                "element": "sample-point-guide"
+              }
+            ]
+          }
+        }
+      },
+      "v1": "blocked/invalid-manifest",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "unknown-panel-version-beside-action",
+      "row": "5",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/unknown-version-beside",
+        "version": "1.0.0",
+        "name": "Unknown version beside action",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 2,
+            "panels": [1, "junk"],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "active"
+    },
+    {
+      "name": "mark-zero-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/mark-zero",
+        "version": "1.0.0",
+        "name": "Mark zero",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 0,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "mark-negative-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/mark-negative",
+        "version": "1.0.0",
+        "name": "Mark negative",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": -1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "mark-fractional-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/mark-fractional",
+        "version": "1.0.0",
+        "name": "Mark fractional",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1.5,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "mark-string-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/mark-string",
+        "version": "1.0.0",
+        "name": "Mark string",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": "1",
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "mark-boolean-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/mark-boolean",
+        "version": "1.0.0",
+        "name": "Mark boolean",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": true,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "mark-null-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/mark-null",
+        "version": "1.0.0",
+        "name": "Mark null",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": null,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "panels-missing-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/panels-missing",
+        "version": "1.0.0",
+        "name": "Panels missing",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "panels-empty-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/panels-empty",
+        "version": "1.0.0",
+        "name": "Panels empty",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "panels-not-array-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/panels-not-array",
+        "version": "1.0.0",
+        "name": "Panels not array",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": { "guide": 1 },
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "duplicate-panel-ids-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/duplicate-panels",
+        "version": "1.0.0",
+        "name": "Duplicate panels",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" },
+              { "id": "guide", "title": "Guide again", "place": "mapEdit.header", "element": "sample-point-guide-2" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "panel-not-an-object-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/panel-not-object",
+        "version": "1.0.0",
+        "name": "Panel not object",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": ["guide"],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "panel-context-invalid-beside-action",
+      "row": "6",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/context-invalid",
+        "version": "1.0.0",
+        "name": "Context invalid",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide", "context": "other" }
+            ],
+            "actions": [{ "id": "go", "title": "Go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "blocked/invalid-manifest"
+    },
+    {
+      "name": "unknown-place-panel-alone",
+      "row": "7",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/unknown-place",
+        "version": "1.0.0",
+        "name": "Unknown place",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.footer", "element": "sample-point-guide" }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/invalid-manifest",
+      "v2": "active"
+    },
+    {
+      "name": "known-place-panel-for-the-ledger",
+      "row": "8",
+      "$comment": "行 8 の「配信元・要素の不適合」「点数の許可」は台帳を持つ側（H・L）の判定。登録としては有効。",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/known-place",
+        "version": "1.0.0",
+        "name": "Known place",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "other-point-guide", "context": "point-count" }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/invalid-manifest",
+      "v2": "active"
+    },
+    {
+      "name": "host-version-out-of-range",
+      "row": "9",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/host-version",
+        "version": "1.0.0",
+        "name": "Host version",
+        "kind": "editor",
+        "license": "MIT",
+        "requires": { "host": { "maplat-editor": ">=99" } },
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide" }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/host-version",
+      "v2": "blocked/host-version"
+    },
+    {
+      "name": "context-omitted",
+      "row": "3",
+      "$comment": "context の省略と none は同じ送信内容になる（送る内容を決めるのは本文側の部品。ここでは登録の可否だけ）。",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/context-omitted",
+        "version": "1.0.0",
+        "name": "Context omitted",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide-3" }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/invalid-manifest",
+      "v2": "active"
+    },
+    {
+      "name": "context-none",
+      "row": "3",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/context-none",
+        "version": "1.0.0",
+        "name": "Context none",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "guide", "title": "Guide", "place": "mapEdit.header", "element": "sample-point-guide-4", "context": "none" }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/invalid-manifest",
+      "v2": "active"
+    },
+    {
+      "name": "panel-id-same-as-action-id",
+      "row": "3",
+      "$comment": "パネルの id と action の同名は許す。",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/same-id",
+        "version": "1.0.0",
+        "name": "Same id",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              { "id": "go", "title": "Panel go", "place": "mapEdit.header", "element": "sample-point-guide-5" }
+            ],
+            "actions": [{ "id": "go", "title": "Action go", "places": ["mapEdit.header"] }]
+          }
+        }
+      },
+      "v1": "active",
+      "v2": "active"
+    },
+    {
+      "name": "panel-unknown-fields-are-kept",
+      "row": "3",
+      "$comment": "未知の欄は保存するが、URL・HTML・実装として使わない。",
+      "input": {
+        "manifestVersion": 1,
+        "id": "@example/unknown-fields",
+        "version": "1.0.0",
+        "name": "Unknown fields",
+        "kind": "editor",
+        "license": "MIT",
+        "contributes": {
+          "editor": {
+            "panelVersion": 1,
+            "panels": [
+              {
+                "id": "guide",
+                "title": "Guide",
+                "place": "mapEdit.header",
+                "element": "sample-point-guide-6",
+                "url": "https://example.invalid/panel.html",
+                "html": "<b>not used</b>",
+                "impl": { "run": true }
+              }
+            ]
+          }
+        }
+      },
+      "impl": "empty",
+      "v1": "blocked/invalid-manifest",
+      "v2": "active"
+    }
+  ]
+}
