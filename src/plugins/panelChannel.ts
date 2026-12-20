@@ -47,7 +47,8 @@ const SANDBOX_ORIGIN = "null";
 /** 使い捨ての乱数の長さ（128 bit を 32 桁の十六進で表す） */
 const NONCE_BYTES = 16;
 
-type Phase = "arming" | "ready" | "mounted" | "done";
+/** 通信の位相: hello と load が揃い start を送る前 → ready を受けた → 初期値を送った → mounted を受けた */
+type Phase = "arming" | "ready" | "init-sent" | "mounted" | "done";
 
 /**
  * 通信を開く。呼び出し側は検査済みの URL と要素名を渡す。乱数が使えなければ
@@ -158,7 +159,8 @@ export function openPanelChannel(options: {
         return;
       }
       if (message.type === "mounted") {
-        if (phase !== "ready") {
+        // 初期値を送った後でだけ受け入れる（ready と初期値送信済みは別の状態）
+        if (phase !== "init-sent") {
           fail("protocol");
           return;
         }
@@ -234,10 +236,13 @@ export function openPanelChannel(options: {
     frame,
     dispose: teardown,
     sendInit(state: PanelStateValue): void {
+      // 初期値は一度だけ。ready の後だけ送り、送ったら mounted を待つ状態へ移る
       if (done || phase !== "ready") return;
       if (!sendState("init", state)) {
         fail("protocol");
+        return;
       }
+      phase = "init-sent";
     },
     sendUpdate(state: PanelStateValue): void {
       if (done || phase !== "mounted") return;

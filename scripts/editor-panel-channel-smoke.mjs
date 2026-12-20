@@ -367,9 +367,39 @@ section('a hello sent again never swaps the communication', async () => {
     assert.equal(second.sent.length, 0);
     // 元の port の通信は続く
     launched.sendToPort(port, json({ type: 'ready' }));
+    launched.channel.sendInit(STATE);
     launched.sendToPort(port, json({ type: 'mounted' }));
     assert.deepEqual(events.log, [['ready'], ['mounted']], 'the original port keeps the communication');
-    assert.equal(port.sent.length, 1, 'start was sent only once');
+    assert.equal(port.sent.length, 2, 'start and init were sent once each');
+  });
+});
+
+section('the initial value is sent once and mounted is accepted only after it', async () => {
+  assert.ok(api);
+  await withEnvironment(async (environment) => {
+    const events = makeEvents();
+    const launched = launch(environment, events);
+    const port = shakeHands(launched);
+    launched.sendToPort(port, json({ type: 'ready' }));
+    launched.channel.sendInit(STATE);
+    launched.channel.sendInit({ ...STATE, revision: 2 });
+    assert.equal(port.sent.filter((text) => text.includes('"init"')).length, 1, 'init is put on the wire once');
+    assert.deepEqual(JSON.parse(port.sent[1]), { type: 'init', ...STATE }, 'the first value is the one sent');
+    launched.sendToPort(port, json({ type: 'mounted' }));
+    assert.deepEqual(events.log, [['ready'], ['mounted']], 'mounted is accepted after the initial value');
+    launched.channel.sendUpdate({ ...STATE, revision: 2 });
+    assert.equal(port.sent.filter((text) => text.includes('"update"')).length, 1, 'updates flow after mounted');
+  });
+  // init を送らずに mounted が来たら、固定理由で落とす
+  await withEnvironment(async (environment) => {
+    const events = makeEvents();
+    const launched = launch(environment, events);
+    const port = shakeHands(launched);
+    launched.sendToPort(port, json({ type: 'ready' }));
+    launched.sendToPort(port, json({ type: 'mounted' }));
+    assert.deepEqual(events.log, [['ready'], ['failure', 'protocol']], 'mounted without the initial value fails');
+    assert.equal(port.closed, true);
+    assert.equal(environment.iframe.removed, true);
   });
 });
 
@@ -688,17 +718,31 @@ section('violations on the port fail with a fixed reason and no free text', asyn
       assert.equal(environment.iframe.removed, true, `${title}: the frame is discarded`);
     });
   }
-  // 順序違反: ready が二度、mounted が ready に先行
-  for (const [title, messages] of [
-    ['a second ready', [json({ type: 'ready' }), json({ type: 'ready' })]],
-    ['a mounted before ready', [json({ type: 'mounted' })]],
-    ['a second mounted', [json({ type: 'ready' }), json({ type: 'mounted' }), json({ type: 'mounted' })]],
+  // 順序違反: ready が二度、mounted が初期値に先行、mounted が二度
+  for (const [title, run] of [
+    ['a second ready', (launched, port) => {
+      launched.sendToPort(port, json({ type: 'ready' }));
+      launched.sendToPort(port, json({ type: 'ready' }));
+    }],
+    ['a mounted before ready', (launched, port) => {
+      launched.sendToPort(port, json({ type: 'mounted' }));
+    }],
+    ['a mounted before the init', (launched, port) => {
+      launched.sendToPort(port, json({ type: 'ready' }));
+      launched.sendToPort(port, json({ type: 'mounted' }));
+    }],
+    ['a second mounted', (launched, port) => {
+      launched.sendToPort(port, json({ type: 'ready' }));
+      launched.channel.sendInit(STATE);
+      launched.sendToPort(port, json({ type: 'mounted' }));
+      launched.sendToPort(port, json({ type: 'mounted' }));
+    }],
   ]) {
     await withEnvironment(async (environment) => {
       const events = makeEvents();
       const launched = launch(environment, events);
       const port = shakeHands(launched);
-      for (const message of messages) launched.sendToPort(port, message);
+      run(launched, port);
       assert.ok(events.log.some((entry) => entry[0] === 'failure' && entry[1] === 'protocol'), `${title} fails`);
       assert.equal(port.closed, true);
     });
