@@ -508,6 +508,30 @@ section('the body language follows the display locale on init and update', async
   });
 });
 
+section('updates with a stale revision are ignored', async () => {
+  assert.ok(sdkApi);
+  await withSdkEnvironment(async (environment) => {
+    const started = startSdk(environment);
+    started.sdkPort.onmessage?.({ data: json({ type: 'start', element: ELEMENT }) });
+    started.sdkPort.onmessage?.({ data: json({ type: 'init', ...STATE }) });
+    const instance = environment.appended[0];
+    // 初期化は revision 1。番号の増える更新は当たる
+    started.sdkPort.onmessage?.({ data: json({ type: 'update', ...STATE, revision: 3, context: { pointCount: 7 } }) });
+    assert.deepEqual(instance.applied.at(-1), { lang: 'ja', pointCount: 7 });
+    // 逆順: 今の 3 より古い 2 は無視される
+    started.sdkPort.onmessage?.({ data: json({ type: 'update', ...STATE, revision: 2, context: { pointCount: 5 } }) });
+    assert.deepEqual(instance.applied.at(-1), { lang: 'ja', pointCount: 7 }, 'a stale revision changes nothing');
+    // 同じ番号の再送も無視される
+    started.sdkPort.onmessage?.({ data: json({ type: 'update', ...STATE, revision: 3, context: { pointCount: 9 } }) });
+    assert.deepEqual(instance.applied.at(-1), { lang: 'ja', pointCount: 7 }, 'a resent revision changes nothing');
+    assert.equal(instance.applied.length, 2, 'the initial value and one update were applied');
+    assert.equal(started.sdkPort.sent.filter((text) => text.includes('"error"')).length, 0, 'stale revisions are not errors');
+    // 新しい番号は通る
+    started.sdkPort.onmessage?.({ data: json({ type: 'update', ...STATE, revision: 4, context: { pointCount: 2 } }) });
+    assert.deepEqual(instance.applied.at(-1), { lang: 'ja', pointCount: 2 });
+  });
+});
+
 section('updates replace the display values in full', async () => {
   assert.ok(sdkApi);
   await withSdkEnvironment(async (environment) => {

@@ -70,6 +70,8 @@ export function startPanelSdk(options: {
   const port = channel.port1;
   let phase: SdkPhase = "waiting-start";
   let instance: (PanelElementLike & HTMLElement) | null = null;
+  // 世代内で単調増加する番号。初期化の時の値を保ち、更新では今の値以下を無視する
+  let revision: number | null = null;
 
   const send = (message: PanelHello | PanelToEditor | EditorToPanel): void => {
     port.postMessage(JSON.stringify(message));
@@ -136,6 +138,7 @@ export function startPanelSdk(options: {
         }
         instance = created as PanelElementLike & HTMLElement;
         document.body.appendChild(instance);
+        revision = message.revision;
         applyValues(message);
       } catch {
         instance = null;
@@ -150,8 +153,11 @@ export function startPanelSdk(options: {
       stop("protocol");
       return;
     }
+    // 初期化の時の番号を基準に、今の値以下の更新（逆順・同じ番号の再送）は無視する
+    if (revision !== null && message.revision <= revision) return;
     try {
       applyValues(message);
+      revision = message.revision;
     } catch {
       stop("render");
     }
