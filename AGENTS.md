@@ -19,20 +19,20 @@ This document (`AGENTS.md`) itself is written in English, independent of princip
 
 ## Project Structure
 
-Application code lives in `src/` (`components/`, `composables/`, `libs/`, `plugins/`, `router/`, `services/`, `types/`, `utils/`, `views/`, `workers/`, plus `App.vue`/`main.ts`/`i18n.ts`). Electron main-process and IPC code lives in `electron/` (`adapters/`, `ipc/`, `main.ts`); an experimental Electrobun runtime lives in `electrobun/` (`bun/`, `shared/`, `view/`). Smoke and Playwright end-to-end tests live in `tests/` (`e2e/`, `fixtures/`); static assets live in `public/`. Release/build helper scripts live in `scripts/`.
+Application code lives in `src/` (`components/`, `composables/`, `libs/`, `plugins/`, `router/`, `services/`, `types/`, `utils/`, `views/`, `workers/`, plus `App.vue`/`main.ts`/`i18n.ts`). Electron main-process and IPC code lives in `electron/` (`adapters/`, `ipc/`, `main.ts`). Smoke and Playwright end-to-end tests live in `tests/` (`e2e/`, `fixtures/`); static assets live in `public/`. Release/build helper scripts live in `scripts/`.
 
 ### Modernization Scope Discipline
 When working in this repository, stay within the current task's scope. If you notice an unrelated improvement idea (UI change, backend efficiency, new feature), do not implement it immediately — record it in `./FUTURE_PLAN.md` instead.
 
 ## Build, Test, and Development Commands
 
-`pnpm dev` starts the Vite/Electron dev environment (`predev` ensures the bundled Electron binary is present). `pnpm build` runs `vue-tsc` (type checking) followed by `vite build`. `pnpm preview` serves the built renderer locally. `pnpm electrobun:dev` / `pnpm electrobun:build` run the experimental Electrobun runtime. `pnpm dist` (and its `dist:mac`/`dist:win`/`dist:linux` variants, each with `:x64`/`:arm64`/`:universal` where applicable) build and package the desktop app via `electron-builder`.
+`pnpm dev` starts the Vite/Electron dev environment (`predev` ensures the bundled Electron binary is present). `pnpm build` runs `vue-tsc` (type checking) followed by `vite build`. `pnpm preview` serves the built renderer locally. `pnpm dist` (and its `dist:mac`/`dist:win`/`dist:linux` variants, each with `:x64`/`:arm64`/`:universal` where applicable) build and package the desktop app via `electron-builder`.
 
-Technology stack (from `package.json`, measured 2026-12-19): `pnpm` as package manager, Electron `^45.8.2` (macOS 13 or later), Vue `^3.5.32`, TypeScript `^6.0.3`, Bootstrap `^5.3.8`, Vite `^7.3.8`, with Electrobun `^1.18.1` as an additional experimental runtime. `package.json` is the source of truth; update this line when the versions move.
+Technology stack (from `package.json`, measured 2026-12-19): `pnpm` as package manager, Electron `^45.8.2` (macOS 13 or later), Vue `^3.5.32`, TypeScript `^6.0.3`, Bootstrap `^5.3.8`, Vite `^7.3.8`. `package.json` is the source of truth; update this line when the versions move.
 
 ## Coding Style & Naming Conventions
 
-TypeScript with `strict: true` in `tsconfig.json`. This repository has no ESLint configuration file and no `lint` script; do not assume ESLint is available. Type checking is handled by `vue-tsc` as part of `pnpm build`; the Electrobun-specific surface has its own check via `pnpm typecheck:electrobun-poc` (`tsc -p tsconfig.electrobun.json --noEmit`). Match the existing Vue 3 `<script setup>` composition-API style used throughout `src/components/` and `src/composables/`.
+TypeScript with `strict: true` in `tsconfig.json`. This repository has no ESLint configuration file and no `lint` script; do not assume ESLint is available. Type checking is handled by `vue-tsc` as part of `pnpm build`. Match the existing Vue 3 `<script setup>` composition-API style used throughout `src/components/` and `src/composables/`.
 
 ## Testing Guidelines
 
@@ -44,13 +44,10 @@ On macOS, e2e runs keep Electron from taking the focus: `playwright.config.ts` l
 
 ## Browser Engine Policy
 
-The editor runs on two kinds of engines: the Chromium bundled with Electron, and the native web views that the experimental Electrobun runtime uses. `electrobun.config.ts` sets `defaultRenderer: 'native'` explicitly only for macOS, where the native view is WebKit; on Linux (WebKit) and Windows (WebView2) the native view comes from Electrobun's default behavior, not from this repository's configuration. Code must work on both Chromium and WebKit.
+The desktop editor runs on the Chromium bundled with the Electron version in `package.json`. The Playwright e2e specs run on that Chromium.
 
-- Targets are the Chromium bundled with the Electron version in `package.json` and the OS-provided native web views described above.
 - Baseline Widely available features may be used without feature detection.
-- Baseline Newly available and Limited availability features may be used only if they degrade safely on WebKit: purely visual features as-is, layout-affecting CSS behind `@supports`, behavior behind feature detection with a fallback of 20 lines or fewer.
 - Do not add polyfill dependencies. If one is unavoidable, load it with `import()` only when feature detection shows it is needed.
-- When a change may behave differently on WebKit, check it in Electrobun's native renderer (WebKit on macOS): run `pnpm build`, then `MAPLAT_ELECTROBUN_LOAD_APP=1 pnpm electrobun:dev` to load the built editor. Write in the PR how you checked it. The Playwright e2e specs run only on Chromium (Electron, or Playwright's default browser), so they do not cover WebKit.
 - Stop or replace motion when `prefers-reduced-motion: reduce` is set. Do not blanket-disable all transitions.
 - Text inputs that submit or confirm on Enter must ignore Enter while an IME is composing (`event.isComposing` or `keyCode === 229`).
 
