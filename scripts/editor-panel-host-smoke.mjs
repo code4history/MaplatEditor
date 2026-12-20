@@ -323,6 +323,7 @@ section('the accepted origin shapes are https and a localhost on another port', 
   // 試験の形（app://bundle の親は http://localhost の配信元だけ）
   launchableWith('app://bundle', 'http://localhost:8123');
   disabledWith('app://other', 'http://localhost:8123');
+  disabledWith('app://bundle:39999', 'http://localhost:8123');
   disabledWith('app://bundle', 'https://panels.example.invalid');
   disabledWith('app://bundle', 'http://127.0.0.1:8123');
   // 試験の形（http://localhost の親は http://localhost の別ポートだけ）
@@ -404,6 +405,18 @@ section('an issued url is checked against the asset origin, credentials, and fra
     check('https://editor.example.invalid/build-1/guide', { ...ASSET, origin: 'https://editor.example.invalid' }),
     { ok: false, code: 'origin' },
   );
+  // パスなどを運ぶ台帳の origin は、URL の origin と一致していても拒む
+  for (const origin of [
+    'https://panels.example.invalid/panel',
+    'https://panels.example.invalid?q=1',
+    'https://panels.example.invalid#top',
+    'https://user:pass@panels.example.invalid',
+  ]) {
+    assert.deepEqual(check('https://panels.example.invalid/build-1/guide', { ...ASSET, origin }), {
+      ok: false,
+      code: 'origin',
+    }, origin);
+  }
   // 判定できない親は、URL が台帳と一致していても拒む
   assert.deepEqual(check('https://panels.example.invalid/build-1/guide', ASSET, 'not a url'), {
     ok: false,
@@ -430,6 +443,8 @@ section('assets are re-matched by value, with fresh frozen objects each time', a
   ]) {
     assert.equal(assetApi.samePanelAsset(first, { ...first, [changed.key]: changed.value }), false, changed.key);
   }
+  // パスなどを運ぶ origin は、正規化すると同じでも一致としない
+  assert.equal(assetApi.samePanelAsset(first, { ...first, origin: 'https://panels.example.invalid/panel' }), false);
   // origin の表記差だけなら一致する
   assert.equal(
     assetApi.samePanelAsset(first, { ...first, origin: 'HTTPS://Panels.Example.Invalid:443' }),

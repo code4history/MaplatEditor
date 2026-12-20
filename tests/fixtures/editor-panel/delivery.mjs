@@ -44,7 +44,7 @@ function validateParentOrigin(value) {
   }
   if (parsed.protocol === 'app:') {
     // app の親 origin は host も port も固定の 1 つだけ
-    if (parsed.hostname !== 'bundle' || parsed.port !== '') {
+    if (parsed.hostname.toLowerCase() !== 'bundle' || parsed.port !== '') {
       throw new Error('an app parent origin is app://bundle only');
     }
   } else if (!/^[a-z0-9.-]+$/.test(parsed.hostname)) {

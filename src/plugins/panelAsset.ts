@@ -70,7 +70,7 @@ export function allowedPanelOrigins(parentOrigin: string, assetOrigin: string): 
   if (normalizeOrigin(parentOrigin) === normalizeOrigin(assetOrigin)) return false;
   if (parent.scheme === "https:") return asset.scheme === "https:";
   const isTestParent =
-    (parent.scheme === "app:" && parent.host === "bundle") ||
+    (parent.scheme === "app:" && parent.host === "bundle" && parent.port === "") ||
     (parent.scheme === "http:" && parent.host === "localhost");
   if (!isTestParent) return false;
   return asset.scheme === "http:" && asset.host === "localhost";
@@ -81,6 +81,8 @@ export function allowedPanelOrigins(parentOrigin: string, assetOrigin: string): 
  * 毎回別の凍結オブジェクトでも同値なら一致する。
  */
 export function samePanelAsset(a: Readonly<PanelAsset>, b: Readonly<PanelAsset>): boolean {
+  // パスなどを運ぶ値は、正規化で捨てる前に判定できない物として扱う
+  if (originParts(a.origin) === null || originParts(b.origin) === null) return false;
   const left = normalizeOrigin(a.origin);
   const right = normalizeOrigin(b.origin);
   if (left === null || right === null || left !== right) return false;
@@ -146,5 +148,7 @@ export function verifyIssuedPanelUrl(
   if (origin === null || allowed === null || origin !== allowed) return { ok: false, code: "origin" };
   // 共用検査には origin の形だけで渡す（URL そのものはパスを運ぶため判定できない形になる）
   if (!allowedPanelOrigins(parentOrigin, origin)) return { ok: false, code: "origin" };
+  // 台帳の配信元そのものも、正規化で捨てる前の形で確かめる（パスなどを運ぶ値は拒む）
+  if (!allowedPanelOrigins(parentOrigin, asset.origin)) return { ok: false, code: "origin" };
   return { ok: true, url: parsed.href };
 }
