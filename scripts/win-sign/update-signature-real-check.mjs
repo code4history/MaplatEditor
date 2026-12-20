@@ -4,7 +4,10 @@
 // 起動のしかた（-EncodedCommand・出力の文字コード・PSModulePath の削除）が実機で動くことはここで確かめる。
 //
 // 対象は Microsoft の署名が付いた powershell.exe 自身（Setup.exe を作らずに済む）。
-//   (a) 証明書の subject そのものを publisherName に渡すと合格（null）
+//   (a) 証明書の subject そのものを publisherName に渡しても、上位の拇印の照合（署名チェーンの
+//       index 2 以降の拇印が許可の集合に無いと不合格）で不合格になり、拒否の文言に読めた拇印が
+//       出ること（＝実機でチェーンが読めている）。正しい署名者との組で null になる経路は、
+//       署名済みの Setup.exe で確かめる scripts/win-sign/verify-win-install.mjs の側
 //   (b) 違う publisherName では不一致の文言を返す（合格にしない）
 //   (c) 署名の無いファイルは合格にしない
 // 所要時間を GITHUB_STEP_SUMMARY に書く。Windows 以外では失敗にする（skip で緑にしない）。
@@ -36,8 +39,10 @@ const timed = async (label, fn) => {
   return { value, ms }
 }
 
-const ok = await timed('(a) 正しい publisher', () => verifyWindowsUpdateSignature([subject], target))
-assert.equal(ok.value, null, '(a) 本物の署名と正しい publisher で合格になること')
+const ok = await timed('(a) publisher 一致でも上位の拇印の照合で不合格', () => verifyWindowsUpdateSignature([subject], target))
+assert.equal(typeof ok.value, 'string', '(a) 本物の署名と正しい publisher でも、許可の拇印の無いチェーンは合格にしないこと')
+assert.match(ok.value, /chain/i, '(a) 拒否の理由がチェーンの照合であること')
+assert.match(ok.value, /[0-9A-F]{40}/, '(a) 拒否の文言に、実機で読めたチェーンの拇印が出ること')
 
 const ng = await timed('(b) 違う publisher', () => verifyWindowsUpdateSignature(['CN=Example Publisher, O=Example, C=JP'], target))
 assert.equal(typeof ng.value, 'string', '(b) 違う publisher は合格にしないこと')
@@ -64,7 +69,7 @@ const arch = process.arch
 const summary = [
   `### 自動更新の署名確認（${arch}）`,
   '',
-  `- 正しい publisher: ${ok.ms} ms（合格）`,
+  `- publisher 一致（上位の拇印の照合で不合格）: ${ok.ms} ms`,
   `- 違う publisher: ${ng.ms} ms（不一致）`,
   `- 署名なし: ${unsignedMs} ms（${unsignedText}）`,
   `- 待ちの上限: ${SIGNATURE_TIMEOUT_MS} ms`,

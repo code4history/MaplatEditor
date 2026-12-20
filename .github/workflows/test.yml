@@ -19,7 +19,7 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [master, glm52, foss4g-hiroshima]
+    branches: [master]
   workflow_dispatch:
 
 permissions:

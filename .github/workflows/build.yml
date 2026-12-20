@@ -25,12 +25,12 @@ on:
   #   platforms=all|mac|win|linux: 対象を絞れる。Apple の公証が復旧したときに
   #     「Mac だけ焼き直す」（mac + full）ができる
   #
-  #   push（master / glm52 / foss4g-hiroshima）: Mac は Developer ID 署名のみ（公証なし・課金ゼロ）、
+  #   push（master）: Mac は Developer ID 署名のみ（公証なし・課金ゼロ）、
   #     Win / Linux は署名しない。Mac 証明書2 secrets は environment `ci` にも置く（2026-08-21。
   #     dispatch 忘れによる未署名配布事故を受けた人間指示で、以前の「push では署名しない」方針を部分差し戻し）。
   #     公証・Release 作成は従来どおり `release`（Required reviewers 保護）の dispatch 限定
   push:
-    branches: [master, glm52, foss4g-hiroshima]
+    branches: [master]
   workflow_dispatch:
     inputs:
       mode:
@@ -236,7 +236,7 @@ jobs:
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       # pnpm install の直後に、依存ありの完全検査（A1〜A5・中身で判定）を
       # 実行する。prepare の依存なし分岐は同梱ビューアの中身しか見られないため、依存の実体
@@ -269,6 +269,7 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
           echo "$APPLE_CERT_BASE64" | base64 --decode > certificate.p12
           security import certificate.p12 \
+            -x \
             -k build.keychain \
             -P "$APPLE_CERT_PASSWORD" \
             -T /usr/bin/codesign
@@ -378,7 +379,7 @@ jobs:
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       # pnpm install の直後に、依存ありの完全検査（A1〜A5・中身で判定）を
       # 実行する。prepare の依存なし分岐は同梱ビューアの中身しか見られないため、依存の実体
@@ -1434,7 +1435,7 @@ jobs:
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       # pnpm install の直後に、依存ありの完全検査（A1〜A5・中身で判定）を
       # 実行する。prepare の依存なし分岐は同梱ビューアの中身しか見られないため、依存の実体

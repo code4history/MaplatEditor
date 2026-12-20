@@ -143,13 +143,18 @@ try {
     for (const [file, base64] of Object.entries(windowsGolden.files)) assert.deepEqual(readFileSync(path.join(winDir, file)), Buffer.from(base64, 'base64'), file);
   });
   await check('[5] 署名・staple・Gatekeeper 出力の判定表', async () => {
-    const { judgeDmgOutputs } = await import('./notarize/verify-dmg.mjs');
-    const ok = { codesignVerify: { status: 0, stderr: 'valid on disk\nsatisfies its Designated Requirement\n' }, codesignDisplay: { status: 0, stderr: 'Authority=Developer ID Application: Fixture (FIXTURE)\nAuthority=Developer ID Certification Authority\n' }, staplerValidate: { status: 0, stdout: 'The validate action worked!\n' }, spctl: { status: 0, stderr: 'fixture.dmg: accepted\nsource=Notarized Developer ID\n' } };
+    const { judgeDmgOutputs, DEVELOPER_ID_TEAM_ID } = await import('./notarize/verify-dmg.mjs');
+    assert.equal(DEVELOPER_ID_TEAM_ID, 'ACHHS77ZM5', 'Team ID の固定値。変えるときはこの試験も更新する');
+    const displayOk = `Authority=Developer ID Application: Fixture (${DEVELOPER_ID_TEAM_ID})\nAuthority=Developer ID Certification Authority\nTeamIdentifier=${DEVELOPER_ID_TEAM_ID}\n`;
+    const ok = { codesignVerify: { status: 0, stderr: 'valid on disk\nsatisfies its Designated Requirement\n' }, codesignDisplay: { status: 0, stderr: displayOk }, staplerValidate: { status: 0, stdout: 'The validate action worked!\n' }, spctl: { status: 0, stderr: 'fixture.dmg: accepted\nsource=Notarized Developer ID\n' } };
     for (const expect of ['signed', 'notarized']) assert.equal(judgeDmgOutputs(ok, expect).ok, true);
     const cases = [
       ['codesignVerify', { status: 1, stderr: 'code object is not signed at all' }, false],
       ['codesignDisplay', { status: 0, stderr: 'Authority=Apple Development: Fixture\nAuthority=Developer ID Application: Fixture\n' }, false],
       ['codesignDisplay', { status: 1, stderr: ok.codesignDisplay.stderr }, false],
+      ['codesignDisplay', { status: 0, stderr: displayOk.split(DEVELOPER_ID_TEAM_ID).join('FIXTURETEAM') }, false],
+      ['codesignDisplay', { status: 0, stderr: displayOk.replace(` (${DEVELOPER_ID_TEAM_ID})`, '') }, false],
+      ['codesignDisplay', { status: 0, stderr: displayOk.replace(/^TeamIdentifier=.*\r?\n/m, '') }, false],
       ['staplerValidate', { status: 1, stdout: 'The validate action worked!\n' }, true],
       ['staplerValidate', { status: 0, stdout: 'The validate action failed!\n' }, true],
       ['spctl', { status: 0, stderr: 'fixture.dmg: accepted\nsource=Unnotarized Developer ID\n' }, true],
@@ -192,7 +197,7 @@ try {
     assert.match(failed.stderr, /提出失敗\nDiagnostics from notarytool log:\nfixture diagnostic/);
   });
   await check('[7] 実検査経路・更新情報の異常・zip 内 app の staple', async () => {
-    const { verifyDmgs } = await import('./notarize/verify-dmg.mjs');
+    const { verifyDmgs, DEVELOPER_ID_TEAM_ID } = await import('./notarize/verify-dmg.mjs');
     const dir = path.join(temp, 'verify');
     const good = makeMac(dir);
     const original = readFileSync(path.join(dir, 'latest-mac.yml'), 'utf8');
@@ -202,7 +207,7 @@ try {
       calls.push([command, args]);
       if (command === 'codesign') {
         assert.deepEqual(args.slice(0, -1), args[0] === '--verify' ? ['--verify', '--strict', '--verbose=2'] : ['-dv', '--verbose=2']);
-        return ok('', args[0] === '--verify' ? 'valid on disk' : 'Authority=Developer ID Application: Fixture\n');
+        return ok('', args[0] === '--verify' ? 'valid on disk' : `Authority=Developer ID Application: Fixture (${DEVELOPER_ID_TEAM_ID})\nTeamIdentifier=${DEVELOPER_ID_TEAM_ID}\n`);
       }
       if (command === 'spctl') { assert.deepEqual(args.slice(0, -1), ['-a', '-t', 'open', '--context', 'context:primary-signature', '-v']); return ok('', `${args.at(-1)}: accepted\nsource=Notarized Developer ID\n`); }
       if (command === 'ditto') { assert.deepEqual(args.slice(0, 2), ['-x', '-k']); assert.ok(path.isAbsolute(args[2])); mkdirSync(path.join(args[3], 'MaplatEditor.app')); return ok(); }

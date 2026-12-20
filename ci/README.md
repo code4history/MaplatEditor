@@ -1,6 +1,6 @@
 # CI のテスト実行（smoke / e2e）と除外表
 
-`.github/workflows/test.yml`（`Tests`）が、push（master・glm52・foss4g-hiroshima）・PR・手動実行で次を行う（#121）。
+`.github/workflows/test.yml`（`Tests`）が、push（master）・PR・手動実行で次を行う（#121）。
 
 | job | 内容 |
 |---|---|

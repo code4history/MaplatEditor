@@ -7,7 +7,7 @@ import SettingsService from '../services/SettingsService';
 import { getMcpController, type McpClientKind, type McpController } from '../mcp/controller';
 import { mcpText } from '../mcp/messages';
 import { DEFAULT_LIMITS, isValidPort, type McpLimits } from '../mcp/limits';
-import { beginCopy, clearCopiedConnectionCommand, isLatestCopy, rememberCopied, setActiveClipboard } from '../mcp/copiedCommand';
+import { beginCopy, clearCopiedConnectionCommand, isLatestCopy, setActiveClipboard, writeCopiedCommand } from '../mcp/copiedCommand';
 
 // Used by main.ts when quitting.
 export { clearCopiedConnectionCommand, holdQuitUntilClipboardCleared, QUIT_CLEAR_TIMEOUT_MS } from '../mcp/copiedCommand';
@@ -124,10 +124,9 @@ export function registerMcpHandlers(overrides: Partial<McpIpcDeps> = {}): McpCon
     // A later copy was confirmed while waiting: that one writes, this one does not.
     if (!isLatestCopy(generation)) return { copied: false };
     const text = controller.connectionCommand(client as McpClientKind);
-    await deps.clipboard.writeText(text);
-    if (!isLatestCopy(generation)) return { copied: false };
-    rememberCopied(text, generation, controller.limits.clipboardClearMs);
-    return { copied: true };
+    // The write goes through the same queue as the clears (see writeCopiedCommand).
+    const written = await writeCopiedCommand(text, generation, controller.limits.clipboardClearMs);
+    return { copied: written };
   });
 
   return controller;
