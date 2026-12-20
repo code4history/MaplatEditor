@@ -24,18 +24,56 @@ function readBridge(): PanelTestBridge | null {
   return (window as unknown as { __maplatPanelTest?: PanelTestBridge }).__maplatPanelTest ?? null;
 }
 
-/** 台帳を URL の query から読む（試験用 main が起動時に載せる固定値） */
-function readLedgerFromUrl(): { ref: PanelRef; asset: PanelAsset } | null {
+/** origin として使える形だけを通す（資格情報・パス・query・fragment を運ぶ値は拒む） */
+function pureOriginShape(value: unknown): value is string {
+  if (typeof value !== "string" || value === "") return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  if (parsed.hostname === "") return false;
+  return parsed.username === "" && parsed.password === "" && parsed.pathname === "/" && parsed.search === "" && parsed.hash === "";
+}
+
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+/** 台帳として置ける形: 参照の 3 欄と資産の 4 欄がすべて宣言どおりの型であること */
+function ledgerShape(value: { ref?: unknown; asset?: unknown }): { ref: PanelRef; asset: PanelAsset } | null {
+  const { ref, asset } = value;
+  if (ref === null || typeof ref !== "object") return null;
+  const refRecord = ref as Record<string, unknown>;
+  if (!nonEmptyString(refRecord.pluginId) || !nonEmptyString(refRecord.version) || !nonEmptyString(refRecord.panelId)) {
+    return null;
+  }
+  if (asset === null || typeof asset !== "object") return null;
+  const assetRecord = asset as Record<string, unknown>;
+  if (!pureOriginShape(assetRecord.origin)) return null;
+  if (!nonEmptyString(assetRecord.buildId) || !nonEmptyString(assetRecord.element)) return null;
+  if (typeof assetRecord.allowPointCount !== "boolean") return null;
+  return {
+    ref: { pluginId: refRecord.pluginId, version: refRecord.version, panelId: refRecord.panelId },
+    asset: { origin: assetRecord.origin, buildId: assetRecord.buildId, element: assetRecord.element, allowPointCount: assetRecord.allowPointCount },
+  };
+}
+
+/** 台帳は設置時に一度だけ読み、形を確かめて凍結する（試験の途中で query を変えても台帳は動かない） */
+const LEDGER: { ref: PanelRef; asset: PanelAsset } | null = (() => {
   try {
     const raw = new URLSearchParams(window.location.search).get("panelLedger");
     if (typeof raw !== "string" || raw === "") return null;
-    const parsed = JSON.parse(raw) as { ref?: PanelRef; asset?: PanelAsset };
-    if (!parsed.ref || !parsed.asset) return null;
-    return { ref: parsed.ref, asset: parsed.asset };
+    const parsed = JSON.parse(raw) as { ref?: unknown; asset?: unknown };
+    if (parsed === null || typeof parsed !== "object") return null;
+    const ledger = ledgerShape(parsed);
+    if (ledger === null) return null;
+    return Object.freeze({ ref: Object.freeze(ledger.ref), asset: Object.freeze(ledger.asset) });
   } catch {
     return null;
   }
-}
+})();
 
 /**
  * 設置呼出しに渡す設定。台帳は固定で、lookup は毎回凍結した同値を返す。
@@ -44,16 +82,15 @@ function readLedgerFromUrl(): { ref: PanelRef; asset: PanelAsset } | null {
 export function editorPanelTestHost(): { panels: PanelHost } {
   const panels: PanelHost = {
     lookup(ref: PanelRef): Readonly<PanelAsset> | null {
-      const ledger = readLedgerFromUrl();
-      if (!ledger) return null;
+      if (LEDGER === null) return null;
       if (
-        ledger.ref.pluginId !== ref.pluginId ||
-        ledger.ref.version !== ref.version ||
-        ledger.ref.panelId !== ref.panelId
+        LEDGER.ref.pluginId !== ref.pluginId ||
+        LEDGER.ref.version !== ref.version ||
+        LEDGER.ref.panelId !== ref.panelId
       ) {
         return null;
       }
-      return Object.freeze({ ...ledger.asset });
+      return LEDGER.asset;
     },
     issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }> {
       const bridge = readBridge();
