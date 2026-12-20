@@ -138,7 +138,15 @@ export function serveStatic(root: string, opts: { cors?: boolean; requests?: { p
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address() as AddressInfo;
-      resolve({ origin: `http://127.0.0.1:${port}`, close: () => new Promise<void>((r) => server.close(() => r())) });
+      resolve({
+        origin: `http://127.0.0.1:${port}`,
+        // close は keep-alive の接続が切れるまで待つ。窓を閉じた後でも接続が残ることがあるので、
+        // 待ち切らずに接続を畳んでから待つ（閉じるのを待って止まるのを防ぐ）
+        close: () => new Promise<void>((r) => {
+          server.close(() => r());
+          server.closeAllConnections?.();
+        }),
+      });
     });
   });
 }
