@@ -96,7 +96,7 @@ function clearQuery(router) {
   // 一覧への移動を「開始したまま確定しない」状態で止める（ガードを Promise で握る）
   const leave = router.push({ query: mergeMasterDetailQuery(queryOf(router), { uid: null }) });
   const fixing = fix.fixUrl("uid-1", startedOn);
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => globalThis.setImmediate(resolve));
   assert.equal(queryOf(router).new, "1",
     "case 2: push が確定前のうちは URL を書き換えない（push を呼んでからガードに届くまでのすきも同じ）");
   gate.resolve();
@@ -118,7 +118,7 @@ function clearQuery(router) {
   const removeGuard = remove(router);
   const leave = router.push({ query: mergeMasterDetailQuery(queryOf(router), { uid: null }) });
   const fixing = fix.fixUrl("uid-1", startedOn);
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => globalThis.setImmediate(resolve));
   assert.equal(queryOf(router).new, "1", "case 2b: 取り消しの前は書き換えない");
   gate.resolve(false);
   const [leaveResult, rewritten] = await Promise.all([leave, fixing]);
