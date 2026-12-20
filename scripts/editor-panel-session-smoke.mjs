@@ -97,7 +97,7 @@ function makeClock(order) {
   };
 }
 
-/** 模擬の通信（M の代わり。openChannel を差し替える） */
+/** 通信部品の模擬（openChannel を差し替える） */
 function makeChannels(order) {
   const created = [];
   const openChannel = (options) => {
@@ -113,7 +113,7 @@ function makeChannels(order) {
       fireClose: () => options.events.onClose(),
       fireError: (code) => options.events.onError(code),
       fireFailure: (code) => options.events.onFailure(code),
-      // M は規定欄だけで通信文を組み立てる。ここでも同じ形で記録する
+      // 通信部品は規定欄だけで通信文を組み立てる。ここでも同じ形で記録する
       sendInit: (state) => channel.inits.push({ type: 'init', ...state }),
       sendUpdate: (state) => channel.updates.push({ type: 'update', ...state }),
       dispose: () => {
@@ -128,7 +128,7 @@ function makeChannels(order) {
   return { openChannel, created };
 }
 
-/** 模擬の配信機能（H の代わり）。lookup は毎回新たに凍結した同値を返す */
+/** 配信機能の模擬。lookup は毎回新たに凍結した同値を返す */
 function makeHost(hooks = {}) {
   const order = hooks.order ?? [];
   const host = {
@@ -264,8 +264,11 @@ function makeEnv(extra = {}) {
     openChannel: channelFactory.openChannel,
     mountTimeoutMs: 30000,
   });
-  // 枠が容器を用意したものとする（実画面では枠の部品が emit する）
-  panels.setContainer({ fake: 'container' });
+  // 枠が容器を用意したものとする（実画面では枠の部品が emit する）。
+  // container: false のときはまだ用意していない状態から試験する
+  if (extra.container !== false) {
+    panels.setContainer({ fake: 'container' });
+  }
   return {
     order,
     clock,
@@ -401,6 +404,24 @@ section('a declaration without context and one with none always send null regard
   }
 });
 
+section('a verified url waits for the container and opens when the frame provides one', async () => {
+  const env = makeEnv({ container: false });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  assert.equal(env.channels.created.length, 0, 'nothing opens without a container');
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  env.panels.setContainer({ fake: 'container' });
+  const channel = env.channels.created.at(-1);
+  assert.ok(channel, 'the body opens once the container arrives');
+  assert.equal(channel.url, `${ASSET.origin}/${ASSET.buildId}/guide`);
+  channel.fireReady();
+  await flush();
+  channel.fireMounted();
+  await flush();
+  assert.equal(env.panels.frame.value.state, 'shown');
+});
+
 // ---------------------------------------------------------------------------
 // 時間
 // ---------------------------------------------------------------------------
@@ -425,6 +446,27 @@ section('the deadline spans selection to mounted and responses do not extend it'
   await flush();
   assert.equal(env.host.issueCalls.length, 1, 'no automatic retry issues again');
   assert.equal(env.panels.frame.value.state, 'failed');
+});
+
+section('the deadline fires while the issue is still pending and the late lease is released', async () => {
+  const env = makeEnv();
+  env.host.issueImpl = (ref, buildId, index) =>
+    new Promise((resolve) => {
+      env.host.settle = () => resolve({ url: `${ASSET.origin}/${buildId}/${ref.panelId}`, lease: `lease-${index}` });
+    });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  assert.equal(env.channels.created.length, 0, 'the issue is still pending');
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  env.clock.advance(30000);
+  assert.equal(env.panels.frame.value.state, 'failed');
+  assert.equal(env.panels.frame.value.failure, 'timeout');
+  // 遅れて解決した発行は開かれず、失効だけする
+  env.host.settle();
+  await flush();
+  assert.equal(env.channels.created.length, 0, 'the late result opens nothing');
+  assert.deepEqual(env.host.revoked, ['lease-1'], 'the late lease is released');
 });
 
 section('advancing the clock after mounted does not fail the panel', async () => {
@@ -533,6 +575,9 @@ section('a same-contribution reregistration in one notification keeps the body a
   env.state.value.count = 6;
   assert.equal(channel.updates.length, 1);
   assert.deepEqual(channel.updates[0].context, { pointCount: 6 });
+  // 世代をまたいで revision は続きから増える（付け替えで初期化しない）
+  assert.equal(channel.inits[0].revision, 1);
+  assert.equal(channel.updates[0].revision, 2);
 });
 
 section('a provider-only rename changes the candidate and the frame names without re-issuing', async () => {
@@ -645,6 +690,25 @@ section('a checking successor ends the session', async () => {
   assert.equal(channel.disposed, true);
   verifier.settleAll({ allowed: false, code: 'plan' });
   await flush();
+});
+
+section('a disappearance and a return in separate notices does not hand over the session', async () => {
+  const env = makeEnv();
+  const off = await registerFlushed(env, panelManifest());
+  const channel = await openMounted(env);
+  off();
+  await flush();
+  // 消滅の知らせの中に後継は無いので閉じる
+  assert.equal(env.panels.frame.value, null, 'the session ends at the disappearance notice');
+  assert.equal(channel.disposed, true, 'the body is removed');
+  assert.deepEqual(env.host.revoked, ['lease-1']);
+  // 別の知らせで現れた同じ宣言には引き継がない
+  env.registry.register(panelManifest(), {});
+  await flush();
+  assert.equal(env.panels.frame.value, null, 'a separate notice does not revive the session');
+  assert.equal(env.channels.created.length, 1, 'no new body opens');
+  assert.equal(env.host.issueCalls.length, 1, 'no new issue happens for the separate return');
+  assert.equal(channel.disposed, true);
 });
 
 section('entitlement re-verification keeps sending while active and ends the session when denied', async () => {
@@ -844,6 +908,22 @@ section('close tears down in the fixed order and a second close is harmless', as
   env.panels.close();
   assert.deepEqual(env.order, ['port-close', 'frame-remove', 'revoke'], 'the second close does nothing');
   assert.deepEqual(env.host.revoked, ['lease-1'], 'the lease is released only once');
+});
+
+section('closing while preparing stops the clock before the port and the lease', async () => {
+  const env = makeEnv();
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  env.order.length = 0;
+  env.panels.close();
+  assert.deepEqual(
+    env.order,
+    ['clock-clear', 'port-close', 'frame-remove', 'revoke'],
+    'the clock stops first, then the port closes, the frame goes, and the lease is released',
+  );
+  assert.deepEqual(env.host.revoked, ['lease-1']);
 });
 
 section('a map generation change closes before the next send', async () => {
