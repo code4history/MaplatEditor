@@ -22,6 +22,9 @@ export class UndoStack<T> {
   }
 
   push(state: T): void {
+    // 保存した位置より前へ戻ってから別の編集を積むと、保存した項目は切り捨てられる。その時は、
+    // 保存した位置を「無い」にする（同じ番号に別の内容が入っても、保存済みと読まない）
+    if (this.basePointer !== null && this.basePointer > this.pointer) this.basePointer = null;
     this.history = this.history.slice(0, this.pointer + 1);
     this.history.push(state);
 

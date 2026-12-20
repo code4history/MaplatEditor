@@ -24,14 +24,16 @@
                 {{ t("mapedit.picker.tab_local") }}
               </button>
             </li>
-            <li class="nav-item">
+            <li v-for="source in sources.sources.value" :key="source.name" class="nav-item">
               <button
                 type="button"
                 class="nav-link"
-                :class="{ active: activeTab === 'external' }"
-                @click="openExternalTab"
+                data-testid="map-image-picker-external-tab"
+                :data-plugin-source="source.name"
+                :class="{ active: activeTab === 'external' && sources.selected.value?.name === source.name }"
+                @click="openSourceTab(source.name)"
               >
-                {{ source.label }}
+                {{ source.title }}
               </button>
             </li>
           </ul>
@@ -49,9 +51,10 @@
           </div>
 
           <ExternalItemBrowser
+            v-if="sources.listPort.value"
             v-show="activeTab === 'external'"
-            :key="session"
-            :source="source"
+            :key="sources.browserKey.value"
+            :source="sources.listPort.value"
             :active="activeTab === 'external'"
             :search-placeholder="t('mapedit.picker.search_placeholder')"
             :load-failed-message="t('mapedit.picker.load_failed')"
@@ -71,11 +74,11 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { useTranslation } from "i18next-vue";
-import type { MapImageExternalSource } from "../electron";
+import type { PluginSourceTabs } from "../composables/usePluginSources";
 import ContextHelp from "./editor-ui/ContextHelp.vue";
 import ExternalItemBrowser from "./ExternalItemBrowser.vue";
 
-const props = defineProps<{ visible: boolean; source: MapImageExternalSource }>();
+const props = defineProps<{ visible: boolean; sources: PluginSourceTabs }>();
 const emit = defineEmits<{
   (e: "local"): void;
   (e: "external", id: string): void;
@@ -84,11 +87,13 @@ const emit = defineEmits<{
 const { t } = useTranslation();
 
 const activeTab = ref<"local" | "external">("local");
-// 開くたびに一覧の部品を作り直す（前回の検索語・一覧を持ち越さない）
-const session = ref(0);
 let picked = false;
 
-function openExternalTab(): void {
+// 選び元のタブを押した時: select() を先に呼び、切り替えられたか、押した選び元が今開いている選び元の時だけ、外のタブを見せる
+// （その名前の選び元がもう無い時は、タブを替えない）
+function openSourceTab(name: string): void {
+  const switched = props.sources.select(name);
+  if (!switched && props.sources.selected.value?.name !== name) return;
   activeTab.value = "external";
 }
 
@@ -122,9 +127,16 @@ watch(
     if (!visible) return;
     picked = false;
     activeTab.value = "local";
-    session.value += 1;
   },
   { immediate: true },
+);
+
+// 開いている選び元が無くなった（登録が外れた）: 外のタブを見ていたら、手元のタブへ戻す
+watch(
+  () => props.sources.selected.value,
+  (selected) => {
+    if (!selected && activeTab.value === "external") activeTab.value = "local";
+  },
 );
 
 function onKeyDown(event: KeyboardEvent): void {

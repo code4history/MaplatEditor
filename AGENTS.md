@@ -19,7 +19,7 @@ This document (`AGENTS.md`) itself is written in English, independent of princip
 
 ## Project Structure
 
-Application code lives in `src/` (`components/`, `composables/`, `libs/`, `router/`, `services/`, `types/`, `utils/`, `views/`, `workers/`, plus `App.vue`/`main.ts`/`i18n.ts`). Electron main-process and IPC code lives in `electron/` (`adapters/`, `ipc/`, `main.ts`); an experimental Electrobun runtime lives in `electrobun/` (`bun/`, `shared/`, `view/`). Smoke and Playwright end-to-end tests live in `tests/` (`e2e/`, `fixtures/`); static assets live in `public/`. Release/build helper scripts live in `scripts/`.
+Application code lives in `src/` (`components/`, `composables/`, `libs/`, `plugins/`, `router/`, `services/`, `types/`, `utils/`, `views/`, `workers/`, plus `App.vue`/`main.ts`/`i18n.ts`). Electron main-process and IPC code lives in `electron/` (`adapters/`, `ipc/`, `main.ts`); an experimental Electrobun runtime lives in `electrobun/` (`bun/`, `shared/`, `view/`). Smoke and Playwright end-to-end tests live in `tests/` (`e2e/`, `fixtures/`); static assets live in `public/`. Release/build helper scripts live in `scripts/`.
 
 ### Modernization Scope Discipline
 When working in this repository, stay within the current task's scope. If you notice an unrelated improvement idea (UI change, backend efficiency, new feature), do not implement it immediately — record it in `./FUTURE_PLAN.md` instead.

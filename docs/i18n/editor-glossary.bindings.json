@@ -1979,6 +1979,12 @@
         "ja"
       ]
     },
+    "plugin_action.kept_pending_placement": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiedit.directgo_examples": {
       "by": [
         "en",
@@ -4325,7 +4331,25 @@
         "ja"
       ]
     },
-    "move_external.save_first": {
+    "plugin_action.conflict_after_kept": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "plugin_action.done_not_reloaded": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "plugin_action.kept_pending_placement": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "plugin_action.save_first": {
       "by": [
         "en",
         "ja"

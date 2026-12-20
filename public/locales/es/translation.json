@@ -1530,16 +1530,23 @@
     "recent_search_record_failed": "No se pudo guardar el historial de búsquedas",
     "badge_missing_attribution": "Sin atribución"
   },
-  "move_external": {
+  "plugin_action": {
     "save_first": "Hay cambios sin guardar. Guarde primero.",
-    "progress": "Moviendo. Puede tardar unos minutos.",
+    "progress": "En ejecución. Puede tardar unos minutos.",
     "done": "«{{label}}» se ha completado.",
-    "failed": "No se pudo mover. Inténtelo de nuevo.",
-    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla."
+    "failed": "No se pudo ejecutar. Inténtelo de nuevo.",
+    "reload_failed": "«{{label}}» se ha completado, pero no se pudo recargar la vista. Vuelva a abrirla.",
+    "done_not_reloaded": "«{{label}}» se ha completado, pero no se recargó la vista para conservar lo que está editando. Al guardar, si la versión guardada ha cambiado, se le preguntará cuál conservar.",
+    "kept_pending_placement": "En la pestaña «{{tab}}» queda un punto o una línea que empezó a colocar. Si termina de colocarlo, podrá guardar. Si lo cancela, vuelva a abrir el mapa para ver la vista recargada.",
+    "conflict_after_kept": "La versión guardada ha cambiado desde que se ejecutó la acción, mientras la vista no se recargaba. Con «{{reload}}» se pierde lo que está editando. Con «{{overwrite}}» se pierden los cambios hechos en la versión guardada.",
+    "unavailable": "Esta acción no está disponible en este momento.",
+    "unresponsive": "No hay respuesta. Cerrar este cuadro no detendrá el procesamiento fuera del editor.",
+    "result_unknown": "No se pudo verificar el resultado de «{{label}}»."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Buscar por palabra clave…",
     "load_failed": "No se pudo cargar la lista. Inténtelo de nuevo.",
-    "pick_failed": "No se pudo usar el elemento seleccionado. Inténtelo de nuevo."
+    "pick_failed": "No se pudo usar el elemento seleccionado. Inténtelo de nuevo.",
+    "pick_withdrawn": "El lugar desde el que estaba eligiendo ya no está disponible, por lo que se canceló la selección."
   }
 }

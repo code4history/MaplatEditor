@@ -26,12 +26,14 @@ import osmThumb from '../assets/img/osm.png';
 import gsiThumb from '../assets/img/gsi.png';
 import gsiOrthoThumb from '../assets/img/gsi_ortho.png';
 import { envelopeToBbox, resolveBaseMapSelectorText, bboxToEnvelope } from '../utils/appSourceModel';
+import { hasPendingFieldEntry, watchFieldEntries } from '../utils/pendingFieldEntry';
+import { revealInScroller } from '../utils/revealInScroller';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
-import type { MapImageExternalSource } from '../electron';
-import { useExternalMove } from '../composables/useExternalMove';
+import { usePluginActions } from '../composables/usePluginActions';
+import { usePluginSources } from '../composables/usePluginSources';
 import {
     applyIiifCopy,
     applyIiifRecopy,
@@ -181,10 +183,15 @@ const mapID = ref('');
 // copyFromUid=旧uid を使う必要があるため、send は ctx.uid を参照しない
 let pendingSave: {
     saveValue: any;
+    sentDocument: any;
     tins: any[];
     sendUid: string | undefined;
     copyFromUid: string | undefined;
 } | null = null;
+// プラグインの操作の後、読み直さずに編集中の内容を残した印。保存か読み直しが済んだら下ろす。
+// 立っている間は、保存の時の「保存済みの内容が変わっています」の確かめを、この道に合う文で出す
+let keptSinceAction = false;
+
 const saveHandle = useRevisionedAssetSave<MapSaveResult>({
     // 保存を始めるときに前の通知を消す（前の成功と今回の失敗が並ばないように。ui-grammar §5.3）
     onStart: clearOperationNotice,
@@ -224,6 +231,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         return result;
     },
     applySuccess: async (result) => {
+        // 送った後・答えが届く前に画面の文書へ着地した編集（待っていたタイルの URL など）は、保存版に入っていない
+        const editedSinceSent = !isEqual(mapData.value, pendingSave!.sentDocument);
         mapSaveSucceeded = true;
         notifyOperation({
             type: 'success',
@@ -242,6 +251,9 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         if (result.url) mapData.value.url_ = result.url;
         originalMapData.value = cloneDeep(mapData.value);
         markHistorySaved();
+        // その編集は未保存のまま残す（保存済みと読まない）
+        if (editedSinceSent) historyStack.value?.markDirty();
+        keptSinceAction = false;
         await draftLifecycle.markSaved();
         // 複製・新規作成で result.uid が事前採番 draftUid と異なるとき、
         // identity を保存済み行の (uid, revision) へ再構成しないと、その後の編集が
@@ -258,8 +270,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         // 表示に反映する(loadMapTiles() 全体は使わない。exchangeTileSource() の理由は
         // 定義側コメント参照)。url_ 代入・cloneDeep・markHistorySaved 完了後なので dirty 判定は汚さない
         if (result.url) await exchangeTileSource();
-        // 保存で移せるかが変わることがある（同じ uid のままでも）。ホストに聞き直す
-        void queryMapMove();
+        // 保存で実行できるかが変わることがある（同じ uid のままでも）。プラグインの操作に聞き直す
+        mapActions.requery();
     },
     reloadFromStore: async () => { await reloadFromStore(); },
     isDirty: () => isDirty.value,
@@ -284,7 +296,11 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
     },
     // ダイアログ表示時点の言語で t() されるよう getter で渡す (旧実装と同じタイミングで翻訳)
     messages: {
-        get conflict() { return t('common.revision_conflict'); },
+        get conflict() {
+            return keptSinceAction
+                ? t('plugin_action.conflict_after_kept', { reload: t('common.reload'), overwrite: t('common.overwrite') })
+                : t('common.revision_conflict');
+        },
         get discard() { return t('mapedit.confirm_no_save'); },
         get reload() { return t('common.reload'); },
         get overwrite() { return t('common.overwrite'); },
@@ -342,6 +358,8 @@ const originalMapData = ref<any>({}); // isDirty 比較用ディープクロー�
 // その経路の判定漏れは下の poisGuard (computed) が塞ぐ。
 function setMapDocument(incoming: any): void {
     mapData.value = acceptDocumentPois(incoming, incoming);
+    // 前の文書の上で始まった地図の入力（開いたままの右クリックのメニュー・掴んだままの操作）は、ここで無効にする
+    invalidateMapInput('both');
     // main 側で導出済みの url_ と対になる url を記録する（初期化）
     markRuntimeTileUrlDerived();
 }
@@ -894,6 +912,9 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
+    // 履歴・下書きから文書を戻した時も、戻す前の文書の上で始まった地図の入力（開いたままの右クリックの
+    // メニュー・掴んだままの操作）を無効にする（項目は、戻す前の点の番号を持っている）
+    invalidateMapInput('both');
 }
 
 async function syncRestoredTiles() {
@@ -1711,6 +1732,27 @@ const arrayRoundTo = (array: number[], decimal: number) => {
     return array.map((item) => Math.round(item * factor) / factor);
 };
 
+// 地図の上で、掴んで動かしている最中の操作（マーカーの移動・対応線や枠の変形）。掴んでから離すまでは
+// 文書に映らないので、プラグインの操作の後の読み直しは、これが空になるまで待たずに「残す」を選ぶ
+const activeMapGestures = new Set<object>();
+// 文書を丸ごと差し替えた時・古地図の画像の座標の系が替わった時に、その前に始まった地図の上の入力を無効にする。
+// 開いたままの右クリックのメニュー（項目は、開いた時の点の番号・線・座標を持つ）は閉じて項目を消し、
+// 掴んだままの操作（マーカー・対応線・枠）には印を付けて、離した時に文書へ書かせない
+const staleMapGestures = new WeakSet<object>();
+const invalidateMapInput = (face: 'both' | 'illst') => {
+    for (const menu of face === 'illst' ? [illstContextMenu] : [illstContextMenu, mercContextMenu]) {
+        if (!menu) continue;
+        menu.closeMenu();
+        menu.clear();
+    }
+    for (const gesture of activeMapGestures) {
+        if (face === 'both' || (gesture as any).getMap?.() === illstMap) staleMapGestures.add(gesture);
+    }
+};
+// 2 つの源が、画像の座標と地図の上の座標を同じに対応づけるか（画像の大きさが同じなら同じ）
+const sameIllstCoords = (a: any, b: any) =>
+    isEqual(a.xy2SysCoord([0, 0]), b.xy2SysCoord([0, 0])) && isEqual(a.xy2SysCoord([1, 1]), b.xy2SysCoord([1, 1]));
+
 // カスタムドラッグインタラクション（旧MaplatEditorの動作を再現）
 class Drag extends Pointer {
     coordinate_: number[] | null = null;
@@ -1747,6 +1789,8 @@ class Drag extends Pointer {
             } else {
                 this.coordinate_ = evt.coordinate;
                 this.feature_ = feature;
+                activeMapGestures.add(this);
+                staleMapGestures.delete(this);
                 const gcpIndex = feature.get('gcpIndex');
                 if (gcpIndex !== 'new') {
                     // リアクティブな状態更新を直接行う（旧実装の vueMap プロパティ経由ではなく）
@@ -1800,6 +1844,14 @@ class Drag extends Pointer {
     }
 
     handleUpEvent(evt: MapBrowserEvent<any>) {
+        activeMapGestures.delete(this);
+        // 掴んでいる間に、文書か座標の系が替わった。掴んだ物は前の物なので、何も書かずに、今の文書の形で描き直す
+        if (staleMapGestures.delete(this)) {
+            this.coordinate_ = null as any;
+            this.feature_ = null;
+            gcpsToMarkers();
+            return false;
+        }
         if (documentEditsBlocked.value || evt.originalEvent.button === 2 || !this.feature_) return false;
         const map = evt.map;
         const isIllst = map === illstMap;
@@ -2201,7 +2253,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
         if (event.metaKey || event.ctrlKey || event.key === 'Tab') event.preventDefault();
         return;
     }
-    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
     if (key === 's') {
@@ -2224,10 +2276,11 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
 };
 
 let removeMainProcessListener: (() => void) | undefined;
+let stopWatchingFieldEntries: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
     if (documentEditsBlocked.value) return;
-    if (poiRefEditor.value?.pickerOpen || (mapImagePickerVisible.value && !!externalSource.value)) return; // 選択画面表示中はグローバルキーを抑止
+    if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
     if (isEditableElement(document.activeElement)) return;
@@ -2311,31 +2364,96 @@ const hasAllowedDelivery = (md: any): boolean =>
 // IIIF のまま配る地図か（delivery を持つ）。この地図の画像・大きさ・タイルは IIIF の配信先（info.json）で
 // 決まるので、タイルの URL・画像の登録・拡張子は入力させない（理由は i で出す）
 const iiifDeliveryMap = computed(() => typeof mapData.value?.delivery?.url === 'string');
-const readExternalSource = (): MapImageExternalSource | undefined => window.mapupload?.externalSource;
-const externalSource = shallowRef<MapImageExternalSource | undefined>();
-const hasExternalSource = computed(() => !!externalSource.value);
-const mapUploadBlocked = computed(() => iiifDeliveryMap.value && !hasExternalSource.value);
+// プラグインが登録の表に載せた、地図画像の選び元。表は合成部品の中からだけ読む（登録の出入りは表の知らせで届く）
+const mapImageSources = usePluginSources({ place: 'mapImage', mapUid: () => mapUid.value || newMapUid });
+// IIIF のまま配る地図の画像の差し替えは、選び元が 1 つ以上ある時だけ許す。この値は、ボタンの見え方のための物
+// （表の知らせまで古い）。関数の中で入口を判断する時は、直前に mapImageSources.open() で読み直す
+const mapUploadBlocked = computed(() => iiifDeliveryMap.value && mapImageSources.sources.value.length === 0);
 const mapImagePickerVisible = ref(false);
-const refreshExternalSource = () => {
-    const nextSource = readExternalSource();
-    if (externalSource.value !== nextSource) externalSource.value = nextSource;
-    if (!nextSource) mapImagePickerVisible.value = false;
+// 選び元が 0 になったら、選ぶ画面ごと閉じる
+watch(() => mapImageSources.sources.value.length === 0, (none) => {
+    if (none) mapImagePickerVisible.value = false;
+});
+// 欄ごとの、今、結びついた値（欄の data-pending-entry の名前と同じ）。字として結んだ欄は字を、
+// 数として結んだ欄（v-model.number）は値そのものを返す（数なら、欄の字を数に読んで比べる）。
+// 読み直しの「入れてよいか」で、欄を出るまで確定しない欄に打っている字が残っていないかを見る
+const committedFieldText: Record<string, () => string | number> = {
+    tileUrl: () => String(mapData.value?.url ?? ''),
+    editingX: () => editingX.value ?? '',
+    editingY: () => editingY.value ?? '',
+    editingLong: () => editingLong.value ?? '',
+    editingLat: () => editingLat.value ?? '',
 };
-// ホストが差し出したときだけある「外の置き場へ移す」口。保存済みの地図で canMove が true のときだけ
-// ボタンを出す。口はホストが後から入れ替えることがあるので、地図画像を選ぶ口と同じ機会に読み直す
-const mapMove = useExternalMove(() => window.mapupload?.moveTarget);
-const queryMapMove = () => mapMove.query(mapUid.value ? [mapUid.value] : []);
-const refreshMoveTarget = () => {
-    if (mapMove.refresh()) void queryMapMove();
-};
-watch(mapUid, () => { void queryMapMove(); });
-const mapMoveVisible = computed(() => !!mapUid.value && mapMove.canMove(mapUid.value));
-// 保存していない変更を、移すことで失わせない（先に保存させる）。確かめの答えを待つ間（busy）も押せない
-const mapMoveBlocked = computed(() => isDirty.value || saving.value || mapMove.busy.value);
-const onExternalSourceOpportunity = () => {
-    refreshExternalSource();
-    refreshMoveTarget();
-};
+// プラグインが登録の表に載せた、この画面のヘッダーの操作（登録があるときだけ出る）。保存済みの地図
+// （uid がある）だけを聞く。登録の出入りは表の知らせで届くので、ここでは読み直さない
+const mapActions = usePluginActions({
+    place: 'mapEdit.header',
+    targetKind: 'map',
+    // 保存していない変更・保存の用意と途中・確定して着地を待っているタイルの URL が在る間は、
+    // 実行で失わせない（先に保存させる）
+    isClean: () => !(isDirty.value || saving.value || preparingSave.value || pendingTileUrlCommits.value > 0),
+    isSameTarget: (uid) => mapUid.value === uid,
+    // 保存していない変更は無く、置きかけの対応点・対応線だけを残した時は、何が残っているかと次の手を言う
+    // （その時、この画面の保存の状態は「保存済み」で、置きかけはほかのタブに在る）
+    keptDetail: () =>
+        !isDirty.value && !saving.value && (newGcp.value !== undefined || newlyAddEdge.value !== undefined)
+            ? t('plugin_action.kept_pending_placement', { tab: t('editor_ui.tabs.gcps') })
+            : undefined,
+    // 済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す（操作で画像の配り方が変わることがある）
+    refresh: async (uid) => {
+        // 実行の間に画面を離れたら、離れた先で読み直さない
+        if (isUnmounted) return 'kept';
+        // 読み直してよいか。記録を待っている編集を先に履歴へ確定させてから、編集中の状態なら読み直さない
+        const canInsert = () => {
+            if (isUnmounted || mapUid.value !== uid) return false;
+            // 記録を待っている編集を、先に履歴へ確定させる（Undo の前と同じ）
+            commitHistorySnapshot();
+            // 保存していない変更・保存の途中・履歴の復帰中は、読み直さない
+            if (isDirty.value || saving.value || preparingSave.value || documentEditsBlocked.value) return false;
+            // 置きかけの対応点・引きかけの対応線がある時も、読み直さない
+            if (newGcp.value !== undefined || newlyAddEdge.value !== undefined) return false;
+            // マーカーを掴んで動かしている・対応線や枠を変形している最中も、読み直さない
+            if (activeMapGestures.size > 0) return false;
+            // 確定したタイルの URL が着地するまで待っている間も、読み直さない
+            if (pendingTileUrlCommits.value > 0) return false;
+            // 欄を出るまで確定しない欄に打っている字がある時も、読み直さない（見るだけで、確定も書き込みもしない）
+            return !hasPendingFieldEntry(document.activeElement, committedFieldText);
+        };
+        // 読み直せなかったら投げる（usePluginActions が、済んだことと読み直せなかったことを知らせる）
+        const result = await reloadFromStore(canInsert);
+        if (!result) throw new Error('reload after the action failed');
+        // 編集中の状態を残した時は、下書きの基点も動かさない
+        if (result === 'kept') {
+            keptSinceAction = true;
+            // この後に出る知らせは中身を押し下げる。打っていた欄（字を打てる要素）が見える範囲の外へ出たら、
+            // 知らせが描かれた後に見える所へ戻す。ボタンなどに焦点が在る時は、送らない
+            setTimeout(() => {
+                const focused = document.activeElement;
+                if (!isUnmounted && isEditableElement(focused)) revealInScroller(focused);
+            }, 0);
+            return 'kept';
+        }
+        // 操作でホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
+        // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
+        // （保存の成功の後と同じ rebase。実行の前は保存済みで下書きは無い）
+        if (isUnmounted || mapUid.value !== uid) return 'reloaded';
+        draftLifecycle.rebase(uid, revision.value ?? null);
+        // タイルを待つ間に着地した編集の下書きは、前の基点で書かれている。新しい基点で書き直す。
+        // 未保存の変更が無い時は flush しない: その時の flush は下書きの後始末で、「元に戻す」で
+        // 保存済みの所へ戻った後の「やり直す」が使う、登録した画像の一時の置き場まで消す
+        if (isDirty.value) await draftLifecycle.flush();
+        return 'reloaded';
+    },
+});
+watch(mapUid, (uid) => mapActions.setVisible(uid ? [uid] : []), { immediate: true });
+// ヘッダーに出す操作（出さないものを除く）。押せないものは、理由を 1 つ持つ
+const mapHeaderActions = computed(() => {
+    const uid = mapUid.value;
+    return mapActions.actions.value.flatMap((action) => {
+        const state = mapActions.stateOf(action.name, uid);
+        return state.shown ? [{ ...action, state }] : [];
+    });
+});
 const gcpsEditReady = computed(() =>
     !!(mapData.value.width && mapData.value.height && (mapData.value.url_ || hasAllowedDelivery(mapData.value)))
 );
@@ -2494,6 +2612,7 @@ let mercMap: any = null;
 // 地図面の contextmenu とベースマップの切り替えはモード制御で
 // 実行時に enable/disable・renderPanel を呼ぶため、インスタンス参照を保持する
 let illstContextMenu: any = null;
+let mercContextMenu: any = null;
 let baseMapSwitcher: BaseMapSwitcher | null = null;
 
 // 札に出す名前（今の選択）
@@ -3250,10 +3369,6 @@ let isUnmounted = false;
 let stopActiveTabWatch: (() => void) | undefined;
 
 onMounted(async () => {
-    refreshExternalSource();
-    refreshMoveTarget();
-    window.addEventListener('focus', onExternalSourceOpportunity);
-    document.addEventListener('pointerover', onExternalSourceOpportunity);
     // 地図編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /mapedit?uid=<uid>。uid未指定は新規作成
     const uid = route.query.uid as string | undefined;
     const isNew = !uid || uid === 'new';
@@ -3463,6 +3578,7 @@ onMounted(async () => {
     // applyConflictDraft が担う）。表示のみのため mount 続行をブロックしない
     if (restoreDecision === 'auto-apply') void warnIfDraftTilesLost(false);
     window.addEventListener('keydown', onHistoryKeydown);
+    stopWatchingFieldEntries = watchFieldEntries(document);
     removeMainProcessListener = window.appEvents.onMainProcessMessage(onMainProcessMessage);
 
     initMaps();
@@ -3502,9 +3618,9 @@ onBeforeUnmount(() => {
     stopActiveTabWatch = undefined;
     // 終端廃棄
     cancelPendingSnapshot();
-    window.removeEventListener('focus', onExternalSourceOpportunity);
-    document.removeEventListener('pointerover', onExternalSourceOpportunity);
     window.removeEventListener('keydown', onHistoryKeydown);
+    stopWatchingFieldEntries?.();
+    stopWatchingFieldEntries = undefined;
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
     // Map/OpenLayers runtime is module-scoped. Clear it before a subsequent
@@ -3533,6 +3649,8 @@ onBeforeUnmount(() => {
 let edgeRevisionBuffer: number[] = [];
 
 const edgeModifyStart = (evt: any) => {
+    activeMapGestures.add(evt.target);
+    staleMapGestures.delete(evt.target);
     edgeRevisionBuffer = [];
     evt.features.forEach((f: any) => {
         edgeRevisionBuffer.push(f.getRevision());
@@ -3540,6 +3658,9 @@ const edgeModifyStart = (evt: any) => {
 };
 
 const edgeModifyEnd = (evt: any) => {
+    activeMapGestures.delete(evt.target);
+    // 掴んでいる間に、文書か座標の系が替わった時は、何も書かずに、今の文書の形で描き直す
+    if (staleMapGestures.delete(evt.target)) { gcpsToMarkers(); return; }
     if (documentEditsBlocked.value) return;
     const isIllust = evt.target.getMap() === illstMap;
     let feature: any = null;
@@ -4052,6 +4173,9 @@ const updateTin = async (): Promise<boolean> => {
 };
 
 const boundsModifyEnd = (evt: any) => {
+    activeMapGestures.delete(evt.target);
+    // 掴んでいる間に、文書か座標の系が替わった時は、何も書かずに、今の文書の形で描き直す
+    if (staleMapGestures.delete(evt.target)) { tinResultUpdate(); return; }
     // 枠は掴んだ形のまま画面に残るので、反映しない（主図・拒否・変化なし）ときは文書の形で描き直す。
     if (documentEditsBlocked.value) { tinResultUpdate(); return; }
     const feature = evt.features.getArray()[0];
@@ -4248,6 +4372,8 @@ const initMaps = async () => {
         source: illstBoundsVSrc,
         style: editSketchStyleFunction('red')
     });
+    illstBoundsModify.on('modifystart', (evt: any) => { activeMapGestures.add(evt.target); });
+    illstBoundsModify.on('modifystart', (evt: any) => { staleMapGestures.delete(evt.target); });
     illstBoundsModify.on('modifyend', boundsModifyEnd);
     const illstBoundsSnap = new Snap({ source: illstBoundsVSrc });
     illstMap.addInteraction(illstBoundsModify);
@@ -4271,7 +4397,8 @@ const initMaps = async () => {
             })).control
         ])
     });
-    mercMap.addControl(createContextMenu(mercMap));
+    mercContextMenu = createContextMenu(mercMap);
+    mercMap.addControl(mercContextMenu);
 
     // bounds 表示レイヤー（有効領域を赤ポリゴンで表示）
     const mercBoundsVSrc = new VectorSource({ wrapX: false });
@@ -4447,23 +4574,40 @@ let illstSourceKey: string | null = null;
 // E2E 診断用の成功回数カウンタ（a）
 let illstSourceExchangeCount = 0;
 
-const exchangeTileSource = async (): Promise<any> => {
+// 作った源を、今の文書（mapData）の源として地図に入れる。await を挟まない
+const installIllstSource = (source: any): void => {
+    // 編集中の地図自身の帰属（mapedit.map_copyright）もソースに載せる
+    // （innerHTML で描かれるので textAttributions でサニタイズする）
+    source.setAttributions?.(illstAttributions());
+    // 画像の座標と地図の上の座標の対応が替わる（画像の大きさが替わった）時は、前の源の上で始まった入力を無効にする
+    if (illstSource && !sameIllstCoords(illstSource, source)) invalidateMapInput('illst');
+    illstSource = source;
+    illstMap.exchangeSource(source);
+    // 成功時のみ更新する。失敗時は key を据え置き、次回の復元で再試行させる
+    illstSourceKey = tileIdentityKey(mapData.value);
+    illstSourceExchangeCount++;
+};
+// prepareFor（これから入れる文書）を渡した時は、その文書の源を作って返すだけで、地図には入れない
+// （入れるのは、文書を入れたのと同じ同期の区間の installIllstSource）
+const exchangeTileSource = async (prepareFor?: any): Promise<any> => {
     if (!illstMap) return null;
+    const doc = prepareFor ?? mapData.value;
+    const docMapID = prepareFor ? prepareFor.mapID : mapID.value;
     // IIIF から配信する地図はタイルの実体（url_）を持たない ∴ url を渡さず、
     // 配信先と大きさを渡して Core の 1 つの関数にタイルの URL を作らせる。
-    const delivery = deliveryForSource(mapData.value);
+    const delivery = deliveryForSource(doc);
     const options: any = {
-        mapID: mapID.value,
-        width: mapData.value.width,
-        height: mapData.value.height,
-        attr: mapData.value.attr,
+        mapID: docMapID,
+        width: doc.width,
+        height: doc.height,
+        attr: doc.attr,
         noload: true, // HistMap/HistMap_tin を直接生成するためのフラグ
-        imageExtension: resolveImageExtension(mapData.value),
+        imageExtension: resolveImageExtension(doc),
         // thumbnail 未指定だと MaplatCore mixin が相対仮置き fetch を行う
         // （file:// では dist/tmbs/ 宛に解決され必ず失敗）。絶対 URL / noImage を渡して通さない。
         // 同一性キー（tileIdentityKey）には含めない — 同一性は url_/width/height/imageExtension
         // で決まる現行契約を維持（資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり・地図の定義を maps/<slug>.json の設定ファイルに置き、アプリの sources にはその参照と上書きする値だけを書くという決まり・ベースマップのマスタを正本とし、アプリのソースは上書き差分だけを保存する決まり）
-        thumbnail: await resolveSourceThumbnail(mapUid.value || mapID.value)
+        thumbnail: await resolveSourceThumbnail(mapUid.value || docMapID)
     };
     if (delivery) {
         options.delivery = delivery;
@@ -4471,18 +4615,11 @@ const exchangeTileSource = async (): Promise<any> => {
         // 旧版の未保存下書き（file://）や旧形式（app://local）の url_ は renderer から読めず、
         // 保存するまで左ペインが真っ白になった。表示のときだけ現行形へ写す（url_ は書き換えない。保存時の正規化は main）。
         // 同一性キー（tileIdentityKey）は生の url_ のまま
-        options.url = displayTileUrl(mapData.value.url_);
+        options.url = displayTileUrl(doc.url_);
     }
     try {
         const source = await mapSourceFactory(options, {});
-        // ui-map-overlay-proposal §5-8: 編集中の地図自身の帰属（mapedit.map_copyright）もソースに載せる
-        // （innerHTML で描かれるので textAttributions でサニタイズする）
-        source.setAttributions?.(illstAttributions());
-        illstSource = source;
-        illstMap.exchangeSource(source);
-        // 成功時のみ更新する。失敗時は key を据え置き、次回の復元で再試行させる
-        illstSourceKey = tileIdentityKey(mapData.value);
-        illstSourceExchangeCount++;
+        if (!prepareFor) installIllstSource(source);
         return source;
     } catch (e) {
         console.error('[exchangeTileSource] mapSourceFactory でタイル読み込み失敗:', e);
@@ -4550,29 +4687,47 @@ const refreshRuntimeTileUrl = async (
     return true;
 };
 
+// 確定したタイルの URL が、main からの導出の答えを待って着地するまでの数（読み直しの「入れてよいか」で見る。
+// ボタンの見え方も読むので反応式）
+const pendingTileUrlCommits = ref(0);
+
 /**
  * タイルURL欄の確定（blur / Enter）。
  *
- * 入力欄は `v-model` ではなく `:value` + `@change` にしてある。`v-model` の既定は
- * `input` イベントで**キー入力ごとに mapData.url を書く**ため、確定前に履歴エントリが
- * 1つ着地してしまう（そのエントリは url_ が追随する前の中間状態になる）。
- * mapUpload が1回の Undo で戻せるのは、mapData への書き込みが await の後に
- * まとめて起きるからであり、ここも同じ形に揃えた。
+ * 入力欄は `v-model.lazy`（書きは空。下の tileUrlEntry）と `@change` で結んであり、確定はこの
+ * `@change` の受け口だけが行う。既定の `v-model` は `input` イベントで**キー入力ごとに
+ * mapData.url を書く**ため、確定前に履歴エントリが1つ着地してしまう（そのエントリは url_ が
+ * 追随する前の中間状態になる）。mapUpload が1回の Undo で戻せるのは、mapData への書き込みが
+ * await の後にまとめて起きるからであり、ここも同じ形に揃えた。
  */
 const onTileUrlCommitted = async (event: Event) => {
     // IIIF のまま配る地図はタイルの URL を持たない（欄は入力できない形で出る）
     if (iiifDeliveryMap.value) return;
-    const next = (event.target as HTMLInputElement).value;
-    if (await refreshRuntimeTileUrl(next, { applyUrl: true, exchange: true })) {
-        // await を跨いで着地した編集なので明示確定する（mapUpload と同型）
-        commitHistorySnapshot();
+    pendingTileUrlCommits.value += 1;
+    try {
+        const next = (event.target as HTMLInputElement).value;
+        if (await refreshRuntimeTileUrl(next, { applyUrl: true, exchange: true })) {
+            // await を跨いで着地した編集なので明示確定する（mapUpload と同型）
+            commitHistorySnapshot();
+        }
+    } finally {
+        pendingTileUrlCommits.value -= 1;
     }
 };
 
-const loadMapTiles = async () => {
+// 欄に出す値。確定は @change の受け口（onTileUrlCommitted）が行うので、ここでは書かない。
+// v-model.lazy は、打ちかけの字を描き直しから守るためだけに使う（:value で結ぶと、
+// 焦点が欄に在っても、描き直しのたびに確定前の字が消える）
+const tileUrlEntry = computed<string>({
+    get: () => mapData.value.url ?? '',
+    set: () => {},
+});
+
+// installed: 呼び手がもう地図に入れた源（読み直しが、文書と同じ同期の区間で入れた時）。在れば作り直さない
+const loadMapTiles = async (installed?: any) => {
     // 旧実装 reflectIllstMap に準拠: mapSourceFactory を使用
     // 非正方形タイル（HistMap）などの設定を適切に処理する
-    const source = await exchangeTileSource();
+    const source = installed ?? await exchangeTileSource();
     if (!source) return;
 
     try {
@@ -5439,47 +5594,60 @@ const runLocalUpload = async (): Promise<void> => {
 
 const applyExternalPick = async (id: string): Promise<void> => {
     if (isUnmounted || documentEditsBlocked.value) return;
-    const source = readExternalSource();
-    if (!source) return;
-    externalSource.value = source;
+    if (mapImageSources.picking.value || !mapImageSources.selected.value) return;
+    // 選んでいる間に、今の地図の uid が変わっていないかを、答えが届いた時に見る
+    const target = mapUid.value || newMapUid;
     modalShow('mapedit.image_uploading');
-    let mapWriteStarted = false;
+    const outcome = await mapImageSources.pick(id);
+    if (isUnmounted || documentEditsBlocked.value) {
+        mapImageSources.close();
+        modalHide();
+        return;
+    }
+    // 閉じた・開き直した後の答えは捨てる。何も書かず、何も出さない
+    if (outcome.kind === 'dropped') {
+        modalHide();
+        return;
+    }
+    // 呼んだ時の地図と違う地図になった。答えは別の地図のために作られた物なので、書かずに知らせる
+    if ((mapUid.value || newMapUid) !== target) {
+        mapImageSources.close();
+        modalHide();
+        notifyOperation({ type: 'error', message: t('plugin_source.pick_failed') });
+        return;
+    }
+    if (outcome.kind === 'gone') {
+        modalHide();
+        notifyOperation({ type: 'error', message: t('plugin_source.pick_withdrawn') });
+        return;
+    }
+    if (outcome.kind === 'failed') {
+        mapImageSources.close();
+        modalHide();
+        notifyOperation({ type: 'error', message: outcome.message });
+        return;
+    }
+    // 検査は合成部品が済ませた。ここから先は書き始めた後で、例外を利用者向けの失敗表示へ置き換えない。
+    mapImageSources.close();
+    modalFinish('mapedit.success_image_upload');
     try {
-        const result = await source.pick(id, mapUid.value || newMapUid);
-        if (isUnmounted || documentEditsBlocked.value) {
-            modalHide();
-            return;
+        const { delivery, width, height, warnings } = outcome.value;
+        if (warnings.length > 0) {
+            notifyOperation({ type: 'info', message: warnings[0], detail: warnings.slice(1).join('\n') });
         }
-        if ('err' in result) {
-            if (typeof result.err === 'string' && result.err.trim()) {
-                modalHide();
-                notifyOperation({ type: 'error', message: result.err });
-            } else {
-                modalFinish('mapedit.error_image_upload');
-            }
-            return;
-        }
-        const delivery = deliveryForSource(result);
-        if (!result.delivery || !delivery
-            || !Number.isFinite(result.width) || result.width <= 0
-            || !Number.isFinite(result.height) || result.height <= 0) {
-            modalFinish('mapedit.error_image_upload');
-            return;
-        }
-        // 検証後に書き始める。書き込み後の例外は利用者向けの失敗表示へ置き換えない。
-        modalFinish('mapedit.success_image_upload');
-        mapWriteStarted = true;
-        await applyMapImageResult(result);
+        await applyMapImageResult({ delivery, width, height });
     } catch (error) {
         console.error('[mapUpload] External image selection failed:', error);
-        if (!mapWriteStarted) modalFinish('mapedit.error_image_upload');
     }
 };
 
 const mapUpload = async () => {
     if (documentEditsBlocked.value) return;
-    refreshExternalSource();
-    // 配信先がある地図は、外部画像を選べるホストに限って差し替えを許す。
+    // 選んでいる最中に呼ばれたら何もしない（開き直しは、待っている選択を捨てる）
+    if (mapImageSources.picking.value) return;
+    // 入口は、表を同期に読み直した値で判断する（ボタンの見え方の値は、表の知らせまで古い）
+    mapImageSources.open();
+    // 配信先がある地図は、選び元がある時に限って差し替えを許す。
     if (mapUploadBlocked.value) return;
     // GCPが存在する場合は、選択画面を開く前に上書き確認する。
     if (gcpsEditReady.value) {
@@ -5491,11 +5659,36 @@ const mapUpload = async () => {
         });
         if (confirm.response === 1 || isUnmounted || documentEditsBlocked.value) return;
     }
-    if (externalSource.value) {
+    // 確かめの間に選択が始まっていたら、何もしない
+    if (mapImageSources.picking.value) return;
+    // 確かめの間に選び元が外れていないかを、もう一度、表を同期に読み直して見る
+    if (mapImageSources.open()) {
         mapImagePickerVisible.value = true;
         return;
     }
+    if (mapUploadBlocked.value) return;
     await runLocalUpload();
+};
+
+// 選ぶ画面の「パソコンから」。選ぶ画面は、この後すぐ閉じる
+const onPickLocal = (): void => {
+    if (mapImageSources.picking.value) return;
+    mapImageSources.open();
+    if (mapUploadBlocked.value) return;
+    void runLocalUpload();
+};
+
+// 選ぶ画面は、選んだ時は external の後に close を出す。選んだ時には合成部品を閉じず（選択が走っている）、
+// やめた時・手元を選んだ時にだけ閉じる
+const onMapImagePickerClose = (): void => {
+    mapImagePickerVisible.value = false;
+    if (!mapImageSources.picking.value) mapImageSources.close();
+};
+
+// 進み具合の画面の閉じるは、選んでいる間は、応答が無い印が立っている時だけ押せる。押されたら答えを捨てる
+const onProgressModalClose = (): void => {
+    if (mapImageSources.picking.value) mapImageSources.close();
+    modalHide();
 };
 
 /**
@@ -5541,13 +5734,14 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
             return false;
         }
         const saveValue = cloneDeep(mapData.value);
+        const sentDocument = cloneDeep(saveValue);
         saveValue.strictMode = layers[0].buildOptions.strictMode;
         saveValue.vertexMode = layers[0].buildOptions.vertexMode;
         const sendUid: string | undefined = mapUid.value ?? undefined;
         const copyFromUid: string | undefined = copyFromUidSource.value || undefined;
         // 永続化するのは意図ではなく実結果。B から C へ降格していれば C の compiled を書く。
         const tins = latestTins.map((tin) => typeof tin === 'string' ? tin : tin.getCompiled());
-        pendingSave = { saveValue, tins, sendUid, copyFromUid };
+        pendingSave = { saveValue, sentDocument, tins, sendUid, copyFromUid };
         mapSaveSucceeded = false;
         try {
             if (sendUid) await performSave();
@@ -5568,39 +5762,68 @@ const saveMapAfterConfirm = async (): Promise<boolean> => {
 };
 
 /**
- * 保存済みの地図を uid で再取得し、表示中の編集状態を保存内容に置き換える。
- * 再読込に成功したかを返し、呼び出し元が失敗を適切に扱えるようにする。
+ * revision-conflict 後の「読み直す」: 最新の保存済み状態をuidで再取得して編集状態を置き換える。
+ * 読み直したら 'reloaded'。canInsert が「入れてよいか」でなければ、何も書かずに 'kept'。
+ * 読み直せなかったら false（「外の置き場へ移す」の後に、読み直せなかったことを知らせるため）。
+ * canInsert は、保存版を取りに行く前と、届いた直後の 2 回だけ尋ねる（省けば常に読み直す）。
  */
-const reloadFromStore = async (): Promise<boolean> => {
+const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 'kept' | false> => {
     if (!mapUid.value) return false;
     try {
+        if (canInsert && !canInsert()) return 'kept';
         const data = await (window as any).mapedit.request(mapUid.value);
         if (!data || isUnmounted) return false;
+        // 届いた直後にもう一度尋ね、だめなら何も書かずに残す（ここから書き込みまでの間に await を置かない）
+        if (canInsert && !canInsert()) return 'kept';
         const reloadCompiledTins = extractCompiledTins(data);
         // 開くとき（onMounted）と同じく、配れない配信先は地図の源に渡さない
         const delivery = deliveryForSource(data);
         if (delivery) data.delivery = delivery;
         else delete data.delivery;
         if (!data.status) data.status = 'Update';
+        // 入れてよいかを尋ねる呼び手（利用者が編集を続けている間に読み直す道）で、保存版の画像が、出ている画像と
+        // 別の物の時は、先に新しい画像の源を作り、文書と源を同じ同期の区間で入れる。文書だけを先に入れると、
+        // 源ができるまでの間、新しい文書の点を、前の画像の絵の上で動かせてしまう（絵の中身が違えば、点は目印から外れる）。
+        // 作っている間に始まった編集は、前の文書と前の画像の上の物 ∴ もう一度尋ね、だめなら何も書かずに残す。
+        // 作れなければ、何も入れずに、読み直せなかったと返す
+        let prepared: any = null;
+        if (canInsert && illstMap && illstSource && (data.url_ || delivery) && tileIdentityKey(data) !== illstSourceKey) {
+            prepared = await exchangeTileSource(data);
+            if (!prepared || isUnmounted) return false;
+            if (!canInsert()) return 'kept';
+        }
         // wmtsFolder は request 結果に含まれないため現在値を引き継ぐ
         data.wmtsFolder = mapData.value.wmtsFolder;
         adoptLoaded({ uid: data.uid ?? mapUid.value, slug: data.mapID, revision: data.revision });
         mapID.value = data.mapID;
         setMapDocument(data);
+        keptSinceAction = false;
         originalMapData.value = cloneDeep(mapData.value);
         withoutHistory('W4', () => initializeLayerTransformState(reloadCompiledTins));
         editingID.value = '';
         newGcp.value = undefined;
         newlyAddEdge.value = undefined;
+        // 先に作った源は、文書と同じ同期の区間で入れる（入れられなければ、今までどおり後で作り直す）
+        if (prepared) {
+            try {
+                installIllstSource(prepared);
+            } catch (e) {
+                console.error('[reloadFromStore] failed to install the prepared tile source:', e);
+                prepared = null;
+            }
+        }
         resetHistoryBase();
+        // 前の文書のマーカー・対応線を、タイルの読み込みを待つ間、地図の上に残さない（掴むと、同じ番号の別の点へ書く）
+        if (illstSource) gcpsToMarkers();
         await nextTick();
-        // 開くとき（onMounted）と同じく、IIIF のまま配る地図もタイルを読む
-        if (data.url_ || deliveryForSource(data)) await loadMapTiles();
+        // 開くとき（onMounted）と同じく、IIIF のまま配る地図もタイルを読む（先に入れた源が在れば、作り直さない）
+        if (prepared) await loadMapTiles(prepared);
+        else if (data.url_ || deliveryForSource(data)) await loadMapTiles();
         gcpsToMarkers();
         // compiled 種付け済みなら再計算せず描画のみ
         if (!tinObject.value || typeof tinObject.value === 'string') updateTin();
         else tinResultUpdate();
-        return true;
+        return 'reloaded';
     } catch (e) {
         console.error('[reloadFromStore] Failed to reload map data:', e);
         return false;
@@ -5608,35 +5831,13 @@ const reloadFromStore = async (): Promise<boolean> => {
 };
 
 /**
- * 「外の置き場へ移す」（ホストが差し出したときだけ出る）。確かめ・進み具合・失敗の知らせは
- * useExternalMove が持つ。済んだら、保存版を読み直す道（reloadFromStore）で地図を開き直す
- * （画像の配り方が変わるため）。失敗のときは地図を書き換えない。
+ * プラグインの操作（ヘッダーのボタン）。確かめ・見直し・進み具合・読み直し・知らせ・終わった後の
+ * 聞き直しは usePluginActions が持つ。ここでは地図を書き換えない。
  */
-const runMapMove = async () => {
+const runMapAction = async (name: string) => {
     const uid = mapUid.value;
-    if (!uid || mapMoveBlocked.value || !mapMove.canMove(uid)) return;
-    await mapMove.run(
-        uid,
-        async () => {
-            // 移している間に画面を離れたら、離れた先で読み直さない
-            if (isUnmounted) return;
-            // 読み直せなかったら投げる（useExternalMove が、移し終えたことと読み直せなかったことを知らせる）
-            if (!(await reloadFromStore())) throw new Error('reload after the move failed');
-            // 移すとホストが保存版を書き換え、revision が進むことがある。下書きの基点を読み直した版へ
-            // 進めないと、次の編集の下書きが古い基点で残り、開き直しで競合の画面が出る
-            // （保存の成功の後と同じ rebase。移す前は保存済みで下書きは無い）
-            if (isUnmounted || mapUid.value !== uid) return;
-            draftLifecycle.rebase(uid, revision.value ?? null);
-        },
-        // 確かめの間に別の地図に移った・編集や保存が始まったときは移さない
-        () => {
-            if (mapUid.value !== uid) return t('move_external.failed');
-            return isDirty.value || saving.value ? t('move_external.save_first') : true;
-        },
-    );
-    if (isUnmounted) return;
-    // 移した後は移せなくなる（ボタンを消す）。答えはホストに聞き直す
-    await queryMapMove();
+    if (!uid) return;
+    await mapActions.run(name, uid);
 };
 
 const discardRestoredDraft = async () => {
@@ -5871,6 +6072,7 @@ const importMap = async () => {
             adoptLoaded({ uid: histMap.uid, slug: histMap.mapID, revision: histMap.revision });
             mapID.value = histMap.mapID;
             setMapDocument(histMap);
+            keptSinceAction = false;
             originalMapData.value = cloneDeep(mapData.value);
             await withoutHistoryAsync('W4', () => initializeLayerTransformState(compiledTins));
             resetHistoryBase();
@@ -6266,28 +6468,32 @@ const goBack = async () => {
         <!-- ProgressModal: 旧実装の #staticModal 相当 -->
         <ProgressModal
             :visible="modalVisible"
-            :text="modalText"
+            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : modalText"
             :text-params="modalTextParams"
             :percent="modalPercent"
             :progress-text="modalProgressText"
-            :enable-close="modalEnableClose"
-            @close="modalHide"
+            :enable-close="modalEnableClose || mapImageSources.unresponsive.value"
+            :close-label="mapImageSources.unresponsive.value ? t('common.close') : undefined"
+            @close="onProgressModalClose"
         />
-        <!-- 外の置き場へ移す間の進み具合。終わるまで閉じられず、済んだら閉じる -->
+        <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->
         <ProgressModal
-            :visible="mapMove.moving.value"
-            text="move_external.progress"
-            :percent="100"
-            :progress-text="mapMove.progressMessage.value"
-            :enable-close="false"
+            :visible="mapActions.running.value"
+            :text="mapActions.unresponsive.value ? 'plugin_action.unresponsive' : 'plugin_action.progress'"
+            :percent="mapActions.progress.value.percent ?? 100"
+            progress-text=""
+            :message="mapActions.progress.value.message"
+            :enable-close="mapActions.unresponsive.value"
+            :close-label="t('common.close')"
+            @close="mapActions.closeUnresponsive()"
         />
         <MapImagePicker
-            v-if="mapImagePickerVisible && externalSource"
+            v-if="mapImagePickerVisible"
             :visible="mapImagePickerVisible"
-            :source="externalSource"
-            @local="runLocalUpload"
+            :sources="mapImageSources"
+            @local="onPickLocal"
             @external="applyExternalPick"
-            @close="mapImagePickerVisible = false"
+            @close="onMapImagePickerClose"
         />
         <!-- （#113）: 書き出す中身の選択。ビジー表示（z-index 1040）より前面の .modal（1055） -->
         <div v-if="mapExportOptionsVisible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"
@@ -6499,20 +6705,23 @@ const goBack = async () => {
                                 :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.upload_map') })"
                             />
                         </div>
-                         <!-- ホストが「外の置き場へ移す」口を差し出し、この地図を移せるときだけ出る。名前と確かめの文は
-                              ホストが渡す。保存していない変更があると押せず、理由をボタンの右の i に出す（ui-grammar §2.1）。
+                         <!-- プラグインの操作（登録があり、この地図に出すと答えたものだけ）。名前はプラグインの宣言から出す。
+                              押せないときは、理由を 1 つ、ボタンの右の i に出す（理由が変わったら i を作り直す）。
+                              実行の間（ロックの間）は、理由を出さずに押せなくする。
                               左の「地図画像登録」の i がこのボタンの説明に見えないよう、左に余白（ps-3）を空けて組を分ける -->
-                         <div v-if="mapMoveVisible && mapMove.target.value" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">
+                         <div v-for="action in mapHeaderActions" :key="action.name" class="d-flex align-items-start gap-1 pt-4 ps-3 col-md-2">
                             <button class="btn btn-outline-secondary btn-sm w-100 mt-1"
-                                    data-testid="map-move-external"
-                                    @click="runMapMove"
-                                    :disabled="mapMoveBlocked">{{ mapMove.target.value.label }}</button>
+                                    data-testid="plugin-action"
+                                    :data-plugin-action="action.name"
+                                    @click="runMapAction(action.name)"
+                                    :disabled="!action.state.enabled || mapActions.busy.value">{{ action.title }}</button>
                             <ContextHelp
-                                v-if="isDirty"
+                                v-if="!action.state.enabled"
+                                :key="action.state.reason"
                                 class="mt-1"
-                                data-testid="map-move-external-reason"
-                                :text="t('move_external.save_first')"
-                                :ariaLabel="t('editor_ui.unavailable_reason', { name: mapMove.target.value.label })"
+                                data-testid="plugin-action-reason"
+                                :text="action.state.reason"
+                                :ariaLabel="t('editor_ui.unavailable_reason', { name: action.title })"
                             />
                         </div>
                     </div>
@@ -6604,7 +6813,7 @@ const goBack = async () => {
                         </div>
                          <div v-else class="col-md-8">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_tile") }} <ContextHelp :text="t('mapedit.map_tile_desc')" :ariaLabel="t('mapedit.map_tile_desc')" /></label>
-                             <input type="text" class="form-control form-control-sm" data-testid="map-tile-url" :value="mapData.url" @change="onTileUrlCommitted" :disabled="translationMode" :placeholder="t('mapedit.map_tile_pf')">
+                             <input type="text" class="form-control form-control-sm" data-testid="map-tile-url" data-pending-entry="tileUrl" v-model.lazy="tileUrlEntry" @change="onTileUrlCommitted" :disabled="translationMode" :placeholder="t('mapedit.map_tile_pf')">
                         </div>
                     </div>
 
@@ -6746,19 +6955,19 @@ const goBack = async () => {
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">X</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingX" :disabled="editingX === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingX" v-model.lazy.number="editingX" :disabled="editingX === ''">
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">Y</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingY" :disabled="editingY === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingY" v-model.lazy.number="editingY" :disabled="editingY === ''">
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">{{ t('mapedit.longitude') }}</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingLong" :disabled="editingLong === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingLong" v-model.lazy.number="editingLong" :disabled="editingLong === ''">
                                      </div>
                                       <div class="col-md-2">
                                          <label class="small fw-bold mb-0">{{ t('mapedit.latitude') }}</label>
-                                         <input type="text" class="form-control form-control-sm" v-model.lazy.number="editingLat" :disabled="editingLat === ''">
+                                         <input type="text" class="form-control form-control-sm" data-pending-entry="editingLat" v-model.lazy.number="editingLat" :disabled="editingLat === ''">
                                      </div>
                                  </div>
                              </div>

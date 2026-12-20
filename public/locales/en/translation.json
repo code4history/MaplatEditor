@@ -1530,16 +1530,23 @@
     "recent_search_record_failed": "Could not save the search history",
     "badge_missing_attribution": "No attribution"
   },
-  "move_external": {
+  "plugin_action": {
     "save_first": "There are unsaved changes. Save them first.",
-    "progress": "Moving. This can take a few minutes.",
+    "progress": "Running. This can take a few minutes.",
     "done": "“{{label}}” is complete.",
-    "failed": "Could not move it. Please try again.",
-    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it."
+    "failed": "Could not run it. Please try again.",
+    "reload_failed": "“{{label}}” is complete, but the view could not be reloaded. Please reopen it.",
+    "done_not_reloaded": "“{{label}}” is complete, but the view was not reloaded, to keep what you are editing. When you save, if the saved version has changed, you will be asked which one to keep.",
+    "kept_pending_placement": "A point or line you started placing remains on the “{{tab}}” tab. Finish it and you can save. If you cancel it, reopen the map to see the reloaded view.",
+    "conflict_after_kept": "The saved version has changed since the action ran, while the view was not reloaded. “{{reload}}” discards what you are editing. “{{overwrite}}” discards the changes made to the saved version.",
+    "unavailable": "This action is not available right now.",
+    "unresponsive": "No response. Closing this dialog will not stop processing outside the editor.",
+    "result_unknown": "The result of “{{label}}” could not be verified."
   },
-  "external_source": {
+  "plugin_source": {
     "search_placeholder": "Search by keyword…",
     "load_failed": "The list could not be loaded. Please try again.",
-    "pick_failed": "The selected item could not be used. Please try again."
+    "pick_failed": "The selected item could not be used. Please try again.",
+    "pick_withdrawn": "The place you were choosing from is no longer available, so the selection was canceled."
   }
 }
