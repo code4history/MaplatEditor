@@ -415,7 +415,7 @@ async function withSdkEnvironment(fn) {
   }
 }
 
-/** SDK が受け取る C の型に沿う受信検査（模擬メッセージに使う試験用の物） */
+/** SDK が受け取る通信契約の型に沿う受信検査（模擬メッセージに使う試験用の物） */
 function makeChecks() {
   return {
     parsePortMessage(value) {

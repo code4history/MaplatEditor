@@ -1,6 +1,6 @@
 // パネル（v2）の本文側 SDK。固定 SDK として、配信の単一 HTML に同梱される。
 // 配信台帳や親ページの実装は含まない。port 上の値の受信検査は引数で受け取る
-// （配信ビルドが M・S 共用の値検査を渡す）。親 origin は配信時に固定 SDK に
+// （配信ビルドが Editor と本文 SDK の共用の値検査を渡す）。親 origin は配信時に固定 SDK に
 // 埋め込む（要求の自己申告を使わない。ワイルドカードにしない）。
 // SDK は location の fragment の使い捨ての値を読み、MessageChannel を作り、
 // hello {v:1, nonce} と port を 1 つ移譲した後に start を待つ。ready は要素の
@@ -19,7 +19,7 @@ export interface PanelSdkCheckResult {
   message?: EditorToPanel;
 }
 
-/** 配信ビルドが SDK に渡す受信検査（C の契約の型に沿う） */
+/** 配信ビルドが SDK に渡す受信検査（通信契約の型に沿う） */
 export interface PanelSdkChecks {
   parsePortMessage(value: unknown): { ok: true; value: unknown } | { ok: false };
   checkEditorToPanel(value: unknown): { ok: true; message: EditorToPanel } | { ok: false };
@@ -58,7 +58,7 @@ export function startPanelSdk(options: {
   element: string;
   /** 要素の定義。start まで実行しないファクトリに包む */
   elementFactory(): CustomElementConstructor;
-  /** C の型に沿う受信検査 */
+  /** 通信契約の型に沿う受信検査 */
   checks: PanelSdkChecks;
 }): void {
   const { parentOrigin, element, elementFactory, checks } = options;

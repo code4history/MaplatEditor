@@ -549,7 +549,7 @@ section('the outbound size boundary is enforced at 4096 bytes', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// 受信検査（M・S 共用）: 文字列 → 文字数 → バイト数 → JSON 解析の順
+// 受信検査（Editor と本文 SDK の共用）: 文字列 → 文字数 → バイト数 → JSON 解析の順
 // ---------------------------------------------------------------------------
 section('the receive check runs string, length, bytes, and json in that order', async () => {
   assert.ok(api);

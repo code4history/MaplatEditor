@@ -53,7 +53,7 @@ function validateParentOrigin(value) {
 }
 
 /**
- * C の型に沿う受信検査（この配信だけの仮の実装。実機の試験ビルドは Editor 側の共通の値検査を渡す）。
+ * 通信契約の型に沿う受信検査（この配信だけの仮の実装。実機の試験ビルドは Editor 側の共通の値検査を渡す）。
  * 文字列型 → 文字数 → バイト数 → JSON 解析の順は共通の形と同じ。
  */
 const CHECKS_SOURCE = `
