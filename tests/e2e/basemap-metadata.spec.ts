@@ -100,6 +100,36 @@ test('ベースマップ保存の直後に一覧へ戻ると、一覧の読み�
  } finally { await quitElectronApplication(app); }
 });
 
+test('新規作成の保存の直後に一覧へ戻ると、保存後の再選択が編集画面を開き直さない', async () => {
+ test.setTimeout(180000);
+ const { app, page } = await launch();
+ try {
+  const slug = `basemap-new-leave-${Date.now()}`;
+  await page.evaluate(() => { location.hash = '/basemaps'; });
+  await page.getByTestId('basemap-new').click();
+  await page.getByTestId('basemap-kind-tms').click();
+  await expect(page.getByTestId('basemap-title')).toBeVisible();
+  for (const [testid, value] of [
+    ['basemap-slug', slug],
+    ['basemap-title', '新規離脱テスト'],
+    ['basemap-attr', '© 新規離脱テスト'],
+    ['basemap-url', 'https://metadata.example.test/{z}/{x}/{y}.png'],
+  ] as const) {
+   await page.getByTestId(testid).fill(value);
+   await page.getByTestId(testid).press('Tab');
+  }
+  await expect(page.getByTestId('editor-save')).toBeEnabled();
+  await page.getByTestId('editor-save').click();
+  await expect(page.getByTestId('editor-save-state')).toHaveText(/保存済み|saved/i);
+  // 保存の直後に一覧へ戻る（保存後の行の再選択と競合するタイミング）
+  await page.evaluate(() => { location.hash = '/basemaps'; });
+  await expect(page.getByTestId('basemap-title')).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  await expect(page.getByTestId('basemap-title')).toHaveCount(0);
+  expect(await page.evaluate(() => location.hash)).toBe('#/basemaps');
+ } finally { await quitElectronApplication(app); }
+});
+
 test('未設定では閉じて始まりビルトインには任意欄がない', async () => {
  const { app, page } = await launch();
  try {
