@@ -5,7 +5,7 @@
 // つなぐ事で捕まえる。ready → mounted まで進む事と、その後の再読込で失効する事を確かめる。
 // Chromium は Playwright の同梱版を headless で使う（Electron は起動しない）。
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { mkdir, writeFile as writeFileAsync } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -18,9 +18,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (file) => JSON.stringify(path.join(root, 'src/plugins', file));
 const fixtureDir = path.join(root, 'tests/fixtures/editor-panel');
 
-// 実ブラウザの一時領域は worktree の中の短いパスに置き、終了時に消す
-const browserTmp = path.join(root, '.tmp', 't');
-await mkdir(browserTmp, { recursive: true });
+// 実ブラウザの一時領域は worktree の中の実行ごとのフォルダに置き、終了時にその中だけを消す
+await mkdir(path.join(root, '.tmp'), { recursive: true });
+const browserTmp = mkdtempSync(path.join(root, '.tmp', 'boot-'));
 process.env.TMPDIR = browserTmp;
 const removeBrowserTmp = () => {
   try {
