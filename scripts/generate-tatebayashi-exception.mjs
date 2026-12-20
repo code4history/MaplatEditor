@@ -161,7 +161,9 @@ for (let n = 0; n < 400 && !failingClean; n++) {
   const edit = { type: 'movePoint', id: input.pointIds[pointIndex], forw: after };
   const patch = tin.applyEdits([edit]);
   assert.equal(patch.strict_status, 'strict', '再生中に strict を外れた（特例の状態になる前）');
-  steps.push({ step: n + 1, pointIndex, before: [...before], after, edit: clone(edit), patchMode: patch.mode, fallbackReason: patch.fallbackReason, strictStatus: patch.strict_status, ...inputsOf(tin) });
+  assert(tin.incrementalMesh, '局所更新の網が残っていること');
+  // 試験が読むのは step と edit だけ。全ステップに gcps（782 点）を展開しない
+  steps.push({ step: n + 1, pointIndex, before: [...before], after, edit: clone(edit) });
   if (steps.length % 10 === 0) {
     const other = cleanBuild(tin);
     if (other.strict_status !== 'strict') failingClean = other;
@@ -170,8 +172,7 @@ for (let n = 0; n < 400 && !failingClean; n++) {
 assert(failingClean, '400 ステップ以内に特例の状態が現れない');
 assert.equal(steps.length, expectedEdits, '再生が変わった（依存の版を確かめる。違うケースを黙って使わない）');
 assert.equal(failingClean.strict_status, 'strict_error');
-const beforeRefreshEvidence = evidenceOnly(tin.collectIncrementalEvidence());
-const exception = { ...exceptionalFinalize(tin), beforeRefreshEvidence };
+const exception = exceptionalFinalize(tin);
 assert.deepEqual(reopen(exception.compiled).getCompiled(), exception.compiled);
 const repeated = exceptionalFinalize(reopen(exception.compiled));
 assert.equal(canonical(repeated.compiled), canonical(exception.compiled), '開き直して清書すると網が変わった');
@@ -199,12 +200,10 @@ outer: for (const pointIndex of trialOrder) {
       const undo = applyPhase(current, undoEdit);
       const redo = applyPhase(current, edit);
       if (canonical(undo.compiled) !== canonical(exception.compiled) || canonical(redo.compiled) !== canonical(move.compiled)) continue;
+      // 重ねて出さない。raw 網・証拠・清書前の参照は phases の外に置かない
       continuation = {
-        pointIndex, field: 'x', before: before[0], after: after[0], beforePoint: [...before], afterPoint: after,
-        edit, undoEdit, redoEdit: edit,
+        pointIndex, field: 'x', before: before[0], after: after[0],
         phases: { move, undo, redo },
-        rawCompiled: move.rawCompiled, compiled: move.compiled, evidence: move.evidence, cleanCompiled: move.cleanCompiled,
-        undoRawCompiled: undo.rawCompiled, redoRawCompiled: redo.rawCompiled,
       };
       break outer;
     } catch { /* この候補は元に戻らない。次へ */ }
@@ -267,6 +266,9 @@ try { transformHash = sha256(readFileSync(transformFile)); } catch { /* 記録�
 const relToTin = (file) => relative(tinDir, file).split('\\').join('/');
 const relToRepo = (file) => relative(repoRoot, file).split('\\').join('/');
 
+// 試験が読む項目だけを出力に載せる。同じ compiled や gcps を最上位と下位に重ねて書かない
+const phaseOracle = (phase) => ({ compiled: phase.compiled, cleanCompiled: phase.cleanCompiled });
+
 const artifact = {
   schemaVersion: 1,
   manifest: {
@@ -283,15 +285,29 @@ const artifact = {
   },
   map: {
     width: options.wh[0], height: options.wh[1], crs: { epsg: 3857 },
-    gcps: exception.gcps, edges: exception.edges,
     strictMode: 'strict', vertexMode: options.vertexMode ?? 'plain', yaxisMode: exception.compiled.yaxisMode ?? 'invert',
   },
   tinOptions,
-  initial,
-  replay: { seed: 1, count: steps.length, span, steps },
-  exception,
-  continuation,
-  recovery,
+  initial: { gcps: initial.gcps, edges: initial.edges },
+  replay: { seed: 1, count: steps.length, span, steps: steps.map(({ step, edit }) => ({ step, edit })) },
+  exception: {
+    compiled: exception.compiled, evidence: exception.evidence,
+    cleanCompiled: exception.cleanCompiled, gcps: exception.gcps, edges: exception.edges,
+  },
+  continuation: {
+    pointIndex: continuation.pointIndex, field: continuation.field,
+    before: continuation.before, after: continuation.after,
+    phases: {
+      move: phaseOracle(continuation.phases.move),
+      undo: phaseOracle(continuation.phases.undo),
+      redo: phaseOracle(continuation.phases.redo),
+    },
+  },
+  recovery: {
+    method: recovery.method,
+    edits: recovery.edits.map(({ pointIndex, before, after, edit }) => ({ pointIndex, before, after, edit })),
+    compiled: recovery.compiled, cleanCompiled: recovery.cleanCompiled,
+  },
 };
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, JSON.stringify(artifact));

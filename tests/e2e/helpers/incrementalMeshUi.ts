@@ -17,32 +17,29 @@ export type Pair = [number, number];
 export type Gcp = [Pair, Pair];
 export type Compiled = Record<string, any>;
 export interface PhaseOracle {
-  rawCompiled?: Compiled;
   compiled: Compiled;
-  gcps?: Gcp[];
-  edges?: unknown[];
-  evidence?: Record<string, any>;
   cleanCompiled?: Compiled;
-  edit?: unknown;
 }
 export interface ExceptionFixture {
   schemaVersion: 1;
   manifest: Record<string, unknown>;
   map: {
-    width: number; height: number; gcps: Gcp[]; edges: unknown[];
+    width: number; height: number;
     strictMode: 'strict'; vertexMode: 'plain'; yaxisMode: string;
     crs: { epsg: 3857 };
   };
   tinOptions: Record<string, unknown>;
-  exception: PhaseOracle & { gcps: Gcp[]; edges: unknown[] };
+  initial: { gcps: Gcp[]; edges: unknown[] };
+  replay: { seed: number; count: number; span: number; steps: { step: number; edit: unknown }[] };
+  exception: PhaseOracle & { evidence?: Record<string, any>; gcps: Gcp[]; edges: unknown[] };
   continuation: {
     pointIndex: number; field: 'x'; before: number; after: number;
     phases: { move: PhaseOracle; undo: PhaseOracle; redo: PhaseOracle };
   };
   recovery?: {
+    method: string;
     edits: { pointIndex: number; before: Pair; after: Pair; edit?: unknown }[];
-    compiled: Compiled; cleanCompiled: Compiled; method: string;
-    gcps?: Gcp[]; edges?: unknown[];
+    compiled: Compiled; cleanCompiled: Compiled;
   };
 }
 
@@ -70,7 +67,7 @@ export async function restartMeshApp(app: ElectronApplication, root: string, inc
   return launchMeshApp(root, false, incrementalEdits);
 }
 
-/** 試験の準備試験の準備専用。検査するのは、その後の実 UI の保存である。 */
+/** 試験の準備専用。検査するのは、その後の実 UI の保存である。 */
 export async function seedExceptionMap(page: Page, f: ExceptionFixture, slug: string) {
   expect(f.exception.compiled.strict_status).toBe('strict');
   expect(f.exception.compiled.meshOrigin).toBe('incremental');

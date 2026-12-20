@@ -1,5 +1,5 @@
 /**
- * 特例保存した三角網の比較（提案の oracle）。保存対象に選ばれた網そのものを比べる。
+ * 特例保存した三角網の比較（oracle）。保存対象に選ばれた網そのものを比べる。
  * - 保存・再起動・ZIP 往復は compiled 全体の一致（キー順は無視、配列順は正規化しない）。
  * - 編集/Undo/Redo は、独立した操作列＋清書後の参照 compiled と比べる（編集直後の raw 網と混同しない）。
  * - Transform で読み直し、両面の頂点対応・三角網・固定 probe での順変換と逆変換を比べる。
@@ -147,7 +147,7 @@ export function assertCompiledClose(
   expected: CompiledMesh,
   options: { tolerance?: number; label?: string } = {},
 ): void {
-  const tolerance = options.tolerance ?? 1e-6;
+  const tolerance = options.tolerance ?? 1e-9;
   const label = options.label ?? 'compiled';
   const failures: string[] = [];
   const walk = (a: unknown, e: unknown, path: string, depth: number): void => {
