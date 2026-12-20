@@ -242,6 +242,10 @@ test('1000×640: CRS 推定パネルを開いている間、全言語で帯は 1
       await shot(page, `band-${lang}`);
       await page.getByTestId('crs-panel-close').click();
       await expect(page.getByTestId('crs-estimation-panel')).toHaveCount(0);
+      // 閉じたら帯の見出しは文字に戻る（アイコンは消える）
+      for (const icon of ['map-outline-band-icon', 'map-error-band-icon', 'viewpoint-mode-band-icon', 'supplement-band-icon']) {
+        await expect(page.getByTestId(icon)).toHaveCount(0);
+      }
     }
     test.info().annotations.push({ type: 'band-by-language', description: JSON.stringify(results, null, 1) });
     // eslint-disable-next-line no-console

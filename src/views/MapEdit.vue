@@ -6947,7 +6947,7 @@ const goBack = async () => {
                             <div class="col-md-2">
                                 <!-- 長い言語（fr など）で見出しが 3 行に折り返して下の帯や候補の表を押し下げないよう、
                                      1 行に収めて全文は title に出す（#369） -->
-                                <label class="small fw-bold mb-0 d-block text-truncate" :title="t('mapedit.map_function_select')">{{ t("mapedit.map_function_select") }}</label>
+                                <label class="small fw-bold mb-0 d-block" :class="{ 'text-truncate': crsPanelVisible }" :title="t('mapedit.map_function_select')">{{ t("mapedit.map_function_select") }}</label>
                                 <!-- P1/P2 の間は完了まで他の機能に変わらないよう操作不可（P2 でも解除しない）。
                                      CRS の推定の途中も、中止のボタンを隠さないよう変えさせない -->
                                 <select class="form-select form-select-sm" v-model="mappingUIRow" data-testid="map-function-select"
@@ -7060,7 +7060,7 @@ const goBack = async () => {
                                          :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_estimate_button') })" />
                                      <!-- 推定が変える値（この層の CRS と変換の形）の今の値を、ボタンのそばに出す。
                                           長い言語で行を折り返さないよう、収まらなければ省略して全文は title に出す（#369） -->
-                                     <span class="small text-truncate" style="flex: 1 1 0; min-width: 0;" data-testid="map-edit-crs-current"
+                                     <span class="small" :class="{ 'text-truncate': crsPanelVisible }" style="flex: 1 1 0; min-width: 0;" data-testid="map-edit-crs-current"
                                            :title="crsCurrentStateText">{{ crsCurrentStateText }}</span>
                                  </div>
                              </div>
@@ -7218,18 +7218,18 @@ const goBack = async () => {
                              <div class="col-md-3">
                                  <div class="d-flex flex-column">
                                     <span v-if="!crsPanelVisible" class="fw-bold mb-1">{{ t("mapedit.map_outline") }}</span>
-                                    <span v-else class="gcp-band-icon" role="img" data-testid="map-outline-band-icon"
-                                          :title="t('mapedit.map_outline')" :aria-label="t('mapedit.map_outline')">
+                                    <span v-else class="gcp-band-icon" aria-hidden="true" data-testid="map-outline-band-icon"
+                                          :title="t('mapedit.map_outline')">
                                         <i class="bi bi-bounding-box" aria-hidden="true"></i>
                                     </span>
                                     <div role="group" :aria-label="t('mapedit.map_outline')">
                                         <div class="form-check form-check-inline m-0 me-2">
                                             <input class="form-check-input" type="radio" name="outlineMode" id="outlinePlain" value="plain" :checked="vertexMode === 'plain'" @click="selectTinBuildOption('vertexMode', 'plain', $event)">
-                                            <label class="form-check-label" for="outlinePlain" :title="t('mapedit.map_outline_plain')">{{ t("mapedit.map_outline_plain") }}</label>
+                                            <label class="form-check-label" :class="{ 'text-truncate': crsPanelVisible }" for="outlinePlain" :title="t('mapedit.map_outline_plain')">{{ t("mapedit.map_outline_plain") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
                                             <input class="form-check-input" type="radio" name="outlineMode" id="outlineBirdeye" value="birdeye" :checked="vertexMode === 'birdeye'" @click="selectTinBuildOption('vertexMode', 'birdeye', $event)">
-                                            <label class="form-check-label" for="outlineBirdeye" :title="t('mapedit.map_outline_birdeye')">{{ t("mapedit.map_outline_birdeye") }}</label>
+                                            <label class="form-check-label" :class="{ 'text-truncate': crsPanelVisible }" for="outlineBirdeye" :title="t('mapedit.map_outline_birdeye')">{{ t("mapedit.map_outline_birdeye") }}</label>
                                         </div>
                                     </div>
                                  </div>
@@ -7239,23 +7239,23 @@ const goBack = async () => {
                              <div class="col-md-3">
                                   <div class="d-flex flex-column">
                                     <span v-if="!crsPanelVisible" class="fw-bold mb-1">{{ t("mapedit.map_error") }}</span>
-                                    <span v-else class="gcp-band-icon" role="img" data-testid="map-error-band-icon"
-                                          :title="t('mapedit.map_error')" :aria-label="t('mapedit.map_error')">
-                                        <i class="bi bi-sliders" aria-hidden="true"></i>
+                                    <span v-else class="gcp-band-icon" aria-hidden="true" data-testid="map-error-band-icon"
+                                          :title="t('mapedit.map_error')">
+                                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
                                     </span>
                                     <div role="group" :aria-label="t('mapedit.map_error')">
                                         <div class="form-check form-check-inline m-0 me-2">
                                             <input class="form-check-input" type="radio" name="strictMode" id="errStrict" value="strict" data-testid="map-error-mode-strict" :checked="strictMode === 'strict'" @click="selectTinBuildOption('strictMode', 'strict', $event)">
-                                            <label class="form-check-label" for="errStrict" :title="t('mapedit.map_error_valid')">{{ t("mapedit.map_error_valid") }}</label>
+                                            <label class="form-check-label" :class="{ 'text-truncate': crsPanelVisible }" for="errStrict" :title="t('mapedit.map_error_valid')">{{ t("mapedit.map_error_valid") }}</label>
                                         </div>
                                         <div class="form-check form-check-inline m-0">
                                             <input class="form-check-input" type="radio" name="strictMode" id="errAuto" value="auto" data-testid="map-error-mode-auto" :checked="strictMode === 'auto'" @click="selectTinBuildOption('strictMode', 'auto', $event)">
-                                            <label class="form-check-label" for="errAuto" :title="t('mapedit.map_error_auto')">{{ t("mapedit.map_error_auto") }}</label>
+                                            <label class="form-check-label" :class="{ 'text-truncate': crsPanelVisible }" for="errAuto" :title="t('mapedit.map_error_auto')">{{ t("mapedit.map_error_auto") }}</label>
                                         </div>
                                         <!-- strictMode 'loose' の地図で、どれも選ばれていない見た目にしない（今の値を操作のそばに出す。ui-operation-review U8） -->
                                         <div class="form-check form-check-inline m-0 ms-2">
                                             <input class="form-check-input" type="radio" name="strictMode" id="errLoose" value="loose" data-testid="map-error-mode-loose" :checked="strictMode === 'loose'" @click="selectTinBuildOption('strictMode', 'loose', $event)">
-                                            <label class="form-check-label" for="errLoose" :title="t('mapedit.map_error_loose')">{{ t("mapedit.map_error_loose") }}</label>
+                                            <label class="form-check-label" :class="{ 'text-truncate': crsPanelVisible }" for="errLoose" :title="t('mapedit.map_error_loose')">{{ t("mapedit.map_error_loose") }}</label>
                                         </div>
                                     </div>
                                  </div>
@@ -7744,11 +7744,9 @@ const goBack = async () => {
         margin-right: 0.25rem;
     }
 
+    /* 省略は template 側の text-truncate（Bootstrap）で行う。ここでは幅の上限だけ */
     .gcp-status-bar--compact .form-check-label {
         max-width: 10rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .gcp-status-bar--compact .gcp-status-grid .mb-1 {
