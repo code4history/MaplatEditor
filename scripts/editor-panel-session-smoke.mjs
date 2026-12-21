@@ -84,6 +84,7 @@ function makeClock(order) {
       clearTimeout(handle) {
         if (pending.delete(handle)) order.push('clock-clear');
       },
+      now: () => now,
     },
     advance(ms) {
       now += ms;
@@ -496,6 +497,115 @@ section('manual retry alone starts a new generation', async () => {
   await flush();
   assert.equal(env.panels.frame.value.state, 'shown');
   assert.deepEqual(env.host.revoked, ['lease-1'], 'the failed generation released its lease');
+});
+
+// ---------------------------------------------------------------------------
+// 期限の引き継ぎ（設計 §3.2。準備の途中の作り直しは初めの 30 秒を延ばさない）
+// ---------------------------------------------------------------------------
+section('a ledger change 29 seconds into the preparation still fails at the original 30 seconds', async () => {
+  const env = makeEnv();
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  env.clock.advance(29000);
+  // 起動できる台帳の値が変わる → 枠を保ったまま再準備（発行はやり直す）
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-2' } }]);
+  await flush();
+  assert.equal(env.host.issueCalls.length, 2, 'the changed ledger value re-issues');
+  assert.equal(env.host.issueCalls[1].buildId, 'build-2');
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  // 再準備の最中でも、期限は初めの選択から 30 秒のまま
+  env.clock.advance(1000);
+  assert.equal(env.panels.frame.value.state, 'failed', 'the re-prepared body fails at the original deadline');
+  assert.equal(env.panels.frame.value.failure, 'timeout');
+});
+
+section('a re-prepare at the issue result inherits the remaining time only', async () => {
+  const env = makeEnv();
+  env.host.issueImpl = (ref, buildId, index) =>
+    new Promise((resolve) => {
+      env.host.settle = () => resolve({ url: `${ASSET.origin}/${buildId}/${ref.panelId}`, lease: `lease-${index}` });
+    });
+  await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  env.clock.advance(29000);
+  // 発行の待ちの間に台帳の値を変えて、知らせは出さずに置いておく
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-2' } }], { notify: false });
+  env.host.settle();
+  await flush();
+  // 発行結果での再照合が再準備を始める。期限は当初の残りの 1 秒
+  assert.equal(env.host.issueCalls.length, 2);
+  assert.equal(env.host.issueCalls[1].buildId, 'build-2');
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  env.clock.advance(999);
+  assert.equal(env.panels.frame.value.state, 'preparing', 'one tick before the original deadline it still prepares');
+  env.clock.advance(1);
+  assert.equal(env.panels.frame.value.state, 'failed');
+  assert.equal(env.panels.frame.value.failure, 'timeout');
+});
+
+section('a registration-key handover during the preparation does not extend the deadline', async () => {
+  const env = makeEnv();
+  const off = await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  env.clock.advance(29000);
+  // 同じ宣言で key だけ付け替わる（保留中の発行も付け替えずに発行し直す道）
+  off();
+  env.registry.register(panelManifest(), {});
+  await flush();
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  env.clock.advance(1000);
+  assert.equal(env.panels.frame.value.state, 'failed', 'the key handover does not wind the clock again');
+  assert.equal(env.panels.frame.value.failure, 'timeout');
+});
+
+section('a ledger change after display starts a fresh 30 seconds', async () => {
+  const env = makeEnv();
+  await registerFlushed(env, panelManifest());
+  await openMounted(env);
+  // 表示済みなら旧期限は終わっているので、作り直しの開始から新たに 30 秒
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-2' } }]);
+  await flush();
+  assert.equal(env.host.issueCalls.length, 2);
+  assert.equal(env.panels.frame.value.state, 'preparing');
+  env.clock.advance(29999);
+  assert.equal(env.panels.frame.value.state, 'preparing', 'the fresh deadline spans the full 30 seconds');
+  env.clock.advance(1);
+  assert.equal(env.panels.frame.value.state, 'failed');
+  assert.equal(env.panels.frame.value.failure, 'timeout');
+});
+
+section('a ledger or registration change while failed does not re-issue, and manual retry takes a fresh 30 seconds', async () => {
+  const env = makeEnv();
+  const off = await registerFlushed(env, panelManifest());
+  assert.equal(env.panels.select(NAME), true);
+  await flush();
+  env.clock.advance(30000);
+  assert.equal(env.panels.frame.value.state, 'failed');
+  // 失敗中に台帳が変わっても発行しない
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-2' } }]);
+  await flush();
+  assert.equal(env.host.issueCalls.length, 1, 'a changed ledger issues nothing while failed');
+  assert.equal(env.panels.frame.value.state, 'failed');
+  // 失敗中に登録が交代しても（通知の中で台帳の値も違う）発行しない
+  env.host.replaceEntries([{ ref: REF, asset: { ...ASSET, buildId: 'build-3' } }], { notify: false });
+  off();
+  env.registry.register(panelManifest(), {});
+  await flush();
+  assert.equal(env.host.issueCalls.length, 1, 'a registration change issues nothing while failed');
+  assert.equal(env.panels.frame.value.state, 'failed');
+  // 手動の再試行だけが新しい 30 秒を取る
+  env.panels.retry();
+  await flush();
+  assert.equal(env.host.issueCalls.length, 2, 'the manual retry issues for the latest ledger value');
+  assert.equal(env.host.issueCalls[1].buildId, 'build-3');
+  env.clock.advance(29999);
+  assert.equal(env.panels.frame.value.state, 'preparing', 'the retry spans a fresh 30 seconds');
+  env.clock.advance(1);
+  assert.equal(env.panels.frame.value.state, 'failed');
+  assert.equal(env.panels.frame.value.failure, 'timeout');
 });
 
 // ---------------------------------------------------------------------------
@@ -1165,6 +1275,7 @@ section('table notifications arrive batched after synchronous operations', async
   await flush();
   assert.equal(notices, 1, 'the two registrations arrive as one notice');
 });
+
 
 // ---------------------------------------------------------------------------
 // 1 つ落ちても残りを流す（どの確かめが落ちたかを全部見せる）

@@ -21,10 +21,13 @@ export type PanelSessionFailure =
   | "delivery" // 発行された URL が台帳と照合しない
   | "timeout"; // 選択から mounted までの時間切れ
 
+
 /** 時刻の差し替え口（試験が模擬時計を渡す） */
 export interface PanelTimers {
   setTimeout(callback: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
+  /** 今の時計（準備の途中の作り直しで期限の残りを計る。省けば実時間） */
+  now?(): number;
 }
 
 /** 選ばれた行の身元（列挙から作る。key は登録の交代で変わる） */
@@ -130,6 +133,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
   };
   const openChannel = options.openChannel ?? openPanelChannel;
   const mountTimeoutMs = options.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS;
+  const now = (): number => timers.now?.() ?? Date.now();
 
   let state: PanelSessionState = "closed";
   let failure: PanelSessionFailure | null = null;
@@ -147,6 +151,8 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
   /** この lease の失効要求はもう出した */
   let revoking = false;
   let deadline: unknown = null;
+  /** 期限が来る時計の値（作り直しで残り時間を引き継ぐために持つ） */
+  let deadlineAt: number | null = null;
   let revision = 0;
   let lastSent: DisplayValue | null = null;
   /** 旧 key が消えて、表の通知を待っている間 */
@@ -175,6 +181,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     if (deadline === null) return;
     timers.clearTimeout(deadline);
     deadline = null;
+    deadlineAt = null;
   };
 
   /** この key の行が今も active か。読み直した表で見る */
@@ -424,8 +431,8 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
         return;
       }
       // 台帳の値が変わり、なお起動できる。新しい値で準備だけやり直す
-      teardownGeneration();
-      startLaunch(current, status);
+      // （準備の途中なので、期限は初めの 30 秒の残りを引き継ぐ）
+      reprepare(current, status);
       return;
     }
     lease = issued.lease;
@@ -480,20 +487,32 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     consumeIssued(my, epoch, issued);
   };
 
-  const setDeadline = (my: number): void => {
+  /** 期限の残り（準備の途中の作り直し用。期限が生きていなければ既定の丸々 30 秒） */
+  const remainingDeadlineMs = (): number => {
+    if (deadline === null || deadlineAt === null) return mountTimeoutMs;
+    return Math.max(deadlineAt - now(), 0);
+  };
+
+  const setDeadline = (my: number, timeoutMs: number): void => {
     clearDeadline();
+    deadlineAt = now() + timeoutMs;
     deadline = timers.setTimeout(() => {
       deadline = null;
+      deadlineAt = null;
       if (my !== launch || state === "shown") return;
       // 期限は応答があっても延ばさない。本文を除去して、枠に理由と再試行を残す
       teardownGeneration();
       state = "failed";
       failure = "timeout";
       events.onUpdated();
-    }, mountTimeoutMs);
+    }, timeoutMs);
   };
 
-  const startLaunch = (next: PanelSessionRow, status: { kind: "launchable"; asset: Readonly<PanelAsset> }): void => {
+  const startLaunch = (
+    next: PanelSessionRow,
+    status: { kind: "launchable"; asset: Readonly<PanelAsset> },
+    timeoutMs: number = mountTimeoutMs,
+  ): void => {
     launch += 1;
     const my = launch;
     row = next;
@@ -510,15 +529,19 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     heldReceipts = [];
     heldDisplay = null;
     parkedUrl = null;
-    setDeadline(my);
+    setDeadline(my, timeoutMs);
     void issueAndLaunch(my);
     events.onUpdated();
   };
 
-  /** 台帳の値が変わった: 枠を保ち、旧本文を破棄して準備だけやり直す */
+  /** 台帳の値が変わった: 枠を保ち、旧本文を破棄して準備だけやり直す。
+   *  準備の途中の作り直しは初めの期限の残りを引き継ぐ。表示済みなら旧期限は終わっているので、
+   *  作り直しの開始から新たに 30 秒（設計 §3.2） */
   const reprepare = (next: PanelSessionRow, status: { kind: "launchable"; asset: Readonly<PanelAsset> }): void => {
+    const inherit =
+      state === "preparing" ? remainingDeadlineMs() : mountTimeoutMs;
     teardownGeneration();
-    startLaunch(next, status);
+    startLaunch(next, status, inherit);
   };
 
   // --- 交代 -------------------------------------------------------------------
@@ -569,6 +592,12 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
       return;
     }
     if (capturedAsset === null || !samePanelAsset(capturedAsset, status.asset)) {
+      if (state === "failed") {
+        // 失敗の後は台帳が変わっても自動で再準備しない（再試行は手動だけ。設計 §3.2）。
+        // 行の身元だけ新しい key に付け替えて、失敗の表示は保つ
+        row = successor;
+        return;
+      }
       // 台帳の値が変わった。枠を保ち、旧本文を破棄して再準備する
       reprepare(successor, status);
       return;
