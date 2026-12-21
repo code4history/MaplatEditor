@@ -412,20 +412,14 @@ async function menuTexts(page: Page, face: MapFace): Promise<string[]> {
   );
 }
 
-/** 面の文脈メニューの項目を押す（lifecycle と同型） */
+/** 面の文脈メニューの項目を実マウスで押す */
 async function clickMenuItem(page: Page, face: MapFace, text: string): Promise<void> {
   const selector = `#${face === 'illst' ? 'illstMap' : 'mercMap'} .ol-ctx-menu-container:not(.ol-ctx-menu-hidden) > ul > li`;
-  const clicked = await page.evaluate(
-    ({ sel, label }) => {
-      const items = Array.from(document.querySelectorAll(sel)) as HTMLElement[];
-      const target = items.find((el) => el.innerText.trim() === label);
-      if (!target) return false;
-      target.click();
-      return true;
-    },
-    { sel: selector, label: text },
-  );
-  expect(clicked, `メニュー項目「${text}」が ${face} 面に見つからない`).toBe(true);
+  const item = page.locator(selector).filter({ hasText: text }).first();
+  await expect(item).toBeVisible({ timeout: 10_000 });
+  const box = await item.boundingBox();
+  expect(box, `メニュー項目「${text}」の矩形が取得できない`).not.toBeNull();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
 }
 
 /** 座標を面の地図の画素に直して右クリックする（lifecycle と同型） */
@@ -2242,5 +2236,267 @@ test('全 11 言語で倍率 1 と 1.25 を切り替えても、上帯の先頭�
     await page.evaluate(
       () => (window as unknown as { testDebug: { changeUiLanguage(l: string): Promise<void> } }).testDebug.changeUiLanguage('ja'),
     );
+  }
+});
+
+/** 地図内の道具・凡例・帰属表示・既存点・画像範囲外を除き、elementFromPoint で描画面に届く格子点を選ぶ */
+async function pickClearMapPoint(
+  page: Page,
+  face: MapFace,
+  preferLeft = false,
+): Promise<{ x: number; y: number; pixelX: number; pixelY: number }> {
+  const picked = await page.evaluate(
+    ({ f, preferLeftSide }) => {
+      const debug = (window as unknown as {
+        testDebug: {
+          illstMapInfo(): { map: any; source: any };
+          mercMapInfo(): { map: any; source: any };
+        };
+      }).testDebug;
+      const mapId = f === 'illst' ? 'illstMap' : 'mercMap';
+      const mapEl = document.getElementById(mapId);
+      if (!mapEl) return null;
+      const info = f === 'illst' ? debug.illstMapInfo() : debug.mercMapInfo();
+      const map = info.map;
+      map.updateSize();
+      const mapRect = mapEl.getBoundingClientRect();
+      const blockers = Array.from(
+        mapEl.querySelectorAll<HTMLElement>(
+          '.map-overlay-tools, .map-legend, .ol-control, .ol-attribution, .layer-switcher, .ol-geocoder',
+        ),
+      )
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => el.getBoundingClientRect());
+      const boundsGeom =
+        f === 'illst'
+          ? map.getLayers().getArray().find((l: any) => l.get?.('name') === 'overlay')?.getLayers?.().getArray?.()
+              .find((l: any) => l.get?.('name') === 'bounds')?.getSource?.()?.getFeatures?.()?.[0]?.getGeometry?.() ?? null
+          : null;
+
+      const candidates: Array<{ x: number; y: number; pixelX: number; pixelY: number }> = [];
+      for (let py = 12; py <= mapRect.height - 12; py += 10) {
+        for (let px = 12; px <= mapRect.width - 12; px += 10) {
+          const vx = mapRect.left + px;
+          const vy = mapRect.top + py;
+          if (vx < 1 || vy < 1 || vx >= window.innerWidth - 1 || vy >= window.innerHeight - 1) continue;
+          const blocked = blockers.some(
+            (r) => vx >= r.left - 4 && vx <= r.right + 4 && vy >= r.top - 4 && vy <= r.bottom + 4,
+          );
+          if (blocked) continue;
+          const coord = map.getCoordinateFromPixel([px, py]);
+          if (!coord) continue;
+          if (boundsGeom && !boundsGeom.intersectsCoordinate(coord)) continue;
+          const hit = map.forEachFeatureAtPixel([px, py], (ft: unknown) => ft, {
+            layerFilter: (layer: any) => layer.get('name') === 'marker' || layer.get('name') === 'edges',
+            hitTolerance: 8,
+          });
+          if (hit) continue;
+          const elAt = document.elementFromPoint(vx, vy);
+          if (!elAt || !mapEl.contains(elAt)) continue;
+          if (elAt.closest('.map-overlay-tools, .map-legend, .ol-control, .ol-attribution, .layer-switcher')) continue;
+          candidates.push({ x: vx, y: vy, pixelX: px, pixelY: py });
+        }
+      }
+      if (candidates.length === 0) return null;
+      if (preferLeftSide) {
+        candidates.sort((a, b) => a.pixelX - b.pixelX || a.pixelY - b.pixelY);
+      } else {
+        candidates.sort(
+          (a, b) =>
+            Math.hypot(a.pixelX - mapRect.width / 2, a.pixelY - mapRect.height / 2) -
+            Math.hypot(b.pixelX - mapRect.width / 2, b.pixelY - mapRect.height / 2),
+        );
+      }
+      return candidates[0];
+    },
+    { f: face, preferLeftSide: preferLeft },
+  );
+  expect(picked, `${face} 面で右クリックできる候補点が見つからない`).not.toBeNull();
+  return picked!;
+}
+
+/** 開いている右クリックメニュー全体が地図・切取り祖先・viewport すべての内側にあるか */
+async function measureContextMenuContainment(page: Page, face: MapFace): Promise<{
+  menuRect: { left: number; top: number; right: number; bottom: number; width: number; height: number };
+  mapRect: { left: number; top: number; right: number; bottom: number };
+  insideMap: boolean;
+  insideAncestors: boolean;
+  insideViewport: boolean;
+  itemHit: boolean;
+  itemCenter: { x: number; y: number };
+}> {
+  return page.evaluate((f) => {
+    const mapId = f === 'illst' ? 'illstMap' : 'mercMap';
+    const mapEl = document.getElementById(mapId)!;
+    const menu = mapEl.querySelector('.ol-ctx-menu-container:not(.ol-ctx-menu-hidden)') as HTMLElement | null;
+    if (!menu) throw new Error(`open context menu not found on ${f}`);
+    const li = Array.from(menu.querySelectorAll('li')).find((el) => el.innerText.trim() === 'マーカー追加') as HTMLElement | undefined;
+    if (!li) throw new Error(`マーカー追加 menu item not found on ${f}`);
+    const mr = menu.getBoundingClientRect();
+    const mapR = mapEl.getBoundingClientRect();
+    const lr = li.getBoundingClientRect();
+    const cx = lr.left + lr.width / 2;
+    const cy = lr.top + lr.height / 2;
+    const hitEl = document.elementFromPoint(cx, cy);
+    const insideMap =
+      mr.left >= mapR.left - 0.5 &&
+      mr.right <= mapR.right + 0.5 &&
+      mr.top >= mapR.top - 0.5 &&
+      mr.bottom <= mapR.bottom + 0.5;
+    let insideAncestors = true;
+    for (let anc = mapEl.parentElement; anc; anc = anc.parentElement) {
+      const st = getComputedStyle(anc);
+      const ar = anc.getBoundingClientRect();
+      if (st.overflowX !== 'visible') {
+        const left = ar.left + anc.clientLeft;
+        const right = left + anc.clientWidth;
+        if (mr.left < left - 0.5 || mr.right > right + 0.5) insideAncestors = false;
+      }
+      if (st.overflowY !== 'visible') {
+        const top = ar.top + anc.clientTop;
+        const bottom = top + anc.clientHeight;
+        if (mr.top < top - 0.5 || mr.bottom > bottom + 0.5) insideAncestors = false;
+      }
+    }
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const insideViewport = mr.left >= -0.5 && mr.top >= -0.5 && mr.right <= vw + 0.5 && mr.bottom <= vh + 0.5;
+    return {
+      menuRect: { left: mr.left, top: mr.top, right: mr.right, bottom: mr.bottom, width: mr.width, height: mr.height },
+      mapRect: { left: mapR.left, top: mapR.top, right: mapR.right, bottom: mapR.bottom },
+      insideMap,
+      insideAncestors,
+      insideViewport,
+      itemHit: Boolean(hitEl && li.contains(hitEl)),
+      itemCenter: { x: cx, y: cy },
+    };
+  }, face);
+}
+
+/** パネル本文 iframe に出ている対応点の数を返す */
+async function panelPointCount(page: Page): Promise<number> {
+  const iframeHandle = await page.locator('[data-testid="plugin-panel-frame"] iframe').elementHandle();
+  const frame = await iframeHandle?.contentFrame();
+  if (!frame) throw new Error('panel iframe not found');
+  return frame.evaluate(() => {
+    const m = /現在の対応点:\s*(\d+)\s*点/.exec(document.body?.textContent ?? '');
+    if (!m) throw new Error(`point count text not found: ${document.body?.textContent}`);
+    return Number(m[1]);
+  });
+}
+
+test('狭い画面でパネルを開いている間だけ右クリックメニューを地図内に収め、実マウスで両面へ点を足せる', async ({ panelTestApp }) => {
+  const { app, page } = panelTestApp;
+  // 1. 未登録時の右クリックメニューの位置・幅は従来どおり変えない
+  await page.setViewportSize({ width: 700, height: 800 });
+  await openMapEditWithMaps(page, 'panel-layout-ctx-unreg');
+  const unregRightPoint = await page.evaluate(() => {
+    const r = document.getElementById('illstMap')!.getBoundingClientRect();
+    return { x: r.left + r.width - 60, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(unregRightPoint.x, unregRightPoint.y, { button: 'right' });
+  await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('マーカー追加');
+  const unregGeom = await page.evaluate(() => {
+    const mapR = document.getElementById('illstMap')!.getBoundingClientRect();
+    const menu = document.querySelector('#illstMap .ol-ctx-menu-container:not(.ol-ctx-menu-hidden)') as HTMLElement;
+    const mr = menu.getBoundingClientRect();
+    return { width: mr.width, leftRel: mr.left - mapR.left, mapWidth: mapR.width };
+  });
+  expect(unregGeom.width).toBeGreaterThanOrEqual(179);
+  // クリック位置の右側にメニュー幅が足りない場合は従来どおり左側へ開く
+  expect(unregGeom.leftRel).toBeLessThan(unregGeom.mapWidth - 60);
+  await page.mouse.click(unregRightPoint.x - 20, unregRightPoint.y);
+
+  // 2. 狭い 2 寸法（390×844 と 700×800）でパネルを開いた時は、メニューが地図・祖先・viewport の中に収まり、
+  // 実マウスで両面に点を置いてパネルの点数が 1 増える
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 700, height: 800 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => {
+      location.hash = '#/';
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    await openMapEditWithSupplements(page, `panel-layout-ctx-real-${size.width}`);
+    await registerPanel(page, panelManifest());
+    await openPanel(page);
+    await expectMapsMeasured(page);
+
+    const beforeDetail = await bandDetail(page);
+    expect(beforeDetail.illst).toBeGreaterThanOrEqual(160);
+    expect(beforeDetail.merc).toBeGreaterThanOrEqual(160);
+    expect(beforeDetail.frame!.height).toBeGreaterThanOrEqual(160);
+    const beforeCount = await panelPointCount(page);
+
+    // 左端寄りの座標を選び、左右どちらも画面・地図の外へはみ出さない事を確かめる
+    const illstPt = await pickClearMapPoint(page, 'illst', true);
+    await page.mouse.click(illstPt.x, illstPt.y, { button: 'right' });
+    await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('マーカー追加');
+    const illstMenu = await measureContextMenuContainment(page, 'illst');
+    expect(illstMenu.insideMap, `${size.width}: illst メニューが地図外 ${JSON.stringify(illstMenu)}`).toBe(true);
+    expect(illstMenu.insideAncestors, `${size.width}: illst メニューが切取り祖先外`).toBe(true);
+    expect(illstMenu.insideViewport, `${size.width}: illst メニューが viewport 外`).toBe(true);
+    expect(illstMenu.itemHit, `${size.width}: illst メニュー項目が実マウスで押せない`).toBe(true);
+    await page.mouse.click(illstMenu.itemCenter.x, illstMenu.itemCenter.y);
+    expect(await panelPointCount(page)).toBe(beforeCount);
+
+    const mercPt = await pickClearMapPoint(page, 'merc', true);
+    await page.mouse.click(mercPt.x, mercPt.y, { button: 'right' });
+    await expect.poll(async () => (await menuTexts(page, 'merc')).join('|')).toContain('マーカー追加');
+    const mercMenu = await measureContextMenuContainment(page, 'merc');
+    expect(mercMenu.insideMap, `${size.width}: merc メニューが地図外 ${JSON.stringify(mercMenu)}`).toBe(true);
+    expect(mercMenu.insideAncestors, `${size.width}: merc メニューが切取り祖先外`).toBe(true);
+    expect(mercMenu.insideViewport, `${size.width}: merc メニューが viewport 外`).toBe(true);
+    expect(mercMenu.itemHit, `${size.width}: merc メニュー項目が実マウスで押せない`).toBe(true);
+    await page.mouse.click(mercMenu.itemCenter.x, mercMenu.itemCenter.y);
+    await expect.poll(() => panelPointCount(page), { timeout: 10_000 }).toBe(beforeCount + 1);
+  }
+
+  // 3. 390×844 の 1.25 倍拡大（地図幅が 180px 未満になる条件）でも両面に収まり実マウスで点を足せる
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    location.hash = '#/';
+  });
+  await page.reload();
+  await page.waitForLoadState('domcontentloaded');
+  await openMapEditWithSupplements(page, 'panel-layout-ctx-zoom125');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+  await setZoomFactor(app, 1.25);
+  try {
+    await expect.poll(async () => (await bandDetail(page)).escape, { timeout: 10_000 }).toBe(true);
+    await expectMapsMeasured(page);
+    await page.evaluate(() => {
+      const sc = document.querySelector('.mapedit-body__content--panel-scroll') as HTMLElement;
+      const mapsRow = document.querySelector('.mapedit-gcp-maps') as HTMLElement;
+      sc.scrollTop = mapsRow.offsetTop;
+    });
+    const beforeZoomCount = await panelPointCount(page);
+
+    const illstZoomPt = await pickClearMapPoint(page, 'illst', true);
+    await page.mouse.click(illstZoomPt.x, illstZoomPt.y, { button: 'right' });
+    await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('マーカー追加');
+    const illstZoomMenu = await measureContextMenuContainment(page, 'illst');
+    expect(illstZoomMenu.insideMap, `1.25x illst メニューが地図外 ${JSON.stringify(illstZoomMenu)}`).toBe(true);
+    expect(illstZoomMenu.insideAncestors).toBe(true);
+    expect(illstZoomMenu.insideViewport).toBe(true);
+    expect(illstZoomMenu.itemHit).toBe(true);
+    await page.mouse.click(illstZoomMenu.itemCenter.x, illstZoomMenu.itemCenter.y);
+
+    const mercZoomPt = await pickClearMapPoint(page, 'merc', true);
+    await page.mouse.click(mercZoomPt.x, mercZoomPt.y, { button: 'right' });
+    await expect.poll(async () => (await menuTexts(page, 'merc')).join('|')).toContain('マーカー追加');
+    const mercZoomMenu = await measureContextMenuContainment(page, 'merc');
+    expect(mercZoomMenu.insideMap, `1.25x merc メニューが地図外 ${JSON.stringify(mercZoomMenu)}`).toBe(true);
+    expect(mercZoomMenu.insideAncestors).toBe(true);
+    expect(mercZoomMenu.insideViewport).toBe(true);
+    expect(mercZoomMenu.itemHit).toBe(true);
+    await page.mouse.click(mercZoomMenu.itemCenter.x, mercZoomMenu.itemCenter.y);
+    await expect.poll(() => panelPointCount(page), { timeout: 10_000 }).toBe(beforeZoomCount + 1);
+  } finally {
+    await setZoomFactor(app, 1.0);
   }
 });

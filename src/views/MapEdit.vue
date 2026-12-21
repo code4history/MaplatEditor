@@ -3801,7 +3801,8 @@ const createContextMenu = (map: any) => {
   const contextmenu = new ContextMenu({
     width: 170,
     defaultItems: false,
-    items: []
+    items: [],
+    clampWithinVisibleBounds: () => panelFrame.value !== null,
   });
   
   contextmenu.on('beforeopen', (evt: any) => {
