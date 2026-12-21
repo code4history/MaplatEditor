@@ -103,19 +103,37 @@ let observer: MutationObserver | null = null;
 /** 焦点が枠の中にあるか。地図など別の場所にある焦点は奪わない */
 const focusInside = ref(false);
 
+const insideRoot = (node: Node | null): boolean => {
+  const root = rootRef.value;
+  return root !== null && node !== null && root.contains(node);
+};
+
 const onFocusOut = (event: FocusEvent): void => {
   const next = event.relatedTarget;
-  if (next === null) return; // 焦点がどこかへ消えた（文書の再読込・枠内の要素の削除）。移動先が決まらない間は枠が担っていたと見なす
+  if (next === null) {
+    // 移り先が決まらない（文書の再読込・枠内の要素の削除・blur）でも、枠が担っていたと
+    // 決めつけない。今の焦点を見て決める: body に落ちただけなら枠が持っていた可能性が
+    // 残るので保ち、枠の外の要素が焦点を持っていれば手放す
+    const active = document.activeElement;
+    if (active !== document.body && !insideRoot(active)) {
+      focusInside.value = false;
+    }
+    return;
+  }
   if (next instanceof Node && rootRef.value?.contains(next)) return;
   focusInside.value = false;
 };
 
 // 枠内の要素が消えて焦点を失したときの行き先（設計 §3.2）。失敗時は再試行へ、
-// 再試行・再準備の時は閉じるへ移す。焦点が枠の外にあるときは何もしない
+// 再試行・再準備の時は閉じるへ移す。焦点が枠の外の要素にあるときは何もしない
 watch(
   () => props.state,
   (state) => {
     if (!focusInside.value) return;
+    // 移す前に今の焦点を確かめる: 枠の外の要素が持っているときは奪わない
+    //（body に落ちているとき・枠の中のときだけ移す）
+    const active = document.activeElement;
+    if (active !== document.body && !insideRoot(active)) return;
     if (state === "failed") {
       retryRef.value?.focus();
     } else if (state === "preparing") {

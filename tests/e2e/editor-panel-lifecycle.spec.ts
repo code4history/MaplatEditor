@@ -750,6 +750,42 @@ test('失敗・再試行の後は焦点が body に落ちず、枠の中で再�
   await expect.poll(() => activeTestId(page)).toBe('map-title');
 });
 
+test('本文の blur の後に枠の外へ移った焦点は、失敗で奪われない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  const mapUid = await seedMap(page, 'panel-focus-blur');
+  await openMapEdit(page, mapUid);
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+
+  // 本文の中へ焦点を移してから blur() で文書のどこにも焦点が無い状態を作る
+  // （地図の非焦点領域をクリックしたのと同じ relatedTarget === null の経路）
+  const body = bodyFrame(page);
+  expect(body).toBeDefined();
+  await body!.locator('body').click();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? null))
+    .toBe('IFRAME');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? null))
+    .toBe('BODY');
+
+  // 枠の外の入力欄へ焦点を移す。枠の focusout はもう起きないので、枠が焦点を
+  // 枠の中と思い込んだままでも、外の入力欄の焦点は失敗時に奪われてはならない
+  await page.getByTestId('map-title').focus();
+  expect(await activeTestId(page)).toBe('map-title');
+
+  // 本文を再読み込みで失敗させても、外の入力欄の焦点は保たれる
+  const shownBody = bodyFrame(page);
+  await shownBody!.evaluate(() => {
+    location.reload();
+  }).catch(() => {
+    // 再読込で実行文脈が消えることがある
+  });
+  await expect.poll(() => frameState(page), { timeout: 20_000 }).toBe('failed');
+  await expect.poll(() => activeTestId(page)).toBe('map-title');
+});
+
 test('本文の中の Escape は SDK から close として届き、入口へ焦点が戻る', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   const mapUid = await seedMap(page, 'panel-escape-body');
