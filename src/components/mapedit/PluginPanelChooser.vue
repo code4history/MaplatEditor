@@ -64,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import ContextHelp from "../editor-ui/ContextHelp.vue";
 import type { PluginPanelRowView } from "../../composables/usePluginPanels";
@@ -159,6 +159,22 @@ function onFocusOut(event: FocusEvent): void {
   const related = event.relatedTarget;
   if (related === null || !root?.contains(related as Node)) closeMenu(false);
 }
+
+/** 候補の外側を押したときも閉じる（capture で先に受ける。押した所が焦点を
+    受け取らない種類の要素でも閉じるように、focusout だけには頼らない） */
+function onDocumentPointerDown(event: PointerEvent): void {
+  if (!open.value) return;
+  const root = rootRef.value;
+  const target = event.target;
+  if (root !== null && target instanceof Node && !root.contains(target)) closeMenu(false);
+}
+
+onMounted(() => {
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+});
 
 function focusTrigger(): void {
   triggerRef.value?.focus();
