@@ -275,18 +275,22 @@
     </div>
     </div>
 
-    <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white p-2 d-flex flex-column gap-1" data-testid="crs-panel-actions">
+    <div v-if="summary" ref="actionRegion" class="crs-estimation-panel__actions border-top bg-white px-2 py-1 d-flex flex-column gap-1" data-testid="crs-panel-actions">
       <div v-if="adoptionFailed" ref="adoptionFeedbackTarget" class="crs-estimation-panel__feedback crs-estimation-panel__feedback--failure" tabindex="-1" data-testid="crs-adoption-feedback-local"
         :title="adoptionFeedbackLineItems.map((item) => item.message).join('\n')">
         <DiagnosticFeedback scope="operation" :items="adoptionFeedbackLineItems" />
       </div>
       <div v-if="stale && !adoptionSucceeded" class="small text-truncate" data-testid="crs-adoption-disabled-reason">{{ adoptionStaleHelp }}</div>
-      <div v-if="!adoptionSucceeded" class="d-flex flex-wrap align-items-center gap-2">
-        <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-recommended"
+      <div v-if="!adoptionSucceeded" class="d-flex flex-nowrap align-items-center gap-2">
+        <!-- 長い言語（fr など）でボタンが折り返して上の見出し（候補の表）に重ならないよう、1 行に収めて
+             収まらなければ文言を省略し、全文は title に出す（#369）。推奨の採用は主道筋なので縮めない -->
+        <button type="button" class="btn btn-sm btn-primary text-nowrap flex-shrink-0" data-testid="crs-adopt-recommended"
+          :title="t('mapedit.crs_adopt_recommended_button')"
           :disabled="stale || !recommendedPlan" @click="recommendedPlan && emit('adopt', recommendedPlan.selection)">
           {{ t('mapedit.crs_adopt_recommended_button') }}
         </button>
-        <button type="button" class="btn btn-sm btn-primary" data-testid="crs-adopt-button"
+        <button type="button" class="btn btn-sm btn-primary text-truncate" style="flex: 0 1 auto; min-width: 0;" data-testid="crs-adopt-button"
+          :title="t('mapedit.crs_adopt_button')"
           :disabled="stale || adoptDisabled || !manual" @click="manual && emit('adopt', manual)">
           {{ t('mapedit.crs_adopt_button') }}
         </button>
@@ -300,11 +304,13 @@
         <ContextHelp v-if="adoptDisabledReasonKey" :text="t(adoptDisabledReasonKey)"
           :ariaLabel="t('editor_ui.unavailable_reason', { name: t('mapedit.crs_adopt_button') })" />
       </div>
-      <div v-if="!adoptionSucceeded && !adoptionFailed" class="d-flex flex-wrap align-items-center gap-2 small">
-        <span v-if="recommendedTarget" class="small" data-testid="crs-adopt-recommended-target">
+      <div v-if="!adoptionSucceeded && !adoptionFailed" class="d-flex flex-nowrap align-items-center gap-2 small">
+        <span v-if="recommendedTarget" class="small text-truncate" style="flex: 1 1 0; min-width: 0;" data-testid="crs-adopt-recommended-target"
+          :title="t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) })">
           {{ t('mapedit.crs_adopt_recommended_target', { crs: recommendedTarget.crsLabel, setup: t(recommendedTarget.setupLabelKey) }) }}
         </span>
-        <span v-if="manualTarget && !adoptionTargetsMatch" class="small" data-testid="crs-adopt-manual-target">
+        <span v-if="manualTarget && !adoptionTargetsMatch" class="small text-truncate" style="flex: 1 1 0; min-width: 0;" data-testid="crs-adopt-manual-target"
+          :title="t('mapedit.crs_adopt_selected_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) })">
           {{ t('mapedit.crs_adopt_selected_target', { crs: manualTarget.crsLabel, setup: t(manualTarget.setupLabelKey) }) }}
         </span>
       </div>
