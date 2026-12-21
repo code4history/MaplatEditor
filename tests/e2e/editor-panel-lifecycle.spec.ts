@@ -277,6 +277,41 @@ async function markerHitAt(page: Page, xy: [number, number]): Promise<number | n
   }, xy);
 }
 
+/** ドラッグの掴みの画面座標。製品の掴み（Drag.handleDownEvent と同じ forEachFeatureAtPixel の
+ *  引数。hitTolerance は既定のまま渡さない）で返る最前面の点が、狙いの点（expectedIndex）に
+ *  なる画素を、点の画素の周りから近い順に探す。印は点を下端の支点にした吹き出しなので、
+ *  点の画素そのものではなく上側に当たる画素がある。ほかの点の印が重なっていても、最前面が
+ *  狙いの点になる画素だけを掴む。当たらなければ null */
+async function dragGrabPoint(
+  page: Page,
+  xy: [number, number],
+  expectedIndex: number,
+): Promise<{ x: number; y: number } | null> {
+  return page.evaluate(
+    ({ target, expected }) => {
+      const info = (window as any).testDebug.illstMapInfo();
+      info.map.updateSize();
+      const coord = info.source.xy2SysCoord(target);
+      const pixel = info.map.getPixelFromCoordinate(coord);
+      const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+      for (let dy = 0; dy <= 24; dy += 1) {
+        for (const dx of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8, 8]) {
+          const found = info.map.forEachFeatureAtPixel(
+            [pixel[0] + dx, pixel[1] - dy],
+            (feature: any) => feature,
+            { layerFilter: (layer: any) => layer.get('name') === 'marker' },
+          );
+          if (found && Number(found.get('gcpIndex')) === expected) {
+            return { x: rect.left + pixel[0] + dx, y: rect.top + pixel[1] - dy };
+          }
+        }
+      }
+      return null;
+    },
+    { target: xy, expected: expectedIndex },
+  );
+}
+
 /** 紙の面の座標（画素）を画面の位置に直す */
 async function illstScreenPoint(page: Page, xy: [number, number]): Promise<{ x: number; y: number }> {
   return page.evaluate((target) => {
@@ -974,13 +1009,36 @@ test('点の組の数え方の一連の操作を、同じ本文で通す', async
     const gcps = (window as any).testDebug.gcps.value;
     return [gcps[gcps.length - 1][0][0], gcps[gcps.length - 1][0][1]] as [number, number];
   });
+  // 格上げ点は紙の縁（凸包の辺）に沿っており、紙の面の表示の外にあることがあるので、
+  // 表示を点に合わせてから掴む
+  const promotedIllstCoord = await page.evaluate((target) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    return info.source.xy2SysCoord(target) as number[];
+  }, promotedXy);
+  await centerOn(page, 'illst', promotedIllstCoord);
   await expect.poll(() => markerHitAt(page, promotedXy)).toBe(42);
-  const dragFrom = await illstScreenPoint(page, promotedXy);
-  await page.mouse.move(dragFrom.x, dragFrom.y - 8);
+  // 製品の掴みと同じ命中条件で、狙いの点が最前面にいる画素を掴む（当たらない画素を
+  // 掴んだままではドラッグが始まらず、点は 1px も動かない。ほかの点の印が重なって
+  // いるときは、最前面が狙いの点になる画素だけを掴む）
+  const grab = await dragGrabPoint(page, promotedXy, 42);
+  expect(grab, 'ドラッグの掴みの画素が見つからない').not.toBeNull();
+  await page.mouse.move(grab!.x, grab!.y);
   await page.mouse.down();
-  await page.mouse.move(dragFrom.x + 40, dragFrom.y + 22, { steps: 4 });
+  await page.mouse.move(grab!.x + 40, grab!.y + 22, { steps: 4 });
+  // 掴んでいる間は文書に映らないので、途中で変更を送らない
+  expect(await appliedCount(page)).toBe(beforeDrag);
   await page.mouse.up();
   await page.waitForTimeout(1000);
+  // 点は実際に動いた。動きの大きさで確かめる（掴みそこなったまま離しても、丸め直され
+  // ただけの同じ座標が書き戻されるので、不等号だけでは見分けられない）
+  const afterDragXy = await page.evaluate(() => {
+    const gcps = (window as any).testDebug.gcps.value;
+    return [gcps[gcps.length - 1][0][0], gcps[gcps.length - 1][0][1]] as [number, number];
+  });
+  expect(afterDragXy).not.toEqual(promotedXy);
+  const moved =
+    Math.abs(afterDragXy[0] - promotedXy[0]) + Math.abs(afterDragXy[1] - promotedXy[1]);
+  expect(moved).toBeGreaterThan(10);
   expect(await pointCountText(page)).toBe('43');
   expect(await appliedCount(page)).toBe(beforeDrag);
 });
