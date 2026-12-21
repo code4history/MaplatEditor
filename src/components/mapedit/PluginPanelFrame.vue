@@ -188,7 +188,9 @@ defineExpose({ focusClose });
   min-height: 0;
 }
 
-.plugin-panel-frame__body > iframe {
+/* 本文の iframe は通信部品（panelChannel）が document.createElement で作って容器に
+   入れるため、この部品の掃引属性（data-v-*）を持たない。:deep() で届かせる */
+.plugin-panel-frame__body > :deep(iframe) {
   flex: 1 1 0;
   width: 100%;
   min-height: 0;
@@ -197,7 +199,7 @@ defineExpose({ focusClose });
 }
 
 /* mounted までは寸法を保ったまま隠し、焦点も当てられないようにする */
-.plugin-panel-frame__body[data-state="preparing"] > iframe {
+.plugin-panel-frame__body[data-state="preparing"] > :deep(iframe) {
   visibility: hidden;
 }
 </style>
