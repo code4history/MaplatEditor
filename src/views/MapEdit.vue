@@ -1299,14 +1299,17 @@ watch(
     },
 );
 
-// パネルの枠の並び。容器の内幅が 800px 以上なら右 320px（地図側の列に 480px を残す）、
-// 未満なら縦に並べて下に容器の高さの 45% を割り当てる
+// パネルの枠の並び。本文（枠）320px とその余白を引いても地図側の列に 480px が残る
+// 容器の内幅なら右に置き、未満なら縦に並べて下に容器の高さの 45% を割り当てる
+const PANEL_FRAME_WIDTH = 320;
+const PANEL_SIDE_GAP = 8;
+const PANEL_SIDE_MIN_BODY = 480 + PANEL_FRAME_WIDTH + PANEL_SIDE_GAP;
 const mapEditBodyRef = ref<HTMLElement | null>(null);
 const panelSideByWidth = ref(true);
 let panelMeasureScheduled = false;
 const measurePanelSide = () => {
     const el = mapEditBodyRef.value;
-    if (el !== null) panelSideByWidth.value = el.clientWidth >= 800;
+    if (el !== null) panelSideByWidth.value = el.clientWidth >= PANEL_SIDE_MIN_BODY;
 };
 // 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、両側の地図を再計測する。
 // 非表示の間の再計測は再表示のときにもう一度行われる
@@ -1329,7 +1332,7 @@ watch(mapEditBodyRef, (el, _previous, onCleanup) => {
     observer.observe(el);
     onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
-// 開閉と 800px の境界の通過（両方向）でも再計測する
+// 開閉と境界の通過（両方向）でも再計測する
 watch(
     () => [panelFrame.value !== null, panelSideByWidth.value] as const,
     () => { schedulePanelRemeasure(); },
@@ -6796,6 +6799,7 @@ const goBack = async () => {
 
         <EditorActionHeader
             ref="editorActionHeaderRef"
+            :class="panelRows.length > 0 ? 'mapedit-header--panel-entry' : undefined"
             :title="displayTitle"
             :save-state="saveState"
             :active-lang="currentLang"
@@ -7912,19 +7916,29 @@ const goBack = async () => {
     min-height: 0;
     display: flex;
 }
-/* 広い画面は右 320px（地図側の列に 480px を残す）。狭い画面は下に容器の高さの 45% */
+/* 広い画面は本文（枠）を右に 320px（余白はその外側の列に載り、地図側の列に 480px を
+   残す）。狭い画面は下に容器の高さの 45% を枠に割り当てる */
 .mapedit-body__panel--side {
-    flex: 0 0 320px;
-    padding: 0.5rem 0.5rem 0.5rem 0;
+    flex: 0 0 328px;
+    padding: 0 8px 0 0;
 }
 .mapedit-body__panel--stack {
-    flex: 0 0 45%;
-    padding: 0 0.5rem 0.5rem;
+    flex: 0 0 calc(45% + 8px);
+    padding: 0 8px 8px;
 }
 .mapedit-body__panel-frame {
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
+}
+/* パネル（v2）の入口があるときだけ、ヘッダーの操作の並びを狭い画面で折り返す。
+   入口が無ければ（プラグイン未登録の画面）この規則は当たらないので、見た目も
+   動きも従来どおり。折り返すことで入口（とそれに続く操作）が画面の中に届く */
+.mapedit-header--panel-entry :deep(.editor-action-header__actions) {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    row-gap: 0.25rem;
+    justify-content: flex-end;
 }
 /* 代わりがきく対応点の検査の結果も、件数が多いときは中で送る（地図を押し下げない。#322） */
 .map-replaceable-result {
