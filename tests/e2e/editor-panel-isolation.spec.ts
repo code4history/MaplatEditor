@@ -203,6 +203,7 @@ test('frame-ancestors は別の親を拒否する', async ({ panelTestApp }) => 
   const probe = await startProbe();
   try {
     const builds = await readBuilds(page);
+    // 一回用 URL を事前取得しない（次の埋め込みの要求がこの URL の最初の要求になる）
     const url = await issueOnly(page, builds.default);
     // 親の CSP は frame-src に http://localhost を許しているので、別の親の頁を
     // 親の頁（app://bundle）の iframe として埋め、その中に本文の URL を iframe で置く。
@@ -210,6 +211,17 @@ test('frame-ancestors は別の親を拒否する', async ({ panelTestApp }) => 
     const refusals: string[] = [];
     const onConsole = (message: { text(): string }) => refusals.push(message.text());
     page.on('console', onConsole);
+    // 埋め込まれた iframe が発行 URL を実際に要求した時の応答を採取する
+    const seen: Array<{ status: number; location: string | null; csp: string }> = [];
+    const onPanelResponse = (response: { url(): string; status(): number; headers(): Record<string, string> }) => {
+      if (response.url() !== url) return;
+      seen.push({
+        status: response.status(),
+        location: response.headers()['location'] ?? null,
+        csp: response.headers()['content-security-policy'] ?? '',
+      });
+    };
+    page.on('response', onPanelResponse);
     await page.evaluate(
       (wrongParentUrl) => {
         const frameElement = document.createElement('iframe');
@@ -218,10 +230,31 @@ test('frame-ancestors は別の親を拒否する', async ({ panelTestApp }) => 
       },
       `${probe.origin}/parent-page?target=${encodeURIComponent(url)}`,
     );
-    // 埋め込みを拒む文が頁の窓に届く（実 Electron の Chromium が frame-ancestors を守った）
+    // 埋め込みの要求への応答は 200 で、Location が無く、frame-ancestors は許可した親一つだけ
+    await expect.poll(() => seen.length, { timeout: 10000 }).toBeGreaterThan(0);
+    for (const response of seen) {
+      expect(response.status).toBe(200);
+      expect(response.location).toBeNull();
+      const frameAncestors = response.csp
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('frame-ancestors '));
+      expect(frameAncestors).toBe('frame-ancestors app://bundle');
+    }
+    // 同じ読み込みに対してブラウザーの埋め込み拒否が届く（実 Electron の Chromium が frame-ancestors を守った）
     await expect
       .poll(() => refusals.some((text) => text.includes('frame-ancestors')), { timeout: 10000 })
       .toBe(true);
+    // 本文は起動しない（どの frame でも SDK は走っていない）
+    for (const frame of page.frames()) {
+      if (frame === page.mainFrame()) continue;
+      const ran = await frame
+        .evaluate(() => (window as unknown as { __panelBodyRan?: boolean }).__panelBodyRan === true)
+        .catch(() => null);
+      expect(ran).not.toBe(true);
+    }
+    page.removeListener('response', onPanelResponse);
+    page.removeListener('console', onConsole);
   } finally {
     await probe.close();
   }
