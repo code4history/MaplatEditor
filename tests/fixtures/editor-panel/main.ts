@@ -3,7 +3,12 @@
 // - 設定（settings:get / settings:set）を製品の SettingsService で（保存先は MAPLAT_E2E_ROOT 隔離）
 // - 固定見本配信（本文の配信と同じ規則: 一回用パス・期限・失効・Host 照合・転送遮断・frame-ancestors）
 // - 試験専用の発行・失効・転送注入の IPC（electron/ipc/registry 経由。親の main frame だけ）
-// 台帳と本文のビルド ID は親頁の URL の query に固定で載せる（bootstrap と試験が読む）。
+// - 地図の編集の画面（MapEdit）をこの main でも動かすための製品の IPC（保存・下書き・予約・
+//   CRS 推定。registerMapHandlers ら。配信・追加 IPC は載せない）。保存先は MAPLAT_E2E_ROOT の
+//   隔離ルートに従う。isolation の試験はこの main を共有するが、本文の iframe からは
+//   sandbox と権限の既定（拒否）で届かない
+// 台帳（2 件。同一の本文で別のプラグイン）と本文のビルド ID は親頁の URL の query に固定で
+// 載せる（bootstrap と試験が読む）。
 import { app, BrowserWindow, Menu, dialog, net, protocol, session } from 'electron';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -39,8 +44,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: appSchemePrivileges(null) },
 ]);
 
-// パネルの宣言（試験に固定）
+// パネルの宣言（試験に固定。2 つ目は同一の本文で別のプラグインとして台帳に載せる）
 const PANEL_REF = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
+const SECOND_REF = { pluginId: '@example/beta', version: '1.0.0', panelId: 'guide' };
 const PANEL_ELEMENT = 'sample-point-guide';
 /** 見本配信の一回用パスの期限（試験はすぐ読むので短命にする） */
 const PANEL_TTL_MS = 10 * 60_000;
@@ -154,12 +160,12 @@ function createPanelDelivery(bodies: Record<string, PanelBody>) {
       return `http://localhost:${api.port}`;
     },
     issue(ref: { pluginId: string; version: string; panelId: string }, buildId: string) {
-      // 参照は固定の宣言と照合し、ビルド ID は既知の本文と照合する
-      if (
-        ref.pluginId !== PANEL_REF.pluginId ||
-        ref.version !== PANEL_REF.version ||
-        ref.panelId !== PANEL_REF.panelId
-      ) {
+      // 参照は固定の宣言（2 件）と照合し、ビルド ID は既知の本文と照合する
+      const known =
+        (ref.pluginId === PANEL_REF.pluginId || ref.pluginId === SECOND_REF.pluginId) &&
+        ref.version === PANEL_REF.version &&
+        ref.panelId === PANEL_REF.panelId;
+      if (!known) {
         throw new Error('the panel ref does not match the test registry');
       }
       const body = Object.values(bodies).find((candidate) => candidate.buildId === buildId);
@@ -230,6 +236,21 @@ ipc.handle('dialog:showMessageBox', async (event, options) => {
 
 const isE2E = Boolean(process.env['MAPLAT_E2E_ROOT']);
 
+/** 台帳の 1 件分（参照と本文の資産）を query に載せる形にする */
+function ledgerEntryOf(ref: { pluginId: string; version: string; panelId: string }): string {
+  return encodeURIComponent(
+    JSON.stringify({
+      ref,
+      asset: {
+        origin: delivery.origin,
+        buildId: bodyManifest.bodies.default.buildId,
+        element: PANEL_ELEMENT,
+        allowPointCount: true,
+      },
+    }),
+  );
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1200,
@@ -243,25 +264,16 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => {
     win?.webContents.send('main-process-message', new Date().toLocaleString());
   });
-  // 台帳と本文のビルド ID は親頁の URL の query に固定で載せる
-  const ledger = encodeURIComponent(
-    JSON.stringify({
-      ref: PANEL_REF,
-      asset: {
-        origin: delivery.origin,
-        buildId: bodyManifest.bodies.default.buildId,
-        element: PANEL_ELEMENT,
-        allowPointCount: true,
-      },
-    }),
-  );
+  // 台帳（2 件）と本文のビルド ID は親頁の URL の query に固定で載せる
   const builds = encodeURIComponent(
     JSON.stringify({
       default: bodyManifest.bodies.default.buildId,
       wrongTarget: bodyManifest.bodies.wrongTarget.buildId,
     }),
   );
-  win.loadURL(`app://bundle/index.html?panelLedger=${ledger}&panelBuilds=${builds}`);
+  win.loadURL(
+    `app://bundle/index.html?panelLedger=${ledgerEntryOf(PANEL_REF)}&panelLedger2=${ledgerEntryOf(SECOND_REF)}&panelBuilds=${builds}`,
+  );
 }
 
 app.whenReady().then(() => {

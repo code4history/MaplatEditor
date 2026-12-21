@@ -6,8 +6,8 @@ import type { PanelAsset, PanelHost, PanelRef } from "../../../src/plugins/contr
 
 /** 試験用 preload が載せる橋。試験専用の経路でやり取りする値は参照・ビルド ID・URL・lease だけ */
 export interface PanelTestBridge {
-  /** 台帳（URL の query から読んだ固定値） */
-  ledger: { ref: PanelRef; asset: PanelAsset } | null;
+  /** 台帳（URL の query から読んだ固定値。複数件） */
+  ledger: { ref: PanelRef; asset: PanelAsset }[];
   /** 本文のビルド ID（既定の物と、hello の送信先だけを変えた物） */
   builds: { default: string; wrongTarget: string };
   issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }>;
@@ -60,19 +60,27 @@ function ledgerShape(value: { ref?: unknown; asset?: unknown }): { ref: PanelRef
   };
 }
 
-/** 台帳は設置時に一度だけ読み、形を確かめて凍結する（試験の途中で query を変えても台帳は動かない） */
-const LEDGER: { ref: PanelRef; asset: PanelAsset } | null = (() => {
-  try {
-    const raw = new URLSearchParams(window.location.search).get("panelLedger");
-    if (typeof raw !== "string" || raw === "") return null;
-    const parsed = JSON.parse(raw) as { ref?: unknown; asset?: unknown };
-    if (parsed === null || typeof parsed !== "object") return null;
-    const ledger = ledgerShape(parsed);
-    if (ledger === null) return null;
-    return Object.freeze({ ref: Object.freeze(ledger.ref), asset: Object.freeze(ledger.asset) });
-  } catch {
-    return null;
+/** 台帳は設置時に一度だけ読み、形を確かめて凍結する（試験の途中で query を変えても台帳は動かない）。
+    query の panelLedger と panelLedger2 の 2 件を読む（2 つ目は同一の本文で別のプラグイン） */
+const LEDGER: { ref: PanelRef; asset: PanelAsset }[] = (() => {
+  const entries: { ref: PanelRef; asset: PanelAsset }[] = [];
+  for (const key of ["panelLedger", "panelLedger2"]) {
+    try {
+      const raw = new URLSearchParams(window.location.search).get(key);
+      if (typeof raw !== "string" || raw === "") continue;
+      const parsed = JSON.parse(raw) as { ref?: unknown; asset?: unknown };
+      if (parsed === null || typeof parsed !== "object") continue;
+      const ledger = ledgerShape(parsed);
+      if (ledger === null) continue;
+      entries.push({
+        ref: Object.freeze(ledger.ref),
+        asset: Object.freeze(ledger.asset),
+      });
+    } catch {
+      // 読めない台帳の分は載せない
+    }
   }
+  return Object.freeze(entries);
 })();
 
 /**
@@ -82,15 +90,13 @@ const LEDGER: { ref: PanelRef; asset: PanelAsset } | null = (() => {
 export function editorPanelTestHost(): { panels: PanelHost } {
   const panels: PanelHost = {
     lookup(ref: PanelRef): Readonly<PanelAsset> | null {
-      if (LEDGER === null) return null;
-      if (
-        LEDGER.ref.pluginId !== ref.pluginId ||
-        LEDGER.ref.version !== ref.version ||
-        LEDGER.ref.panelId !== ref.panelId
-      ) {
-        return null;
-      }
-      return LEDGER.asset;
+      const entry = LEDGER.find(
+        (candidate) =>
+          candidate.ref.pluginId === ref.pluginId &&
+          candidate.ref.version === ref.version &&
+          candidate.ref.panelId === ref.panelId,
+      );
+      return entry?.asset ?? null;
     },
     issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }> {
       const bridge = readBridge();
