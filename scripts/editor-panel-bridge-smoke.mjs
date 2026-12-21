@@ -34,7 +34,18 @@ section('the bridge type carries exactly the four members of the design', () => 
     CHANNELS.map((channel) => channel.member).sort(),
     'PanelTestBridge has exactly issue, revoke, armRedirect, and downloadCount',
   );
-  // 台帳とビルドの一覧は URL の query の固定データであって、橋の型には載せない
+  // メンバーはメソッドだけ。`foo: string` のような欄が混ざっていても見逃さない
+  // （ledger|builds だけの禁止に頼らない）。欄は型に載せないのが設計 §4.1 の前提
+  const memberLines = match[1]
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('/') && !line.startsWith('*'));
+  for (const line of memberLines) {
+    assert.ok(
+      !/^(readonly\s+)?\w+\s*:(?!:)/.test(line),
+      `the bridge type must not carry a non-method member: ${line}`,
+    );
+  }
   assert.ok(!/^\s+(ledger|builds):/m.test(match[1]), 'the bridge type carries no ledger or build list');
 });
 
@@ -80,9 +91,9 @@ section('the e2e specs use the shared bridge type and no divergent copy', () => 
       /import type \{ PanelTestBridge \} from '\.\.\/fixtures\/editor-panel\/bootstrap'/.test(source),
       `${name} imports the shared PanelTestBridge type`,
     );
-    // 手書きの写しを残さない（型は橋から読む）
+    // 手書きの写しを残さない（型は橋から読む）。省略形（?: {）の写しも同じく禁じる
     assert.ok(
-      !/__maplatPanelTest:\s*\{/.test(source),
+      !/__maplatPanelTest\??:\s*\{/.test(source),
       `${name} declares no inline copy of the bridge type`,
     );
   }
