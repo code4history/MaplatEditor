@@ -1393,11 +1393,21 @@ const panelBandEscape = ref(false);
 const panelBandApplied = ref(false);
 // 測定の間だけ帯の制限を外す（paint には最終状態だけが映る）
 const panelBandMeasuring = ref(false);
-// 適用の間だけ地図の行に最小高を与える（再計測前の一瞬にも 160px を守る。境界線は box のみに載る）
-const gcpMapsRowStyle = computed(() => ({
-    minHeight: panelBandApplied.value || panelBandEscape.value ? `${GCP_MAP_ROW_MIN_BOX}px` : '0',
-    overflow: 'hidden',
-}));
+// 退避時は地図の行を 161px に固定し、子の高さを確定させる（通常時は 160px の最小高のみ）
+const gcpMapsRowStyle = computed(() => {
+    if (panelBandEscape.value) {
+        return {
+            flex: `0 0 ${GCP_MAP_ROW_MIN_BOX}px`,
+            height: `${GCP_MAP_ROW_MIN_BOX}px`,
+            minHeight: `${GCP_MAP_ROW_MIN_BOX}px`,
+            overflow: 'hidden',
+        };
+    }
+    return {
+        minHeight: panelBandApplied.value ? `${GCP_MAP_ROW_MIN_BOX}px` : '0',
+        overflow: 'hidden',
+    };
+});
 
 // 帯の配分の計算。収まるかどうかは帯の制限を外した自然高で判定するので、
 // 再計測のたびに配分が行き来しない
@@ -1453,22 +1463,51 @@ const computePanelBandLayout = (input: {
     return { top, bottom, frameHeight, escape };
 };
 
-// 各帯で一度に見せる必要がある一組（上帯は先頭のラベルと選択欄・更新後の操作・診断 1 件、
-// 下帯は補完点 1 項目など）のうち最も高いものを、余白・境界線込みで測る。
+// 各帯で一度に見せる必要がある一組のうち最も高いものを、余白・境界線・行間込みで測る。
 // 列（col）のうち更に行（.row）を含むものは複数の組を持つので除外する
+const verticalChrome = (el: HTMLElement | null): number => {
+    if (!el) return 0;
+    const style = getComputedStyle(el);
+    return (
+        (Number.parseFloat(style.paddingTop) || 0) +
+        (Number.parseFloat(style.paddingBottom) || 0) +
+        (Number.parseFloat(style.borderTopWidth) || 0) +
+        (Number.parseFloat(style.borderBottomWidth) || 0)
+    );
+};
+const verticalMargins = (el: HTMLElement | null): number => {
+    if (!el) return 0;
+    const style = getComputedStyle(el);
+    return (Number.parseFloat(style.marginTop) || 0) + (Number.parseFloat(style.marginBottom) || 0);
+};
 const gcpBandGroupHeight = (band: HTMLElement, isTop: boolean): number => {
     const cols = Array.from(band.querySelectorAll<HTMLElement>('.container-fluid .row > [class*="col-"]'))
         .filter((el) => el.querySelector(':scope > .row') === null);
     let max = 0;
-    for (const col of cols) max = Math.max(max, col.getBoundingClientRect().height);
+    for (const col of cols) {
+        const section = col.closest<HTMLElement>(isTop ? '.bg-white.border-bottom' : '.gcp-status-bar');
+        max = Math.max(max, col.getBoundingClientRect().height + verticalChrome(section));
+    }
     if (isTop) {
         const diagnostic = band.querySelector<HTMLElement>('.editor-diagnostic');
-        if (diagnostic) max = Math.max(max, diagnostic.getBoundingClientRect().height);
+        if (diagnostic) {
+            max = Math.max(max, diagnostic.getBoundingClientRect().height + verticalMargins(diagnostic));
+        }
     } else {
+        const details = band.querySelector<HTMLElement>('.map-supplement-list');
+        const detailsChrome = verticalChrome(details);
+        const itemsBox = band.querySelector<HTMLElement>('.map-supplement-list__items');
+        const itemsChrome = itemsBox
+            ? verticalMargins(itemsBox) + (Number.parseFloat(getComputedStyle(itemsBox).rowGap) || 0)
+            : 0;
         const item = band.querySelector<HTMLElement>('.map-supplement-list__items > div');
-        if (item) max = Math.max(max, item.getBoundingClientRect().height);
+        if (item) {
+            max = Math.max(max, item.getBoundingClientRect().height + detailsChrome + itemsChrome);
+        }
         const summary = band.querySelector<HTMLElement>('[data-testid="map-supplement-list-summary"]');
-        if (summary) max = Math.max(max, summary.getBoundingClientRect().height);
+        if (summary) {
+            max = Math.max(max, summary.getBoundingClientRect().height + detailsChrome);
+        }
     }
     return max;
 };
@@ -1539,8 +1578,8 @@ const applyPanelBandLayout = async () => {
         return;
     }
     const main = body.querySelector<HTMLElement>(':scope > .mapedit-body__main');
-    const content = top.parentElement;
-    if (main === null || content === null) {
+    const contentViewport = main?.querySelector<HTMLElement>(':scope > .mapedit-body__content') ?? null;
+    if (main === null || contentViewport === null) {
         clearPanelBandLayout();
         return;
     }
@@ -1554,21 +1593,35 @@ const applyPanelBandLayout = async () => {
             clearPanelBandLayout();
             return;
         }
-        const H = body.clientHeight;
-        const T = Math.max(0, main.clientHeight - content.clientHeight);
-        const topNatural = top.offsetHeight;
-        const bottomNatural = bottom.offsetHeight;
-        const topGroup = gcpBandGroupHeight(top, true);
-        const bottomGroup = gcpBandGroupHeight(bottom, false);
-        const layout = computePanelBandLayout({
-            containerHeight: H,
-            fixedHeight: T,
-            topNatural,
-            bottomNatural,
-            topGroup,
-            bottomGroup,
-            sideByWidth: panelSideByWidth.value,
-        });
+        const measureOnce = (minTopGroup = 0, minBottomGroup = 0) => {
+            const H = body.clientHeight;
+            const T = Math.max(0, main.clientHeight - contentViewport.clientHeight);
+            const topNatural = top.offsetHeight;
+            const bottomNatural = bottom.offsetHeight;
+            const topGroup = Math.max(minTopGroup, gcpBandGroupHeight(top, true));
+            const bottomGroup = Math.max(minBottomGroup, gcpBandGroupHeight(bottom, false));
+            const layout = computePanelBandLayout({
+                containerHeight: H,
+                fixedHeight: T,
+                topNatural,
+                bottomNatural,
+                topGroup,
+                bottomGroup,
+                sideByWidth: panelSideByWidth.value,
+            });
+            return { layout, topGroup, bottomGroup };
+        };
+        let { layout, topGroup, bottomGroup } = measureOnce();
+        if (layout.escape !== panelBandEscape.value) {
+            // 退避切替で縦スクロールバーが出入りすると横幅と折返し高が変わるため、切替後の幅で測り直す
+            panelBandEscape.value = layout.escape;
+            await nextTick();
+            if (panelFrame.value === null || activeTab.value !== 'gcps') {
+                clearPanelBandLayout();
+                return;
+            }
+            ({ layout, topGroup, bottomGroup } = measureOnce(topGroup, bottomGroup));
+        }
         panelBandMeasuring.value = false;
         panelBandTop.value = layout.top;
         panelBandBottom.value = layout.bottom;
@@ -1579,6 +1632,37 @@ const applyPanelBandLayout = async () => {
         if (panelFrame.value === null || activeTab.value !== 'gcps') {
             clearPanelBandLayout();
             return;
+        }
+        // 帯内スクロールバーの出現で文字が折り返した時は、折返し後の高さで配分を補正する
+        const clampedTopGroup = layout.top !== null ? gcpBandGroupHeight(top, true) : 0;
+        const clampedBottomGroup = layout.bottom !== null ? gcpBandGroupHeight(bottom, false) : 0;
+        if (
+            (layout.top !== null && Math.ceil(clampedTopGroup) > layout.top) ||
+            (layout.bottom !== null && Math.ceil(clampedBottomGroup) > layout.bottom)
+        ) {
+            panelBandMeasuring.value = true;
+            panelBandTop.value = null;
+            panelBandBottom.value = null;
+            await nextTick();
+            if (panelFrame.value === null || activeTab.value !== 'gcps') {
+                clearPanelBandLayout();
+                return;
+            }
+            const adjusted = measureOnce(
+                Math.max(topGroup, clampedTopGroup),
+                Math.max(bottomGroup, clampedBottomGroup),
+            ).layout;
+            panelBandMeasuring.value = false;
+            panelBandTop.value = adjusted.top;
+            panelBandBottom.value = adjusted.bottom;
+            panelStackFrame.value = adjusted.frameHeight;
+            panelBandEscape.value = adjusted.escape;
+            panelBandApplied.value = true;
+            await nextTick();
+            if (panelFrame.value === null || activeTab.value !== 'gcps') {
+                clearPanelBandLayout();
+                return;
+            }
         }
         flushGcpBandReveal();
         updateBandOverflowMarker(top);
@@ -2639,6 +2723,7 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         layerLoadDiagnostics,
         adoptCrsEstimation,
         showHomePosition: () => showHomePosition(),
+        changeUiLanguage: (lang: string) => i18next.changeLanguage(lang),
         createCrsPreviewRasterSource,
         saveMapAfterConfirm: () => saveMapAfterConfirm(),
         // 地図データの ZIP 取り込みの入口（実経路そのものを呼ぶ。UI からの自動起動は
@@ -7224,7 +7309,7 @@ const goBack = async () => {
         </div>
 
         <!-- 3. Main Content Area -->
-        <div class="flex-grow-1 position-relative overflow-hidden bg-white border-top" :class="{ 'mapedit-body__content--panel-scroll': panelBandEscape }">
+        <div class="mapedit-body__content flex-grow-1 position-relative overflow-hidden bg-white border-top" :class="{ 'mapedit-body__content--panel-scroll': panelBandEscape }">
             
             <!-- Tab: Metadata (Full Page Form) -->
             <div v-show="activeTab === 'metadata'" class="h-100 overflow-auto p-3">
@@ -7503,8 +7588,8 @@ const goBack = async () => {
                  v-show が効かないため、v-show 専用のラッパー div を挟んでいる -->
             <div v-show="activeTab === 'gcps'" class="h-100" :class="{ 'mapedit-gcp-tab--panel-scroll': panelBandEscape }">
             <div class="d-flex flex-column h-100" :class="{ 'mapedit-gcp-column--panel-scroll': panelBandEscape }">
-                <!-- 上の帯（副機能選択から診断まで）。パネル（v2）の枠を開いている間だけ、
-                     高さが足りなければ縮めて中を縦に送る（設計 §3.1・案 A）。それ以外のときは
+                <!-- 上の帯（副機能選択から診断まで）。パネルの枠を開いている間だけ、
+                     高さが足りなければ縮めて中を縦に送る。それ以外のときは
                      この容器は並びの外（display: contents）なので、見た目も動きも従来どおり -->
                 <div
                     ref="gcpTopBandRef"
@@ -8238,8 +8323,8 @@ const goBack = async () => {
 
         </div>
         </div>
-        <!-- パネル（v2）の枠。全タブで共通。幅や開閉で key を替えず、iframe も作り直さない。
-             下置きのときの高さは、対応点タブの帯の配分（設計 §3.1）から渡す。渡す値が無い
+        <!-- パネルの枠。全タブで共通。幅や開閉で key を替えず、iframe も作り直さない。
+             下置きのときの高さは、対応点タブの帯の配分から渡す。渡す値が無い
              ときは容器の高さの 45% のままで、未登録・枠が無いときはこの要素自体が無い -->
         <div
             v-if="panelFrame !== null"
@@ -8286,7 +8371,7 @@ const goBack = async () => {
     display: flex;
 }
 /* 広い画面は本文（枠）を右に 320px（余白はその外側の列に載り、地図側の列に 480px を
-    残す）。狭い画面は下に置き、対応点タブでは帯の配分（設計 §3.1）から渡した高さを
+    残す）。狭い画面は下に置き、対応点タブでは帯の配分から渡した高さを
     枠に割り当てる。渡す値が無ければ容器の高さの 45% */
 .mapedit-body__panel--side {
     flex: 0 0 328px;
@@ -8358,6 +8443,7 @@ const goBack = async () => {
    焦点の移動先を見せ、ページ全体を横には動かさない */
 .mapedit-body__content--panel-scroll {
     overflow-y: auto !important;
+    overflow-x: hidden !important;
 }
 .mapedit-gcp-tab--panel-scroll {
     height: auto !important;
@@ -8367,18 +8453,28 @@ const goBack = async () => {
     height: auto !important;
     min-height: 100%;
 }
+.mapedit-gcp-column--panel-scroll > .mapedit-gcp-maps {
+    margin-left: 0;
+    margin-right: 0;
+}
 .mapedit-body__panel-frame {
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
 }
-/* パネル（v2）の入口があるときだけ、ヘッダーの操作の並びを狭い画面で折り返す。
+/* パネルの入口があるときだけ、ヘッダーの操作の並びを狭い画面で折り返す。
    入口が無ければ（プラグイン未登録の画面）この規則は当たらないので、見た目も
-   動きも従来どおり。折り返すことで入口（とそれに続く操作）が画面の中に届く */
-.mapedit-header--panel-entry :deep(.editor-action-header__actions) {
+   動きも従来どおり。折り返すことで入口（とそれに続く操作）が横にはみ出さず画面の中に届く */
+.mapedit-header--panel-entry {
     flex-wrap: wrap;
-    flex-shrink: 1;
+    row-gap: 0.375rem;
+}
+.mapedit-header--panel-entry :deep(.editor-action-header__actions) {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     row-gap: 0.25rem;
+    max-width: 100%;
+    margin-left: auto;
     justify-content: flex-end;
 }
 /* 代わりがきく対応点の検査の結果も、件数が多いときは中で送る（地図を押し下げない。#322） */

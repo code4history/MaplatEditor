@@ -191,7 +191,8 @@ defineExpose({ focusTrigger });
 }
 
 .plugin-panel-chooser__trigger {
-  white-space: nowrap;
+  white-space: normal;
+  text-align: start;
 }
 
 .plugin-panel-chooser__menu {
