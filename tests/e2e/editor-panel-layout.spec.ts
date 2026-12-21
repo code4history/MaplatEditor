@@ -1726,10 +1726,11 @@ test('未登録の MapEdit では操作切替や一覧開閉で余分な計測�
     expect(roBefore.bodyClass).not.toContain('mapedit-body--stack');
 
     // タブ切替（対応点 → ベースマップ）で MapEdit 由来の updateSize は 0 回。
+    // 地図の部品自身の大きさの見張り（MapEdit の外）が呼ぶ分は、時間によって入るので数えない。
     // 対応点へ戻す時は既存のタブ切替分（両地図 1 回ずつ = 計 2 回）だけ
     await page.getByTestId('map-tab-settings').click();
     await page.waitForTimeout(250);
-    expect(await readUpdateSizeCounts(page)).toEqual({ total: 0, fromMapEdit: 0 });
+    expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(0);
     await page.getByTestId('map-tab-gcps').click();
     await page.waitForTimeout(250);
     expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(2);
