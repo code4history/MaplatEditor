@@ -114,6 +114,9 @@ import {
     type SupplementPointView, type SupplementDisplay,
 } from '../utils/supplementPoints';
 import {
+    collapsedTrianglesOfTin, COLLAPSED_TRIANGLE_COLOR, COLLAPSED_TRIANGLE_FILL, COLLAPSED_TRIANGLE_WIDTH,
+} from '../utils/collapsedTriangles';
+import {
     BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
     GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
@@ -703,6 +706,14 @@ const kinksCount = computed(() => {
     return tin.kinks?.bakw?.features?.length ?? 0;
 });
 
+// つぶれた三角形（片方の面で 3 点が一直線。MaplatTin#131）を、三角網の座標から探す（utils/collapsedTriangles.ts）。
+// Tin は一覧を出さない（kinks は交差の点だけ）ので、ここで探す。computed にすることで、
+// エラー文言（gcpErrorStatusMessage）と同じ更新のまとまりで計算する（描画より先に文言が古い値を出さない）。
+const collapsedTriangles = computed(() => collapsedTrianglesOfTin(tinObject.value, incrementalDisplayMesh()));
+/** 交差が 0 件で、つぶれた三角形が見つかる strict_error（MaplatTin#132。エラー 0 件と出さない） */
+const isCollapsedStrictError = computed(() =>
+    errorStatus.value === 'strict_error' && kinksCount.value === 0 && collapsedTriangles.value.length > 0);
+
 // GCP タブ footer のエラーステータス文言。「エラーなし」(strict) は null で非表示。
 // 文言キーは旧 span 表示のものをそのまま DF section バナーへ移す
 const gcpErrorStatusMessage = computed(() => {
@@ -714,7 +725,12 @@ const gcpErrorStatusMessage = computed(() => {
         // 対応点・必須エッジの形が合わない（MaplatEditor#375）。今の編集状態から、どの点かをもう一度確かめて出す
         case 'invalidInput':
             return currentLayerTinInputMessageText();
-        case 'strict_error': return t('mapedit.map_error_number', { num: kinksCount.value });
+        // 交差が 0 件で、つぶれた三角形が残る strict_error（MaplatTin#132）。「エラー 0 件」と出さず、
+        // 理由と直し方の案内を出す（場所は地図のつぶれた三角形の印）
+        case 'strict_error':
+            return isCollapsedStrictError.value
+                ? t('mapedit.map_error_collapsed')
+                : t('mapedit.map_error_number', { num: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
     }
@@ -3903,6 +3919,26 @@ const tinResultUpdate = () => {
                 if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
             }
         }
+        // つぶれた三角形の表示（MaplatEditor#394）: 交差が 0 件の strict_error は、片方の面でつぶれた
+        // 三角形が残ったとき（MaplatTin#132）。Tin は一覧を出さないので、三角網の座標から探して両面に示す
+        const collapsed = collapsedTrianglesOfTin(tin, displayMesh);
+        for (const triangle of collapsed) {
+            const forRing = [...triangle.forw, triangle.forw[0]];
+            const bakRing = [...triangle.bakw, triangle.bakw[0]];
+            const forFeature = jsonReader.readFeatures({
+                type: 'Feature', geometry: { type: 'Polygon', coordinates: [forRing] }, properties: {},
+            }, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
+            forFeature.forEach((f: any) => f.setStyle(collapsedTriangleStyle));
+            if (illstJsonSource) illstJsonSource.addFeatures(forFeature);
+            const mercator = compiledGeoJsonToMercator({
+                type: 'Feature', geometry: { type: 'Polygon', coordinates: [bakRing] }, properties: {},
+            }, yaxisMode, crs);
+            if (mercator !== false) {
+                const bakFeature = jsonReader.readFeatures(mercator, { dataProjection: 'EPSG:3857' });
+                bakFeature.forEach((f: any) => f.setStyle(collapsedTriangleStyle));
+                if (mercJsonSource) mercJsonSource.addFeatures(bakFeature);
+            }
+        }
     } catch (e) {
         console.error('[tinResultUpdate] Failed to render TIN:', e);
     }
@@ -3931,6 +3967,13 @@ const supplementMarkerStyle = new Style({
         fill: new Fill({ color: SUPPLEMENT_POINT_COLOR }),
         stroke: new Stroke({ color: '#ffffff', width: 2 }),
     }),
+});
+
+// つぶれた三角形（片方の面で 3 点が一直線。MaplatEditor#394）の印。片方の面では線分になるので、
+// 輪（3 辺）を太い線で描く。対応線（赤）と見分けるため、塗りと太さで区別する
+const collapsedTriangleStyle = new Style({
+    stroke: new Stroke({ color: COLLAPSED_TRIANGLE_COLOR, width: COLLAPSED_TRIANGLE_WIDTH }),
+    fill: new Fill({ color: COLLAPSED_TRIANGLE_FILL }),
 });
 
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
@@ -3970,12 +4013,17 @@ const SUPPLEMENT_REASON_KEYS: Record<string, { withAnchor: string; withoutAnchor
         withAnchor: 'mapedit.tin_supplement_reason_hull_edge',
         withoutAnchor: 'mapedit.tin_supplement_reason_hull_edge_no_anchor',
     },
+    collapsedTriangle: {
+        withAnchor: 'mapedit.tin_supplement_reason_collapsed_triangle',
+        withoutAnchor: 'mapedit.tin_supplement_reason_collapsed_triangle_no_anchor',
+    },
 };
 
 function supplementReasonText(view: SupplementPointView): string {
     const edge = `${supplementVertexText(view.edge[0])} – ${supplementVertexText(view.edge[1])}`;
     const anchor = view.anchor ? supplementVertexText(view.anchor) : undefined;
-    // kind は足した理由（compiled の supplementPairs）。今は "hullEdge"（凸包の辺）だけなので、未知の kind も同じ文言にする
+    // kind は足した理由（compiled の supplementPairs）。`"hullEdge"`（凸包の辺）と
+    // `"collapsedTriangle"`（つぶれた三角形。MaplatTin#132）の 2 種類。未知の kind は凸包の辺の文言にする
     const keys = SUPPLEMENT_REASON_KEYS[view.kind] ?? SUPPLEMENT_REASON_KEYS.hullEdge;
     return anchor !== undefined
         ? t(keys.withAnchor, { edge, anchor })
@@ -5962,7 +6010,29 @@ const viewError = () => {
     const tin = tinObject.value;
     if (!tin || typeof tin !== 'object') return;
     const kinks = tin.kinks?.bakw?.features;
-    if (!kinks || kinks.length === 0) return;
+    // 交差が 0 件の strict_error は、つぶれた三角形の残り（MaplatTin#132）。印の順送りで場所へ寄せる
+    if (!kinks || kinks.length === 0) {
+        const collapsed = collapsedTriangles.value;
+        if (collapsed.length === 0) return;
+        if (errorNumber.value === null) {
+            errorNumber.value = 0;
+        } else {
+            errorNumber.value = (errorNumber.value + 1) % collapsed.length;
+        }
+        const points = collapsed[errorNumber.value].bakw;
+        const center = [
+            (points[0][0] + points[1][0] + points[2][0]) / 3,
+            (points[0][1] + points[1][1] + points[2][1]) / 3,
+        ];
+        const converted = compiledGeoJsonToMercator({
+            type: 'Feature', geometry: { type: 'Point', coordinates: center }, properties: {},
+        }, tin.yaxisMode, activeLayerCrs.value);
+        if (converted === false) return;
+        const view = mercMap.getView();
+        view.setCenter(converted.geometry.coordinates);
+        view.setZoom(17);
+        return;
+    }
     if (errorNumber.value === null) {
         errorNumber.value = 0;
     } else {
