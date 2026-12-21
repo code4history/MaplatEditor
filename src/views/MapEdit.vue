@@ -1285,16 +1285,19 @@ const onPluginPanelRetry = () => { panels.retry(); };
 // 枠が容器を用意した・片付けた（iframe を入れるのは通信部品）
 const onPluginPanelContainer = (element: HTMLElement | null) => { panels.setContainer(element); };
 
-// パネルの入口と枠が消えたとき（台帳が空になる・権利の拒否・解除）、行き所を失った
-// 焦点を画面の見出しへ移す。ほかに焦点があれば奪わない
+// パネルの枠が閉じたとき・入口が消えたときは、行き所を失った焦点を入口へ
+// （入口も消えたら画面の見出しへ）戻す。どの閉じ方（明示の閉じる・本文の中の Escape で
+// SDK から届く close・権利や解除での消滅）でも同じ道を通る。ほかに焦点があれば奪わない
 watch(
-    () => [panels.rows.value.length, panels.frame.value !== null] as const,
-    ([rowsNow], before) => {
-        if (!(before[0] > 0 && rowsNow === 0)) return;
+    () => [panels.frame.value !== null, panels.rows.value.length] as const,
+    ([open, rowsNow], [wasOpen, rowsBefore]) => {
+        const frameClosed = wasOpen && !open;
+        const triggerGone = rowsBefore > 0 && rowsNow === 0;
+        if (open || (!frameClosed && !triggerGone)) return;
         void nextTick(() => {
-            if (document.activeElement === document.body || document.activeElement === null) {
-                editorActionHeaderRef.value?.focusTitle();
-            }
+            if (document.activeElement !== document.body && document.activeElement !== null) return;
+            if (rowsNow > 0) pluginPanelChooserRef.value?.focusTrigger();
+            else editorActionHeaderRef.value?.focusTitle();
         });
     },
 );
@@ -1307,12 +1310,12 @@ const PANEL_SIDE_MIN_BODY = 480 + PANEL_FRAME_WIDTH + PANEL_SIDE_GAP;
 const mapEditBodyRef = ref<HTMLElement | null>(null);
 const panelSideByWidth = ref(true);
 let panelMeasureScheduled = false;
+let panelResizeObserver: ResizeObserver | null = null;
 const measurePanelSide = () => {
     const el = mapEditBodyRef.value;
     if (el !== null) panelSideByWidth.value = el.clientWidth >= PANEL_SIDE_MIN_BODY;
 };
-// 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、両側の地図を再計測する。
-// 非表示の間の再計測は再表示のときにもう一度行われる
+// 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、両側の地図を再計測する
 const schedulePanelRemeasure = () => {
     if (panelMeasureScheduled) return;
     panelMeasureScheduled = true;
@@ -1325,18 +1328,36 @@ const schedulePanelRemeasure = () => {
         });
     });
 };
-watch(mapEditBodyRef, (el, _previous, onCleanup) => {
-    if (el === null || typeof ResizeObserver === 'undefined') return;
-    measurePanelSide();
-    const observer = new ResizeObserver(() => { schedulePanelRemeasure(); });
-    observer.observe(el);
-    onCleanup(() => observer.disconnect());
-}, { flush: 'post' });
+// 容器の大きさの監視はパネルを開いている間だけ行う。入口・枠が無いときは
+// 何も足さない（プラグインを登録しない画面の動きは変えない）
+watch(
+    () => [mapEditBodyRef.value, panelFrame.value !== null] as const,
+    ([el, open]) => {
+        panelResizeObserver?.disconnect();
+        panelResizeObserver = null;
+        if (!open || el === null || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => { schedulePanelRemeasure(); });
+        observer.observe(el);
+        panelResizeObserver = observer;
+    },
+    { flush: 'post' },
+);
+// 開くときは閉じている間の幅の変化をここで拾い、並びを決めてから描画に合わせる
+watch(
+    () => panelFrame.value !== null,
+    (open) => {
+        if (open) measurePanelSide();
+    },
+);
 // 開閉と境界の通過（両方向）でも再計測する
 watch(
     () => [panelFrame.value !== null, panelSideByWidth.value] as const,
     () => { schedulePanelRemeasure(); },
 );
+onBeforeUnmount(() => {
+    panelResizeObserver?.disconnect();
+    panelResizeObserver = null;
+});
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
 const crsAdoptedNotice = ref<{
     crs: string;
