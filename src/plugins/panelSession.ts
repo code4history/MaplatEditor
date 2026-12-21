@@ -21,6 +21,22 @@ export type PanelSessionFailure =
   | "delivery" // 発行された URL が台帳と照合しない
   | "timeout"; // 選択から mounted までの時間切れ
 
+/** 枠の文言キー（plugin_panel.*）の名 */
+export type PanelFailureDisplayKey = "timeout" | "protocol_error" | "failed";
+
+/** 失敗の符号を枠の文言キーへ写す（設計 §3.2 の表どおり。符号や例外の自由文は
+ *  表示も記録もしないので、写し先はこの 3 キーだけ） */
+export const PANEL_FAILURE_DISPLAY_KEY: Record<PanelSessionFailure, PanelFailureDisplayKey> = {
+  timeout: "timeout",
+  protocol: "protocol_error",
+  definition: "protocol_error",
+  issue: "failed",
+  delivery: "failed",
+  random: "failed",
+  document: "failed",
+  hello: "failed",
+  render: "failed",
+};
 
 /** 時刻の差し替え口（試験が模擬時計を渡す） */
 export interface PanelTimers {

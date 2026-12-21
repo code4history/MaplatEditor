@@ -64,7 +64,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import DiagnosticFeedback from "../editor-ui/DiagnosticFeedback.vue";
-import type { PanelSessionFailure } from "../../plugins/panelSession";
+import { PANEL_FAILURE_DISPLAY_KEY, type PanelSessionFailure } from "../../plugins/panelSession";
 
 const props = defineProps<{
   /** preparing（準備中）・shown（表示中）・failed（失敗） */
@@ -86,21 +86,9 @@ const emit = defineEmits<{
 
 const { t } = useTranslation();
 
-/** 失敗の理由を既存の文言へ写す（自由文は表示も記録もしない） */
-const FAILURE_KEYS: Record<PanelSessionFailure, string> = {
-  random: "plugin_panel.failed",
-  document: "plugin_panel.failed",
-  hello: "plugin_panel.failed",
-  render: "plugin_panel.failed",
-  issue: "plugin_panel.failed",
-  delivery: "plugin_panel.failed",
-  protocol: "plugin_panel.protocol_error",
-  definition: "plugin_panel.protocol_error",
-  timeout: "plugin_panel.timeout",
-};
-
+/** 失敗の理由を既存の文言へ写す（写しは panelSession の表と共通。自由文は表示も記録もしない） */
 const failureText = computed(() =>
-  props.failure === null ? "" : t(FAILURE_KEYS[props.failure]),
+  props.failure === null ? "" : t(`plugin_panel.${PANEL_FAILURE_DISPLAY_KEY[props.failure]}`),
 );
 
 const closeRef = ref<HTMLButtonElement | null>(null);

@@ -46,6 +46,7 @@ const tableFile = await bundle(
 const panelsFile = await bundle(
   'panels',
   `export { usePluginPanels } from ${JSON.stringify(path.join(root, 'src/composables/usePluginPanels.ts'))};\n` +
+    `export { PANEL_FAILURE_DISPLAY_KEY } from ${src('panelSession.ts')};\n` +
     `export { ref, effectScope, toRaw } from 'vue';\n`,
 );
 const tableApi = await import(pathToFileURL(tableFile).href);
@@ -1276,6 +1277,27 @@ section('table notifications arrive batched after synchronous operations', async
   assert.equal(notices, 1, 'the two registrations arrive as one notice');
 });
 
+// ---------------------------------------------------------------------------
+// 失敗の理由の表示（設計 §3.2 の表。符号 9 種 → 文言キー 3 つ）
+// ---------------------------------------------------------------------------
+section('the nine failure codes map onto the three display keys of the design table', () => {
+  // 自由文は表示も記録もしない。写し先は plugin_panel.* の 3 キーだけ
+  assert.deepEqual(
+    { ...vue.PANEL_FAILURE_DISPLAY_KEY },
+    {
+      timeout: 'timeout',
+      protocol: 'protocol_error',
+      definition: 'protocol_error',
+      issue: 'failed',
+      delivery: 'failed',
+      random: 'failed',
+      document: 'failed',
+      hello: 'failed',
+      render: 'failed',
+    },
+    'the failure-to-display-key copy follows the design table',
+  );
+});
 
 // ---------------------------------------------------------------------------
 // 1 つ落ちても残りを流す（どの確かめが落ちたかを全部見せる）
