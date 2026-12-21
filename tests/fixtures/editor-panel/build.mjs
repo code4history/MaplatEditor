@@ -47,6 +47,7 @@ const bodyPath = path.join(repoRoot, 'tests/fixtures/editor-panel/body.ts');
 const pointGuidePath = path.join(repoRoot, 'tests/fixtures/editor-panel/pointGuide.ts');
 const mainEntryPath = path.join(repoRoot, 'tests/fixtures/editor-panel/main.ts');
 const preloadEntryPath = path.join(repoRoot, 'tests/fixtures/editor-panel/preload.ts');
+const crsWorkerEntryPath = path.join(repoRoot, 'electron/workers/crsEstimationProcess.ts');
 const channelPath = path.join(repoRoot, 'src/plugins/panelChannel.ts');
 
 // 製品の vite.config.ts と同じ解決の設定（束ねた画面が同じ形で動くように）
@@ -179,7 +180,25 @@ async function buildAll() {
     build: { outDir: distDir, emptyOutDir: true },
   });
 
-  // 2) 親頁から動的に読む Editor 側の通信部品の束ね。親の CSP が許す assets の下に置く
+  // 2) CRS 推定の worker（electron/workers/crsEstimationProcess.ts）。対応点タブで推定・採用を
+  //    通す試験（layout）に要る。重い依存は製品の vite.config.ts と同じ物を外部に残し、
+  //    実行時は専用ルートから上の位の node_modules へ解決させる
+  await build({
+    root: repoRoot,
+    configFile: false,
+    resolve,
+    build: {
+      outDir: distElectronDir,
+      emptyOutDir: false,
+      lib: { entry: crsWorkerEntryPath, formats: ['es'], fileName: () => 'crsEstimationProcess.js' },
+      minify: false,
+      rollupOptions: {
+        external: ['@c4h/atlas', '@c4h/teiresias', '@c4h/daedalus', 'proj-wasm', '@maplat/transform'],
+      },
+    },
+  });
+
+  // 3) 親頁から動的に読む Editor 側の通信部品の束ね。親の CSP が許す assets の下に置く
   //    （親の CSP は変えない）
   const driverFile = await bundleLibrary(
     'panel-test-driver',
@@ -189,7 +208,7 @@ async function buildAll() {
   await mkdir(path.join(distDir, 'assets'), { recursive: true });
   await writeFile(path.join(distDir, 'assets', 'panel-test-driver.js'), await readFile(driverFile, 'utf8'));
 
-  // 3) 本文を 2 つ作る。既定は hello の送信先が app://bundle。もう一つは
+  // 4) 本文を 2 つ作る。既定は hello の送信先が app://bundle。もう一つは
   //    実際の親を埋め込み許可したまま、SDK の送信先だけを別の親に変える
   const defaultBody = await buildBody('app://bundle');
   const wrongTargetBody = await buildBody('http://localhost:9');
@@ -198,18 +217,19 @@ async function buildAll() {
     `${JSON.stringify({ bodies: { default: defaultBody, wrongTarget: wrongTargetBody } }, null, 2)}\n`,
   );
 
-  // 4) 専用ルートの package.json に製品と同じモジュール種別と試験 main の入口を置く
+  // 5) 専用ルートの package.json に製品と同じモジュール種別と試験 main の入口を置く
   await writeFile(
     path.join(targetRoot, 'package.json'),
     `${JSON.stringify({ type: 'module', main: 'dist-electron/main.js' }, null, 2)}\n`,
   );
 
-  // 5) 出力の点検。不足があれば作り直さずに失敗にする
+  // 6) 出力の点検。不足があれば作り直さずに失敗にする
   const outputs = [
     path.join(distDir, 'index.html'),
     path.join(distDir, 'assets', 'panel-test-driver.js'),
     path.join(distElectronDir, 'main.js'),
     path.join(distElectronDir, 'preload.mjs'),
+    path.join(distElectronDir, 'crsEstimationProcess.js'),
     path.join(distElectronDir, 'panel-body.json'),
     path.join(targetRoot, 'package.json'),
   ];

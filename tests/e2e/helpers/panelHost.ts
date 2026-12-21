@@ -63,7 +63,7 @@ export const test = base.extend<{ panelTestBuild: string; panelTestApp: PanelTes
       try {
         await buildTestHost(root);
         // 出力不足なら作り直さずに失敗にする
-        const outputs = ['dist/index.html', 'dist/assets/panel-test-driver.js', 'dist-electron/main.js', 'dist-electron/preload.mjs', 'dist-electron/panel-body.json', 'package.json'];
+        const outputs = ['dist/index.html', 'dist/assets/panel-test-driver.js', 'dist-electron/main.js', 'dist-electron/preload.mjs', 'dist-electron/crsEstimationProcess.js', 'dist-electron/panel-body.json', 'package.json'];
         const missing = outputs.filter((relative) => !existsSync(path.join(root, relative)));
         if (missing.length > 0) {
           throw new Error(`the panel test build is incomplete: missing ${missing.join(', ')}`);
