@@ -157,6 +157,37 @@ async function trackDelivery(app: ElectronApplication): Promise<() => Promise<{ 
     );
 }
 
+/** Editor → 本文の port への送信（init・update）を親の頁で数える。通信部品は検査済みの
+ *  値を JSON 文字列にして port.postMessage で送るので、MessagePort の prototype を包んで
+ *  記録する（実際の送信はそのまま透過する）。呼ぶたびに数えを 0 に戻す（設置は一度だけ） */
+async function resetPortSends(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __panelPortSends?: number; __panelPortSendsInstalled?: boolean };
+    if (!w.__panelPortSendsInstalled) {
+      const original = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown, ...rest: unknown[]) {
+        try {
+          const parsed = JSON.parse(String(message)) as { type?: string };
+          if (parsed.type === 'init' || parsed.type === 'update') {
+            const counted = window as unknown as { __panelPortSends?: number };
+            counted.__panelPortSends = (counted.__panelPortSends ?? 0) + 1;
+          }
+        } catch {
+          // JSON 文字列ではない port への送信は数えない
+        }
+        return (original as (this: MessagePort, ...args: unknown[]) => void).apply(this, [message, ...rest]);
+      };
+      w.__panelPortSendsInstalled = true;
+    }
+    w.__panelPortSends = 0;
+  });
+}
+
+/** 数えた Editor → 本文の port への送信の回数 */
+async function portSends(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __panelPortSends?: number }).__panelPortSends ?? 0);
+}
+
 /** 保存済みの地図を 1 件用意する */
 async function seedMap(page: Page, slug: string): Promise<string> {
   return page.evaluate(async (slug) => {
@@ -1050,9 +1081,15 @@ test('保存のリビジョン競合で読み直すと、同じ uid の別内容
   await openMapEdit(page, mapUid);
   await registerPanel(page, panelManifest());
   const delivery = await trackDelivery(app);
+  // Editor → 本文の port への送信を、開く前から親の頁で数え始める
+  await resetPortSends(page);
   await openPanel(page);
   await expect.poll(() => pointCountText(page)).toBe('3');
+  // 初期値（init）が port を通って届いている。計測そのものが効いている事の対照
+  expect(await portSends(page)).toBeGreaterThanOrEqual(1);
   const identity = await markPanelIframe(page);
+  // ここから先の送信だけを数える
+  await resetPortSends(page);
 
   // 編集画面の外で同じ uid を保存し直して、保存版の内容と revision を進める
   const bumped = await page.evaluate(async (uid) => {
@@ -1108,6 +1145,12 @@ test('保存のリビジョン競合で読み直すと、同じ uid の別内容
   await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0, { timeout: 20_000 });
   expect(await panelIframeIs(page, identity)).toBe(false);
   expect((await delivery()).revoked).toBe(1);
+  // 交代の後は点を変えても、旧 port へはもう送られない（新しく開き直してもいない）
+  await page.getByTestId('map-tab-gcps').click();
+  await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
+  await addGcpPair(page, [200, 150]);
+  expect(await portSends(page)).toBe(0);
   await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible();
   await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0);
 });
@@ -1119,9 +1162,15 @@ test('地図データの ZIP 取り込みで別内容に入れ替わって閉じ
   await openMapEdit(page);
   await registerPanel(page, panelManifest());
   const delivery = await trackDelivery(app);
+  // Editor → 本文の port への送信を、開く前から親の頁で数え始める
+  await resetPortSends(page);
   await openPanel(page);
   await expect.poll(() => pointCountText(page)).toBe('0');
+  // 初期値（init）が port を通って届いている。計測そのものが効いている事の対照
+  expect(await portSends(page)).toBeGreaterThanOrEqual(1);
   const identity = await markPanelIframe(page);
+  // ここから先の送信だけを数える
+  await resetPortSends(page);
 
   // 取り込む ZIP を作る（目録で「タイルは入れない」と宣言する。JSON だけ）
   const { default: AdmZip } = await import('adm-zip');
@@ -1191,6 +1240,16 @@ test('地図データの ZIP 取り込みで別内容に入れ替わって閉じ
   await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0, { timeout: 20_000 });
   expect(await panelIframeIs(page, identity)).toBe(false);
   expect((await delivery()).revoked).toBe(1);
+  // 取り込みの進捗の窓（静的。外クリックでは閉じない）を OK で閉じる
+  await expect(page.getByTestId('operation-progress-dialog').locator('button')).toBeEnabled();
+  await page.getByTestId('operation-progress-dialog').locator('button').click();
+  await expect(page.getByTestId('operation-progress-dialog')).toHaveCount(0);
+  // 交代の後は点を変えても、旧 port へはもう送られない（新しく開き直してもいない）
+  await page.getByTestId('map-tab-gcps').click();
+  await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
+  await addGcpPair(page, [200, 150]);
+  expect(await portSends(page)).toBe(0);
   await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible();
 });
 
