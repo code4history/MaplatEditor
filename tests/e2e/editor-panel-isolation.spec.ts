@@ -7,6 +7,8 @@
 // ので、実機で hello・隔離・転送の両面を確かめる。
 import http from 'node:http';
 import { expect, test } from './helpers/panelHost';
+// 試験用 preload の橋の型は fixture の PanelTestBridge と共通にする（写しを作らない）
+import type { PanelTestBridge } from '../fixtures/editor-panel/bootstrap';
 
 const ELEMENT = 'sample-point-guide';
 const REF = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
@@ -52,9 +54,8 @@ async function openChannelInParent(page: import('@playwright/test').Page, buildI
       const log: string[] = [];
       (window as unknown as { __panelLog: string[] }).__panelLog = log;
       const record = (entry: string) => log.push(entry);
-      const bridge = (window as unknown as { __maplatPanelTest: {
-        issue(ref: unknown, buildId: string): Promise<{ url: string; lease: string }>;
-      } }).__maplatPanelTest;
+      const bridge = (window as unknown as { __maplatPanelTest?: PanelTestBridge }).__maplatPanelTest;
+      if (!bridge) throw new Error('the panel test bridge is not installed');
       const channelPromise = bridge.issue(ref, buildId).then(({ url, lease }) => {
         window.__panelIssued = { url, lease };
         return import('./assets/panel-test-driver.js').then((driver) => {
@@ -89,8 +90,8 @@ async function openChannelInParent(page: import('@playwright/test').Page, buildI
 async function issueOnly(page: import('@playwright/test').Page, buildId: string): Promise<string> {
   const issued = await page.evaluate(
     ({ ref, buildId }) =>
-      (window as unknown as { __maplatPanelTest: { issue(ref: unknown, buildId: string): Promise<{ url: string }> } })
-        .__maplatPanelTest.issue(ref, buildId),
+      (window as unknown as { __maplatPanelTest?: PanelTestBridge })
+        .__maplatPanelTest!.issue(ref, buildId),
     { ref: REF, buildId },
   );
   return issued.url;
@@ -261,8 +262,8 @@ test('転送負例: 配信は 302・307 を遮断し、実行不能な 4xx に�
     const arm = async (status: number, location: string) =>
       page.evaluate(
         ({ status, location }) =>
-          (window as unknown as { __maplatPanelTest: { armRedirect(v: { status: number; location: string }): Promise<void> } })
-            .__maplatPanelTest.armRedirect({ status, location }),
+          (window as unknown as { __maplatPanelTest?: PanelTestBridge })
+            .__maplatPanelTest!.armRedirect({ status, location }),
         { status, location },
       );
     // 送出直前の検査の手前で 302（別 origin・fragment なし）を注入する
@@ -316,14 +317,14 @@ test('失効した lease の URL はすぐに使えなくなる', async ({ panel
   const builds = await readBuilds(page);
   const issued = await page.evaluate(
     ({ ref, buildId }) =>
-      (window as unknown as { __maplatPanelTest: { issue(ref: unknown, buildId: string): Promise<{ url: string; lease: string }> } })
-        .__maplatPanelTest.issue(ref, buildId),
+      (window as unknown as { __maplatPanelTest?: PanelTestBridge })
+        .__maplatPanelTest!.issue(ref, buildId),
     { ref: REF, buildId: builds.default },
   );
   // 先に読んでパスを消費しない。失効の要求は親の頁から main まで届く
   await page.evaluate(
     (lease) =>
-      (window as unknown as { __maplatPanelTest: { revoke(lease: string): Promise<void> } }).__maplatPanelTest.revoke(lease),
+      (window as unknown as { __maplatPanelTest?: PanelTestBridge }).__maplatPanelTest!.revoke(lease),
     issued.lease,
   );
   const blocked = await fetch(issued.url);
@@ -416,8 +417,8 @@ test('子は親の DOM・登録表・preload・IPC に届かず、別窓・上�
     expect(consoleMessages.some((text) => text.includes("default-src 'none'"))).toBe(true);
     // ダウンロードは sandbox に遮られる。main までダウンロードが届かないことで独立に確かめる
     const downloads = await page.evaluate(
-      () => (window as unknown as { __maplatPanelTest: { downloadCount(): Promise<number> } })
-        .__maplatPanelTest.downloadCount(),
+      () => (window as unknown as { __maplatPanelTest?: PanelTestBridge })
+        .__maplatPanelTest!.downloadCount(),
     );
     expect(downloads).toBe(0);
   } finally {

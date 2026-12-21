@@ -4,14 +4,22 @@
 // 発行と失効は試験用 preload を経る（main frame からだけ受け付ける）。
 import type { PanelAsset, PanelHost, PanelRef } from "../../../src/plugins/contract";
 
-/** 試験用 preload が載せる橋。試験専用の経路でやり取りする値は参照・ビルド ID・URL・lease だけ */
+/**
+ * 試験用 preload が載せる橋。試験専用の IPC は設計 §4.1 の 4 本
+ * （panel-test:issue・panel-test:revoke・panel-test:arm-redirect・
+ * panel-test:download-count）だけ。いずれも親の main frame からだけ使える。
+ * やり取りする値は参照・ビルド ID・URL・lease・転送の注入・ダウンロードの試行数だけ。
+ * 台帳とビルド ID は URL の query の固定データであって、橋の型には載せない。
+ */
 export interface PanelTestBridge {
-  /** 台帳（URL の query から読んだ固定値。複数件） */
-  ledger: { ref: PanelRef; asset: PanelAsset }[];
-  /** 本文のビルド ID（既定の物と、hello の送信先だけを変えた物） */
-  builds: { default: string; wrongTarget: string };
+  /** 発行（PanelRef と buildId → URL と lease） */
   issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }>;
+  /** 失効（lease → 戻り値なし） */
   revoke(lease: string): Promise<void>;
+  /** 転送の遮断を試す注入（{status, location} → 戻り値なし）。次の有効な応答一回に限る */
+  armRedirect(injection: { status: number; location: string }): Promise<void>;
+  /** ダウンロードの試行を数える（引数なし → 非負整数。読み取りのみ） */
+  downloadCount(): Promise<number>;
 }
 
 declare global {

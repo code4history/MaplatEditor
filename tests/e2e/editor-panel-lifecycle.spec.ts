@@ -8,6 +8,8 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './helpers/panelHost';
 import { evalMain } from './helpers/evalMain';
+// 試験用 preload の橋の型は fixture の PanelTestBridge と共通にする（写しを作らない）
+import type { PanelTestBridge } from '../fixtures/editor-panel/bootstrap';
 
 const PANEL_REF = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
 const PANEL_ELEMENT = 'sample-point-guide';
@@ -626,10 +628,8 @@ test('転送を仕掛けた配信で時間切れになり、再試行だけで�
   // 配信に 302 を注入する（送出直前の検査で遮断され、実行不能な 4xx になる）
   await page.evaluate(() => {
     (
-      window as unknown as {
-        __maplatPanelTest: { armRedirect(v: { status: number; location: string }): Promise<void> };
-      }
-    ).__maplatPanelTest.armRedirect({ status: 302, location: 'http://localhost:9/redirect-target' });
+      window as unknown as { __maplatPanelTest?: PanelTestBridge }
+    ).__maplatPanelTest!.armRedirect({ status: 302, location: 'http://localhost:9/redirect-target' });
   });
 
   await page.getByTestId('plugin-panel-trigger').click();
