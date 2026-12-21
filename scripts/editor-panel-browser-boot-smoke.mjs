@@ -3,15 +3,17 @@
 // load が起き、その後の本文の load を二度目と誤る問題を、試験用の固定見本配信
 // （tests/fixtures/editor-panel/delivery.mjs）と本文 SDK・Editor 側の通信を実際に
 // つなぐ事で捕まえる。ready → mounted まで進む事と、その後の再読込で失効する事を確かめる。
-// Chromium は Playwright の同梱版を headless で使う（Electron は起動しない）。
+// Chromium は、このリポジトリが使う Electron に入っているものを使う（Playwright の
+// ブラウザは CI に入れない）。Electron の窓を出すので画面（Linux は DISPLAY）が要る。
+// 画面の無い Linux では xvfb-run -a を付けて起動する。
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile as writeFileAsync } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
-import { chromium } from '@playwright/test';
+import { _electron as electron } from '@playwright/test';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,7 +133,7 @@ function startParentServer(channelScript) {
 // ---------------------------------------------------------------------------
 const delivery = await import(pathToFileURL(path.join(fixtureDir, 'delivery.mjs')).href);
 const channelBundleFile = await bundle('channel', `export * from ${src('panelChannel.ts')};\n`);
-const channelScript = await import('node:fs').then((fs) => fs.readFileSync(channelBundleFile, 'utf8'));
+const channelScript = readFileSync(channelBundleFile, 'utf8');
 
 const parent = await startParentServer(channelScript);
 const built = await delivery.buildFixedPanelBody({
@@ -142,10 +144,36 @@ const built = await delivery.buildFixedPanelBody({
 const server = await delivery.createPanelDelivery({ body: built, parentOrigin: parent.origin, ttlMs: 120000 });
 const REF = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
 
+// ---------------------------------------------------------------------------
+// Electron（最小の main。窓は出すが前面に出さない）
+// ---------------------------------------------------------------------------
+const electronAppDir = path.join(workDir, 'electron-app');
+await mkdir(electronAppDir, { recursive: true });
+await writeFileAsync(path.join(electronAppDir, 'package.json'), JSON.stringify({ name: 'panel-boot-smoke', main: 'main.cjs' }));
+await writeFileAsync(
+  path.join(electronAppDir, 'main.cjs'),
+  `const { app, BrowserWindow } = require('electron');
+if (process.platform === 'darwin') app.setActivationPolicy('accessory');
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ show: false, width: 900, height: 700 });
+  win.loadURL('about:blank');
+  win.showInactive();
+});
+app.on('window-all-closed', () => app.quit());
+`,
+);
+
+async function launchElectron() {
+  const args = [electronAppDir, `--user-data-dir=${path.join(browserTmp, 'user-data')}`];
+  if (process.platform === 'linux') args.push('--no-sandbox');
+  const app = await electron.launch({ args, cwd: electronAppDir, env: { ...process.env, TMPDIR: browserTmp } });
+  const page = await app.firstWindow();
+  return { app, page };
+}
+
 /** 親ページを開き、起動が mounted か失敗かに落ち着くのを待つ。開いたページとその時点の記録を返す */
-async function bootUntilSettled(browser) {
+async function bootUntilSettled(page) {
   const issued = await server.issue(REF, built.buildId);
-  const page = await browser.newPage();
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
   const target = `${parent.origin}/?url=${encodeURIComponent(issued.url)}&element=${encodeURIComponent(ELEMENT)}`;
@@ -170,9 +198,9 @@ const section = (title, fn) => sections.push([title, fn]);
 
 // ---------------------------------------------------------------------------
 section('the fixed body boots in real chromium: ready, init, mounted, and the rendered values', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const { app: browser, page: firstPage } = await launchElectron();
   try {
-    const { page, issued, log, pageErrors } = await bootUntilSettled(browser);
+    const { page, issued, log, pageErrors } = await bootUntilSettled(firstPage);
     try {
       assert.ok(log.includes('mounted'), `the boot must reach mounted, got ${JSON.stringify(log)}`);
       assert.deepEqual(log, ['opened', 'ready', 'mounted'], 'the boot follows the fixed sequence');
@@ -191,17 +219,17 @@ section('the fixed body boots in real chromium: ready, init, mounted, and the re
       );
       assert.deepEqual(pageErrors, [], 'no page errors in the parent');
     } finally {
-      await page.close();
+      await page.close().catch(() => {});
     }
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 });
 
 section('a reload of the body fires a second load and invalidates the generation', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const { app: browser, page: firstPage } = await launchElectron();
   try {
-    const { page, log } = await bootUntilSettled(browser);
+    const { page, log } = await bootUntilSettled(firstPage);
     try {
       assert.ok(log.includes('mounted'), `the boot must reach mounted first, got ${JSON.stringify(log)}`);
       const frame = page.frames().find((candidate) => candidate.url().startsWith(server.origin));
@@ -223,10 +251,10 @@ section('a reload of the body fires a second load and invalidates the generation
       assert.equal(after.log[after.log.length - 1], 'failure:document', 'the reload reports the fixed document code');
       assert.equal(after.children, 0, 'the failed generation removes the iframe');
     } finally {
-      await page.close();
+      await page.close().catch(() => {});
     }
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 });
 
