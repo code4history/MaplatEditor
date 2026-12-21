@@ -24,6 +24,7 @@ async function ledgerOf(page: Page): Promise<{
 
 /** パネルの宣言を載せた manifest */
 function panelManifest(options: {
+  id?: string;
   name?: string;
   element?: string;
   panels?: Array<{ id: string; place: string; element?: string }>;
@@ -31,7 +32,7 @@ function panelManifest(options: {
 } = {}): Record<string, unknown> {
   return {
     manifestVersion: 1,
-    id: PANEL_REF.pluginId,
+    id: options.id ?? PANEL_REF.pluginId,
     version: PANEL_REF.version,
     name: options.name ?? PANEL_NAME,
     kind: 'editor',
@@ -93,6 +94,32 @@ async function frameState(page: Page): Promise<string | null> {
   return page.evaluate(
     () => document.querySelector('[data-testid="plugin-panel-frame"]')?.getAttribute('data-state') ?? null,
   );
+}
+
+/** 枠の iframe に一意の印を付ける。DOM の同一性はこの印で読み比べる
+    （page.evaluate は DOM 要素を文字列に変えてしまうので、返り値の比較では確かめられない） */
+async function markPanelIframe(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const iframe = document.querySelector('[data-testid="plugin-panel-frame"] iframe');
+    const token = `panel-iframe-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    iframe?.setAttribute('data-panel-identity', token);
+    return token;
+  });
+}
+
+/** 印を付けた iframe が今も同じ要素か（作り直されていれば印は消えている） */
+async function panelIframeIs(page: Page, token: string): Promise<boolean> {
+  return page.evaluate(
+    (token) =>
+      document.querySelector('[data-testid="plugin-panel-frame"] iframe')?.getAttribute('data-panel-identity') ===
+      token,
+    token,
+  );
+}
+
+/** 今の焦点の testid（焦点が testid の無い要素にあれば null） */
+async function activeTestId(page: Page): Promise<string | null> {
+  return page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null);
 }
 
 /** 発行・失効の回数を main の側で数える（元の handler を包む。数えるのは配信への IPC だけ） */
@@ -383,9 +410,7 @@ test('undo・redo・保存では閉じず、点の組を伝える', async ({ pan
   await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
 
   await openPanel(page);
-  const iframeBefore = await page.evaluate(
-    () => document.querySelector('[data-testid="plugin-panel-frame"] iframe') ?? null,
-  );
+  const identity = await markPanelIframe(page);
   // 種付けた対応点の 3 組が届いている
   await expect.poll(() => pointCountText(page)).toBe('3');
 
@@ -408,10 +433,8 @@ test('undo・redo・保存では閉じず、点の組を伝える', async ({ pan
   await saveMap(page);
   await expect(page.getByTestId('plugin-panel-frame')).toBeVisible();
   await expect.poll(() => pointCountText(page)).toBe('4');
-  const iframeAfter = await page.evaluate(
-    () => document.querySelector('[data-testid="plugin-panel-frame"] iframe') ?? null,
-  );
-  expect(iframeAfter).toBe(iframeBefore);
+  // 同じ DOM 要素かを印で読み比べる
+  await expect.poll(() => panelIframeIs(page, identity)).toBe(true);
   // 保存で発行は増えない
   expect((await delivery()).issued).toBe(1);
 });
@@ -463,9 +486,7 @@ test('登録の交代で提供元を引き直し、本文を作り直さない',
   const first = await registerPanel(page, panelManifest({ name: '第一の提供元' }));
   await openPanel(page);
   await expect(page.getByTestId('plugin-panel-frame')).toContainText('提供元: 第一の提供元');
-  const iframeBefore = await page.evaluate(
-    () => document.querySelector('[data-testid="plugin-panel-frame"] iframe') ?? null,
-  );
+  const identity = await markPanelIframe(page);
 
   // 同じ宣言で提供元の名だけを変えて、同じ刻みで登録し直す（同期再登録）
   await page.evaluate(
@@ -476,14 +497,11 @@ test('登録の交代で提供元を引き直し、本文を作り直さない',
     },
     { index: first, manifest: panelManifest({ name: '第二の提供元' }) },
   );
-  // 枠は閉じず、候補と枠は新しい提供元を示し、本文は作り直さない
+  // 枠は閉じず、候補と枠は新しい提供元を示し、本文は作り直さない（印で読み比べる）
   await page.waitForTimeout(500);
   await expect(page.getByTestId('plugin-panel-frame')).toBeVisible();
   await expect(page.getByTestId('plugin-panel-frame')).toContainText('提供元: 第二の提供元');
-  const iframeAfter = await page.evaluate(
-    () => document.querySelector('[data-testid="plugin-panel-frame"] iframe') ?? null,
-  );
-  expect(iframeAfter).toBe(iframeBefore);
+  await expect.poll(() => panelIframeIs(page, identity)).toBe(true);
   // 通信も作り直さない（発行も失効も増えない）
   expect(await delivery()).toEqual({ issued: 1, revoked: 0 });
 
@@ -582,7 +600,7 @@ test('推定のパネルを開いたら閉じ、閉じても再開しない', as
   await registerPanel(page, panelManifest());
   await page.getByTestId('map-tab-gcps').click();
   await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
-  // 副機能選択の「CRS の推定」の行に置き換えてから（j6-t5 と同じ道）
+  // 副機能選択の「CRS の推定」の行に置き換えてから（tests/e2e/j6-t5-crs-estimation.spec.ts と同じ道）
   await page.getByTestId('map-function-select').selectOption('crs');
   await expect(page.getByTestId('map-edit-estimate-crs')).toBeVisible();
 
@@ -627,4 +645,72 @@ test('転送を仕掛けた配信で時間切れになり、再試行だけで�
   await page.getByTestId('plugin-panel-retry').click();
   await expect.poll(() => frameState(page)).toBe('shown');
   await expect.poll(() => pointCountText(page)).toBe('3');
+});
+test('本文の中の Escape は SDK から close として届き、入口へ焦点が戻る', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  const mapUid = await seedMap(page, 'panel-escape-body');
+  await openMapEdit(page, mapUid);
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  // 枠の閉じるボタンへ焦点が移っていることを先に確かめておく
+  await expect.poll(() => activeTestId(page)).toBe('plugin-panel-close');
+
+  // 本文の iframe の中へ焦点を移して Escape を押す（本文 SDK が close として送る）
+  const body = bodyFrame(page);
+  expect(body).toBeDefined();
+  await body!.locator('body').click();
+  await page.keyboard.press('Escape');
+  // 枠は閉じ、焦点は body に落ちず入口へ戻る
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0);
+  await expect.poll(() => activeTestId(page)).toBe('plugin-panel-trigger');
+});
+
+test('選択中の行だけが消えても、入口が残っていれば入口へ焦点が戻る', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  const mapUid = await seedMap(page, 'panel-vanish-one');
+  await openMapEdit(page, mapUid);
+  // 2 行（alpha と beta）を出す
+  const alpha = await registerPanel(page, panelManifest());
+  await registerPanel(page, panelManifest({ id: '@example/beta', name: '第二の行' }));
+  await page.getByTestId('plugin-panel-trigger').click();
+  await expect(page.getByTestId('plugin-panel-menu')).toBeVisible();
+  await expect(page.locator('[data-testid="plugin-panel-row"]')).toHaveCount(2);
+
+  // 1 行目（alpha）を開く
+  await page.locator('[data-testid="plugin-panel-row"]').first().click();
+  await expect.poll(() => frameState(page)).toBe('shown');
+  await expect.poll(() => activeTestId(page)).toBe('plugin-panel-close');
+
+  // 選択中の alpha だけを解除する。枠は閉じるが、beta の行が残るので入口も残る
+  await unregisterPanel(page, alpha);
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible();
+  // 焦点は body に落ちず、入口へ戻る
+  await expect.poll(() => activeTestId(page)).toBe('plugin-panel-trigger');
+});
+
+test('新規の未保存の地図の初回保存で uid が変わっても閉じない', async ({ panelTestApp }) => {
+  const { app, page } = panelTestApp;
+  await autoAnswerDialogs(app);
+
+  await openMapEdit(page);
+  // 必須の欄を埋める（title / slug / コピーライト）。画像は未登録のまま
+  // （初回保存での uid の確定と枠の保持を見るのが目的で、地図の内容は問わない）
+  await page.getByTestId('map-title').fill('初回保存でも残る地図');
+  await page.getByTestId('map-slug').fill(`panel-first-save-${Date.now()}`);
+  await expect(page.getByText('使用できます')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('map-attr').fill('© 試験');
+
+  // パネルを開く（初回保存の前に）
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  const identity = await markPanelIframe(page);
+  await expect.poll(() => pointCountText(page)).toBe('0');
+
+  // 初回の保存で uid・revision が確定しても、枠は閉じず本文も作り直さない
+  await saveMap(page);
+  await expect(page.getByTestId('plugin-panel-frame')).toBeVisible();
+  await expect.poll(() => frameState(page)).toBe('shown');
+  await expect.poll(() => panelIframeIs(page, identity)).toBe(true);
+  await expect.poll(() => pointCountText(page)).toBe('0');
 });

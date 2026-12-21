@@ -145,9 +145,15 @@ async function openPanel(page: Page): Promise<void> {
 }
 
 /** 窓の幅 ≠ 容器の内幅（scrollbar などの分が差し引かれる）ので、容器の内幅が
-    目標に合い、かつ並び（右 320px か下 45% か）がその幅の分け前に落ち着くまで待つ */
+    目標に合い、かつ並び（右 320px か下 45% か）がその幅の分け前に落ち着くまで待つ。
+    並びの境界は、本文（枠）320px と右の余白を引いても地図側に 480px が残る容器の内幅 */
+const PANEL_SIDE_MIN_WIDTH = 808;
+/** 広い画面での枠（本文）の幅と、その右の余白 */
+const PANEL_FRAME_WIDTH = 320;
+const PANEL_SIDE_GAP = 8;
+
 async function setContainerWidth(page: Page, target: number): Promise<void> {
-  const sideExpected = target >= 800;
+  const sideExpected = target >= PANEL_SIDE_MIN_WIDTH;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     const measure = await page.evaluate(() => {
       const container = document.querySelector('.mapedit-body');
@@ -172,7 +178,9 @@ async function setContainerWidth(page: Page, target: number): Promise<void> {
 async function boxes(page: Page): Promise<{
   container: { x: number; y: number; width: number; height: number } | null;
   column: { x: number; y: number; width: number; height: number } | null;
+  panel: { x: number; y: number; width: number; height: number } | null;
   frame: { x: number; y: number; width: number; height: number } | null;
+  iframe: { x: number; y: number; width: number; height: number } | null;
 }> {
   return page.evaluate(() => {
     const pick = (selector: string) => {
@@ -186,6 +194,7 @@ async function boxes(page: Page): Promise<{
       column: pick('.mapedit-body__main'),
       panel: pick('.mapedit-body__panel'),
       frame: pick('[data-testid="plugin-panel-frame"]'),
+      iframe: pick('[data-testid="plugin-panel-frame"] iframe'),
     };
   });
 }
@@ -290,7 +299,7 @@ test.beforeEach(async ({ panelTestApp }) => {
   await page.waitForLoadState('domcontentloaded');
 });
 
-test('広い画面では右 320px に置き、地図の中心と縮尺を保つ', async ({ panelTestApp }) => {
+test('広い画面では本文幅 320px を右に置き、地図の中心と縮尺を保つ', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   await page.setViewportSize({ width: 1280, height: 800 });
   await openMapEditWithMaps(page, 'panel-layout-wide');
@@ -299,7 +308,7 @@ test('広い画面では右 320px に置き、地図の中心と縮尺を保つ'
   const before = await views(page);
   const boxesBefore = await boxes(page);
   expect(boxesBefore.container).not.toBeNull();
-  expect(boxesBefore.container!.width).toBeGreaterThanOrEqual(800);
+  expect(boxesBefore.container!.width).toBeGreaterThanOrEqual(PANEL_SIDE_MIN_WIDTH);
 
   await openPanel(page);
   await expectMapsMeasured(page);
@@ -307,16 +316,21 @@ test('広い画面では右 320px に置き、地図の中心と縮尺を保つ'
   const after = await boxes(page);
   // 容器の下端まで枠が収まる
   expect(after.frame).not.toBeNull();
-  // 右 320px は容器の列への割り当て（列の中に枠が収まる）
-  expect(after.panel).not.toBeNull();
-  expect(after.panel!.width).toBeGreaterThanOrEqual(319);
-  expect(after.panel!.width).toBeLessThanOrEqual(321);
+  // 本文（枠）の幅が 320px に届く（余白はその外側の列に載る）
+  expect(after.frame!.width).toBeGreaterThanOrEqual(PANEL_FRAME_WIDTH - 1);
+  expect(after.frame!.width).toBeLessThanOrEqual(PANEL_FRAME_WIDTH + 1);
+  expect(after.panel!.width).toBeGreaterThanOrEqual(PANEL_FRAME_WIDTH + PANEL_SIDE_GAP - 1);
+  expect(after.panel!.width).toBeLessThanOrEqual(PANEL_FRAME_WIDTH + PANEL_SIDE_GAP + 1);
   expect(after.panel!.y + after.panel!.height).toBeLessThanOrEqual(after.container!.y + after.container!.height + 1);
   expect(after.frame!.x).toBeGreaterThanOrEqual(after.panel!.x - 1);
   expect(after.frame!.x + after.frame!.width).toBeLessThanOrEqual(after.panel!.x + after.panel!.width + 1);
-  // 地図側の列は容器から列（320px）の分を差し引いた幅で、下端まで届く
-  expect(after.column!.width).toBeGreaterThanOrEqual(after.container!.width - after.panel!.width - 1);
-  expect(after.column!.width).toBeLessThanOrEqual(after.container!.width - after.panel!.width + 1);
+  // 地図側の列は容器から列（本文 320px と余白の分）を差し引いた幅で、下端まで届く
+  expect(after.column!.width).toBeGreaterThanOrEqual(
+    after.container!.width - PANEL_FRAME_WIDTH - PANEL_SIDE_GAP - 1,
+  );
+  expect(after.column!.width).toBeLessThanOrEqual(
+    after.container!.width - PANEL_FRAME_WIDTH - PANEL_SIDE_GAP + 1,
+  );
   expect(after.column!.height).toBeGreaterThanOrEqual(after.container!.height - 1);
   // 列は枠の列の右に置く
   expect(after.panel!.x).toBeGreaterThanOrEqual(after.column!.x + after.column!.width - 1);
@@ -339,17 +353,16 @@ test('狭い画面では下に容器の高さの 45% を割り当てる', async 
   const before = await views(page);
   const containerBefore = (await boxes(page)).container;
   expect(containerBefore).not.toBeNull();
-  expect(containerBefore!.width).toBeLessThan(800);
+  expect(containerBefore!.width).toBeLessThan(PANEL_SIDE_MIN_WIDTH);
 
   await openPanel(page);
   await expectMapsMeasured(page);
 
   const after = await boxes(page);
   expect(after.frame).not.toBeNull();
-  // 下に 45% の高さで割り当て、容器からはみ出さない
-  expect(after.panel).not.toBeNull();
-  expect(after.panel!.height).toBeGreaterThanOrEqual(containerBefore!.height * 0.45 - 1);
-  expect(after.panel!.height).toBeLessThanOrEqual(containerBefore!.height * 0.45 + 1);
+  // 下に 45% の高さで割り当て（枠がその高さを占め、余白はその外側に載る）、容器からはみ出さない
+  expect(after.frame!.height).toBeGreaterThanOrEqual(containerBefore!.height * 0.45 - 1);
+  expect(after.frame!.height).toBeLessThanOrEqual(containerBefore!.height * 0.45 + 1);
   expect(after.panel!.y + after.panel!.height).toBeLessThanOrEqual(after.container!.y + after.container!.height + 1);
   // 列の下に置く（縦に並べる）
   expect(after.panel!.y).toBeGreaterThanOrEqual(after.column!.y + after.column!.height - 1);
@@ -361,12 +374,12 @@ test('狭い画面では下に容器の高さの 45% を割り当てる', async 
   expect(viewsAfter.merc.zoom).toBeCloseTo(before.merc.zoom, 6);
 });
 
-test('799/800 の境界を往復しても、タブも iframe も作り直さない', async ({ panelTestApp }) => {
+test('807/808 の境界を往復しても、タブも iframe も作り直さない', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   await page.setViewportSize({ width: 1280, height: 800 });
-  // 開いてから容器の内幅（窓の幅とは限らない）を 800px に合わせ、下へ 799 を跨ぎ、上へ戻る
+  // 開いてから容器の内幅（窓の幅とは限らない）を 808px に合わせ、下へ 807 を跨ぎ、上へ戻る
   await openMapEditWithMaps(page, 'panel-layout-crossing');
-  await setContainerWidth(page, 800);
+  await setContainerWidth(page, PANEL_SIDE_MIN_WIDTH);
   await registerPanel(page, panelManifest());
   await openPanel(page);
 
@@ -374,7 +387,7 @@ test('799/800 の境界を往復しても、タブも iframe も作り直さな�
   const before = await views(page);
 
   // 境界を下へ越える（縦並びになる）
-  await setContainerWidth(page, 799);
+  await setContainerWidth(page, PANEL_SIDE_MIN_WIDTH - 1);
   await expectMapsMeasured(page);
   const crossedDown = await boxes(page);
   expect(crossedDown.panel!.y).toBeGreaterThanOrEqual(
@@ -383,7 +396,7 @@ test('799/800 の境界を往復しても、タブも iframe も作り直さな�
   await expect.poll(() => sameIdentity(page, token)).toBe(true);
 
   // 境界を上へ越える（右 320px に戻る）
-  await setContainerWidth(page, 800);
+  await setContainerWidth(page, PANEL_SIDE_MIN_WIDTH);
   await expectMapsMeasured(page);
   const crossedUp = await boxes(page);
   expect(crossedUp.panel!.x).toBeGreaterThanOrEqual(crossedUp.column!.x + crossedUp.column!.width - 1);
@@ -607,4 +620,157 @@ test('候補が開いている間に Tab で抜けると、候補は閉じる', 
   await expect
     .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid ?? null))
     .not.toBe('plugin-panel-row');
+});
+
+test('候補の外側を押すと、候補は閉じる', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openMapEditWithMaps(page, 'panel-layout-outside-click');
+  await registerPanel(page, panelManifest());
+
+  await page.getByTestId('plugin-panel-trigger').click();
+  await expect(page.getByTestId('plugin-panel-menu')).toBeVisible();
+  // 候補でも入口でもない所（地図の外の余白）を押すと閉じる。focusout に頼らず
+  // document の捕まえで閉じるので、押した所が焦点を受け取らなくても閉じる
+  await page.evaluate(() => {
+    const point = document.querySelector('[data-testid="map-tab-gcps"]') ?? document.body;
+    (point as HTMLElement).dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(page.getByTestId('plugin-panel-menu')).toHaveCount(0);
+});
+
+test('390×844 では入口が画面の中にあり、横に流れない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditWithMaps(page, 'panel-layout-390');
+  await registerPanel(page, panelManifest());
+
+  // 入口は viewport の中に完全に収まる
+  const trigger = page.getByTestId('plugin-panel-trigger');
+  await expect(trigger).toBeVisible();
+  const rect = await trigger.boundingBox();
+  expect(rect).not.toBeNull();
+  expect(rect!.x).toBeGreaterThanOrEqual(0);
+  expect(rect!.x + rect!.width).toBeLessThanOrEqual(390);
+  // 画面（.main-content）は横にあふれない
+  const overflow = await page.evaluate(() => {
+    const el = document.querySelector('.main-content');
+    return { client: el?.clientWidth ?? null, scroll: el?.scrollWidth ?? null };
+  });
+  expect(overflow.client).not.toBeNull();
+  expect(overflow.scroll).toBeLessThanOrEqual(overflow.client!);
+  // キーボードで入口へ移動しても横スクロールは起きない
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await trigger.focus();
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('.main-content')?.scrollLeft ?? 0))
+    .toBe(0);
+  // 押すと候補が開き、ヘッダーは左へずれない
+  await trigger.click();
+  await expect(page.getByTestId('plugin-panel-menu')).toBeVisible();
+  const scrolled = await page.evaluate(() => ({
+    left: document.querySelector('.main-content')?.scrollLeft ?? -1,
+    headerX: document.querySelector('.editor-action-header')?.getBoundingClientRect().x ?? null,
+  }));
+  expect(scrolled.left).toBe(0);
+  expect(scrolled.headerX).toBe(0);
+  // 行を選ぶと、枠は下の 45% のシートとして画面の中に出る
+  await page.locator('[data-testid="plugin-panel-row"]').first().click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelector('[data-testid="plugin-panel-frame"]')?.getAttribute('data-state') ?? null,
+      ),
+    )
+    .toBe('shown');
+  const panel = (await boxes(page)).panel;
+  expect(panel).not.toBeNull();
+  expect(panel!.x).toBeGreaterThanOrEqual(0);
+  expect(panel!.x + panel!.width).toBeLessThanOrEqual(390);
+  expect(panel!.y).toBeGreaterThanOrEqual(0);
+  expect(panel!.y + panel!.height).toBeLessThanOrEqual(844);
+});
+
+test('本文の iframe は枠の容器を満たし、準備中は隠れる', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openMapEditWithMaps(page, 'panel-layout-iframe-size');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+
+  // iframe は本文の容器を満たす（HTML の既定の高さ 150px のままにならない）
+  const info = await page.evaluate(() => {
+    const iframe = document.querySelector('[data-testid="plugin-panel-frame"] iframe');
+    const body = document.querySelector('.plugin-panel-frame__body');
+    if (!iframe || !body) return null;
+    const rect = iframe.getBoundingClientRect();
+    const bodyRect = body.getBoundingClientRect();
+    const style = getComputedStyle(iframe);
+    return {
+      width: rect.width,
+      height: rect.height,
+      bodyWidth: bodyRect.width,
+      bodyHeight: bodyRect.height,
+      visibility: style.visibility,
+    };
+  });
+  expect(info).not.toBeNull();
+  expect(info!.height).toBeGreaterThanOrEqual(info!.bodyHeight - 2);
+  expect(info!.width).toBeGreaterThanOrEqual(info!.bodyWidth - 2);
+  expect(info!.visibility).toBe('visible');
+
+  // mounted までの隠し（visibility: hidden）が、動的に作った iframe にも当たることを、
+  // 状態を差し替えて確かめる（準備中は実画面では一瞬なので属性で再現する）
+  await page.evaluate(() => {
+    document.querySelector('.plugin-panel-frame__body')?.setAttribute('data-state', 'preparing');
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const iframe = document.querySelector('[data-testid="plugin-panel-frame"] iframe');
+        return iframe ? getComputedStyle(iframe).visibility : null;
+      }),
+    )
+    .toBe('hidden');
+  // 戻すとまた見える
+  await page.evaluate(() => {
+    document.querySelector('.plugin-panel-frame__body')?.setAttribute('data-state', 'shown');
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const iframe = document.querySelector('[data-testid="plugin-panel-frame"] iframe');
+        return iframe ? getComputedStyle(iframe).visibility : null;
+      }),
+    )
+    .toBe('visible');
+});
+
+test('容器の大きさの監視と並びの再計測は、パネルを開いている間だけ行う', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openMapEditWithMaps(page, 'panel-layout-observer-scope');
+
+  const bodyClass = () => page.evaluate(() => document.querySelector('.mapedit-body')?.className ?? '');
+
+  // 登録しないまま窓の幅を狭めても、並びの判定は動かない（既定の並びのまま）。
+  // 監視が登録なしにも走っていれば、ここで縦並びに変わる
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.waitForTimeout(1000);
+  expect(await bodyClass()).toContain('mapedit-body--side');
+
+  // 登録して開くと、開いた時点で並びを測り直し、以後の幅の変化に追従する
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  // 700px は広い画面の条件（808px）を満たさないので縦並びになる
+  await expect.poll(() => bodyClass(), { timeout: 10_000 }).toContain('mapedit-body--stack');
+  await expectMapsMeasured(page);
+
+  // 開いている間の幅の変化にも追従する（境界を上へ越えると右 320px に戻る）
+  await setContainerWidth(page, PANEL_SIDE_MIN_WIDTH);
+  await expect.poll(() => bodyClass(), { timeout: 10_000 }).toContain('mapedit-body--side');
+  await expectMapsMeasured(page);
 });
