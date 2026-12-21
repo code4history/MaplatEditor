@@ -2320,6 +2320,9 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         showHomePosition: () => showHomePosition(),
         createCrsPreviewRasterSource,
         saveMapAfterConfirm: () => saveMapAfterConfirm(),
+        // 地図データの ZIP 取り込みの入口（実経路そのものを呼ぶ。UI からの自動起動は
+        // 新規地図として開き直す道しかないため、開いたままの取り込みはここから駆動する）
+        importMap: () => importMap(),
         baseMapFilterRegion,
         estimateHomeFromGcps,
         // タイルソース診断（a）

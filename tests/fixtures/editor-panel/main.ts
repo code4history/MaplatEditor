@@ -5,7 +5,7 @@
 // - 試験専用の IPC 4 本（設計 §4.1。発行・失効・転送注入・ダウンロードの計上。
 //   electron/ipc/registry 経由。親の main frame だけ）
 // - 地図の編集の画面（MapEdit）をこの main でも動かすための製品の IPC（保存・下書き・予約・
-//   CRS 推定。registerMapHandlers ら。配信・追加 IPC は載せない）。保存先は MAPLAT_E2E_ROOT の
+//   CRS 推定・ZIP 取り込み。registerMapHandlers らの製品の登録。新しい IPC も配信も足さない）。保存先は MAPLAT_E2E_ROOT の
 //   隔離ルートに従う。isolation の試験はこの main を共有するが、本文の iframe からは
 //   sandbox と権限の既定（拒否）で届かない
 // 台帳（2 件。同一の本文で別のプラグイン）と本文のビルド ID は親頁の URL の query に固定で
@@ -30,6 +30,8 @@ import { registerCrsHandlers } from '../../../electron/ipc/crs';
 import { registerAssetDraftHandlers } from '../../../electron/ipc/assetDrafts';
 import { registerAssetHandlers } from '../../../electron/ipc/assets';
 import { registerSlugReservationHandlers } from '../../../electron/ipc/slugReservations';
+// 地図データの ZIP 取り込み（importMap）も製品の登録のまま動かす（配信・追加 IPC は足さない）
+import { registerDataUploadHandlers } from '../../../electron/ipc/dataupload';
 // 配信の規則は deliveryRuntime.mjs に一か所だけ（設計 §4.1）。この main はビルドの選択と
 // IPC を担当し、配信の判定を持ち込まない
 import { createPanelDelivery } from './deliveryRuntime.mjs';
@@ -188,6 +190,7 @@ app.whenReady().then(() => {
   registerAssetDraftHandlers();
   registerAssetHandlers();
   registerSlugReservationHandlers();
+  registerDataUploadHandlers();
   Menu.setApplicationMenu(null);
   createWindow();
   app.on('activate', () => {

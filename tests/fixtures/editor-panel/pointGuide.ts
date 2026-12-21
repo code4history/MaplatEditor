@@ -91,6 +91,8 @@ export function pointGuideElementFactory(): CustomElementConstructor {
 
     /** SDK から表示値を受け取って描き直す */
     applyPanelDisplay(values: PanelDisplayValue): void {
+      // 適用の回数（初期値と更新の合計）を試験が読めるように残す（送信履歴の照合に使う）
+      this.dataset.applied = String(Number(this.dataset.applied ?? "0") + 1);
       const texts = TEXTS[values.lang] ?? TEXTS.en;
       this.titleElement.textContent = texts.title;
       const count = values.pointCount;

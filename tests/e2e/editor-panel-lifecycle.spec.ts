@@ -231,6 +231,64 @@ async function pointCountText(page: Page): Promise<string | null> {
   });
 }
 
+/** 本文が表示値を受け取った回数（初期値と更新の合計。送信履歴の照合に使う） */
+async function appliedCount(page: Page): Promise<number> {
+  const frame = bodyFrame(page);
+  if (!frame) return -1;
+  return frame.evaluate(() => Number(document.querySelector('.sample-point-guide')?.getAttribute('data-applied') ?? '0'));
+}
+
+/** 補完点の一覧の見出し（補完点の一覧（N））。一覧があれば N、無ければ null */
+async function supplementCount(page: Page): Promise<number | null> {
+  const summary = await page
+    .getByTestId('map-supplement-list-summary')
+    .textContent()
+    .catch(() => null);
+  if (summary === null) return null;
+  const match = /（(\d+)）/.exec(summary);
+  return match ? Number(match[1]) : null;
+}
+
+/** 面の marker 層の点の数（右クリックやドラッグの前に、描画が済んでいる確かめにも使う） */
+async function markerCount(page: Page, face: MapFace): Promise<number> {
+  return page.evaluate((f) => {
+    const info = f === 'illst' ? (window as any).testDebug.illstMapInfo() : (window as any).testDebug.mercMapInfo();
+    try {
+      return info.map.getSource('marker')?.getFeatures?.().length ?? 0;
+    } catch {
+      return 0;
+    }
+  }, face);
+}
+
+/** 紙の面の座標（画素）の点の印が押せるようになっているか（右クリックの命中と同じ検査） */
+async function markerHitAt(page: Page, xy: [number, number]): Promise<number | null> {
+  return page.evaluate((target) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    info.map.updateSize();
+    const coord = info.source.xy2SysCoord(target);
+    const pixel = info.map.getPixelFromCoordinate(coord);
+    const feature = info.map.forEachFeatureAtPixel(
+      [pixel[0], pixel[1] - 8],
+      (found: any) => found,
+      { layerFilter: (layer: any) => layer.get('name') === 'marker', hitTolerance: 5 },
+    );
+    return feature ? Number(feature.get('gcpIndex')) : null;
+  }, xy);
+}
+
+/** 紙の面の座標（画素）を画面の位置に直す */
+async function illstScreenPoint(page: Page, xy: [number, number]): Promise<{ x: number; y: number }> {
+  return page.evaluate((target) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    info.map.updateSize();
+    const coord = info.source.xy2SysCoord(target);
+    const pixel = info.map.getPixelFromCoordinate(coord);
+    const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+    return { x: rect.left + pixel[0], y: rect.top + pixel[1] };
+  }, xy);
+}
+
 type MapFace = 'illst' | 'merc';
 
 /** 面ごとの文脈メニューの項目（閉じかけの物は除く。iiif-delivery-editing と同型の選び方） */
@@ -282,12 +340,15 @@ async function centerOn(page: Page, face: MapFace, coord: number[]): Promise<voi
   );
 }
 
-/** 座標を面の地図の画素に直して右クリックする（iiif-delivery-editing と同型） */
+/** 座標を面の地図の画素に直して右クリックする（iiif-delivery-editing と同型）。
+ *  画素は地図の今の大きさで読む（枠（パネル）の開閉で地図の大きさが変わった直後は
+ *  OpenLayers の内側の大きさがまだ古いことがあるので、先に updateSize を済ませる） */
 async function rightClickCoord(page: Page, face: MapFace, coord: number[]): Promise<void> {
   const point = await page.evaluate(
     ({ face: f, coord: c, elementId }) => {
       const debug = (window as any).testDebug;
       const info = f === 'illst' ? debug.illstMapInfo() : debug.mercMapInfo();
+      info.map.updateSize();
       const pixel = info.map.getPixelFromCoordinate(c);
       const rect = document.getElementById(elementId)!.getBoundingClientRect();
       return { x: rect.left + pixel[0], y: rect.top + pixel[1] };
@@ -730,6 +791,313 @@ test('選択中の行だけが消えても、入口が残っていれば入口�
   await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible();
   // 焦点は body に落ちず、入口へ戻る
   await expect.poll(() => activeTestId(page)).toBe('plugin-panel-trigger');
+});
+
+/** 点の数え方の一連の操作（設計 §5 U の表）を通す試験の種。
+ *  層 A（メイン）は 7×6 の 42 点の格子で、一角の地理の位置だけを動かして凸包の辺に補完点が
+ *  付く形にする（scripts/supplement-points-smoke.mjs の入力と同じ作り方）。
+ *  期待する数はすべてこの試験データから決める（製品と同じ式を試験で読み直して正解にはしない） */
+function countingLayerA(): Array<[[number, number], [number, number]]> {
+  // scripts/supplement-points-smoke.mjs の gridGcps(7) と同じ LCG の揺らぎ（凸包の辺に
+  // 補完点が付く入力になる）を再現する
+  let state = 7;
+  const rnd = () => (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const gcps: Array<[[number, number], [number, number]]> = [];
+  for (let i = 0; i < 7; i += 1) {
+    for (let j = 0; j < 6; j += 1) {
+      const x = 40 + i * 90 + (rnd() - 0.5) * 40;
+      const y = 40 + j * 85 + (rnd() - 0.5) * 40;
+      gcps.push([[x, y], [15000000 + 100 * x + (rnd() - 0.5) * 30, 4000000 - 100 * y + (rnd() - 0.5) * 30]]);
+    }
+  }
+  // 紙の面は同じまま、1 点の地理の位置だけを動かす
+  const [x, y] = gcps[0][1];
+  gcps[0] = [[...gcps[0][0]], [x, y - 2000]];
+  return gcps;
+}
+
+test('点の組の数え方の一連の操作を、同じ本文で通す', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  const mapUid = await page.evaluate(async ({ slug, layerA }) => {
+    const saved = (await window.mapedit.save({
+      slug,
+      mapObject: {
+        mapID: slug,
+        title: { ja: '点の数え方の地図' },
+        label: {},
+        officialTitle: {},
+        author: {},
+        era: {},
+        createdAt: {},
+        contributor: {},
+        mapper: {},
+        attr: { ja: '© 試験' },
+        dataAttr: {},
+        description: {},
+        license: 'PD',
+        dataLicense: 'CC BY-SA',
+        reference: '',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+        lang: 'ja',
+        imageExtension: 'png',
+        width: 640,
+        height: 460,
+        gcps: layerA,
+        edges: [],
+        sub_maps: [],
+        // 補完点は strict の三角網のためだけに足る。V3 の三角網（crs がある層）でだけ
+        // 格上げの行が通るので、strict と crs を両方指定する
+        strictMode: 'strict',
+        vertexMode: 'plain',
+        crs: { epsg: 3857 },
+        status: 'New',
+      },
+      tins: [],
+    })) as { result?: string; uid?: string };
+    if (!saved || saved.result !== 'Success') {
+      throw new Error(`counting map seed failed: ${JSON.stringify(saved)}`);
+    }
+    return saved.uid as string;
+  }, { slug: 'panel-counting-map', layerA: countingLayerA() });
+  await openMapEdit(page, mapUid);
+  await registerPanel(page, panelManifest());
+  await page.getByTestId('map-tab-gcps').click();
+  await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
+
+  // 層 A の確定数 n = 42 が届く。印も描画済み
+  await openPanel(page);
+  await expect.poll(() => pointCountText(page)).toBe('42');
+  const appliedAtOpen = await appliedCount(page);
+  await expect.poll(() => markerCount(page, 'illst')).toBe(42);
+  await expect.poll(() => markerCount(page, 'merc')).toBe(42);
+
+  // 片面だけに点を置く（未確定）。数は 42 のままで、仮の増加も送らない
+  const freeXy: [number, number] = [265, 252];
+  const pendingPoint = await illstScreenPoint(page, freeXy);
+  await page.mouse.click(pendingPoint.x, pendingPoint.y, { button: 'right' });
+  await expect
+    .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
+    .toContain('マーカー追加');
+  await clickMenuItem(page, 'illst', 'マーカー追加');
+  await page.waitForTimeout(800);
+  expect(await pointCountText(page)).toBe('42');
+  expect(await appliedCount(page)).toBe(appliedAtOpen);
+
+  // 反対の面にも置いて確定すると 43 が届く（対象を地図の中心に寄せてから）
+  await centerOn(page, 'merc', [15002650, 3999748]);
+  await rightClickCoord(page, 'merc', [15002650, 3999748]);
+  await expect
+    .poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 })
+    .toContain('マーカー追加');
+  await clickMenuItem(page, 'merc', 'マーカー追加');
+  await expect.poll(() => pointCountText(page)).toBe('43');
+  expect(await appliedCount(page)).toBe(appliedAtOpen + 1);
+
+  // 追加した組を削除すると 42 に戻る（印の上を狙うため、点から少し上を右クリックする）
+  await expect.poll(() => markerHitAt(page, freeXy)).toBe(42);
+  const addedPoint = await illstScreenPoint(page, freeXy);
+  await page.mouse.click(addedPoint.x, addedPoint.y - 8, { button: 'right' });
+  await expect
+    .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
+    .toContain('マーカー削除');
+  await clickMenuItem(page, 'illst', 'マーカー削除');
+  await expect.poll(() => pointCountText(page)).toBe('42');
+  expect(await appliedCount(page)).toBe(appliedAtOpen + 2);
+
+  // undo で 43 に戻り、redo で 42 に戻る
+  await undoWithKeyboard(page);
+  await expect.poll(() => pointCountText(page)).toBe('43');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(() => pointCountText(page)).toBe('42');
+  expect(await appliedCount(page)).toBe(appliedAtOpen + 4);
+
+  // 未採用の補完点を格上げすると 43 になる
+  await expect.poll(() => supplementCount(page)).toBeGreaterThan(0);
+  await page.getByTestId('map-supplement-list-summary').click();
+  await page.getByTestId('map-supplement-promote').first().click();
+  await expect.poll(() => pointCountText(page)).toBe('43');
+  expect(await appliedCount(page)).toBe(appliedAtOpen + 5);
+
+  // 層 B を UI から作り、切り替える。B の確定数（0）だけを数え、層を合算しない
+  await page.getByTestId('map-function-select').selectOption('layer');
+  const layerSelect = page.locator('select.form-select-sm').filter({
+    has: page.locator('option', { hasText: 'メインレイヤ' }),
+  });
+  await page.getByRole('button', { name: '追加', exact: true }).click();
+  await expect.poll(() => pointCountText(page)).toBe('0');
+  await expect.poll(() => appliedCount(page)).toBe(appliedAtOpen + 6);
+  // 層 A に戻ると 43 に戻る
+  await layerSelect.selectOption('0');
+  await expect.poll(() => pointCountText(page)).toBe('43');
+  expect(await appliedCount(page)).toBe(appliedAtOpen + 7);
+
+  // 確定点（格上げた組）をドラッグして離しても数は変わらず、座標も同数の再送も送らない
+  const beforeDrag = await appliedCount(page);
+  const promotedXy = await page.evaluate(() => {
+    const gcps = (window as any).testDebug.gcps.value;
+    return [gcps[gcps.length - 1][0][0], gcps[gcps.length - 1][0][1]] as [number, number];
+  });
+  await expect.poll(() => markerHitAt(page, promotedXy)).toBe(42);
+  const dragFrom = await illstScreenPoint(page, promotedXy);
+  await page.mouse.move(dragFrom.x, dragFrom.y - 8);
+  await page.mouse.down();
+  await page.mouse.move(dragFrom.x + 40, dragFrom.y + 22, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(1000);
+  expect(await pointCountText(page)).toBe('43');
+  expect(await appliedCount(page)).toBe(beforeDrag);
+});
+
+test('保存のリビジョン競合で読み直すと、同じ uid の別内容に入れ替わって閉じる', async ({ panelTestApp }) => {
+  const { app, page } = panelTestApp;
+  await autoAnswerDialogs(app);
+  const mapUid = await seedMap(page, 'panel-reload-map');
+  await openMapEdit(page, mapUid);
+  await registerPanel(page, panelManifest());
+  const delivery = await trackDelivery(app);
+  await openPanel(page);
+  await expect.poll(() => pointCountText(page)).toBe('3');
+  const identity = await markPanelIframe(page);
+
+  // 編集画面の外で同じ uid を保存し直して、保存版の内容と revision を進める
+  const bumped = await page.evaluate(async (uid) => {
+    const doc = await window.mapedit.request(uid);
+    const result = await window.mapedit.save({
+      mapObject: {
+        mapID: doc.mapID,
+        title: { ja: 'よそで保存した内容' },
+        label: {},
+        officialTitle: {},
+        author: {},
+        era: {},
+        createdAt: {},
+        contributor: {},
+        mapper: {},
+        attr: { ja: '© 試験' },
+        dataAttr: {},
+        description: {},
+        license: 'PD',
+        dataLicense: 'CC BY-SA',
+        reference: '',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+        lang: 'ja',
+        imageExtension: 'png',
+        width: 400,
+        height: 300,
+        gcps: [
+          [[0, 0], [15550000, 4160000]],
+          [[400, 0], [15560000, 4160000]],
+        ],
+        edges: [],
+        sub_maps: [],
+        strictMode: 'loose',
+        vertexMode: 'plain',
+        status: 'Update',
+      },
+      tins: [],
+      uid,
+      slug: doc.mapID,
+      expectedRevision: doc.revision,
+    });
+    return result as { result?: string; revision?: number };
+  }, mapUid);
+  expect(bumped.result).toBe('Success');
+
+  // 編集側で手を加えて保存する → 競合 →「読み直す」（autoAnswerDialogs の応答 0）。
+  // 未保存の編集があるので破棄の確認も同じ応答で通る
+  await page.getByTestId('map-title').fill('手元の編集');
+  await saveMap(page);
+
+  // 同じ uid の別内容に入れ替わり、枠は閉じて自動では開き直さない
+  await expect(page.getByTestId('map-title')).toHaveValue('よそで保存した内容');
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0, { timeout: 20_000 });
+  expect(await panelIframeIs(page, identity)).toBe(false);
+  expect((await delivery()).revoked).toBe(1);
+  await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible();
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0);
+});
+
+test('地図データの ZIP 取り込みで別内容に入れ替わって閉じる', async ({ panelTestApp }) => {
+  const { app, page, saveDir } = panelTestApp;
+  await autoAnswerDialogs(app);
+  // 取り込みは新規の未保存の地図でだけ動く
+  await openMapEdit(page);
+  await registerPanel(page, panelManifest());
+  const delivery = await trackDelivery(app);
+  await openPanel(page);
+  await expect.poll(() => pointCountText(page)).toBe('0');
+  const identity = await markPanelIframe(page);
+
+  // 取り込む ZIP を作る（目録で「タイルは入れない」と宣言する。JSON だけ）
+  const { default: AdmZip } = await import('adm-zip');
+  const zip = new AdmZip();
+  zip.addFile(
+    'export-manifest.json',
+    Buffer.from(
+      JSON.stringify({
+        format: 'maplat-map-export',
+        version: 1,
+        contents: { tiles: false, json: true, originals: false },
+      }),
+    ),
+  );
+  zip.addFile(
+    'maps/panel-zip-import.json',
+    Buffer.from(
+      JSON.stringify({
+        mapID: 'panel-zip-import',
+        title: { ja: '取り込んだ地図' },
+        label: {},
+        officialTitle: {},
+        author: {},
+        era: {},
+        createdAt: {},
+        contributor: {},
+        mapper: {},
+        attr: { ja: '© 取り込み試験' },
+        dataAttr: {},
+        description: {},
+        license: 'PD',
+        dataLicense: 'CC BY-SA',
+        reference: '',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+        lang: 'ja',
+        imageExtension: 'png',
+        width: 400,
+        height: 300,
+        gcps: [
+          [[0, 0], [15550000, 4160000]],
+          [[400, 0], [15560000, 4160000]],
+          [[400, 300], [15560000, 4150000]],
+        ],
+        edges: [],
+        sub_maps: [],
+        strictMode: 'loose',
+        vertexMode: 'plain',
+        status: 'New',
+      }),
+    ),
+  );
+  const zipPath = `${saveDir}/panel-zip-import.zip`;
+  await zip.writeZipPromise(zipPath);
+  // 取込のファイル選択をこの ZIP に差し替える（実経路の残りはそのまま動く）
+  await evalMain(app, async ({ dialog }, inZip) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [inZip] })) as typeof dialog.showOpenDialog;
+  }, zipPath);
+
+  // 取り込みを実経路で走らせる（新しい地図として開き直すのではなく、開いたままの取り込み）
+  await page.evaluate(() => {
+    (window as unknown as { testDebug: { importMap(): Promise<void> } }).testDebug.importMap();
+  });
+  await expect(page.getByText('地図データを正常にインポートできました。')).toBeVisible({ timeout: 60_000 });
+
+  // 別内容に入れ替わり、枠は閉じて自動では開き直さない
+  await expect(page.getByTestId('map-title')).toHaveValue('取り込んだ地図', { timeout: 30_000 });
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0, { timeout: 20_000 });
+  expect(await panelIframeIs(page, identity)).toBe(false);
+  expect((await delivery()).revoked).toBe(1);
+  await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible();
 });
 
 test('新規の未保存の地図の初回保存で uid が変わっても閉じない', async ({ panelTestApp }) => {
