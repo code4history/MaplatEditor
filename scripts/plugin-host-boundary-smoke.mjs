@@ -206,7 +206,6 @@ const scan = (dirs, suffixes) =>
   }
   const expected = [
     'src/plugins/contract.ts',
-    'src/plugins/coreManifestTypes.bridge.ts',
     'src/plugins/registrationChecks.ts',
   ];
   for (const file of holders) {

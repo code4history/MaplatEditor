@@ -8,7 +8,7 @@
 // Editor の画面を取り込むホストは、このファイルを型として読む（写しを作らない）。
 // manifest の宣言の型も、ここから読める。
 import type { Localized } from "@maplat/core/common";
-import type { PluginManifest } from "./coreManifestTypes.bridge";
+import type { PluginManifest } from "@maplat/core/common";
 
 export type { Localized } from "@maplat/core/common";
 export type {
@@ -16,7 +16,7 @@ export type {
   EditorContributions,
   EditorSourceDeclaration,
   PluginManifest,
-} from "./coreManifestTypes.bridge";
+} from "@maplat/core/common";
 
 // ---------------------------------------------------------------------------
 // 登録の表

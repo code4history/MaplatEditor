@@ -57,7 +57,6 @@ const installFile = await bundle(
   `export * from ${src('install.ts')};\nexport * from ${src('hostPort.ts')};\n`,
 );
 const contractFile = await bundle('contract', `export * from ${src('contract.ts')};\n`);
-const bridgeFile = await bundle('bridge', `export * from ${src('coreManifestTypes.bridge.ts')};\n`);
 
 const api = await import(pathToFileURL(allFile).href);
 let freshCount = 0;
@@ -2294,7 +2293,6 @@ section('type-only files bundle to nothing and package.json does not leak into t
       .replace(/export\s*\{\s*\}\s*;?/g, '')
       .trim();
   assert.equal(stripped(contractFile), '', 'the runtime contract has no runtime code');
-  assert.equal(stripped(bridgeFile), '', 'the manifest type bridge has no runtime code');
   for (const file of [allFile, installFile]) {
     const text = fs.readFileSync(file, 'utf8');
     for (const leak of ['smoke:plugin-registry', 'electron-builder', 'devDependencies', packageJson.description]) {
