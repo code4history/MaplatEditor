@@ -134,6 +134,14 @@ export interface TinInputIssueMessage {
   params: Record<string, string | number>;
 }
 
+/**
+ * 層の番号（0 が主層）から、画面に出す層の名前を作る（呼び出し側の `t` で局所化する）。
+ * `tinInputIssueMessage` の層名に、地図編集・アプリ編集の 2 画面で同じ作り方を使う（MaplatEditor#375）。
+ */
+export function tinInputLayerLabel(translate: (key: string) => string, layerIndex: number): string {
+  return layerIndex === 0 ? translate('mapedit.map_mainlayer') : `${translate('mapedit.map_sublayer')}${layerIndex}`;
+}
+
 /** 合わない 1 件を、画面に出す文の鍵と引数にする。対応点・折れ点の番号は画面と同じ 1 始まり */
 export function tinInputIssueMessage(issue: TinInputIssue, layerName: string): TinInputIssueMessage {
   const index = issue.index + 1;

@@ -281,20 +281,33 @@ function readStoredTin(layer: StoredLayer, isSubMap = false): Transform | undefi
 }
 
 /**
+ * この層は compiled の対応点・必須エッジをそのまま使うか（raw の gcps・edges は三角網の計算に渡らない）。
+ * 使う層の raw の値は検査の対象にしない（開けていた地図が検査だけで開けなくなるのを防ぐ。MaplatEditor#375）。
+ */
+function usesStoredCompiled(layer: StoredLayer): boolean {
+  return layer.tinEnabled !== false && layer.compiled != null && typeof layer.compiled === "object";
+}
+
+/**
  * 地図（取り込んだ物・保存してある物）の各層の対応点・必須エッジを、三角網の計算へ渡す前に
  * 確かめる（MaplatEditor#375）。合わない物があれば、どの層のどの対応点・どの必須エッジかを
  * 例外に載せて止める（画面の文言は受け取った側が局所化する）。
+ *
+ * compiled を使う層（`usesStoredCompiled`）は raw の対応点・必須エッジを三角網へ渡さないので、
+ * 確めない。この関数は取り込みの入口（`prepareImportedMap`）が使う。読み込みの経路
+ * （`store2HistMap_internal`）は止めずに開き、合わない層の計算だけを止める。
  */
 function assertStoredTinInputs(store: HistMapStore): void {
-  const issues = validateTinInputs([
-    { layerIndex: 0, gcps: store.gcps, edges: store.edges, tinEnabled: store.tinEnabled },
-    ...(store.sub_maps ?? []).map((sub, index) => ({
-      layerIndex: index + 1,
-      gcps: sub.gcps,
-      edges: sub.edges,
-      tinEnabled: sub.tinEnabled,
-    })),
-  ]);
+  const layers = [
+    { layerIndex: 0, layer: store as StoredLayer },
+    ...(store.sub_maps ?? []).map((sub, index) => ({ layerIndex: index + 1, layer: sub as StoredLayer })),
+  ].filter(({ layer }) => !usesStoredCompiled(layer));
+  const issues = validateTinInputs(layers.map(({ layerIndex, layer }) => ({
+    layerIndex,
+    gcps: layer.gcps,
+    edges: layer.edges,
+    tinEnabled: layer.tinEnabled,
+  })));
   if (issues.length > 0) throw new TinInputError(issues);
 }
 
@@ -364,8 +377,9 @@ async function store2HistMap_internal(
   coreLogic: boolean
 ): Promise<[HistMapStore, TinLike[]]> {
   const store = normalizeStoredTransformKeys(input);
-  // 取り込み・読み込みの両方で、対応点・必須エッジを三角網の計算へ渡す前に確かめる（MaplatEditor#375）
-  assertStoredTinInputs(store);
+  // 対応点・必須エッジは、三角網の計算へ渡す層（compiled の無い層）だけ確かめる（MaplatEditor#375）。
+  // compiled を使う層は raw の値を渡さないので確かめず、開けていた地図が開けなくなるのを防ぐ。
+  // 合わない物があっても読み込みは止めず、その層の計算だけを止める（tins の 'invalidInput' の印）。
   const ret: any = coreLogic ? store : {};
   const tins: TinLike[] = [];
   keys.forEach(key => {
@@ -404,7 +418,11 @@ async function store2HistMap_internal(
       if (store.compiled && "outerTransform" in store.compiled) ret.compiled = store.compiled;
       tins.push(byCompiled ? store.compiled! : transform);
     } else {
-      tins.push(await createTinFromGcpsAsync(
+      // compiled が無く、対応点・必須エッジから計算する層。形と数を確かめてから計算へ渡す（MaplatEditor#375）。
+      // 合わない物があっても読み込みは止めない。'invalidInput' の印で計算だけを止め、
+      // GCP タブのエラーバナーが今の対応点・必須エッジからどの点かを出す（利用者が直せる）
+      const issues = validateTinInputs([{ layerIndex: 0, gcps: store.gcps, edges: store.edges }]);
+      tins.push(issues.length > 0 ? "invalidInput" : await createTinFromGcpsAsync(
         store.strictMode!, store.vertexMode!, store.yaxisMode, store.gcps, store.edges,
         [store.width!, store.height!]
       ));
@@ -415,7 +433,7 @@ async function store2HistMap_internal(
     // coreLogic では ret と store が同じオブジェクトなので、元の配列を控えてから置き換える
     const sourceSubMaps = store.sub_maps;
     ret.sub_maps = [];
-    for (const layer of sourceSubMaps) {
+    for (const [index, layer] of sourceSubMaps.entries()) {
       const sub: SubMap = { importance: layer.importance, priority: layer.priority };
       if (layer.crs !== undefined) sub.crs = layer.crs;
       if (layer.tinEnabled === false) {
@@ -436,7 +454,9 @@ async function store2HistMap_internal(
           sub.gcps = layer.gcps;
           sub.edges = layer.edges;
           if (hasPendingGlobalWorldFile(layer)) sub.worldFile = layer.worldFile;
-          tins.push(await createTinFromGcpsAsync(
+          // 主図と同じ。合わない物は止めずに開き、この層の計算だけを止める（MaplatEditor#375）
+          const issues = validateTinInputs([{ layerIndex: index + 1, gcps: layer.gcps, edges: layer.edges }]);
+          tins.push(issues.length > 0 ? "invalidInput" : await createTinFromGcpsAsync(
             store.strictMode!, store.vertexMode!, store.yaxisMode,
             layer.gcps, layer.edges, undefined, layer.bounds
           ));

@@ -127,7 +127,7 @@ import {
     compiledYaxisMismatch, layerYaxisMode, seedCompiledTin, shouldRebuildTin, transformLayerFromDocument,
 } from '../utils/layerTransformIntent';
 import {
-    tinInputIssueMessage, tinInputIssuesFromError, validateTinInputs, type TinInputIssue, type TinInputIssueMessage,
+    tinInputIssueMessage, tinInputIssuesFromError, tinInputLayerLabel, validateTinInputs, type TinInputIssue, type TinInputIssueMessage,
 } from '../utils/tinInputValidation';
 import { prepareCrsAdoption, type CrsAdoptionSelection } from '../utils/crsAdoption';
 import { currentCrsLabel, estimateGcpsFromLayer, residualArrows, setupLabelKey, type ResidualRow, type ResidualScaleMode } from '../utils/crsEstimationPanel';
@@ -644,18 +644,27 @@ const activeLayerCrsLabel = computed(() => {
     const label = currentCrsLabel(activeLayerCrs.value);
     return label.kind === 'id' ? label.label : t('mapedit.crs_custom_definition', { format: label.format });
 });
-/** 編集中の層の名前（CRS の推定の行に出す。推定と採用はこの層だけに効く） */
-const activeLayerName = computed(() => currentEditingLayer.value === 0
-    ? t('mapedit.map_mainlayer')
-    : `${t('mapedit.map_sublayer')}${currentEditingLayer.value}`);
 /** 層の番号（0 が主層）から、画面に出す層の名前を作る（対応点・必須エッジの検査の知らせ用。MaplatEditor#375） */
-const layerLabelOf = (layerIndex: number) => layerIndex === 0
-    ? t('mapedit.map_mainlayer')
-    : `${t('mapedit.map_sublayer')}${layerIndex}`;
+const layerLabelOf = (layerIndex: number) => tinInputLayerLabel(t, layerIndex);
+/** 編集中の層の名前（CRS の推定の行に出す。推定と採用はこの層だけに効く） */
+const activeLayerName = computed(() => layerLabelOf(currentEditingLayer.value));
 /** 合わない対応点・必須エッジ 1 件を、画面に出す文の鍵と引数にする。無ければ共通の文 */
 const tinInputIssueMessageOf = (issue: TinInputIssue | undefined): TinInputIssueMessage =>
     issue ? tinInputIssueMessage(issue, layerLabelOf(issue.layerIndex))
         : { key: 'mapedit.map_error_input', params: {} };
+/**
+ * 編集中の層の対応点・必須エッジから、合わない点をもう一度確かめて、画面に出す文にする。
+ * GCP タブのエラーバナーと地図クリックの変換試験で同じ文を使う（MaplatEditor#375）
+ */
+const currentLayerTinInputMessageText = (): string => {
+    const issues = validateTinInputs([{
+        layerIndex: currentEditingLayer.value,
+        gcps: gcps.value,
+        edges: edges.value,
+    }]);
+    const message = tinInputIssueMessageOf(issues[0]);
+    return t(message.key, message.params);
+};
 const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
 const homePosition = ref<any>(undefined);
@@ -697,15 +706,8 @@ const gcpErrorStatusMessage = computed(() => {
         case 'pointsOutside': return t('mapedit.map_error_outside');
         case 'edgeError': return t('mapedit.map_error_crossing');
         // 対応点・必須エッジの形が合わない（MaplatEditor#375）。今の編集状態から、どの点かをもう一度確かめて出す
-        case 'invalidInput': {
-            const issues = validateTinInputs([{
-                layerIndex: currentEditingLayer.value,
-                gcps: gcps.value,
-                edges: edges.value,
-            }]);
-            const message = tinInputIssueMessageOf(issues[0]);
-            return t(message.key, message.params);
-        }
+        case 'invalidInput':
+            return currentLayerTinInputMessageText();
         case 'strict_error': return t('mapedit.map_error_number', { num: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
@@ -3327,6 +3329,12 @@ function seedTinObjects(snapshot: LayerTransformSnapshot, tins: any[] | null = n
             return;
         }
         const compiled = tins?.[index] ?? layerDocumentAt(index)?.compiled;
+        // 読み込みで「対応点・必須エッジが合わない」層の印（invalidInput）は、そのまま種にする。
+        // 計算は止まったまま、GCP タブのエラーバナーが今の対応点・必須エッジからどの点かを出す（MaplatEditor#375）
+        if (compiled === 'invalidInput') {
+            seeds.set(layer.layerId, { tin: compiled });
+            return;
+        }
         if (!compiled || typeof compiled !== 'object') return;
         // crs から導いた向きと食い違う compiled は鏡像になるので種にせず、診断を残して作り直す（設計書 §4.6）。
         const mismatch = compiledYaxisMismatch(layer, compiled);
@@ -4250,6 +4258,8 @@ const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
             tin === 'tooLinear'   ? t('mapedit.testerror_too_linear') :
             tin === 'pointsOutside' ? t('mapedit.testerror_outside') :
             tin === 'edgeError'   ? t('mapedit.testerror_line') :
+            // 対応点・必須エッジの形が合わない（MaplatEditor#375）は GCP タブのエラーバナーと同じ具体的な文を出す
+            tin === 'invalidInput' ? currentLayerTinInputMessageText() :
                                     t('mapedit.testerror_unknown');
         notifyOperation({ origin: 'map-test', type: 'error', message: msg });
         return;

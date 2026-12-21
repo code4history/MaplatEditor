@@ -398,7 +398,8 @@
     "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
     "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs",
     "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs",
-    "smoke:tin-input-validation": "node --experimental-strip-types scripts/tin-input-validation-smoke.mjs"
+    "smoke:tin-input-validation": "node --experimental-strip-types scripts/tin-input-validation-smoke.mjs",
+    "smoke:tin-input-load": "node --experimental-strip-types scripts/tin-input-load-smoke.mjs"
   },
   "dependencies": {
     "@c4h/atlas": "^1.0.0",
