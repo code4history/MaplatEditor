@@ -721,6 +721,12 @@ test('狭い画面（390×844）では、パネルを開いている間だけ帯
     expect(map.x).toBeGreaterThanOrEqual(0);
     expect(map.x + map.width).toBeLessThanOrEqual(390);
   }
+  // 下置きの枠は容器の横幅いっぱい（左右の余白 8px ずつを除く）に広がる
+  const widths = await page.evaluate(() => ({
+    container: document.querySelector('.mapedit-body__panel')!.getBoundingClientRect().width,
+    frame: document.querySelector('[data-testid="plugin-panel-frame"]')!.getBoundingClientRect().width,
+  }));
+  expect(Math.abs(widths.frame - (widths.container - 16))).toBeLessThanOrEqual(1);
   // 枠は 160px 以上・容器高の 45% 以下
   expect(after.frame!.height).toBeGreaterThanOrEqual(160);
   expect(after.frame!.height).toBeLessThanOrEqual(0.45 * after.H + 1);
@@ -775,6 +781,12 @@ test('狭い画面（700×800）でも帯を縮めて地図を残し、配分が
   expect(after.escape).toBe(false);
   expect(after.T + after.top.height + after.mapsRow + after.bottom.height + after.frame!.height + 8)
     .toBeLessThanOrEqual(after.H + 1);
+  // 下置きの枠は容器の横幅いっぱい（左右の余白 8px ずつを除く）に広がる
+  const widths = await page.evaluate(() => ({
+    container: document.querySelector('.mapedit-body__panel')!.getBoundingClientRect().width,
+    frame: document.querySelector('[data-testid="plugin-panel-frame"]')!.getBoundingClientRect().width,
+  }));
+  expect(Math.abs(widths.frame - (widths.container - 16))).toBeLessThanOrEqual(1);
 });
 
 test('未登録のままの対応点タブの帯は、狭い画面でも制限も送りも加わらない', async ({ panelTestApp }) => {

@@ -1,8 +1,4 @@
 <template>
-  <!-- パネル（v2）の枠。見出し・提供元・閉じる・失敗の理由と再試行は Editor 側。
-       本文の iframe は通信部品（panelChannel）が作って容器に入れる。この部品は容器を
-       用意して親に知らせるだけで、iframe を作りも消しもしない。非モーダルで、
-       Escape で閉じ・キーボードで地図へ戻れる（ui-grammar の枠の規則【提案・未決】）。 -->
   <aside
     ref="rootRef"
     class="plugin-panel-frame d-flex flex-column bg-white border rounded overflow-hidden"
@@ -13,6 +9,10 @@
     @focusin="focusInside = true"
     @focusout="onFocusOut"
   >
+    <!-- パネル（v2）の枠。見出し・提供元・閉じる・失敗の理由と再試行は Editor 側。
+         本文の iframe は通信部品（panelChannel）が作って容器に入れる。この部品は容器を
+         用意して親に知らせるだけで、iframe を作りも消しもしない。非モーダルで、
+         Escape で閉じ・キーボードで地図へ戻れる（ui-grammar の枠の規則【提案・未決】）。 -->
     <header class="plugin-panel-frame__header d-flex align-items-center gap-2 px-2 py-1 border-bottom flex-shrink-0">
       <strong class="plugin-panel-frame__title text-truncate">{{ title }}</strong>
       <span class="plugin-panel-frame__meta small text-body-secondary text-truncate text-nowrap">
