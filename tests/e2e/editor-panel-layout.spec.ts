@@ -4,7 +4,9 @@
 // 地図の編集の画面（MapEdit）のヘッダーの入口・候補・枠の配置と、広い・狭い画面での
 // 地図の再計測、キーボードでの開閉、開けない理由の読み方を確かめる。
 // 表示・幅の変更でタブや iframe を作り直さない事も、要素に印を付けて確かめる。
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { expect, test } from './helpers/panelHost';
 
 const PANEL_REF = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
@@ -299,6 +301,205 @@ test.beforeEach(async ({ panelTestApp }) => {
   await page.waitForLoadState('domcontentloaded');
 });
 
+/** 補完点が付く地図（lifecycle の「点の数え方」と同じ作り方。strict の三角網で補完点が増える） */
+function countingLayerA(): Array<[[number, number], [number, number]]> {
+  let state = 7;
+  const rnd = () => (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const gcps: Array<[[number, number], [number, number]]> = [];
+  for (let i = 0; i < 7; i += 1) {
+    for (let j = 0; j < 6; j += 1) {
+      const x = 40 + i * 90 + (rnd() - 0.5) * 40;
+      const y = 40 + j * 85 + (rnd() - 0.5) * 40;
+      gcps.push([[x, y], [15000000 + 100 * x + (rnd() - 0.5) * 30, 4000000 - 100 * y + (rnd() - 0.5) * 30]]);
+    }
+  }
+  const [x, y] = gcps[0][1];
+  gcps[0] = [[...gcps[0][0]], [x, y - 2000]];
+  return gcps;
+}
+
+/** 補完点が付く地図を保存して、対応点のタブで開く */
+async function openMapEditWithSupplements(page: Page, slug: string): Promise<string> {
+  const uid = await page.evaluate(async ({ slug, layerA }) => {
+    const saved = (await window.mapedit.save({
+      slug,
+      mapObject: {
+        mapID: slug,
+        title: { ja: '補完点の試験用の地図' },
+        label: {},
+        officialTitle: {},
+        author: {},
+        era: {},
+        createdAt: {},
+        contributor: {},
+        mapper: {},
+        attr: { ja: '© 試験' },
+        dataAttr: {},
+        description: {},
+        license: 'PD',
+        dataLicense: 'CC BY-SA',
+        reference: '',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+        lang: 'ja',
+        imageExtension: 'png',
+        width: 640,
+        height: 460,
+        gcps: layerA,
+        edges: [],
+        sub_maps: [],
+        strictMode: 'strict',
+        vertexMode: 'plain',
+        crs: { epsg: 3857 },
+        status: 'New',
+      },
+      tins: [],
+    })) as { result?: string; uid?: string };
+    if (!saved || saved.result !== 'Success') throw new Error(`map seed failed: ${JSON.stringify(saved)}`);
+    return saved.uid as string;
+  }, { slug, layerA: countingLayerA() });
+  await page.evaluate((mapUid) => {
+    location.hash = `#/mapedit?uid=${encodeURIComponent(mapUid)}`;
+  }, uid);
+  await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('editor-save-state')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('map-tab-gcps').click();
+  await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
+  return uid;
+}
+
+type MapFace = 'illst' | 'merc';
+
+/** 面の地図の中心を合わせて描画を待つ（lifecycle と同型） */
+async function centerOn(page: Page, face: MapFace, coord: number[]): Promise<void> {
+  await page.evaluate(
+    ({ face: f, coord: c }) =>
+      new Promise<void>((resolve) => {
+        const debug = (window as any).testDebug;
+        const info = f === 'illst' ? debug.illstMapInfo() : debug.mercMapInfo();
+        const map = info.map;
+        let done = false;
+        const finish = () => {
+          if (!done) {
+            done = true;
+            resolve();
+          }
+        };
+        map.once('rendercomplete', finish);
+        map.getView().setCenter(c);
+        map.render();
+        setTimeout(finish, 3000);
+      }),
+    { face, coord },
+  );
+}
+
+/** 面ごとの文脈メニューの項目（閉じかけの物は除く。lifecycle と同型） */
+async function menuTexts(page: Page, face: MapFace): Promise<string[]> {
+  const selector = `#${face === 'illst' ? 'illstMap' : 'mercMap'} .ol-ctx-menu-container:not(.ol-ctx-menu-hidden) > ul > li`;
+  return page.evaluate(
+    (sel) => Array.from(document.querySelectorAll(sel)).map((el) => (el as HTMLElement).innerText.trim()),
+    selector,
+  );
+}
+
+/** 面の文脈メニューの項目を押す（lifecycle と同型） */
+async function clickMenuItem(page: Page, face: MapFace, text: string): Promise<void> {
+  const selector = `#${face === 'illst' ? 'illstMap' : 'mercMap'} .ol-ctx-menu-container:not(.ol-ctx-menu-hidden) > ul > li`;
+  const clicked = await page.evaluate(
+    ({ sel, label }) => {
+      const items = Array.from(document.querySelectorAll(sel)) as HTMLElement[];
+      const target = items.find((el) => el.innerText.trim() === label);
+      if (!target) return false;
+      target.click();
+      return true;
+    },
+    { sel: selector, label: text },
+  );
+  expect(clicked, `メニュー項目「${text}」が ${face} 面に見つからない`).toBe(true);
+}
+
+/** 座標を面の地図の画素に直して右クリックする（lifecycle と同型） */
+async function rightClickCoord(page: Page, face: MapFace, coord: number[]): Promise<void> {
+  const point = await page.evaluate(
+    ({ face: f, coord: c, elementId }) => {
+      const debug = (window as any).testDebug;
+      const info = f === 'illst' ? debug.illstMapInfo() : debug.mercMapInfo();
+      info.map.updateSize();
+      const pixel = info.map.getPixelFromCoordinate(c);
+      const rect = document.getElementById(elementId)!.getBoundingClientRect();
+      return { x: rect.left + pixel[0], y: rect.top + pixel[1] };
+    },
+    { face, coord, elementId: face === 'illst' ? 'illstMap' : 'mercMap' },
+  );
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+}
+
+/** 対応点を 1 組、両側の地図の同じ操作の道（右クリック → マーカー追加）で足す（lifecycle と同型） */
+async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
+  const illstCoord = await page.evaluate((target) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    return info.source.xy2SysCoord(target) as number[];
+  }, xy);
+  await centerOn(page, 'illst', illstCoord);
+  // 手前の入力欄に焦点があったままでは画面の受け口が動かないので、外してから打つ
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await rightClickCoord(page, 'illst', illstCoord);
+  await expect
+    .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
+    .toContain('マーカー追加');
+  await clickMenuItem(page, 'illst', 'マーカー追加');
+
+  const mercPoint = await page.evaluate(({ dx, dy }) => {
+    const info = (window as any).testDebug.mercMapInfo();
+    const center = info.map.getView().getCenter();
+    const pixel = info.map.getPixelFromCoordinate(center);
+    const rect = document.getElementById('mercMap')!.getBoundingClientRect();
+    return { x: rect.left + pixel[0] + dx, y: rect.top + pixel[1] + dy };
+  }, { dx: 30, dy: 20 });
+  await page.mouse.click(mercPoint.x, mercPoint.y, { button: 'right' });
+  await expect
+    .poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 })
+    .toContain('マーカー追加');
+  await clickMenuItem(page, 'merc', 'マーカー追加');
+}
+
+/** 上帯・下帯の内側（境界線とスクロールバーを除く）に矩形が収まるか */
+async function rectInsideBand(page: Page, bandClass: string, selector: string): Promise<{
+  inside: boolean;
+  band: { top: number; bottom: number; left: number; right: number };
+  rect: { top: number; bottom: number; left: number; right: number };
+}> {
+  return page.evaluate(({ bandClass: cls, selector: sel }) => {
+    const band = document.querySelector(cls) as HTMLElement;
+    const el = document.querySelector(sel) as HTMLElement;
+    const b = band.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const bar = band.offsetWidth - band.clientWidth;
+    return {
+      inside: r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right - bar + 0.5,
+      band: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
+      rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+    };
+  }, { bandClass, selector });
+}
+
+/**
+ * 指で帯の中を上へ撫でて縦に送る（タッチの swipe）。この Electron の試験環境では
+ * CDP の wheel 入力が届かない（入力が無視され、wheel イベントすら起きない）ので、
+ * 指の動きで送る。撫でる位置は動かない帯の矩形で決め、進むたびに呼び直す
+ */
+async function swipeUpBand(cdp: CDPSession, x: number, y: number): Promise<void> {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+  for (let i = 1; i <= 8; i += 1) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: y - i * 12, id: 1 }],
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 test('広い画面では本文幅 320px を右に置き、地図の中心と縮尺を保つ', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -344,7 +545,7 @@ test('広い画面では本文幅 320px を右に置き、地図の中心と縮�
   }
 });
 
-test('狭い画面では下に容器の高さの 45% を割り当てる', async ({ panelTestApp }) => {
+test('狭い画面では下に置き、枠の高さは対応点タブの帯の配分が決める', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   await page.setViewportSize({ width: 700, height: 800 });
   await openMapEditWithMaps(page, 'panel-layout-narrow');
@@ -360,18 +561,645 @@ test('狭い画面では下に容器の高さの 45% を割り当てる', async 
 
   const after = await boxes(page);
   expect(after.frame).not.toBeNull();
-  // 下に 45% の高さで割り当て（枠がその高さを占め、余白はその外側に載る）、容器からはみ出さない
-  expect(after.frame!.height).toBeGreaterThanOrEqual(containerBefore!.height * 0.45 - 1);
-  expect(after.frame!.height).toBeLessThanOrEqual(containerBefore!.height * 0.45 + 1);
-  expect(after.panel!.y + after.panel!.height).toBeLessThanOrEqual(after.container!.y + after.container!.height + 1);
-  // 列の下に置く（縦に並べる）
+  // 列の下に置く（縦に並べる）、容器からはみ出さない
   expect(after.panel!.y).toBeGreaterThanOrEqual(after.column!.y + after.column!.height - 1);
   expect(after.panel!.x).toBeGreaterThanOrEqual(after.container!.x - 1);
   expect(after.panel!.width).toBeGreaterThanOrEqual(after.container!.width - 1);
+  expect(after.panel!.y + after.panel!.height).toBeLessThanOrEqual(after.container!.y + after.container!.height + 1);
+  // 枠の高さは対応点タブの帯の配分（設計 §3.1）から決まり、45% を超えない
+  expect(after.frame!.height).toBeGreaterThanOrEqual(160);
+  expect(after.frame!.height).toBeLessThanOrEqual(containerBefore!.height * 0.45 + 1);
   // 中心と縮尺は保たれる
   const viewsAfter = await views(page);
   expect(viewsAfter.illst.zoom).toBeCloseTo(before.illst.zoom, 6);
   expect(viewsAfter.merc.zoom).toBeCloseTo(before.merc.zoom, 6);
+});
+
+/** 対応点タブの上下の帯・地図・枠の実測（設計 §3.1 の配分の検算に使う寸法一式） */
+async function bandDetail(page: Page): Promise<{
+  H: number;
+  T: number;
+  display: { top: string; bottom: string };
+  top: { height: number; natural: number; clamped: boolean; overflowY: string };
+  bottom: { height: number; natural: number; clamped: boolean; overflowY: string };
+  mapsRow: number;
+  illst: number;
+  merc: number;
+  frame: { height: number; y: number; bottom: number } | null;
+  escape: boolean;
+}> {
+  return page.evaluate(() => {
+    const body = document.querySelector('.mapedit-body');
+    const main = document.querySelector('.mapedit-body__main');
+    const top = document.querySelector('.mapedit-gcp-band--top');
+    const bottom = document.querySelector('.mapedit-gcp-band--bottom');
+    if (!body || !main || !top || !bottom) throw new Error('missing band elements');
+    const content = top.parentElement;
+    const mapsRow = content?.querySelector(':scope > .row') ?? null;
+    const illst = document.getElementById('illstMap');
+    const merc = document.getElementById('mercMap');
+    const frame = document.querySelector('[data-testid="plugin-panel-frame"]');
+    const bandOf = (el: Element) => {
+      const html = el as HTMLElement;
+      return {
+        height: html.clientHeight,
+        natural: html.scrollHeight,
+        clamped: el.classList.contains('mapedit-gcp-band--clamped'),
+        overflowY: getComputedStyle(html).overflowY,
+      };
+    };
+    const frameRect = frame ? frame.getBoundingClientRect() : null;
+    return {
+      H: (body as HTMLElement).clientHeight,
+      T: (main as HTMLElement).clientHeight - ((content as HTMLElement | null)?.clientHeight ?? 0),
+      display: { top: getComputedStyle(top).display, bottom: getComputedStyle(bottom).display },
+      top: bandOf(top),
+      bottom: bandOf(bottom),
+      mapsRow: mapsRow ? mapsRow.getBoundingClientRect().height : -1,
+      illst: illst ? illst.clientHeight : -1,
+      merc: merc ? merc.clientHeight : -1,
+      frame: frameRect
+        ? { height: frameRect.height, y: frameRect.y, bottom: frameRect.bottom }
+        : null,
+      escape: Boolean(document.querySelector('.mapedit-body__content--panel-scroll')),
+    };
+  });
+}
+
+/**
+ * 設計 §3.1 の帯の配分を試験側で再計算する。ja・通常倍率では「一度に見せる一組」
+ * （先頭のラベルと選択欄・編集レイヤ選択・診断 1 件・補完点 1 項目など）の高さが
+ * 基準の 80px・96px を超えない前提。帯の自然高の合計が収まれば制限なし（null）。
+ */
+function expectedBands(
+  H: number,
+  T: number,
+  topNatural: number,
+  bottomNatural: number,
+): { top: number | null; bottom: number | null; frame: number } {
+  // 地図の行の box 高（境界線を除いて 160px＋下境界線 1px）
+  const mapRowBox = 161;
+  const pool = H - T - mapRowBox - 160 - 8;
+  if (topNatural + bottomNatural <= pool) {
+    return {
+      top: null,
+      bottom: null,
+      frame: Math.max(160, Math.min(0.45 * H, H - T - topNatural - bottomNatural - mapRowBox - 8)),
+    };
+  }
+  const topMin = Math.min(topNatural, 80);
+  const bottomMin = Math.min(bottomNatural, 96);
+  const spreadTop = Math.max(0, pool - topMin - bottomMin);
+  const top = Math.min(topNatural, Math.max(topMin, Math.min(144, topMin + spreadTop)));
+  const spreadBottom = Math.max(0, pool - top - bottomMin);
+  const bottom = Math.min(bottomNatural, Math.max(bottomMin, Math.min(128, bottomMin + spreadBottom)));
+  const frame = Math.max(160, Math.min(0.45 * H, H - T - top - bottom - mapRowBox - 8));
+  return { top, bottom, frame };
+}
+
+test('狭い画面（390×844）では、パネルを開いている間だけ帯を縮めて中を送り、地図に高さを残す', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditWithMaps(page, 'panel-layout-bands-390');
+  await registerPanel(page, panelManifest());
+
+  // 開く前（登録していても枠は無い）は、帯は並びの外で、制限も送りも無い
+  const beforeOpen = await bandDetail(page);
+  expect(beforeOpen.display.top).toBe('contents');
+  expect(beforeOpen.display.bottom).toBe('contents');
+  expect(beforeOpen.top.overflowY).toBe('visible');
+  expect(beforeOpen.bottom.overflowY).toBe('visible');
+  const mapsClosedBefore = (await divSizes(page)).illst![1];
+
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  const after = await bandDetail(page);
+  // 帯の自然高が目標（上 144・下 128）を超えて縮める対象になっていることを先に確かめる
+  expect(after.top.natural).toBeGreaterThan(144);
+  expect(after.bottom.natural).toBeGreaterThan(128);
+  // 設計 §3.1 の配分の検算（ja・通常倍率では一組が基準以下なので expectedBands と一致する）
+  const want = expectedBands(after.H, after.T, after.top.natural, after.bottom.natural);
+  expect(want.top).not.toBeNull();
+  expect(after.top.height).toBeGreaterThanOrEqual(want.top! - 1);
+  expect(after.top.height).toBeLessThanOrEqual(want.top! + 1);
+  expect(after.bottom.height).toBeGreaterThanOrEqual(want.bottom! - 1);
+  expect(after.bottom.height).toBeLessThanOrEqual(want.bottom! + 1);
+  expect(after.frame!.height).toBeGreaterThanOrEqual(want.frame - 1);
+  expect(after.frame!.height).toBeLessThanOrEqual(want.frame + 1);
+  // 設計 §3.1 の 390×844 の例と入力が同じなら、上 144・下 128・枠は 45% に届く前の式の値になる
+  expect(after.top.height).toBeGreaterThanOrEqual(80);
+  expect(after.top.height).toBeLessThanOrEqual(146);
+  expect(after.bottom.height).toBeGreaterThanOrEqual(96);
+  expect(after.bottom.height).toBeLessThanOrEqual(130);
+  // 帯の中を送れる（内容がはみ出している）
+  expect(after.top.overflowY).toBe('auto');
+  expect(after.bottom.overflowY).toBe('auto');
+  expect(after.top.natural).toBeGreaterThan(after.top.height);
+  expect(after.bottom.natural).toBeGreaterThan(after.bottom.height);
+  // 地図に境界線を除いて 160px 以上が残る
+  expect(after.illst).toBeGreaterThanOrEqual(160);
+  expect(after.merc).toBeGreaterThanOrEqual(160);
+  // 地図は枠と重ならず、viewport の中にある
+  const rects = await page.evaluate(() => {
+    const rect = (id: string) => document.getElementById(id)!.getBoundingClientRect();
+    return {
+      illst: rect('illstMap'),
+      merc: rect('mercMap'),
+      frame: document.querySelector('[data-testid="plugin-panel-frame"]')!.getBoundingClientRect(),
+    };
+  });
+  expect(rects.illst.bottom).toBeLessThanOrEqual(rects.frame.y + 1);
+  expect(rects.merc.bottom).toBeLessThanOrEqual(rects.frame.y + 1);
+  for (const map of [rects.illst, rects.merc]) {
+    expect(map.y).toBeGreaterThanOrEqual(0);
+    expect(map.bottom).toBeLessThanOrEqual(844);
+    expect(map.x).toBeGreaterThanOrEqual(0);
+    expect(map.x + map.width).toBeLessThanOrEqual(390);
+  }
+  // 枠は 160px 以上・容器高の 45% 以下
+  expect(after.frame!.height).toBeGreaterThanOrEqual(160);
+  expect(after.frame!.height).toBeLessThanOrEqual(0.45 * after.H + 1);
+  // 全体が容器に収まる（通常倍率の 390×844 では退避に頼らない）
+  expect(after.escape).toBe(false);
+  expect(after.T + after.top.height + after.mapsRow + after.bottom.height + after.frame!.height + 8)
+    .toBeLessThanOrEqual(after.H + 1);
+
+  // 閉じたら帯の制限と送りが外れ、並びも地図の高さも開く前と同じに戻る
+  await page.getByTestId('plugin-panel-close').click();
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0);
+  await expectMapsMeasured(page);
+  const closed = await bandDetail(page);
+  expect(closed.display.top).toBe('contents');
+  expect(closed.display.bottom).toBe('contents');
+  expect(closed.top.overflowY).toBe('visible');
+  expect(closed.bottom.overflowY).toBe('visible');
+  const mapsClosedAfter = (await divSizes(page)).illst![1];
+  expect(mapsClosedAfter).toBe(mapsClosedBefore);
+});
+
+test('狭い画面（700×800）でも帯を縮めて地図を残し、配分は設計 §3.1 の式と一致する', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 700, height: 800 });
+  await openMapEditWithMaps(page, 'panel-layout-bands-700');
+  await registerPanel(page, panelManifest());
+
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  const after = await bandDetail(page);
+  expect(after.top.natural).toBeGreaterThan(144);
+  expect(after.bottom.natural).toBeGreaterThan(128);
+  const want = expectedBands(after.H, after.T, after.top.natural, after.bottom.natural);
+  expect(want.top).not.toBeNull();
+  expect(after.top.height).toBeGreaterThanOrEqual(want.top! - 1);
+  expect(after.top.height).toBeLessThanOrEqual(want.top! + 1);
+  expect(after.bottom.height).toBeGreaterThanOrEqual(want.bottom! - 1);
+  expect(after.bottom.height).toBeLessThanOrEqual(want.bottom! + 1);
+  expect(after.frame!.height).toBeGreaterThanOrEqual(want.frame - 1);
+  expect(after.frame!.height).toBeLessThanOrEqual(want.frame + 1);
+  expect(after.top.height).toBeGreaterThanOrEqual(80);
+  expect(after.bottom.height).toBeGreaterThanOrEqual(96);
+  expect(after.illst).toBeGreaterThanOrEqual(160);
+  expect(after.merc).toBeGreaterThanOrEqual(160);
+  expect(after.top.overflowY).toBe('auto');
+  expect(after.top.natural).toBeGreaterThan(after.top.height);
+  expect(after.bottom.overflowY).toBe('auto');
+  expect(after.bottom.natural).toBeGreaterThan(after.bottom.height);
+  expect(after.frame!.height).toBeGreaterThanOrEqual(160);
+  expect(after.frame!.height).toBeLessThanOrEqual(0.45 * after.H + 1);
+  expect(after.escape).toBe(false);
+  expect(after.T + after.top.height + after.mapsRow + after.bottom.height + after.frame!.height + 8)
+    .toBeLessThanOrEqual(after.H + 1);
+});
+
+test('未登録のままの対応点タブの帯は、狭い画面でも制限も送りも加わらない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  let first = true;
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 700, height: 800 },
+  ]) {
+    // 同じ画面のまま窓の寸法だけ変えると前のタブ選択が残るので、寸法ごとに初期状態から測り直す
+    await page.setViewportSize(size);
+    if (!first) {
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+    }
+    first = false;
+    await openMapEditWithMaps(page, `panel-layout-unregistered-${size.width}`);
+    const state = await bandDetail(page);
+    // 帯は並びの外（表示上は包む前と同じ並び）で、高さの制限・縦の送り・退避は無い
+    expect(state.display.top).toBe('contents');
+    expect(state.display.bottom).toBe('contents');
+    expect(state.top.overflowY).toBe('visible');
+    expect(state.bottom.overflowY).toBe('visible');
+    expect(state.escape).toBe(false);
+    // 補完点一覧の内部スクロールは元のまま（二重スクロール回避の変更も当たらない）
+    const items = await page.evaluate(() => {
+      const el = document.querySelector('.map-supplement-list__items');
+      return el
+        ? { maxHeight: getComputedStyle(el).maxHeight, overflowY: getComputedStyle(el).overflowY }
+        : null;
+    });
+    if (items !== null) {
+      expect(items.maxHeight).not.toBe('none');
+      expect(items.overflowY).toBe('auto');
+    }
+  }
+});
+
+test('下帯を縮めている間は一覧の二重スクロールを外し、開いた一覧の先頭が見える', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditWithSupplements(page, 'panel-layout-supplement-390');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  const styles = () =>
+    page.evaluate(() => {
+      const items = document.querySelector('.map-supplement-list__items');
+      return items
+        ? { maxHeight: getComputedStyle(items).maxHeight, overflowY: getComputedStyle(items).overflowY }
+        : null;
+    });
+
+  // 下帯を縮めている間は、一覧の高さ制限と独立した縦送りが外れている（二重の送りを避ける）
+  const clamped = await styles();
+  expect(clamped).not.toBeNull();
+  expect(clamped!.maxHeight).toBe('none');
+  expect(clamped!.overflowY).toBe('visible');
+
+  // 一覧を開くと、先頭の説明と格上げの操作が下帯の中に手で送らずに見える
+  await page.getByTestId('map-supplement-list-summary').click();
+  await expect(page.getByTestId('map-supplement-info').first()).toBeVisible();
+  const info = await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="map-supplement-info"]');
+  expect(info.inside, `info rect ${JSON.stringify(info.rect)} band ${JSON.stringify(info.band)}`).toBe(true);
+  const promote = await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="map-supplement-promote"]');
+  expect(promote.inside).toBe(true);
+
+  // 隠れた内容のある方向に、送りの目印が出る（開いた一覧は下端まで長い。上端は scrollTop 0 なので出ない）
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        top: document.querySelector('.mapedit-gcp-band--bottom')!.getAttribute('data-overflow-top'),
+        bottom: document.querySelector('.mapedit-gcp-band--bottom')!.getAttribute('data-overflow-bottom'),
+      })),
+    )
+    .toEqual({ top: 'false', bottom: 'true' });
+
+  // 開いた一覧の上から指で撫でても、動くのは下帯だけ（一覧自身の送りはもう無い）
+  const itemsCenter = await page.evaluate(() => {
+    const items = document.querySelector('.map-supplement-list__items') as HTMLElement;
+    const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
+    const r = items.getBoundingClientRect();
+    const b = band.getBoundingClientRect();
+    const y = Math.min(r.top + r.height / 2, b.bottom - 10);
+    return { x: r.left + r.width / 2, y: Math.max(y, b.top + 10) };
+  });
+  const cdp = await panelTestApp.app.context().newCDPSession(page);
+  try {
+    await swipeUpBand(cdp, itemsCenter.x, itemsCenter.y);
+    const moved = await page.evaluate(() => {
+      const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
+      const items = document.querySelector('.map-supplement-list__items') as HTMLElement;
+      return { bandScrollTop: band.scrollTop, itemsScrollTop: items.scrollTop, windowY: window.scrollY };
+    });
+    expect(moved.bandScrollTop).toBeGreaterThan(0);
+    expect(moved.itemsScrollTop).toBe(0);
+    expect(moved.windowY).toBe(0);
+  } finally {
+    await cdp.detach();
+  }
+
+  // 枠を閉じたら、一覧の高さ制限と独立した縦送りは元に戻る
+  await page.getByTestId('plugin-panel-close').click();
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0);
+  const restored = await styles();
+  expect(restored).not.toBeNull();
+  expect(restored!.maxHeight).not.toBe('none');
+  expect(restored!.overflowY).toBe('auto');
+});
+
+test('タブの順送りと逆送りで、帯の中のすべての操作に届き、焦点先は隠れない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditWithSupplements(page, 'panel-layout-tab-reach');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+  // 一覧を開いたままにして、下帯の内容を長くする
+  await page.getByTestId('map-supplement-list-summary').click();
+
+  // 上帯・地図・下帯の中の操作を DOM 順に列挙する（枠の中は別の文書なので含まない）。
+  // 一覧の開閉（details の summary）も操作のひとつ。ラジオ群は Tab では群の選択中の
+  // 1 つにだけ止まる（ほかの選択肢は矢印で移る）。v_show で隠れている操作（例:
+  // strict_error のときだけ出る「次のエラー表示」）は Tab で止まらないので、矩形のある物だけを数える
+  const stops = await page.evaluate(() => {
+    const focusables = (root: Element | null) =>
+      root === null
+        ? []
+        : Array.from(
+            root.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+          .filter((el) => el.getClientRects().length > 0)
+          .filter((el) => el.getAttribute('type') !== 'radio' || (el as HTMLInputElement).checked)
+          .map((el) => ({
+            testid: el.getAttribute('data-testid'),
+            label: (el.textContent ?? '').trim().slice(0, 30) || el.getAttribute('aria-label') || el.tagName,
+          }));
+    return {
+      top: focusables(document.querySelector('.mapedit-gcp-band--top')),
+      maps: focusables(document.querySelector('.mapedit-gcp-maps')),
+      bottom: focusables(document.querySelector('.mapedit-gcp-band--bottom')),
+      radios: Array.from(
+        document.querySelectorAll<HTMLElement>('.mapedit-gcp-band--bottom input[type="radio"]:not([disabled])'),
+      ).map((el) => el.getAttribute('data-testid')),
+    };
+  });
+  expect(stops.top.length).toBeGreaterThan(0);
+  expect(stops.bottom.length).toBeGreaterThan(0);
+  const all = [...stops.top, ...stops.maps, ...stops.bottom];
+  const total = all.length;
+
+  const active = () =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el === null || el === document.body) return null;
+      return {
+        testid: el.getAttribute('data-testid'),
+        label: (el.textContent ?? '').trim().slice(0, 30) || el.getAttribute('aria-label') || el.tagName,
+      };
+    });
+  const inBandVisible = async () => {
+    // 焦点先が帯の中の要素なら、帯の内側に見えていること（隠れないこと）
+    return page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el === null) return true;
+      const band = el.closest('.mapedit-gcp-band--clamped');
+      if (!band) return true;
+      const b = band.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5;
+    });
+  };
+
+  // 順送り: 上帯の最初の操作から始めて、帯・地図のすべての操作に届く
+  await page.evaluate(() => {
+    const first = document
+      .querySelector('.mapedit-gcp-band--top')!
+      .querySelector<HTMLElement>('select, button, input');
+    first?.focus();
+  });
+  const forward: Array<{ testid: string | null; label: string } | null> = [await active()];
+  for (let i = 0; i < total; i += 1) {
+    await page.keyboard.press('Tab');
+    const current = await active();
+    expect(current, `${i + 1} 回目の Tab で焦点がなくなった`).not.toBeNull();
+    expect(await inBandVisible(), `Tab の焦点先 ${JSON.stringify(current)} が帯の中で隠れている`).toBe(true);
+    forward.push(current);
+  }
+  // 通過した先に、上帯・下帯のすべての操作が含まれる（順不同で照合）
+  const labels = new Set(forward.map((s) => `${s!.testid ?? ''}|${s!.label}`));
+  for (const stop of [...stops.top, ...stops.bottom]) {
+    expect(labels.has(`${stop.testid ?? ''}|${stop.label}`), `Tab で届いていない操作: ${JSON.stringify(stop)}`).toBe(true);
+  }
+
+  // 逆送り: 末尾の操作に焦点を移して Shift+Tab で戻る
+  await page.evaluate(() => {
+    const bands = [
+      document.querySelector('.mapedit-gcp-band--top'),
+      document.querySelector('.mapedit-gcp-maps'),
+      document.querySelector('.mapedit-gcp-band--bottom'),
+    ];
+    const focusable = (root: Element | null) =>
+      root === null
+        ? []
+        : Array.from(
+            root.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"])',
+            ),
+          ).filter((el) => el.getClientRects().length > 0);
+    const last = bands.flatMap(focusable).at(-1);
+    last?.focus();
+  });
+  const backward: Array<{ testid: string | null; label: string } | null> = [await active()];
+  for (let i = 0; i < total - 1; i += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const current = await active();
+    expect(current, `${i + 1} 回目の Shift+Tab で焦点がなくなった`).not.toBeNull();
+    expect(await inBandVisible(), `Shift+Tab の焦点先 ${JSON.stringify(current)} が帯の中で隠れている`).toBe(true);
+    backward.push(current);
+  }
+  const backwardLabels = new Set(backward.map((s) => `${s!.testid ?? ''}|${s!.label}`));
+  for (const stop of [...stops.top, ...stops.bottom]) {
+    expect(backwardLabels.has(`${stop.testid ?? ''}|${stop.label}`), `Shift+Tab で届いていない操作: ${JSON.stringify(stop)}`).toBe(true);
+  }
+
+  // ラジオ群は Tab で群に入り、矢印で選択肢を渡る（戻りも含めて strictMode の 3 選択肢すべてへ）
+  const radioTestids = new Set(stops.radios);
+  const radioCount = await page.locator('.mapedit-gcp-band--bottom input[type="radio"]').count();
+  expect(radioCount).toBeGreaterThanOrEqual(stops.radios.length);
+  const radioGroup = page.locator('[data-testid="map-error-mode-strict"]');
+  await radioGroup.focus();
+  const visited: string[] = [];
+  for (let i = 0; i < radioCount; i += 1) {
+    await page.keyboard.press('ArrowRight');
+    visited.push(
+      await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute('data-testid') ?? ''),
+    );
+  }
+  const unique = new Set(visited);
+  for (const mode of ['map-error-mode-auto', 'map-error-mode-loose', 'map-error-mode-strict'] as const) {
+    expect(unique.has(mode), `矢印で ${mode} に移っていない`).toBe(true);
+  }
+  for (const moved of visited) {
+    expect(radioTestids.has(moved), `矢印で移った先が下帯のラジオではない: ${moved}`).toBe(true);
+  }
+});
+
+test('下帯の中をスワイプで送っても、外側の画面と地図は動かない', async ({ panelTestApp }) => {
+  const { app, page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditWithSupplements(page, 'panel-layout-swipe-390');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  const before = await views(page);
+  // 下帯の中央に指を置いて、上へ撫でて送る（内容が長いので下帯が先に動く）
+  const center = await page.evaluate(() => {
+    const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
+    const r = band.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  // 送る前は、下端にだけ隠れた内容があるので、下端だけに目印が出る
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        top: document.querySelector('.mapedit-gcp-band--bottom')!.getAttribute('data-overflow-top'),
+        bottom: document.querySelector('.mapedit-gcp-band--bottom')!.getAttribute('data-overflow-bottom'),
+      })),
+    )
+    .toEqual({ top: 'false', bottom: 'true' });
+  const cdp = await app.context().newCDPSession(page);
+  try {
+    await swipeUpBand(cdp, center.x, center.y);
+    const scrolled = await page.evaluate(() => {
+      const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
+      return {
+        bandScrollTop: band.scrollTop,
+        windowY: window.scrollY,
+        mainLeft: document.querySelector('.main-content')?.scrollLeft ?? -1,
+      };
+    });
+    expect(scrolled.bandScrollTop).toBeGreaterThan(0);
+    // 外側の画面は縦にも横にも動かない
+    expect(scrolled.windowY).toBe(0);
+    expect(scrolled.mainLeft).toBe(0);
+    // 地図の中心と縮尺も変わらない
+    const after = await views(page);
+    expect(after.illst.zoom).toBeCloseTo(before.illst.zoom, 6);
+    expect(after.merc.zoom).toBeCloseTo(before.merc.zoom, 6);
+
+    // 指で下端まで送り切ると、下端の目印は消え、上端にだけ出る
+    for (let round = 0; round < 8; round += 1) {
+      const reached = await page.evaluate(() => {
+        const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
+        return band.scrollTop + band.clientHeight >= band.scrollHeight - 1;
+      });
+      if (reached) break;
+      await swipeUpBand(cdp, center.x, center.y);
+    }
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          top: document.querySelector('.mapedit-gcp-band--bottom')!.getAttribute('data-overflow-top'),
+          bottom: document.querySelector('.mapedit-gcp-band--bottom')!.getAttribute('data-overflow-bottom'),
+        })),
+      )
+      .toEqual({ top: 'true', bottom: 'false' });
+  } finally {
+    await cdp.detach();
+  }
+});
+
+/** CRS の推定と Plan A（変換の形 A）の採用が通る地図（tests/fixtures/j6-crs/fixture-a.json の入力） */
+async function openMapEditForAdoption(page: Page, slug: string): Promise<void> {
+  const fixturePath = path.resolve(import.meta.dirname, '../fixtures/j6-crs/fixture-a.json');
+  const fixtureData = JSON.parse(await readFile(fixturePath, 'utf8')) as {
+    title: string;
+    wh: [number, number];
+    strictMode: string;
+    vertexMode: string;
+    inputMap: { gcps: unknown; edges?: unknown; crs?: unknown };
+  };
+  const uid = await page.evaluate(async ({ fixtureData: data, slug: mapSlug }) => {
+    const saved = (await window.mapedit.save({
+      slug: mapSlug,
+      mapObject: {
+        mapID: mapSlug,
+        title: { ja: data.title },
+        label: {},
+        officialTitle: {},
+        author: {},
+        era: {},
+        createdAt: {},
+        contributor: {},
+        mapper: {},
+        attr: { ja: '© 試験' },
+        dataAttr: {},
+        description: {},
+        license: 'PD',
+        dataLicense: 'CC BY-SA',
+        reference: '',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+        lang: 'ja',
+        imageExtension: 'png',
+        width: data.wh[0],
+        height: data.wh[1],
+        gcps: data.inputMap.gcps,
+        edges: data.inputMap.edges ?? [],
+        sub_maps: [],
+        strictMode: data.strictMode,
+        vertexMode: data.vertexMode,
+        crs: data.inputMap.crs,
+        status: 'New',
+      },
+      tins: [],
+    })) as { result?: string; uid?: string };
+    if (!saved || saved.result !== 'Success') throw new Error(`map seed failed: ${JSON.stringify(saved)}`);
+    return saved.uid as string;
+  }, { fixtureData, slug });
+  await page.evaluate((mapUid) => {
+    location.hash = `#/mapedit?uid=${encodeURIComponent(mapUid)}`;
+  }, uid);
+  await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('editor-save-state')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('map-tab-gcps').click();
+  await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
+}
+
+test('採用の後に対応点を足すと、新しい診断が上帯の中に手で送らずに見える', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditForAdoption(page, 'panel-layout-diagnostic-390');
+  await registerPanel(page, panelManifest());
+
+  // CRS の推定を開き、推奨の変換の形を採用してから推定のパネルを閉じる（採用の知らせは診断として残る）
+  await page.locator('[data-testid="map-function-select"]').selectOption('crs');
+  await page.getByTestId('map-edit-estimate-crs').click();
+  await expect(page.getByTestId('crs-panel-candidates')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('crs-adopt-recommended').click();
+  await expect(page.getByTestId('map-crs-diagnostics')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('crs-panel-close').click();
+  // 推定パネルを閉じたので、入口が戻る
+  await expect(page.getByTestId('plugin-panel-trigger')).toBeVisible({ timeout: 20_000 });
+
+  // 独自パネルを開く（上帯が縮まる。診断はまだ採用の知らせ 1 件で、下に隠れている状態）
+  await openPanel(page);
+  await expectMapsMeasured(page);
+  const topScrollTop = () =>
+    page.evaluate(() => (document.querySelector('.mapedit-gcp-band--top') as HTMLElement).scrollTop);
+
+  // 副機能を CRS の推定からレイヤ編集へ戻す → 更新した行の最初の操作（編集レイヤ選択）と
+  // そのラベルが、上帯の中に手で送らずに見える。見せるために帯が自動で送られるので、
+  // 落ち着くのを待ってから測る
+  await page.locator('[data-testid="map-function-select"]').selectOption('layer');
+  await expect
+    .poll(async () =>
+      (await rectInsideBand(page, '.mapedit-gcp-band--top', '[data-testid="map-layer-select"]')).inside,
+      '更新した行の編集レイヤ選択が上帯の中に見えるまで待ったが、隠れたまま')
+    .toBe(true);
+  const layerLabelInside = () =>
+    page.evaluate(() => {
+      const select = document.querySelector('[data-testid="map-layer-select"]') as HTMLElement;
+      const label = select.parentElement?.querySelector('label');
+      const band = document.querySelector('.mapedit-gcp-band--top') as HTMLElement;
+      if (!label) return false;
+      const b = band.getBoundingClientRect();
+      const r = label.getBoundingClientRect();
+      return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5;
+    });
+  await expect.poll(layerLabelInside, '編集レイヤ選択のラベルが上帯の中に見えるまで待ったが、隠れたまま').toBe(true);
+
+  // 対応点を 1 組、右クリックの道で足す → 採用の知らせは消え、新しい診断
+  // （GCP が変更されました…）だけが単独で出る
+  await addGcpPair(page, [200, 150]);
+  await expect(page.getByTestId('map-crs-diagnostics')).toContainText('GCP が変更されました');
+
+  // 診断全体が、上帯の可視範囲の中に手で送らずに見える
+  await expect
+    .poll(async () =>
+      (await rectInsideBand(page, '.mapedit-gcp-band--top', '[data-testid="map-crs-diagnostics"]')).inside,
+      '新しい診断が上帯の中に見えるまで待ったが、隠れたまま')
+    .toBe(true);
+  // 帯の中を実際に送った証拠（足す前は先頭のままだった）
+  await expect.poll(topScrollTop).toBeGreaterThan(0);
 });
 
 test('807/808 の境界を往復しても、タブも iframe も作り直さない', async ({ panelTestApp }) => {

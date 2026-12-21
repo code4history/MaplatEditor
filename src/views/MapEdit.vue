@@ -1315,17 +1315,15 @@ const measurePanelSide = () => {
     const el = mapEditBodyRef.value;
     if (el !== null) panelSideByWidth.value = el.clientWidth >= PANEL_SIDE_MIN_BODY;
 };
-// 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、両側の地図を再計測する
+// 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、対応点タブの帯の
+// 配分（パネルを開いている間だけ）をしてから、両側の地図を再計測する
 const schedulePanelRemeasure = () => {
     if (panelMeasureScheduled) return;
     panelMeasureScheduled = true;
     window.requestAnimationFrame(() => {
         panelMeasureScheduled = false;
         measurePanelSide();
-        void nextTick(() => {
-            illstMap?.updateSize?.();
-            mercMap?.updateSize?.();
-        });
+        remeasureWithPanelBands();
     });
 };
 // 容器の大きさの監視はパネルを開いている間だけ行う。入口・枠が無いときは
@@ -1354,9 +1352,252 @@ watch(
     () => [panelFrame.value !== null, panelSideByWidth.value] as const,
     () => { schedulePanelRemeasure(); },
 );
+// 対応点タブの上下の帯の配分（設計 §3.1・2026-12-21 の人間の判断「案 A」）。
+// パネル（v2）の枠を開いている間だけ、高さが足りなければ帯を縮めて中を縦に送る。
+// 閉じたら帯の制限と枠用の寸法を戻す。未登録・枠が無いときは何も足さない
+const GCP_BAND_BASE_TOP = 80;        // 上帯の基準の高さ
+const GCP_BAND_BASE_BOTTOM = 96;     // 下帯の基準の高さ
+const GCP_BAND_TARGET_TOP = 144;     // 上帯の目標の高さ（編集レイヤ選択を見せる余地）
+const GCP_BAND_TARGET_BOTTOM = 128;  // 下帯の目標の高さ（一覧と設定を見渡す余地）
+const GCP_MAP_MIN_HEIGHT = 160;      // 地図の行に境界線を除いて残す最小高
+const GCP_MAP_ROW_BORDER = 1;       // 地図の行の下境界線（行の box のみに載る。clientHeight には含めない）
+const GCP_FRAME_MIN_HEIGHT = 160;    // 枠（見出し・閉じる・見本の現在値）の最小高
+// 地図の行の box の高さ（最小高と下境界線）。帯と枠の配分はこの box 高を引いて行う
+const GCP_MAP_ROW_MIN_BOX = GCP_MAP_MIN_HEIGHT + GCP_MAP_ROW_BORDER;
+const gcpTopBandRef = ref<HTMLElement | null>(null);
+const gcpBottomBandRef = ref<HTMLElement | null>(null);
+// 配分の結果。null は「制限なし」（帯は並びの外のまま）
+const panelBandTop = ref<number | null>(null);
+const panelBandBottom = ref<number | null>(null);
+// 下置きの枠の高さ。null は容器の高さの 45% の既定のまま
+const panelStackFrame = ref<number | null>(null);
+// 最小寸法の合計が容器に収まらないときの退避（容器内を縦に送る）
+const panelBandEscape = ref(false);
+// 対応点タブで枠が開いていて配分を適用した間だけ真
+const panelBandApplied = ref(false);
+// 測定の間だけ帯の制限を外す（paint には最終状態だけが映る）
+const panelBandMeasuring = ref(false);
+// 適用の間だけ地図の行に最小高を与える（再計測前の一瞬にも 160px を守る。境界線は box のみに載る）
+const gcpMapsRowStyle = computed(() => ({
+    minHeight: panelBandApplied.value || panelBandEscape.value ? `${GCP_MAP_ROW_MIN_BOX}px` : '0',
+    overflow: 'hidden',
+}));
+
+// 設計 §3.1 の配分の計算。収まるかどうかは帯の制限を外した自然高で判定するので、
+// 再計測のたびに配分が行き来しない
+const computePanelBandLayout = (input: {
+    containerHeight: number;
+    fixedHeight: number;
+    topNatural: number;
+    bottomNatural: number;
+    topGroup: number;
+    bottomGroup: number;
+    sideByWidth: boolean;
+}): { top: number | null; bottom: number | null; frameHeight: number | null; escape: boolean } => {
+    const { containerHeight: H, fixedHeight: T } = input;
+    // 帯に使える高さ。下置きは枠と地図の行の最小高を、右置きは地図の行の最小高を先に確保する
+    const pool = input.sideByWidth
+        ? H - T - GCP_MAP_ROW_MIN_BOX
+        : H - T - GCP_MAP_ROW_MIN_BOX - GCP_FRAME_MIN_HEIGHT - PANEL_SIDE_GAP;
+    const naturalSum = input.topNatural + input.bottomNatural;
+    if (naturalSum <= pool) {
+        // 収まればそのまま使う。下置きの枠は余りを取り、45% と地図の最小高の上限に従う
+        return {
+            top: null,
+            bottom: null,
+            frameHeight: input.sideByWidth
+                ? null
+                : Math.max(
+                    GCP_FRAME_MIN_HEIGHT,
+                    Math.min(0.45 * H, H - T - naturalSum - GCP_MAP_ROW_MIN_BOX - PANEL_SIDE_GAP),
+                ),
+            escape: false,
+        };
+    }
+    // 超えたときだけ縮める。最低高は基準と「一度に見せる一組」の高い方（自然高を上限とする）
+    const topMin = Math.min(input.topNatural, Math.max(GCP_BAND_BASE_TOP, Math.ceil(input.topGroup)));
+    const bottomMin = Math.min(input.bottomNatural, Math.max(GCP_BAND_BASE_BOTTOM, Math.ceil(input.bottomGroup)));
+    // 両帯の最低高を引いた残りから、まず上帯を目標まで、次に下帯を目標まで広げる
+    const spreadTop = Math.max(0, pool - topMin - bottomMin);
+    const top = Math.min(input.topNatural, Math.max(topMin, Math.min(GCP_BAND_TARGET_TOP, topMin + spreadTop)));
+    const spreadBottom = Math.max(0, pool - top - bottomMin);
+    const bottom = Math.min(
+        input.bottomNatural,
+        Math.max(bottomMin, Math.min(GCP_BAND_TARGET_BOTTOM, bottomMin + spreadBottom)),
+    );
+    const frameHeight = input.sideByWidth
+        ? null
+        : Math.max(
+            GCP_FRAME_MIN_HEIGHT,
+            Math.min(0.45 * H, H - T - top - bottom - GCP_MAP_ROW_MIN_BOX - PANEL_SIDE_GAP),
+        );
+    // 地図の最小高を残せなければ、最小寸法を保って容器内を縦に送る（通常倍率では起きない退避）
+    const escape = !input.sideByWidth &&
+        H - T - top - bottom - GCP_MAP_ROW_MIN_BOX - PANEL_SIDE_GAP < GCP_FRAME_MIN_HEIGHT;
+    return { top, bottom, frameHeight, escape };
+};
+
+// 各帯で一度に見せる必要がある一組（上帯は先頭のラベルと選択欄・更新後の操作・診断 1 件、
+// 下帯は補完点 1 項目など）のうち最も高いものを、余白・境界線込みで測る。
+// 列（col）のうち更に行（.row）を含むものは複数の組を持つので除外する
+const gcpBandGroupHeight = (band: HTMLElement, isTop: boolean): number => {
+    const cols = Array.from(band.querySelectorAll<HTMLElement>('.container-fluid .row > [class*="col-"]'))
+        .filter((el) => el.querySelector(':scope > .row') === null);
+    let max = 0;
+    for (const col of cols) max = Math.max(max, col.getBoundingClientRect().height);
+    if (isTop) {
+        const diagnostic = band.querySelector<HTMLElement>('.editor-diagnostic');
+        if (diagnostic) max = Math.max(max, diagnostic.getBoundingClientRect().height);
+    } else {
+        const item = band.querySelector<HTMLElement>('.map-supplement-list__items > div');
+        if (item) max = Math.max(max, item.getBoundingClientRect().height);
+        const summary = band.querySelector<HTMLElement>('[data-testid="map-supplement-list-summary"]');
+        if (summary) max = Math.max(max, summary.getBoundingClientRect().height);
+    }
+    return max;
+};
+
+// 隠れた内容のある側の縁に、操作を覆わない送りの目印を出す
+const updateBandOverflowMarker = (band: HTMLElement) => {
+    if (!band.classList.contains('mapedit-gcp-band--clamped')) {
+        band.removeAttribute('data-overflow-top');
+        band.removeAttribute('data-overflow-bottom');
+        return;
+    }
+    const max = band.scrollHeight - band.clientHeight;
+    band.setAttribute('data-overflow-top', band.scrollTop > 1 ? 'true' : 'false');
+    band.setAttribute('data-overflow-bottom', max - band.scrollTop > 1 ? 'true' : 'false');
+};
+const onGcpBandScroll = (event: Event) => { updateBandOverflowMarker(event.target as HTMLElement); };
+
+// 更新した部分の最初の有効な操作・新しい診断・開いた一覧の先頭項目を、手で送る前に
+// 該当の帯内に見せる。焦点は奪わない。配分の適用が済んだ後に送る
+let pendingGcpBandReveal: Array<{ band: 'top' | 'bottom'; pick: (band: HTMLElement) => HTMLElement | null }> = [];
+const revealInGcpBand = (band: 'top' | 'bottom', pick: (band: HTMLElement) => HTMLElement | null) => {
+    pendingGcpBandReveal.push({ band, pick });
+    schedulePanelRemeasure();
+};
+const flushGcpBandReveal = () => {
+    for (const { band, pick } of pendingGcpBandReveal.splice(0)) {
+        const clamped = band === 'top' ? panelBandTop.value : panelBandBottom.value;
+        const el = band === 'top' ? gcpTopBandRef.value : gcpBottomBandRef.value;
+        if (clamped !== null && el !== null) pick(el)?.scrollIntoView({ block: 'nearest' });
+    }
+};
+
+const clearPanelBandLayout = () => {
+    pendingGcpBandReveal = [];
+    panelBandTop.value = null;
+    panelBandBottom.value = null;
+    panelStackFrame.value = null;
+    panelBandEscape.value = false;
+    panelBandApplied.value = false;
+};
+
+const applyPanelBandLayout = async () => {
+    const body = mapEditBodyRef.value;
+    const top = gcpTopBandRef.value;
+    const bottom = gcpBottomBandRef.value;
+    // 対応点タブで枠が開いている間だけ配分する。それ以外は制限・退避・枠の高さを戻す
+    if (body === null || top === null || bottom === null ||
+        panelFrame.value === null || activeTab.value !== 'gcps') {
+        clearPanelBandLayout();
+        return;
+    }
+    const main = body.querySelector<HTMLElement>(':scope > .mapedit-body__main');
+    const content = top.parentElement;
+    if (main === null || content === null) return;
+    // 測定の間だけ帯の制限を外して自然高を測る（一覧は元の内部スクロールのまま）
+    panelBandMeasuring.value = true;
+    panelBandTop.value = null;
+    panelBandBottom.value = null;
+    await nextTick();
+    const H = body.clientHeight;
+    const T = Math.max(0, main.clientHeight - content.clientHeight);
+    const topNatural = top.offsetHeight;
+    const bottomNatural = bottom.offsetHeight;
+    const topGroup = gcpBandGroupHeight(top, true);
+    const bottomGroup = gcpBandGroupHeight(bottom, false);
+    const layout = computePanelBandLayout({
+        containerHeight: H,
+        fixedHeight: T,
+        topNatural,
+        bottomNatural,
+        topGroup,
+        bottomGroup,
+        sideByWidth: panelSideByWidth.value,
+    });
+    panelBandMeasuring.value = false;
+    panelBandTop.value = layout.top;
+    panelBandBottom.value = layout.bottom;
+    panelStackFrame.value = layout.frameHeight;
+    panelBandEscape.value = layout.escape;
+    panelBandApplied.value = true;
+    await nextTick();
+    updateBandOverflowMarker(top);
+    updateBandOverflowMarker(bottom);
+    flushGcpBandReveal();
+};
+// 対応点タブで枠が開いている間だけ、設計 §3.1 の配分を測って適用し、両側の地図を再計測する
+const remeasureWithPanelBands = () => {
+    void applyPanelBandLayout().finally(() => {
+        void nextTick(() => {
+            illstMap?.updateSize?.();
+            mercMap?.updateSize?.();
+        });
+    });
+};
+
+// タブ・副機能が変われば配分を計算し直す（診断に依る配分は下の crsDiagnosticItems の
+// 定義の後で足す。Vue 3.5 は watch の作成時にすぐ源を評価するので、未定義の computed を
+// ここで読むと TDZ の例外が起き、依存を何も追跡しない監視になってしまう）
+watch(
+    () => [panelFrame.value !== null, activeTab.value, mappingUIRow.value] as const,
+    () => { schedulePanelRemeasure(); },
+    { flush: 'post' },
+);
+// 副機能を切り替えたら、更新した行の最初の有効な操作を、そのラベルごと帯内に見せる
+watch(mappingUIRow, () => {
+    revealInGcpBand('top', (band) => {
+        const control = band.querySelector<HTMLElement>('.col-md-10 select, .col-md-10 button, .col-md-10 input');
+        return control?.closest<HTMLElement>('[class*="col-"]') ?? control;
+    });
+});
+// 補完点の一覧を開いたら、先頭の説明と格上げの操作が見える所まで下帯を送る
+const onSupplementListToggle = (event: Event) => {
+    const details = event.target as HTMLDetailsElement;
+    if (details.open) {
+        revealInGcpBand('bottom', (band) => band.querySelector<HTMLElement>('[data-testid="map-supplement-info"]'));
+    }
+};
+// UI の言語が変わると帯の中身の高さが変わる。枠が開いている間だけ受け取る
+let panelLanguageHandler: (() => void) | null = null;
+watch(
+    () => panelFrame.value !== null,
+    (open, wasOpen) => {
+        if (open && !wasOpen && panelLanguageHandler === null) {
+            panelLanguageHandler = () => { schedulePanelRemeasure(); };
+            i18next.on('languageChanged', panelLanguageHandler);
+        } else if (!open && wasOpen && panelLanguageHandler !== null) {
+            i18next.off('languageChanged', panelLanguageHandler);
+            panelLanguageHandler = null;
+        }
+    },
+);
+// 枠が閉じたら帯の制限も戻す（focus の watcher と同じ境目で整理する）
+watch(
+    () => panelFrame.value !== null,
+    (open) => {
+        if (!open) clearPanelBandLayout();
+    },
+);
 onBeforeUnmount(() => {
     panelResizeObserver?.disconnect();
     panelResizeObserver = null;
+    if (panelLanguageHandler !== null) {
+        i18next.off('languageChanged', panelLanguageHandler);
+        panelLanguageHandler = null;
+    }
 });
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
 const crsAdoptedNotice = ref<{
@@ -1531,6 +1772,23 @@ const crsDiagnosticItems = computed<DiagnosticItem[]>(() => {
 const crsPanelAdoptionFeedbackItems = computed(() => crsDiagnosticItems.value.filter((item) =>
     item.key.startsWith('crs-adopted') || item.key === 'crs-fallback'
         || item.key === 'crs-core' || item.key === 'crs-reproject'));
+
+// 診断の署名（診断は件数が同じままで中身が入れ替わる。例: 採用の知らせが消えて
+// GCP 変更の案内に変わる。中身が変われば配分も見せる処理も要る）
+const crsDiagnosticSignature = () => crsDiagnosticItems.value.map((item) => item.key).join('|');
+// 診断の内容が変われば配分を計算し直す（crsDiagnosticItems は上で定義済み。Vue 3.5 は
+// watch の作成時にすぐ源を評価するので、ここより前の位置で watch を作ってはならない）
+watch(
+    () => [panelFrame.value !== null, activeTab.value, mappingUIRow.value, crsDiagnosticSignature()] as const,
+    () => { schedulePanelRemeasure(); },
+    { flush: 'post' },
+);
+// 診断が現れたら（増えたときも入れ替わったときも）、その診断を帯内に見せる
+watch(crsDiagnosticSignature, (now, before) => {
+    if (now !== before) {
+        revealInGcpBand('top', (band) => band.querySelector<HTMLElement>('[data-testid="map-crs-diagnostics"]'));
+    }
+});
 
 function drawCrsResiduals() {
     if (!crsResidualSource || !mercMap) return;
@@ -6903,7 +7161,7 @@ const goBack = async () => {
         </div>
 
         <!-- 3. Main Content Area -->
-        <div class="flex-grow-1 position-relative overflow-hidden bg-white border-top">
+        <div class="flex-grow-1 position-relative overflow-hidden bg-white border-top" :class="{ 'mapedit-body__content--panel-scroll': panelBandEscape }">
             
             <!-- Tab: Metadata (Full Page Form) -->
             <div v-show="activeTab === 'metadata'" class="h-100 overflow-auto p-3">
@@ -7180,8 +7438,18 @@ const goBack = async () => {
             <!-- Tab: GCP (Map Split View) -->
             <!-- NOTE: v-show を d-flex と同じ div に置くと Bootstrap の display:flex!important に負けて
                  v-show が効かないため、v-show 専用のラッパー div を挟んでいる -->
-            <div v-show="activeTab === 'gcps'" class="h-100">
-            <div class="d-flex flex-column h-100">
+            <div v-show="activeTab === 'gcps'" class="h-100" :class="{ 'mapedit-gcp-tab--panel-scroll': panelBandEscape }">
+            <div class="d-flex flex-column h-100" :class="{ 'mapedit-gcp-column--panel-scroll': panelBandEscape }">
+                <!-- 上の帯（副機能選択から診断まで）。パネル（v2）の枠を開いている間だけ、
+                     高さが足りなければ縮めて中を縦に送る（設計 §3.1・案 A）。それ以外のときは
+                     この容器は並びの外（display: contents）なので、見た目も動きも従来どおり -->
+                <div
+                    ref="gcpTopBandRef"
+                    class="mapedit-gcp-band mapedit-gcp-band--top"
+                    :class="{ 'mapedit-gcp-band--clamped': panelBandTop !== null, 'mapedit-gcp-band--measuring': panelBandMeasuring }"
+                    :style="panelBandTop !== null ? { maxHeight: `${panelBandTop}px` } : undefined"
+                    @scroll="onGcpBandScroll"
+                >
                 <!-- Controls Bar -->
                 <div class="bg-white border-bottom p-2">
                      <div class="container-fluid">
@@ -7207,7 +7475,7 @@ const goBack = async () => {
                                 <div class="row g-2 align-items-end">
                                     <div class="col-md-4">
                                         <label class="small fw-bold mb-0">{{ t("mapedit.map_layer_select") }}</label>
-                                        <select class="form-select form-select-sm" v-model.number="selectEditingLayer">
+                                        <select class="form-select form-select-sm" v-model.number="selectEditingLayer" data-testid="map-layer-select">
                                             <option :value="0">{{ t("mapedit.map_mainlayer") }}</option>
                                             <option v-for="(_, index) in sub_maps" :key="index + 1" :value="index+1">{{ t("mapedit.map_sublayer") }}{{index+1}}</option>
                                         </select>
@@ -7314,9 +7582,10 @@ const goBack = async () => {
                 <!-- T4 の構造化診断と採用結果・案内（CRS・y 軸・B→C 切替・自動再計算禁止） -->
                 <DiagnosticFeedback v-if="crsDiagnosticItems.length" scope="operation" :items="crsDiagnosticItems"
                     data-testid="map-crs-diagnostics" />
+                </div><!-- /上の帯 -->
 
                 <!-- Maps Container -->
-                <div class="row gx-2 gy-0 flex-grow-1 border-bottom px-2" style="min-height: 0; overflow: hidden">
+                <div class="row gx-2 gy-0 flex-grow-1 border-bottom px-2 mapedit-gcp-maps" :style="gcpMapsRowStyle">
                     <!-- Left: Illustrated Map (Source) / CRS 推定パネル -->
                     <div class="col-6 h-100 position-relative px-1" style="min-height: 0; overflow: hidden">
                         <CrsEstimationPanel
@@ -7397,12 +7666,21 @@ const goBack = async () => {
                 </div>
 
                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ -->
-                <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
-                     補完点が無くても、三角網のある層では代わりがきく対応点の検査（#322）の入口として出す。ただし CRS の推定パネルを
-                     開いている間は、候補の表の高さを削らないよう、補完点が無ければ出さない。
-                     GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
-                     開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
-                <details v-if="supplementPoints.length || (tinLegendVisible && !crsPanelVisible)" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list">
+                <!-- 下の帯（補完点の一覧と gcp-status-bar）。上の帯と同じく、パネル（v2）の枠を
+                     開いている間だけ縮めて中を縦に送る。それ以外のときは並びの外（display: contents） -->
+                <div
+                    ref="gcpBottomBandRef"
+                    class="mapedit-gcp-band mapedit-gcp-band--bottom"
+                    :class="{ 'mapedit-gcp-band--clamped': panelBandBottom !== null, 'mapedit-gcp-band--measuring': panelBandMeasuring }"
+                    :style="panelBandBottom !== null ? { maxHeight: `${panelBandBottom}px` } : undefined"
+                    @scroll="onGcpBandScroll"
+                >
+                 <!-- 補完点の一覧（読み取り専用。MaplatEditor#321）。対応点の表には入れず、格上げの入口だけ持つ。
+                      補完点が無くても、三角網のある層では代わりがきく対応点の検査（#322）の入口として出す。ただし CRS の推定パネルを
+                      開いている間は、候補の表の高さを削らないよう、補完点が無ければ出さない。
+                      GCP の多い地図では件数が増えて地図と推定の結果を押し下げるので、普段は件数だけを出して畳み、
+                      開いたときも高さに上限を付けて中で送る（ui-operation-review U5） -->
+                 <details v-if="supplementPoints.length || (tinLegendVisible && !crsPanelVisible)" class="bg-white border-top px-2 py-1 map-supplement-list" data-testid="map-supplement-list" @toggle="onSupplementListToggle">
                     <summary class="small fw-bold" data-testid="map-supplement-list-summary">{{ t("mapedit.tin_supplement_list_title") }}（{{ supplementPoints.length }}）</summary>
                     <div class="d-flex flex-wrap gap-2 map-supplement-list__items mt-1">
                         <div v-for="view in supplementPoints" :key="view.key"
@@ -7547,10 +7825,11 @@ const goBack = async () => {
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
                              </div>
-                         </div>
-                    </div>
-                </div>
-            </div>
+                          </div>
+                     </div>
+                 </div>
+                </div><!-- /下の帯 -->
+             </div>
             </div><!-- /v-show gcps wrapper -->
 
             <!-- Tab: Data IO -->
@@ -7896,11 +8175,14 @@ const goBack = async () => {
 
         </div>
         </div>
-        <!-- パネル（v2）の枠。全タブで共通。幅や開閉で key を替えず、iframe も作り直さない -->
+        <!-- パネル（v2）の枠。全タブで共通。幅や開閉で key を替えず、iframe も作り直さない。
+             下置きのときの高さは、対応点タブの帯の配分（設計 §3.1）から渡す。渡す値が無い
+             ときは容器の高さの 45% のままで、未登録・枠が無いときはこの要素自体が無い -->
         <div
             v-if="panelFrame !== null"
             class="mapedit-body__panel"
             :class="panelSideByWidth ? 'mapedit-body__panel--side' : 'mapedit-body__panel--stack'"
+            :style="panelStackFrame !== null && !panelSideByWidth ? { '--panel-stack-frame': `${panelStackFrame}px` } : undefined"
         >
             <PluginPanelFrame
                 ref="pluginPanelFrameRef"
@@ -7941,14 +8223,86 @@ const goBack = async () => {
     display: flex;
 }
 /* 広い画面は本文（枠）を右に 320px（余白はその外側の列に載り、地図側の列に 480px を
-   残す）。狭い画面は下に容器の高さの 45% を枠に割り当てる */
+    残す）。狭い画面は下に置き、対応点タブでは帯の配分（設計 §3.1）から渡した高さを
+    枠に割り当てる。渡す値が無ければ容器の高さの 45% */
 .mapedit-body__panel--side {
     flex: 0 0 328px;
     padding: 0 8px 0 0;
 }
 .mapedit-body__panel--stack {
-    flex: 0 0 calc(45% + 8px);
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: calc(var(--panel-stack-frame, 45%) + 8px);
     padding: 0 8px 8px;
+}
+/* 対応点タブの上下の帯（パネル（v2）の枠を開いている間だけ縮めて中を縦に送る）。
+   それ以外のときは並びの外なので、この容器が無かったのと同じ並び・高さになる */
+.mapedit-gcp-band {
+    display: contents;
+}
+/* 測定中・縮めている間だけ、帯を実際の箱にする（縮まず、中で送れる） */
+.mapedit-gcp-band--measuring,
+.mapedit-gcp-band--clamped {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+.mapedit-gcp-band--clamped {
+    position: relative;
+    overflow-y: auto;
+}
+/* 下帯を自然高より縮めている間は、一覧の高さ制限と独立した縦送りを外す（二重の縦送りを避ける） */
+.mapedit-gcp-band--bottom.mapedit-gcp-band--clamped .map-supplement-list__items {
+    max-height: none;
+    overflow-y: visible;
+}
+/* 隠れた内容のある側の縁に、操作を覆わない送りの目印を出す */
+.mapedit-gcp-band--clamped::before,
+.mapedit-gcp-band--clamped::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 6px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease-out;
+}
+.mapedit-gcp-band--clamped::before {
+    top: 0;
+    background: linear-gradient(rgba(0, 0, 0, 0.18), transparent);
+}
+.mapedit-gcp-band--clamped::after {
+    bottom: 0;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.18), transparent);
+}
+.mapedit-gcp-band--clamped[data-overflow-top='true']::before {
+    opacity: 1;
+}
+.mapedit-gcp-band--clamped[data-overflow-bottom='true']::after {
+    opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    .mapedit-gcp-band--clamped::before,
+    .mapedit-gcp-band--clamped::after {
+        transition: none;
+    }
+}
+/* 極端な低さで最小寸法の合計が容器に収まらないときは、最小寸法を保って容器内を縦に送る。
+   焦点の移動先を見せ、ページ全体を横には動かさない */
+.mapedit-body__content--panel-scroll {
+    overflow-y: auto !important;
+}
+.mapedit-gcp-tab--panel-scroll {
+    height: auto !important;
+    min-height: 100%;
+}
+.mapedit-gcp-column--panel-scroll {
+    height: auto !important;
+    min-height: 100%;
 }
 .mapedit-body__panel-frame {
     flex: 1 1 0;
