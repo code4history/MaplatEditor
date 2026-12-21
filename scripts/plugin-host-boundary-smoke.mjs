@@ -193,7 +193,7 @@ const scan = (dirs, suffixes) =>
 }
 
 // ---------------------------------------------------------------------------
-// 5. 書き出しの口の語は、契約の 3 ファイルにしかない
+// 5. 書き出しの口の語は、契約の 2 ファイルにしかない
 // ---------------------------------------------------------------------------
 {
   const title = 'the export hooks are named only in the contract files';
@@ -206,7 +206,6 @@ const scan = (dirs, suffixes) =>
   }
   const expected = [
     'src/plugins/contract.ts',
-    'src/plugins/coreManifestTypes.bridge.ts',
     'src/plugins/registrationChecks.ts',
   ];
   for (const file of holders) {
