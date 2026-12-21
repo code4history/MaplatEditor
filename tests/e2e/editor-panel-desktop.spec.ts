@@ -13,6 +13,9 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { quitElectronApplication } from './helpers/electronLifecycle';
+// 試験用 preload の橋の型は fixture の PanelTestBridge と共通にする（写しを作らない）。
+// 製品の preload は橋を出さないので、この画面では「橋が無い」ことだけを確かめる
+import type { PanelTestBridge } from '../fixtures/editor-panel/bootstrap';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 const recordsRoot = path.join(projectRoot, '.tmp', 'panel-desktop-records');
@@ -114,7 +117,7 @@ async function recordScreen(page: Page, screen: ScreenSpec, sizeName: string, la
   expect(await page.evaluate(() => window.maplatEditor.plugins.list())).toEqual([]);
   // 試験用の橋も載っていない（製品の preload は橋を出さない）
   expect(
-    await page.evaluate(() => typeof (window as unknown as { __maplatPanelTest?: unknown }).__maplatPanelTest),
+    await page.evaluate(() => typeof (window as unknown as { __maplatPanelTest?: PanelTestBridge }).__maplatPanelTest),
   ).toBe('undefined');
 
   const actions = await page.evaluate(() =>
