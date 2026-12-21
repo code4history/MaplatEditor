@@ -352,6 +352,7 @@
     "test:e2e:editor-panel-isolation": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/editor-panel-isolation.spec.ts",
     "test:e2e:editor-panel-lifecycle": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/editor-panel-lifecycle.spec.ts",
     "test:e2e:editor-panel-layout": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/editor-panel-layout.spec.ts",
+    "test:e2e:editor-panel-desktop": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/editor-panel-desktop.spec.ts",
     "test:e2e:plugin-actions": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-actions.spec.ts",
     "test:e2e:plugin-sources": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-sources.spec.ts",
     "test:e2e:plugin-map-image-source": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/plugin-map-image-source.spec.ts",
