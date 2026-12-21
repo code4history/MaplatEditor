@@ -1917,3 +1917,104 @@ test('計測の途中でパネルを閉じても、測定中の印や帯の制�
   });
   expect(after).toEqual({ clampedAfterClose: 0, measuring: 0, clamped: 0, escape: 0 });
 });
+
+test('エラーモードの切替で下帯に厳格エラーが出たら、帯の配分を測り直して診断を見せる', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 外れ GCP を含む 5 点・strictMode: 'loose' の地図を用意し、厳格へ切替で strict_error を起こす
+  const uid = await page.evaluate(async () => {
+    const saved = (await window.mapedit.save({
+      slug: 'panel-layout-strict-error-390',
+      mapObject: {
+        mapID: 'panel-layout-strict-error-390',
+        title: { ja: '厳格エラーの試験用の地図' },
+        label: {},
+        officialTitle: {},
+        author: {},
+        era: {},
+        createdAt: {},
+        contributor: {},
+        mapper: {},
+        attr: { ja: '© 試験' },
+        dataAttr: {},
+        description: {},
+        license: 'PD',
+        dataLicense: 'CC BY-SA',
+        reference: '',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+        lang: 'ja',
+        imageExtension: 'png',
+        width: 500,
+        height: 400,
+        gcps: [
+          [[100, 100], [15551000, 4159000]],
+          [[400, 100], [15554000, 4159000]],
+          [[400, 300], [15554000, 4157000]],
+          [[100, 300], [15551000, 4157000]],
+          [[250, 200], [15556000, 4158000]],
+        ],
+        edges: [],
+        sub_maps: [],
+        strictMode: 'loose',
+        vertexMode: 'plain',
+        status: 'New',
+      },
+      tins: [],
+    })) as { result?: string; uid?: string };
+    if (!saved || saved.result !== 'Success') throw new Error(`map seed failed: ${JSON.stringify(saved)}`);
+    return saved.uid as string;
+  });
+  await page.evaluate((mapUid) => {
+    location.hash = `#/mapedit?uid=${encodeURIComponent(mapUid)}`;
+  }, uid);
+  await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('editor-save-state')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('map-tab-gcps').click();
+  await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#mercMap canvas')).toBeVisible({ timeout: 20_000 });
+
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  await expect(page.locator('[data-testid="gcp-status-bar"] .editor-diagnostic')).toContainText('エラーのため簡易モード');
+  const before = await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="gcp-status-bar"] .editor-diagnostic');
+  expect(before.inside).toBe(false);
+
+  // エラーモードを「厳格」に切り替える（下帯内の診断が「エラーN件」と「次のエラー表示」に変わる）
+  await page.getByTestId('map-error-mode-strict').click();
+  await expect(page.locator('[data-testid="gcp-status-bar"] .editor-diagnostic')).toContainText(/エラー\d+件/, { timeout: 20_000 });
+  await expect(page.locator('[data-testid="gcp-status-bar"] .gcp-error-actions > button')).toBeVisible();
+
+  // 試験側で帯を送る前に、診断と「次のエラー表示」ボタンの矩形全体が下帯の内側に見えていること
+  await expect
+    .poll(async () =>
+      (await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="gcp-status-bar"] .editor-diagnostic')).inside,
+      '下帯の strict_error 診断が帯の中に見えるまで待ったが、隠れたまま')
+    .toBe(true);
+  await expect
+    .poll(async () =>
+      (await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="gcp-status-bar"] .gcp-error-actions > button')).inside,
+      '下帯の「次のエラー表示」ボタンが帯の中に見えるまで待ったが、隠れたまま')
+    .toBe(true);
+
+  const afterState = await page.evaluate(() => {
+    const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
+    const diag = document.querySelector('[data-testid="gcp-status-bar"] .editor-diagnostic')!.getBoundingClientRect();
+    const btn = document.querySelector('[data-testid="gcp-status-bar"] .gcp-error-actions > button')!.getBoundingClientRect();
+    const active = document.activeElement?.getAttribute('data-testid') ?? null;
+    return {
+      scrollTop: band.scrollTop,
+      overflowTop: band.getAttribute('data-overflow-top'),
+      diagTop: diag.top,
+      diagBottom: diag.bottom,
+      btnBottom: btn.bottom,
+      active,
+    };
+  });
+  expect(afterState.scrollTop).toBeGreaterThan(20);
+  expect(afterState.overflowTop).toBe('true');
+  expect(afterState.diagTop).toBeGreaterThanOrEqual(0);
+  expect(afterState.btnBottom).toBeLessThanOrEqual(844);
+  expect(afterState.active).toBe('map-error-mode-strict');
+});

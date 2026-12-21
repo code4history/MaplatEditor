@@ -1808,11 +1808,19 @@ const crsPanelAdoptionFeedbackItems = computed(() => crsDiagnosticItems.value.fi
 // 診断の署名（診断は件数が同じままで中身が入れ替わる。例: 採用の知らせが消えて
 // GCP 変更の案内に変わる。中身が変われば配分も見せる処理も要る）
 const crsDiagnosticSignature = () => crsDiagnosticItems.value.map((item) => item.key).join('|');
-// 枠が開いている間だけ、タブ・副機能・診断の変化で配分を計算し直す（crsDiagnosticItems は
-// 上で定義済み。Vue 3.5 は watch 作成時にすぐ源を評価するため、この位置にまとめる）
+// 枠が開いている間だけ、タブ・副機能・診断・下帯エラー表示の変化で配分を計算し直す
+// （crsDiagnosticItems / gcpErrorStatusMessage は上で定義済み。Vue 3.5 は watch 作成時に
+// すぐ源を評価するため、この位置にまとめる）
 watch(
-    () => [panelFrame.value !== null, activeTab.value, mappingUIRow.value, crsDiagnosticSignature()] as const,
-    ([open, tab, row, sig], [, prevTab, prevRow, prevSig]) => {
+    () => [
+        panelFrame.value !== null,
+        activeTab.value,
+        mappingUIRow.value,
+        crsDiagnosticSignature(),
+        errorStatus.value,
+        gcpErrorStatusMessage.value,
+    ] as const,
+    ([open, tab, row, sig, errStatus, errMsg], [, prevTab, prevRow, prevSig, prevErrStatus, prevErrMsg]) => {
         if (!open) return;
         if (tab !== 'gcps') {
             clearPanelBandLayout();
@@ -1827,6 +1835,17 @@ watch(
             }
             if (sig !== prevSig && sig !== '') {
                 revealInGcpBand('top', (band) => band.querySelector<HTMLElement>('[data-testid="map-crs-diagnostics"]'));
+            }
+            if ((errStatus !== prevErrStatus || errMsg !== prevErrMsg) && (errMsg !== null || errStatus === 'strict_error')) {
+                revealInGcpBand('bottom', (band) => {
+                    const actions = band.querySelector<HTMLElement>('[data-testid="gcp-status-bar"] .gcp-error-actions');
+                    if (actions && actions.getBoundingClientRect().height <= band.clientHeight) {
+                        return actions;
+                    }
+                    return band.querySelector<HTMLElement>('[data-testid="gcp-status-bar"] .editor-diagnostic')
+                        ?? band.querySelector<HTMLElement>('[data-testid="gcp-status-bar"] .gcp-error-actions > button')
+                        ?? actions;
+                });
             }
         }
         schedulePanelRemeasure();
