@@ -783,6 +783,9 @@ test('未登録のままの対応点タブの帯は、狭い画面でも制限�
     // 同じ画面のまま窓の寸法だけ変えると前のタブ選択が残るので、寸法ごとに初期状態から測り直す
     await page.setViewportSize(size);
     if (!first) {
+      await page.evaluate(() => {
+        location.hash = '#/';
+      });
       await page.reload();
       await page.waitForLoadState('domcontentloaded');
     }
@@ -1601,4 +1604,316 @@ test('容器の大きさの監視と並びの再計測は、パネルを開い�
   await setContainerWidth(page, PANEL_SIDE_MIN_WIDTH);
   await expect.poll(() => bodyClass(), { timeout: 10_000 }).toContain('mapedit-body--side');
   await expectMapsMeasured(page);
+});
+
+/** ResizeObserver と地図の updateSize の呼び出しを数える（開放・閉鎖・未登録の検証用） */
+async function installObserverAndUpdateSizeSpies(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __roBodyActive?: number;
+      __roBodyTotal?: number;
+      __updateSizeLog?: Array<{ face: string; stack: string }>;
+    };
+    if (w.__roBodyTotal === undefined) {
+      w.__roBodyActive = 0;
+      w.__roBodyTotal = 0;
+      const OriginalRO = window.ResizeObserver;
+      const bodyObservers = new Set<ResizeObserver>();
+      window.ResizeObserver = class extends OriginalRO {
+        observe(target: Element, options?: ResizeObserverOptions) {
+          if (target.classList?.contains('mapedit-body')) {
+            bodyObservers.add(this);
+            w.__roBodyActive = bodyObservers.size;
+            w.__roBodyTotal = (w.__roBodyTotal ?? 0) + 1;
+          }
+          super.observe(target, options);
+        }
+        disconnect() {
+          if (bodyObservers.delete(this)) {
+            w.__roBodyActive = bodyObservers.size;
+          }
+          super.disconnect();
+        }
+      } as typeof ResizeObserver;
+    }
+  });
+}
+
+async function attachMapUpdateSizeSpy(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __updateSizeLog?: Array<{ face: string; stack: string }>;
+    };
+    w.__updateSizeLog = [];
+    const debug = (window as unknown as {
+      testDebug: {
+        illstMapInfo(): { map: { updateSize(): void } };
+        mercMapInfo(): { map: { updateSize(): void } };
+      };
+    }).testDebug;
+    for (const [face, info] of [
+      ['illst', debug.illstMapInfo()],
+      ['merc', debug.mercMapInfo()],
+    ] as const) {
+      const map = info.map as { updateSize(): void; __spied?: boolean };
+      if (map.__spied) continue;
+      map.__spied = true;
+      const orig = map.updateSize.bind(map);
+      map.updateSize = () => {
+        w.__updateSizeLog!.push({ face, stack: new Error().stack ?? '' });
+        return orig();
+      };
+    }
+  });
+}
+
+async function readUpdateSizeCounts(page: Page): Promise<{ total: number; fromMapEdit: number }> {
+  return page.evaluate(() => {
+    const log = (window as unknown as { __updateSizeLog?: Array<{ face: string; stack: string }> }).__updateSizeLog ?? [];
+    const fromMapEdit = log.filter((entry) => /MapEdit-/.test(entry.stack)).length;
+    return { total: log.length, fromMapEdit };
+  });
+}
+
+test('未登録の MapEdit では操作切替や一覧開閉で余分な計測と監視が起きない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  let first = true;
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 700, height: 800 },
+  ]) {
+    await page.setViewportSize(size);
+    if (!first) {
+      await page.evaluate(() => {
+        location.hash = '#/';
+      });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+    }
+    first = false;
+    await installObserverAndUpdateSizeSpies(page);
+    await openMapEditWithSupplements(page, `panel-layout-unreg-quiet-${size.width}`);
+    await page.waitForTimeout(300);
+    await attachMapUpdateSizeSpy(page);
+
+    const roBefore = await page.evaluate(() => {
+      const w = window as unknown as { __roBodyTotal?: number; __roBodyActive?: number };
+      return {
+        total: w.__roBodyTotal ?? 0,
+        active: w.__roBodyActive ?? 0,
+        bodyClass: document.querySelector('.mapedit-body')?.className ?? '',
+      };
+    });
+    expect(roBefore.total).toBe(0);
+    expect(roBefore.active).toBe(0);
+    expect(roBefore.bodyClass).toContain('mapedit-body--side');
+    expect(roBefore.bodyClass).not.toContain('mapedit-body--stack');
+
+    // タブ切替（対応点 → ベースマップ）で MapEdit 由来の updateSize は 0 回。
+    // 対応点へ戻す時は既存のタブ切替分（両地図 1 回ずつ = 計 2 回）だけ
+    await page.getByTestId('map-tab-settings').click();
+    await page.waitForTimeout(250);
+    expect(await readUpdateSizeCounts(page)).toEqual({ total: 0, fromMapEdit: 0 });
+    await page.getByTestId('map-tab-gcps').click();
+    await page.waitForTimeout(250);
+    expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(2);
+
+    // 副機能の切替・補完点一覧の開閉・エラーモード変更でも MapEdit 由来の updateSize は 0 回
+    await page.evaluate(() => {
+      (window as unknown as { __updateSizeLog: unknown[] }).__updateSizeLog = [];
+    });
+    await page.getByTestId('map-function-select').selectOption('coordinate');
+    await page.getByTestId('map-function-select').selectOption('layer');
+    await page.getByTestId('map-supplement-list-summary').click();
+    await page.getByTestId('map-supplement-list-summary').click();
+    await page.getByTestId('map-error-mode-strict').click();
+    await page.getByTestId('map-error-mode-loose').click();
+    await page.waitForTimeout(300);
+    expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(0);
+
+    // 窓幅を変えても監視は増えず、容器のクラスも既定のまま変わらない
+    await page.setViewportSize({ width: size.width - 30, height: size.height });
+    await page.waitForTimeout(300);
+    await page.setViewportSize(size);
+    await page.waitForTimeout(300);
+    const roAfter = await page.evaluate(() => {
+      const w = window as unknown as { __roBodyTotal?: number; __roBodyActive?: number };
+      return {
+        total: w.__roBodyTotal ?? 0,
+        active: w.__roBodyActive ?? 0,
+        bodyClass: document.querySelector('.mapedit-body')?.className ?? '',
+      };
+    });
+    expect(roAfter.total).toBe(0);
+    expect(roAfter.active).toBe(0);
+    expect(roAfter.bodyClass).toContain('mapedit-body--side');
+    expect(roAfter.bodyClass).not.toContain('mapedit-body--stack');
+    expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(0);
+  }
+});
+
+test('パネルを閉じた後は帯の制限と枠用の監視が外れ、幅や操作を変えても再計測しない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installObserverAndUpdateSizeSpies(page);
+  await openMapEditWithSupplements(page, 'panel-layout-close-cleanup');
+  await registerPanel(page, panelManifest());
+  await attachMapUpdateSizeSpy(page);
+
+  await openPanel(page);
+  await expectMapsMeasured(page);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __roBodyActive?: number }).__roBodyActive ?? 0))
+    .toBe(1);
+  expect(await page.evaluate(() => document.querySelector('.mapedit-body')?.className ?? '')).toContain(
+    'mapedit-body--stack',
+  );
+
+  // 開いている間の幅変更では枠由来の updateSize が起きる（対照）
+  await page.evaluate(() => {
+    (window as unknown as { __updateSizeLog: unknown[] }).__updateSizeLog = [];
+  });
+  await page.setViewportSize({ width: 420, height: 844 });
+  await expect.poll(async () => (await readUpdateSizeCounts(page)).fromMapEdit).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectMapsMeasured(page);
+
+  // パネルを閉じると監視は外れ、クラス・帯制限・一覧の内部スクロールが元に戻る
+  await page.getByTestId('plugin-panel-close').click();
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0);
+  await expectMapsMeasured(page);
+  await page.waitForTimeout(300);
+
+  const closedState = await page.evaluate(() => {
+    const w = window as unknown as { __roBodyActive?: number };
+    const items = document.querySelector('.map-supplement-list__items');
+    return {
+      roActive: w.__roBodyActive ?? -1,
+      bodyClass: document.querySelector('.mapedit-body')?.className ?? '',
+      clamped: document.querySelectorAll('.mapedit-gcp-band--clamped').length,
+      measuring: document.querySelectorAll('.mapedit-gcp-band--measuring').length,
+      itemsMaxHeight: items ? getComputedStyle(items).maxHeight : null,
+      itemsOverflowY: items ? getComputedStyle(items).overflowY : null,
+    };
+  });
+  expect(closedState.roActive).toBe(0);
+  expect(closedState.bodyClass).toContain('mapedit-body--side');
+  expect(closedState.clamped).toBe(0);
+  expect(closedState.measuring).toBe(0);
+  expect(closedState.itemsMaxHeight).not.toBe('none');
+  expect(closedState.itemsOverflowY).toBe('auto');
+
+  // 閉じた後に窓幅・タブ・副機能・一覧を変えても、枠由来の updateSize とクラス変更は 0 回
+  await page.evaluate(() => {
+    (window as unknown as { __updateSizeLog: unknown[] }).__updateSizeLog = [];
+  });
+  await page.setViewportSize({ width: 360, height: 844 });
+  await page.waitForTimeout(250);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('map-tab-settings').click();
+  await page.waitForTimeout(250);
+  expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(0);
+  await page.getByTestId('map-tab-gcps').click();
+  await page.waitForTimeout(250);
+  // 対応点タブへの復帰分（両地図 1 回ずつ = 計 2 回）だけが起きる
+  expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(2);
+  await page.evaluate(() => {
+    (window as unknown as { __updateSizeLog: unknown[] }).__updateSizeLog = [];
+  });
+  await page.getByTestId('map-function-select').selectOption('coordinate');
+  await page.getByTestId('map-function-select').selectOption('layer');
+  await page.getByTestId('map-supplement-list-summary').click();
+  await page.getByTestId('map-supplement-list-summary').click();
+  await page.waitForTimeout(300);
+  expect((await readUpdateSizeCounts(page)).fromMapEdit).toBe(0);
+  expect(await page.evaluate(() => document.querySelector('.mapedit-body')?.className ?? '')).toContain(
+    'mapedit-body--side',
+  );
+});
+
+test('補完点一覧を閉じたときも帯の配分と送りの目印を再計算する', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  // 横並びのステータス帯で普段は収まるが、補完点一覧を開いた時だけ自然高が枠・地図の残りを超える寸法
+  await page.setViewportSize({ width: 790, height: 800 });
+  await openMapEditWithSupplements(page, 'panel-layout-supplement-toggle-close');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  // 開く前は収まるので制限なし
+  const initial = await bandDetail(page);
+  expect(initial.bottom.clamped).toBe(false);
+  expect(initial.bottom.overflowY).toBe('visible');
+
+  // 一覧を開くと自然高が増えて下帯が縮まり、目印が付き、一覧の二重スクロールが外れる
+  await page.getByTestId('map-supplement-list-summary').click();
+  await expect.poll(async () => (await bandDetail(page)).bottom.clamped).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('.mapedit-gcp-band--bottom')?.getAttribute('data-overflow-bottom')))
+    .toBe('true');
+
+  // 一覧を閉じると再び収まるので制限・目印が外れ、一覧の内部スクロールも元に戻る
+  await page.getByTestId('map-supplement-list-summary').click();
+  await expect.poll(async () => (await bandDetail(page)).bottom.clamped).toBe(false);
+  const afterClose = await page.evaluate(() => {
+    const band = document.querySelector('.mapedit-gcp-band--bottom')!;
+    const items = document.querySelector('.map-supplement-list__items')!;
+    return {
+      overflowTop: band.getAttribute('data-overflow-top'),
+      overflowBottom: band.getAttribute('data-overflow-bottom'),
+      maxHeight: getComputedStyle(items).maxHeight,
+      overflowY: getComputedStyle(items).overflowY,
+    };
+  });
+  expect(afterClose.overflowTop).toBeNull();
+  expect(afterClose.overflowBottom).toBeNull();
+  expect(afterClose.maxHeight).not.toBe('none');
+  expect(afterClose.overflowY).toBe('auto');
+});
+
+test('計測の途中でパネルを閉じても、測定中の印や帯の制限が残らない', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMapEditWithSupplements(page, 'panel-layout-mid-measure-close');
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+  await expectMapsMeasured(page);
+
+  // 非同期の測定（--measuring）に入った直後に閉じて、再開後に --clamped が復活しない事を確かめる
+  await page.evaluate(() => {
+    const topBand = document.querySelector('.mapedit-gcp-band--top')!;
+    const w = window as unknown as { __clampedAfterClose?: number };
+    w.__clampedAfterClose = 0;
+    let closedMidMeasure = false;
+    const obs = new MutationObserver(() => {
+      if (!closedMidMeasure && topBand.classList.contains('mapedit-gcp-band--measuring')) {
+        closedMidMeasure = true;
+        (document.querySelector('[data-testid="plugin-panel-close"]') as HTMLButtonElement | null)?.click();
+        return;
+      }
+      if (closedMidMeasure && document.querySelector('[data-testid="plugin-panel-frame"]') === null) {
+        if (topBand.classList.contains('mapedit-gcp-band--clamped')) {
+          w.__clampedAfterClose = (w.__clampedAfterClose ?? 0) + 1;
+        }
+      }
+    });
+    obs.observe(topBand, { attributes: true, attributeFilter: ['class'] });
+    (window as unknown as { __midMeasureObs?: MutationObserver }).__midMeasureObs = obs;
+    const select = document.querySelector('[data-testid="map-function-select"]') as HTMLSelectElement;
+    select.value = 'coordinate';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.getByTestId('plugin-panel-frame')).toHaveCount(0, { timeout: 10_000 });
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => {
+    const w = window as unknown as { __clampedAfterClose?: number; __midMeasureObs?: MutationObserver };
+    w.__midMeasureObs?.disconnect();
+    return {
+      clampedAfterClose: w.__clampedAfterClose ?? 0,
+      measuring: document.querySelectorAll('.mapedit-gcp-band--measuring').length,
+      clamped: document.querySelectorAll('.mapedit-gcp-band--clamped').length,
+      escape: document.querySelectorAll('.mapedit-body__content--panel-scroll').length,
+    };
+  });
+  expect(after).toEqual({ clampedAfterClose: 0, measuring: 0, clamped: 0, escape: 0 });
 });

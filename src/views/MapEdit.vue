@@ -1318,10 +1318,11 @@ const measurePanelSide = () => {
 // 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、対応点タブの帯の
 // 配分（パネルを開いている間だけ）をしてから、両側の地図を再計測する
 const schedulePanelRemeasure = () => {
-    if (panelMeasureScheduled) return;
+    if (panelFrame.value === null || panelMeasureScheduled) return;
     panelMeasureScheduled = true;
     window.requestAnimationFrame(() => {
         panelMeasureScheduled = false;
+        if (panelFrame.value === null) return;
         measurePanelSide();
         remeasureWithPanelBands();
     });
@@ -1340,21 +1341,36 @@ watch(
     },
     { flush: 'post' },
 );
-// 開くときは閉じている間の幅の変化をここで拾い、並びを決めてから描画に合わせる
+const remeasureMapsAfterPanelClose = () => {
+    void nextTick(() => {
+        if (panelFrame.value !== null || activeTab.value !== 'gcps') return;
+        illstMap?.updateSize?.();
+        mercMap?.updateSize?.();
+    });
+};
+// 開閉で並びを測り直し、閉じた後は帯の制限と並びのクラスを戻して地図を一度だけ再計測する
 watch(
     () => panelFrame.value !== null,
-    (open) => {
-        if (open) measurePanelSide();
+    (open, wasOpen) => {
+        if (open) {
+            measurePanelSide();
+            schedulePanelRemeasure();
+        } else if (wasOpen) {
+            clearPanelBandLayout();
+            panelSideByWidth.value = true;
+            remeasureMapsAfterPanelClose();
+        }
     },
 );
-// 開閉と境界の通過（両方向）でも再計測する
+// 開いている間に境界を越えたら再計測する
 watch(
-    () => [panelFrame.value !== null, panelSideByWidth.value] as const,
-    () => { schedulePanelRemeasure(); },
+    panelSideByWidth,
+    () => {
+        if (panelFrame.value !== null) schedulePanelRemeasure();
+    },
 );
-// 対応点タブの上下の帯の配分（設計 §3.1・2026-12-21 の人間の判断「案 A」）。
-// パネル（v2）の枠を開いている間だけ、高さが足りなければ帯を縮めて中を縦に送る。
-// 閉じたら帯の制限と枠用の寸法を戻す。未登録・枠が無いときは何も足さない
+// 対応点タブの上下の帯の配分。パネルの枠を開いている間だけ、高さが足りなければ帯を縮めて
+// 中を縦に送る。閉じたら帯の制限と枠用の寸法を戻す。未登録・枠が無いときは何も足さない
 const GCP_BAND_BASE_TOP = 80;        // 上帯の基準の高さ
 const GCP_BAND_BASE_BOTTOM = 96;     // 下帯の基準の高さ
 const GCP_BAND_TARGET_TOP = 144;     // 上帯の目標の高さ（編集レイヤ選択を見せる余地）
@@ -1383,7 +1399,7 @@ const gcpMapsRowStyle = computed(() => ({
     overflow: 'hidden',
 }));
 
-// 設計 §3.1 の配分の計算。収まるかどうかは帯の制限を外した自然高で判定するので、
+// 帯の配分の計算。収まるかどうかは帯の制限を外した自然高で判定するので、
 // 再計測のたびに配分が行き来しない
 const computePanelBandLayout = (input: {
     containerHeight: number;
@@ -1474,19 +1490,37 @@ const onGcpBandScroll = (event: Event) => { updateBandOverflowMarker(event.targe
 // 該当の帯内に見せる。焦点は奪わない。配分の適用が済んだ後に送る
 let pendingGcpBandReveal: Array<{ band: 'top' | 'bottom'; pick: (band: HTMLElement) => HTMLElement | null }> = [];
 const revealInGcpBand = (band: 'top' | 'bottom', pick: (band: HTMLElement) => HTMLElement | null) => {
+    if (panelFrame.value === null || activeTab.value !== 'gcps') return;
     pendingGcpBandReveal.push({ band, pick });
     schedulePanelRemeasure();
+};
+const revealElementInsideBand = (band: HTMLElement, target: HTMLElement) => {
+    const bandRect = band.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const viewTop = bandRect.top + band.clientTop;
+    const viewBottom = viewTop + band.clientHeight;
+    if (targetRect.top < viewTop) {
+        band.scrollTop = Math.max(0, band.scrollTop - (viewTop - targetRect.top));
+    } else if (targetRect.bottom > viewBottom) {
+        const maxReveal = Math.max(0, targetRect.top - viewTop);
+        const needed = targetRect.bottom - viewBottom;
+        band.scrollTop += Math.min(needed, maxReveal);
+    }
 };
 const flushGcpBandReveal = () => {
     for (const { band, pick } of pendingGcpBandReveal.splice(0)) {
         const clamped = band === 'top' ? panelBandTop.value : panelBandBottom.value;
         const el = band === 'top' ? gcpTopBandRef.value : gcpBottomBandRef.value;
-        if (clamped !== null && el !== null) pick(el)?.scrollIntoView({ block: 'nearest' });
+        if (clamped !== null && el !== null) {
+            const target = pick(el);
+            if (target) revealElementInsideBand(el, target);
+        }
     }
 };
 
 const clearPanelBandLayout = () => {
     pendingGcpBandReveal = [];
+    panelBandMeasuring.value = false;
     panelBandTop.value = null;
     panelBandBottom.value = null;
     panelStackFrame.value = null;
@@ -1506,68 +1540,73 @@ const applyPanelBandLayout = async () => {
     }
     const main = body.querySelector<HTMLElement>(':scope > .mapedit-body__main');
     const content = top.parentElement;
-    if (main === null || content === null) return;
+    if (main === null || content === null) {
+        clearPanelBandLayout();
+        return;
+    }
     // 測定の間だけ帯の制限を外して自然高を測る（一覧は元の内部スクロールのまま）
     panelBandMeasuring.value = true;
     panelBandTop.value = null;
     panelBandBottom.value = null;
-    await nextTick();
-    const H = body.clientHeight;
-    const T = Math.max(0, main.clientHeight - content.clientHeight);
-    const topNatural = top.offsetHeight;
-    const bottomNatural = bottom.offsetHeight;
-    const topGroup = gcpBandGroupHeight(top, true);
-    const bottomGroup = gcpBandGroupHeight(bottom, false);
-    const layout = computePanelBandLayout({
-        containerHeight: H,
-        fixedHeight: T,
-        topNatural,
-        bottomNatural,
-        topGroup,
-        bottomGroup,
-        sideByWidth: panelSideByWidth.value,
-    });
-    panelBandMeasuring.value = false;
-    panelBandTop.value = layout.top;
-    panelBandBottom.value = layout.bottom;
-    panelStackFrame.value = layout.frameHeight;
-    panelBandEscape.value = layout.escape;
-    panelBandApplied.value = true;
-    await nextTick();
-    updateBandOverflowMarker(top);
-    updateBandOverflowMarker(bottom);
-    flushGcpBandReveal();
+    try {
+        await nextTick();
+        if (panelFrame.value === null || activeTab.value !== 'gcps') {
+            clearPanelBandLayout();
+            return;
+        }
+        const H = body.clientHeight;
+        const T = Math.max(0, main.clientHeight - content.clientHeight);
+        const topNatural = top.offsetHeight;
+        const bottomNatural = bottom.offsetHeight;
+        const topGroup = gcpBandGroupHeight(top, true);
+        const bottomGroup = gcpBandGroupHeight(bottom, false);
+        const layout = computePanelBandLayout({
+            containerHeight: H,
+            fixedHeight: T,
+            topNatural,
+            bottomNatural,
+            topGroup,
+            bottomGroup,
+            sideByWidth: panelSideByWidth.value,
+        });
+        panelBandMeasuring.value = false;
+        panelBandTop.value = layout.top;
+        panelBandBottom.value = layout.bottom;
+        panelStackFrame.value = layout.frameHeight;
+        panelBandEscape.value = layout.escape;
+        panelBandApplied.value = true;
+        await nextTick();
+        if (panelFrame.value === null || activeTab.value !== 'gcps') {
+            clearPanelBandLayout();
+            return;
+        }
+        flushGcpBandReveal();
+        updateBandOverflowMarker(top);
+        updateBandOverflowMarker(bottom);
+    } finally {
+        panelBandMeasuring.value = false;
+    }
 };
-// 対応点タブで枠が開いている間だけ、設計 §3.1 の配分を測って適用し、両側の地図を再計測する
+// 対応点タブで枠が開いている間だけ、帯の配分を測って適用し、両側の地図を再計測する
 const remeasureWithPanelBands = () => {
     void applyPanelBandLayout().finally(() => {
+        if (panelFrame.value === null || activeTab.value !== 'gcps') return;
         void nextTick(() => {
+            if (panelFrame.value === null || activeTab.value !== 'gcps') return;
             illstMap?.updateSize?.();
             mercMap?.updateSize?.();
         });
     });
 };
 
-// タブ・副機能が変われば配分を計算し直す（診断に依る配分は下の crsDiagnosticItems の
-// 定義の後で足す。Vue 3.5 は watch の作成時にすぐ源を評価するので、未定義の computed を
-// ここで読むと TDZ の例外が起き、依存を何も追跡しない監視になってしまう）
-watch(
-    () => [panelFrame.value !== null, activeTab.value, mappingUIRow.value] as const,
-    () => { schedulePanelRemeasure(); },
-    { flush: 'post' },
-);
-// 副機能を切り替えたら、更新した行の最初の有効な操作を、そのラベルごと帯内に見せる
-watch(mappingUIRow, () => {
-    revealInGcpBand('top', (band) => {
-        const control = band.querySelector<HTMLElement>('.col-md-10 select, .col-md-10 button, .col-md-10 input');
-        return control?.closest<HTMLElement>('[class*="col-"]') ?? control;
-    });
-});
-// 補完点の一覧を開いたら、先頭の説明と格上げの操作が見える所まで下帯を送る
+// 補完点の一覧を開閉したら帯を再計測し、開いた時は先頭の説明が見える所まで下帯を送る
 const onSupplementListToggle = (event: Event) => {
+    if (panelFrame.value === null || activeTab.value !== 'gcps') return;
     const details = event.target as HTMLDetailsElement;
     if (details.open) {
         revealInGcpBand('bottom', (band) => band.querySelector<HTMLElement>('[data-testid="map-supplement-info"]'));
+    } else {
+        schedulePanelRemeasure();
     }
 };
 // UI の言語が変わると帯の中身の高さが変わる。枠が開いている間だけ受け取る
@@ -1582,13 +1621,6 @@ watch(
             i18next.off('languageChanged', panelLanguageHandler);
             panelLanguageHandler = null;
         }
-    },
-);
-// 枠が閉じたら帯の制限も戻す（focus の watcher と同じ境目で整理する）
-watch(
-    () => panelFrame.value !== null,
-    (open) => {
-        if (!open) clearPanelBandLayout();
     },
 );
 onBeforeUnmount(() => {
@@ -1776,19 +1808,31 @@ const crsPanelAdoptionFeedbackItems = computed(() => crsDiagnosticItems.value.fi
 // 診断の署名（診断は件数が同じままで中身が入れ替わる。例: 採用の知らせが消えて
 // GCP 変更の案内に変わる。中身が変われば配分も見せる処理も要る）
 const crsDiagnosticSignature = () => crsDiagnosticItems.value.map((item) => item.key).join('|');
-// 診断の内容が変われば配分を計算し直す（crsDiagnosticItems は上で定義済み。Vue 3.5 は
-// watch の作成時にすぐ源を評価するので、ここより前の位置で watch を作ってはならない）
+// 枠が開いている間だけ、タブ・副機能・診断の変化で配分を計算し直す（crsDiagnosticItems は
+// 上で定義済み。Vue 3.5 は watch 作成時にすぐ源を評価するため、この位置にまとめる）
 watch(
     () => [panelFrame.value !== null, activeTab.value, mappingUIRow.value, crsDiagnosticSignature()] as const,
-    () => { schedulePanelRemeasure(); },
+    ([open, tab, row, sig], [, prevTab, prevRow, prevSig]) => {
+        if (!open) return;
+        if (tab !== 'gcps') {
+            clearPanelBandLayout();
+            return;
+        }
+        if (prevTab === 'gcps') {
+            if (row !== prevRow) {
+                revealInGcpBand('top', (band) => {
+                    const control = band.querySelector<HTMLElement>('.col-md-10 select, .col-md-10 button, .col-md-10 input');
+                    return control?.closest<HTMLElement>('[class*="col-"]') ?? control;
+                });
+            }
+            if (sig !== prevSig && sig !== '') {
+                revealInGcpBand('top', (band) => band.querySelector<HTMLElement>('[data-testid="map-crs-diagnostics"]'));
+            }
+        }
+        schedulePanelRemeasure();
+    },
     { flush: 'post' },
 );
-// 診断が現れたら（増えたときも入れ替わったときも）、その診断を帯内に見せる
-watch(crsDiagnosticSignature, (now, before) => {
-    if (now !== before) {
-        revealInGcpBand('top', (band) => band.querySelector<HTMLElement>('[data-testid="map-crs-diagnostics"]'));
-    }
-});
 
 function drawCrsResiduals() {
     if (!crsResidualSource || !mercMap) return;
