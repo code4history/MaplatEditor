@@ -1,0 +1,203 @@
+<template>
+  <!-- パネル（v2）の枠。見出し・提供元・閉じる・失敗の理由と再試行は Editor 側。
+       本文の iframe は通信部品（panelChannel）が作って容器に入れる。この部品は容器を
+       用意して親に知らせるだけで、iframe を作りも消しもしない。非モーダルで、
+       Escape で閉じ・キーボードで地図へ戻れる（ui-grammar の枠の規則【提案・未決】）。 -->
+  <aside
+    class="plugin-panel-frame d-flex flex-column bg-white border rounded overflow-hidden"
+    data-testid="plugin-panel-frame"
+    :data-state="state"
+    :aria-label="title"
+    @keydown="onKeydown"
+  >
+    <header class="plugin-panel-frame__header d-flex align-items-center gap-2 px-2 py-1 border-bottom flex-shrink-0">
+      <strong class="plugin-panel-frame__title text-truncate">{{ title }}</strong>
+      <span class="plugin-panel-frame__meta small text-body-secondary text-truncate text-nowrap">
+        {{ t("plugin_panel.provider", { name: provider }) }}
+      </span>
+      <button
+        ref="closeRef"
+        type="button"
+        class="btn btn-sm btn-outline-secondary ms-auto flex-shrink-0"
+        data-editor-action="plugin-panel-close"
+        data-testid="plugin-panel-close"
+        @click="emit('close')"
+      >
+        {{ t("common.close") }}
+      </button>
+    </header>
+    <div v-if="state === 'failed'" class="plugin-panel-frame__failure p-2" data-testid="plugin-panel-failure">
+      <!-- 通信の失敗は operation の診断で出し、再試行を枠の中に残す（ui-grammar §3.1） -->
+      <DiagnosticFeedback
+        scope="operation"
+        :items="[{ key: 'panel-failure', severity: 'danger', message: failureText }]"
+      />
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-secondary mt-2"
+        data-editor-action="plugin-panel-retry"
+        data-testid="plugin-panel-retry"
+        @click="emit('retry')"
+      >
+        {{ t("resource_list.retry") }}
+      </button>
+    </div>
+    <div
+      v-else
+      ref="bodyRef"
+      class="plugin-panel-frame__body d-flex flex-column flex-grow-1"
+      :data-state="state"
+    >
+      <p
+        v-if="state === 'preparing'"
+        class="plugin-panel-frame__preparing small text-body-secondary px-2 py-1 mb-0 flex-shrink-0"
+        data-testid="plugin-panel-preparing"
+      >
+        {{ t("plugin_panel.preparing") }}
+      </p>
+      <!-- 通信部品が iframe を入れる容器 -->
+    </div>
+  </aside>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useTranslation } from "i18next-vue";
+import DiagnosticFeedback from "../editor-ui/DiagnosticFeedback.vue";
+import type { PanelSessionFailure } from "../../plugins/panelSession";
+
+const props = defineProps<{
+  /** preparing（準備中）・shown（表示中）・failed（失敗） */
+  state: "preparing" | "shown" | "failed";
+  /** 題（宣言の title を今の言語で解決したもの） */
+  title: string;
+  /** 提供元（manifest.name を今の言語で解決したもの） */
+  provider: string;
+  /** 失敗時だけ固定の理由（符号。表示はこの部品が文言へ写す） */
+  failure: PanelSessionFailure | null;
+}>();
+
+const emit = defineEmits<{
+  close: [];
+  retry: [];
+  /** 枠が容器を用意した・片付けた */
+  container: [element: HTMLElement | null];
+}>();
+
+const { t } = useTranslation();
+
+/** 失敗の理由を既存の文言へ写す（自由文は表示も記録もしない） */
+const FAILURE_KEYS: Record<PanelSessionFailure, string> = {
+  random: "plugin_panel.failed",
+  document: "plugin_panel.failed",
+  hello: "plugin_panel.failed",
+  render: "plugin_panel.failed",
+  issue: "plugin_panel.failed",
+  delivery: "plugin_panel.failed",
+  protocol: "plugin_panel.protocol_error",
+  definition: "plugin_panel.protocol_error",
+  timeout: "plugin_panel.timeout",
+};
+
+const failureText = computed(() =>
+  props.failure === null ? "" : t(FAILURE_KEYS[props.failure]),
+);
+
+const closeRef = ref<HTMLButtonElement | null>(null);
+const bodyRef = ref<HTMLDivElement | null>(null);
+let observer: MutationObserver | null = null;
+
+/** 通信部品が入れた iframe に題を付ける（本文の lang は SDK が init に従わせる） */
+function decorate(frame: Element): void {
+  frame.setAttribute("title", props.title);
+}
+
+watch(
+  bodyRef,
+  (body, previous) => {
+    observer?.disconnect();
+    observer = null;
+    if (previous !== null) emit("container", null);
+    if (body === null) return;
+    for (const child of Array.from(body.children)) {
+      if (child instanceof HTMLIFrameElement) decorate(child);
+    }
+    observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const added of record.addedNodes) {
+          if (added instanceof HTMLIFrameElement) decorate(added);
+        }
+      }
+    });
+    observer.observe(body, { childList: true });
+    emit("container", body);
+  },
+  { flush: "post" },
+);
+
+// 題が替わったら（言語の変更・登録の交代）付いた iframe の題も引き直す
+watch(
+  () => props.title,
+  () => {
+    const body = bodyRef.value;
+    if (!body) return;
+    for (const child of Array.from(body.children)) {
+      if (child instanceof HTMLIFrameElement) decorate(child);
+    }
+  },
+);
+
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  observer = null;
+});
+
+/** 枠の中での Escape は閉じ（本文の中の Escape は本文 SDK が close を知らせる） */
+function onKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    emit("close");
+  }
+}
+
+function focusClose(): void {
+  closeRef.value?.focus();
+}
+
+defineExpose({ focusClose });
+</script>
+
+<style scoped>
+.plugin-panel-frame {
+  min-width: 0;
+  min-height: 0;
+}
+
+.plugin-panel-frame__title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.plugin-panel-frame__meta {
+  flex: 0 1 auto;
+}
+
+.plugin-panel-frame__body {
+  min-width: 0;
+  min-height: 0;
+}
+
+.plugin-panel-frame__body > iframe {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  display: block;
+}
+
+/* mounted までは寸法を保ったまま隠し、焦点も当てられないようにする */
+.plugin-panel-frame__body[data-state="preparing"] > iframe {
+  visibility: hidden;
+}
+</style>

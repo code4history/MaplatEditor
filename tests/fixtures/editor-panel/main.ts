@@ -4,7 +4,7 @@
 // - 固定見本配信（本文の配信と同じ規則: 一回用パス・期限・失効・Host 照合・転送遮断・frame-ancestors）
 // - 試験専用の発行・失効・転送注入の IPC（electron/ipc/registry 経由。親の main frame だけ）
 // 台帳と本文のビルド ID は親頁の URL の query に固定で載せる（bootstrap と試験が読む）。
-import { app, BrowserWindow, Menu, net, protocol, session } from 'electron';
+import { app, BrowserWindow, Menu, dialog, net, protocol, session } from 'electron';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
@@ -20,6 +20,12 @@ import {
 } from '../../../electron/utils/appScheme';
 import SettingsService from '../../../electron/services/SettingsService';
 import { assertRendererSettingsKey, validateRendererSettingsValue } from '../../../electron/services/settingsKeys';
+import { registerMapHandlers } from '../../../electron/ipc/maps';
+import { registerMapEditHandlers } from '../../../electron/ipc/mapedit';
+import { registerCrsHandlers } from '../../../electron/ipc/crs';
+import { registerAssetDraftHandlers } from '../../../electron/ipc/assetDrafts';
+import { registerAssetHandlers } from '../../../electron/ipc/assets';
+import { registerSlugReservationHandlers } from '../../../electron/ipc/slugReservations';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.APP_ROOT = path.join(__dirname, '..');
@@ -216,6 +222,11 @@ ipc.handle('settings:set', (_event, key: string, value: unknown) => {
   validateRendererSettingsValue(key, value);
   SettingsService.set(key, value as never);
 });
+// 保存の確かめ（showMessageBox）は製品の main と同じ形で、この main の窓に対して出す。
+// 試験は main 側の dialog を evalMain で差し替えて自動で答える。
+ipc.handle('dialog:showMessageBox', async (event, options) => {
+  return await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender)!, options);
+});
 
 const isE2E = Boolean(process.env['MAPLAT_E2E_ROOT']);
 
@@ -271,6 +282,15 @@ app.whenReady().then(() => {
     fetchFile: (filePath: string) => net.fetch(pathToFileURL(filePath).toString()),
     warn: (...args: unknown[]) => console.warn(...args),
   }));
+  // 地図編集の画面がこの main でも動くように、保存と下書きと予約に使う製品の登録を足す
+  // （配信・追加 IPC は載せない。パネルの試験はここまでで足りる）。保存先は
+  // MAPLAT_E2E_ROOT の隔離ルートに従う（AssetDraftService・SettingsService と同じ）。
+  registerMapHandlers();
+  registerMapEditHandlers();
+  registerCrsHandlers();
+  registerAssetDraftHandlers();
+  registerAssetHandlers();
+  registerSlugReservationHandlers();
   Menu.setApplicationMenu(null);
   createWindow();
   app.on('activate', () => {

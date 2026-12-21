@@ -31,9 +31,12 @@ import { revealInScroller } from '../utils/revealInScroller';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
+import PluginPanelChooser from '../components/mapedit/PluginPanelChooser.vue';
+import PluginPanelFrame from '../components/mapedit/PluginPanelFrame.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
 import { usePluginActions } from '../composables/usePluginActions';
 import { usePluginSources } from '../composables/usePluginSources';
+import { usePluginPanels } from '../composables/usePluginPanels';
 import {
     applyIiifCopy,
     applyIiifRecopy,
@@ -377,6 +380,8 @@ function setMapDocument(incoming: any): void {
     mapData.value = acceptDocumentPois(incoming, incoming);
     // 前の文書の上で始まった地図の入力（開いたままの右クリックのメニュー・掴んだままの操作）は、ここで無効にする
     invalidateMapInput('both');
+    // 外部文書の受け入れでパネルの読込世代を進める（次の描画や送信より前に旧本文を閉じる）
+    mapLoadGeneration.value += 1;
     // main 側で導出済みの url_ と対になる url を記録する（初期化）
     markRuntimeTileUrlDerived();
 }
@@ -1022,6 +1027,8 @@ const restoreHistoryState = async (state: MapEditHistoryState) => {
             const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
             if (!result.restored) return;
             restoreHistoryDocuments(state);
+            // 下書きの復元で文書を入れ替えたので、パネルの読込世代を進める
+            mapLoadGeneration.value += 1;
         } finally {
             restoringHistoryDocuments = false;
         }
@@ -1229,6 +1236,104 @@ const crsPanelEstimating = ref(false);
 // パネルで推定を中止した回数（試験で、推定の完了と中止を見分けるため。画面には出さない）
 const crsPanelCancelCount = ref(0);
 const crsPanelRef = ref<InstanceType<typeof CrsEstimationPanel> | null>(null);
+
+// --- パネル（v2）: 地図の編集に独自のパネルを重ねる ---
+// 読込世代は外部文書の受け入れ（setMapDocument）と下書きの復元でだけ進める。
+// 点の編集・取り消し・やり直し・層切替・保存成功では進めない
+const mapLoadGeneration = ref(0);
+// 初期の文書・下書きの読み込みが済むまで、パネルの候補を出さない
+const mapPanelInitialLoadDone = ref(false);
+const panels = usePluginPanels({
+    // 親の実 origin（Electron では app://bundle、Web では http://localhost の別ポート）
+    parentOrigin: () => window.location.origin,
+    mapLoadGeneration: () => mapLoadGeneration.value,
+    pointCount: () => {
+        // 選択中の層の確定済み対応点の組の数（未確定の片側・ドラッグ途中・未採用の補完点は含まない）
+        const layer = layerTransformState.value.layers.value[currentEditingLayer.value];
+        return Array.isArray(layer?.gcps) ? layer.gcps.length : 0;
+    },
+    // UI の言語（文書編集用の currentLang とは別に従う）
+    locale: () => i18next.language,
+    initialLoadDone: () => mapPanelInitialLoadDone.value,
+    crsVisible: () => crsPanelVisible.value,
+});
+const panelRows = computed(() => panels.rows.value);
+const panelSelectedName = computed(() => panels.selectedName.value);
+const panelFrame = computed(() => panels.frame.value);
+const pluginPanelChooserRef = ref<InstanceType<typeof PluginPanelChooser> | null>(null);
+const pluginPanelFrameRef = ref<InstanceType<typeof PluginPanelFrame> | null>(null);
+const editorActionHeaderRef = ref<InstanceType<typeof EditorActionHeader> | null>(null);
+
+// 行を選ぶ。開いたら枠の閉じるボタンへ、開けなければ（選択時に状態が変わっていれば）入口へ焦点を移す
+const onPluginPanelSelect = (name: string) => {
+    if (!panels.select(name)) {
+        pluginPanelChooserRef.value?.focusTrigger();
+        return;
+    }
+    void nextTick(() => { pluginPanelFrameRef.value?.focusClose(); });
+};
+
+// 通常の終了は入口へ焦点を戻す（本文の中の Escape は SDK から close として届き、同じ道を通る）
+const onPluginPanelClose = () => {
+    panels.close();
+    pluginPanelChooserRef.value?.focusTrigger();
+};
+
+// 失敗した時の手動の再試行だけが新しい世代を開く
+const onPluginPanelRetry = () => { panels.retry(); };
+
+// 枠が容器を用意した・片付けた（iframe を入れるのは通信部品）
+const onPluginPanelContainer = (element: HTMLElement | null) => { panels.setContainer(element); };
+
+// パネルの入口と枠が消えたとき（台帳が空になる・権利の拒否・解除）、行き所を失った
+// 焦点を画面の見出しへ移す。ほかに焦点があれば奪わない
+watch(
+    () => [panels.rows.value.length, panels.frame.value !== null] as const,
+    ([rowsNow], before) => {
+        if (!(before[0] > 0 && rowsNow === 0)) return;
+        void nextTick(() => {
+            if (document.activeElement === document.body || document.activeElement === null) {
+                editorActionHeaderRef.value?.focusTitle();
+            }
+        });
+    },
+);
+
+// パネルの枠の並び。容器の内幅が 800px 以上なら右 320px（地図側の列に 480px を残す）、
+// 未満なら縦に並べて下に容器の高さの 45% を割り当てる
+const mapEditBodyRef = ref<HTMLElement | null>(null);
+const panelSideByWidth = ref(true);
+let panelMeasureScheduled = false;
+const measurePanelSide = () => {
+    const el = mapEditBodyRef.value;
+    if (el !== null) panelSideByWidth.value = el.clientWidth >= 800;
+};
+// 描画が確定してから（レイアウトが固まってから）容器の内幅を読み直し、両側の地図を再計測する。
+// 非表示の間の再計測は再表示のときにもう一度行われる
+const schedulePanelRemeasure = () => {
+    if (panelMeasureScheduled) return;
+    panelMeasureScheduled = true;
+    window.requestAnimationFrame(() => {
+        panelMeasureScheduled = false;
+        measurePanelSide();
+        void nextTick(() => {
+            illstMap?.updateSize?.();
+            mercMap?.updateSize?.();
+        });
+    });
+};
+watch(mapEditBodyRef, (el, _previous, onCleanup) => {
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    measurePanelSide();
+    const observer = new ResizeObserver(() => { schedulePanelRemeasure(); });
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
+// 開閉と 800px の境界の通過（両方向）でも再計測する
+watch(
+    () => [panelFrame.value !== null, panelSideByWidth.value] as const,
+    () => { schedulePanelRemeasure(); },
+);
 // changedViewpointMode は、採用で視点の変換モードが変わったときの、変わった後の値
 const crsAdoptedNotice = ref<{
     crs: string;
@@ -3703,6 +3808,9 @@ onMounted(async () => {
         }
         // pois タブの refreshMapCanonicalBbox 呼出は dead code のため削除
     });
+
+    // 初期の文書・下書きの読み込みが済んだので、パネルの候補を出してよい
+    mapPanelInitialLoadDone.value = true;
 });
 
 onBeforeUnmount(() => {
@@ -6687,6 +6795,7 @@ const goBack = async () => {
         />
 
         <EditorActionHeader
+            ref="editorActionHeaderRef"
             :title="displayTitle"
             :save-state="saveState"
             :active-lang="currentLang"
@@ -6714,6 +6823,15 @@ const goBack = async () => {
                 >
                     {{ t("editor_ui.export_button") }}
                 </button>
+                <!-- パネル（v2）の入口: エクスポートの後・保存の前に、表示する行があるときだけ置く -->
+                <PluginPanelChooser
+                    v-if="panelRows.length > 0"
+                    ref="pluginPanelChooserRef"
+                    :rows="panelRows"
+                    :selected-name="panelSelectedName"
+                    :disabled="disabled"
+                    @select="onPluginPanelSelect"
+                />
             </template>
         </EditorActionHeader>
     <OperationNotice />
@@ -6736,6 +6854,10 @@ const goBack = async () => {
             @dismiss="edgeOperationError = null"
         />
 
+        <!-- 2. Tabs と 3. Main Content Area を縦にまとめた列と、全タブ共通のパネルの
+             枠を並べる容器。ヘッダーの下の残りを使う（枠が無ければ従来どおり） -->
+        <div ref="mapEditBodyRef" class="mapedit-body d-flex flex-grow-1" :class="panelSideByWidth ? 'mapedit-body--side' : 'mapedit-body--stack'">
+        <div class="mapedit-body__main d-flex flex-column flex-grow-1">
         <!-- 2. Tabs (EditorTabs primitive + 共通の語彙。gcpsEditReady の
              disabled/aria/tabindex は EditorTabs の disabled 機構が担う) -->
         <div class="px-4 mt-2">
@@ -7745,10 +7867,65 @@ const goBack = async () => {
             </div>
 
         </div>
+        </div>
+        <!-- パネル（v2）の枠。全タブで共通。幅や開閉で key を替えず、iframe も作り直さない -->
+        <div
+            v-if="panelFrame !== null"
+            class="mapedit-body__panel"
+            :class="panelSideByWidth ? 'mapedit-body__panel--side' : 'mapedit-body__panel--stack'"
+        >
+            <PluginPanelFrame
+                ref="pluginPanelFrameRef"
+                class="mapedit-body__panel-frame"
+                :state="panelFrame.state"
+                :title="panelFrame.title"
+                :provider="panelFrame.provider"
+                :failure="panelFrame.failure"
+                @close="onPluginPanelClose"
+                @retry="onPluginPanelRetry"
+                @container="onPluginPanelContainer"
+            />
+        </div>
+        </div>
     </div>
 </template>
 
 <style scoped>
+/* パネル（v2）の容器。ヘッダーの下の残りを使い、地図側の列と枠を並べる。
+   枠を開いていないときは列が容器を満たすだけなので、見た目は従来どおり */
+.mapedit-body {
+    min-width: 0;
+    min-height: 0;
+}
+.mapedit-body--side {
+    flex-direction: row;
+}
+.mapedit-body--stack {
+    flex-direction: column;
+}
+.mapedit-body__main {
+    min-width: 0;
+    min-height: 0;
+}
+.mapedit-body__panel {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+}
+/* 広い画面は右 320px（地図側の列に 480px を残す）。狭い画面は下に容器の高さの 45% */
+.mapedit-body__panel--side {
+    flex: 0 0 320px;
+    padding: 0.5rem 0.5rem 0.5rem 0;
+}
+.mapedit-body__panel--stack {
+    flex: 0 0 45%;
+    padding: 0 0.5rem 0.5rem;
+}
+.mapedit-body__panel-frame {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+}
 /* 代わりがきく対応点の検査の結果も、件数が多いときは中で送る（地図を押し下げない。#322） */
 .map-replaceable-result {
     max-height: 6.5rem;
