@@ -18,6 +18,7 @@ import { draftTileRoot, isDraftTileUrl, resolveDraftTileDir, resolveStagingDirFr
 // （インライン派生を製品コードに残さない）。
 import { THUMB_512_TMP_BASENAME, thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 import { applyTinGeometry, resolveTinBuildOptions } from '../../src/utils/tinOptions';
+import { TinInputError, validateTinInputs } from '../../src/utils/tinInputValidation';
 // @ts-ignore
 import Tin from '@maplat/tin';
 
@@ -113,11 +114,12 @@ class MapEditService {
                 json.strictMode,
                 json.vertexMode,
                 json,
+                0,
             );
         }
 
         if (Array.isArray(json.sub_maps)) {
-            json.sub_maps = await Promise.all(json.sub_maps.map(async (subMap: any) => {
+            json.sub_maps = await Promise.all(json.sub_maps.map(async (subMap: any, subIndex: number) => {
                 if (subMap.tinEnabled === false || subMap.compiled) return subMap;
                 return {
                     ...subMap,
@@ -131,6 +133,7 @@ class MapEditService {
                         // 副層の保存形式に yaxisMode はないため、地図最上位から引き継ぐ。
                         // 補完点の地図ごとの切り替え（supplementPairs）も同じく地図最上位の値を使う。
                         { ...subMap, yaxisMode: subMap.yaxisMode ?? json.yaxisMode, supplementPairs: json.supplementPairs },
+                        subIndex + 1,
                     ),
                 };
             }));
@@ -139,7 +142,10 @@ class MapEditService {
         return json;
     }
 
-    private async createCompiledFromGcps(gcps: any[] = [], edges: any[] = [], wh: any, bounds: any, strict: any, vertex: any, layer: any = {}) {
+    private async createCompiledFromGcps(gcps: any[] = [], edges: any[] = [], wh: any, bounds: any, strict: any, vertex: any, layer: any = {}, layerIndex = 0) {
+        // 対応点・必須エッジの形と数を、計算に入る前に確かめる（MaplatEditor#375）
+        const issues = validateTinInputs([{ layerIndex, gcps, edges }]);
+        if (issues.length > 0) throw new TinInputError(issues);
         if (gcps.length < 3) throw new Error('appedit.preview.too_less_gcps');
         // 未作成の層は、層の直下の yaxisMode（無ければ Tin の既定）で作る。
         const tinOptions = resolveTinBuildOptions(layer, {

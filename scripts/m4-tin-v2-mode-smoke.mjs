@@ -151,7 +151,11 @@ try {
   // Tin を包んで、コンストラクタの引数と計算開始時の状態を記録する（本物の Tin を継承するので計算は本物）。
   await writeFile(files.recorder, `
     const REAL_TIN_URL = ${JSON.stringify(realTinUrl)};
-    const RealTin: any = (await import(/* @vite-ignore */ REAL_TIN_URL)).Tin;
+    const realModule: any = await import(/* @vite-ignore */ REAL_TIN_URL);
+    const RealTin: any = realModule.Tin;
+    // 入口の検査（MaplatEditor#375）が使う上限も、本物の Tin から同じ形で透かす（代替の形なので）
+    export const MAX_ABS_COORDINATE = realModule.MAX_ABS_COORDINATE;
+    export const MAX_EDGE_BENDS = realModule.MAX_EDGE_BENDS;
     export const tinLog: any[] = ((globalThis as any).__tinLog ??= []);
     export class Tin extends RealTin {
       constructor(options?: any) {

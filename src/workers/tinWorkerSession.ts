@@ -18,6 +18,7 @@ import type { Options as TinOptions } from '@maplat/tin';
 import type { CompiledTransformData } from '@maplat/transform';
 import type { TinUpdateRequest, TinUpdateResult } from '../services/editorComputeBackend';
 import { applyTinGeometry, resolveTinBuildOptions } from '../utils/tinOptions.ts';
+import { validateTinInputs } from '../utils/tinInputValidation.ts';
 import { decideSavedMesh } from '../utils/tinSavedMesh.ts';
 import { applyEditsToTracked, trackInputs } from '../utils/tinEditPlanner.ts';
 import type { PlannerEdge, TrackedInputs } from '../utils/tinEditPlanner.ts';
@@ -79,6 +80,10 @@ type Built =
 /** 今の `updateTin` と同じ手順で、新しい `Tin` を作って全部組み直す。 */
 async function buildTin(request: TinUpdateRequest, createTin: (options: TinOptions) => Tin): Promise<Built> {
   const { gcps, edges, index, bounds, strict, vertex, tinOptions } = request;
+  // 対応点・必須エッジの形と数を、計算に入る前に確かめる（MaplatEditor#375）。合わない物は層の番号つきで止める
+  if (validateTinInputs([{ layerIndex: index, gcps, edges }]).length > 0) {
+    return { ok: false, result: [index, 'invalidInput', null] };
+  }
   if (gcps.length < 3) return { ok: false, result: [index, 'tooLessGcps', null] };
 
   // tinOptions があるときは、それがそのまま Tin の作り方。古い strict / vertex は無いときの代わりだけ。

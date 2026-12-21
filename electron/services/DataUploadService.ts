@@ -25,6 +25,7 @@ import poiSourceService from './PoiSourceService';
 import { resolveImportSlug } from './importSlugResolver';
 import { readAppDocumentPois } from '../../src/utils/appPoisFormat';
 import { lacksRequiredAttribution } from '../../src/utils/attributionRequirement';
+import { tinInputIssuesFromError } from '../../src/utils/tinInputValidation';
 import { listPoiDocumentEntries } from '../../src/utils/poiPackage';
 import { THUMB_512_EXT, thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 import { transcodeImage } from '../utils/thumbnail512Codec';
@@ -397,6 +398,9 @@ class DataUploadService {
             try {
                 mapData = storeHandler.prepareImportedMap(withoutManualTileUrl(await fs.readJson(mapPath)));
             } catch (error) {
+                // 対応点・必須エッジが三角網に合わない地図（MaplatEditor#375）は、どの層のどの点かを
+                // 伝える専用のコードへ回す。その他の形式の不正は従来どおり 'Corrupt'
+                if (tinInputIssuesFromError(error)) throw error;
                 console.error('[DataUploadService] 地図 JSON の形式が不正です', error);
                 throw 'Corrupt';
             }
@@ -600,7 +604,12 @@ class DataUploadService {
             // （「2 GiB を超える」とは別の文言）。POI payload の件数超過（PoiTooManyEntries）とは別コード
             const poiLimit = err instanceof PoiPayloadLimitError ? err : null;
             const zipError = poiLimit ? null : classifyZipReadError(err);
-            const message = poiLimit?.kind === 'image-too-large'
+            // 対応点・必須エッジが三角網に合わない地図は、どの層のどの対応点・どの必須エッジかを
+            // 付けて止める（MaplatEditor#375）。返す文面は専用のコード（MapEdit が i18n で出す）
+            const tinInputIssues = poiLimit ? null : tinInputIssuesFromError(err);
+            const message = tinInputIssues
+                ? 'InvalidTinInput'
+                : poiLimit?.kind === 'image-too-large'
                 ? 'PoiImageTooLarge'
                 : poiLimit?.kind === 'too-many-entries'
                     ? 'PoiTooManyEntries'
@@ -615,6 +624,8 @@ class DataUploadService {
             // 上限を超えた entry 名（ZIP 内の名前のまま）。専用文言が「どの画像か」を言えるように
             // 追加フィールドで渡す（err のコード文字列は従来どおり固定のまま）
             const errEntry = poiLimit?.kind === 'image-too-large' ? poiLimit.entryName : undefined;
+            // 合わない対応点・必須エッジ（先頭の 1 件）。専用文言が「どの層のどの点か」を言えるように
+            const errIssue = tinInputIssues ? tinInputIssues[0] : undefined;
 
             // 補償し、**到達できなかったものを残留として申告する**。
             // 補償が全て到達した場合のみ従来どおり { err } を返す。
@@ -637,11 +648,15 @@ class DataUploadService {
                 console.warn('[DataUploadService] 補償に到達できなかった残留物があります:', residue);
                 return errEntry !== undefined
                     ? { err: message, errEntry, residue }
-                    : { err: message, residue };
+                    : errIssue !== undefined
+                        ? { err: message, errIssue, residue }
+                        : { err: message, residue };
             }
             return errEntry !== undefined
                 ? { err: message, errEntry }
-                : { err: message };
+                : errIssue !== undefined
+                    ? { err: message, errIssue }
+                    : { err: message };
         }
     }
 }
