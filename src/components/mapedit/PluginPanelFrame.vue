@@ -4,11 +4,14 @@
        用意して親に知らせるだけで、iframe を作りも消しもしない。非モーダルで、
        Escape で閉じ・キーボードで地図へ戻れる（ui-grammar の枠の規則【提案・未決】）。 -->
   <aside
+    ref="rootRef"
     class="plugin-panel-frame d-flex flex-column bg-white border rounded overflow-hidden"
     data-testid="plugin-panel-frame"
     :data-state="state"
     :aria-label="title"
     @keydown="onKeydown"
+    @focusin="focusInside = true"
+    @focusout="onFocusOut"
   >
     <header class="plugin-panel-frame__header d-flex align-items-center gap-2 px-2 py-1 border-bottom flex-shrink-0">
       <strong class="plugin-panel-frame__title text-truncate">{{ title }}</strong>
@@ -33,6 +36,7 @@
         :items="[{ key: 'panel-failure', severity: 'danger', message: failureText }]"
       />
       <button
+        ref="retryRef"
         type="button"
         class="btn btn-sm btn-outline-secondary mt-2"
         data-editor-action="plugin-panel-retry"
@@ -92,8 +96,34 @@ const failureText = computed(() =>
 );
 
 const closeRef = ref<HTMLButtonElement | null>(null);
+const retryRef = ref<HTMLButtonElement | null>(null);
+const rootRef = ref<HTMLElement | null>(null);
 const bodyRef = ref<HTMLDivElement | null>(null);
 let observer: MutationObserver | null = null;
+/** 焦点が枠の中にあるか。地図など別の場所にある焦点は奪わない */
+const focusInside = ref(false);
+
+const onFocusOut = (event: FocusEvent): void => {
+  const next = event.relatedTarget;
+  if (next === null) return; // 焦点がどこかへ消えた（文書の再読込・枠内の要素の削除）。移動先が決まらない間は枠が担っていたと見なす
+  if (next instanceof Node && rootRef.value?.contains(next)) return;
+  focusInside.value = false;
+};
+
+// 枠内の要素が消えて焦点を失したときの行き先（設計 §3.2）。失敗時は再試行へ、
+// 再試行・再準備の時は閉じるへ移す。焦点が枠の外にあるときは何もしない
+watch(
+  () => props.state,
+  (state) => {
+    if (!focusInside.value) return;
+    if (state === "failed") {
+      retryRef.value?.focus();
+    } else if (state === "preparing") {
+      closeRef.value?.focus();
+    }
+  },
+  { flush: "post" },
+);
 
 /** 通信部品が入れた iframe に題を付ける（本文の lang は SDK が init に従わせる） */
 function decorate(frame: Element): void {

@@ -646,6 +646,49 @@ test('転送を仕掛けた配信で時間切れになり、再試行だけで�
   await expect.poll(() => frameState(page)).toBe('shown');
   await expect.poll(() => pointCountText(page)).toBe('3');
 });
+test('失敗・再試行の後は焦点が body に落ちず、枠の中で再試行と閉じるへ移る', async ({ panelTestApp }) => {
+  const { page } = panelTestApp;
+  const mapUid = await seedMap(page, 'panel-focus-fail');
+  await openMapEdit(page, mapUid);
+  await registerPanel(page, panelManifest());
+  await openPanel(page);
+
+  // 本文の中へ焦点を移す（iframe が親の文書で焦点を受け持つ）
+  const body = bodyFrame(page);
+  expect(body).toBeDefined();
+  await body!.locator('body').click();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? null))
+    .toBe('IFRAME');
+
+  // 本文を再読み込みで失敗させる（failure:document → 枠は failed）
+  await body!.evaluate(() => {
+    location.reload();
+  }).catch(() => {
+    // 再読込で実行文脈が消えることがある
+  });
+  await expect.poll(() => frameState(page), { timeout: 20_000 }).toBe('failed');
+  // 焦点は body に落ちず、枠の中の再試行へ移る
+  await expect.poll(() => activeTestId(page)).toBe('plugin-panel-retry');
+
+  // 再試行を押すと準備に戻る。その間の焦点は閉じるへ移り、表示されてもそのまま
+  await page.getByTestId('plugin-panel-retry').click();
+  await expect.poll(() => frameState(page), { timeout: 20_000 }).toBe('shown');
+  await expect.poll(() => activeTestId(page)).toBe('plugin-panel-close');
+
+  // 地図など別の場所にある焦点は奪わない（枠の外の入力欄に移して確かめる）
+  await page.getByTestId('map-title').focus();
+  expect(await activeTestId(page)).toBe('map-title');
+  const shownBody = bodyFrame(page);
+  await shownBody!.evaluate(() => {
+    location.reload();
+  }).catch(() => {
+    // 再読込で実行文脈が消えることがある
+  });
+  await expect.poll(() => frameState(page), { timeout: 20_000 }).toBe('failed');
+  await expect.poll(() => activeTestId(page)).toBe('map-title');
+});
+
 test('本文の中の Escape は SDK から close として届き、入口へ焦点が戻る', async ({ panelTestApp }) => {
   const { page } = panelTestApp;
   const mapUid = await seedMap(page, 'panel-escape-body');
