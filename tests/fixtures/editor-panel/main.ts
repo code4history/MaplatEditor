@@ -10,8 +10,6 @@
 // 台帳（2 件。同一の本文で別のプラグイン）と本文のビルド ID は親頁の URL の query に固定で
 // 載せる（bootstrap と試験が読む）。
 import { app, BrowserWindow, Menu, dialog, net, protocol, session } from 'electron';
-import crypto from 'node:crypto';
-import http from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,6 +29,9 @@ import { registerCrsHandlers } from '../../../electron/ipc/crs';
 import { registerAssetDraftHandlers } from '../../../electron/ipc/assetDrafts';
 import { registerAssetHandlers } from '../../../electron/ipc/assets';
 import { registerSlugReservationHandlers } from '../../../electron/ipc/slugReservations';
+// 配信の規則は deliveryRuntime.mjs に一か所だけ（設計 §4.1）。この main はビルドの選択と
+// IPC を担当し、配信の判定を持ち込まない
+import { createPanelDelivery } from './deliveryRuntime.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.APP_ROOT = path.join(__dirname, '..');
@@ -59,136 +60,6 @@ interface PanelBody {
 }
 
 // ---------------------------------------------------------------------------
-// 固定見本配信
-// ---------------------------------------------------------------------------
-
-function createPanelDelivery(bodies: Record<string, PanelBody>) {
-  const leases = new Map<string, { leaseId: string; used: boolean; expiresAt: number; body: PanelBody }>();
-  let armed: { status: number; location?: string } | null = null;
-
-  const failureCsp =
-    "default-src 'none'; script-src 'none'; style-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-  const serveFailure = (response: http.ServerResponse, status: number) => {
-    response.writeHead(status, {
-      'content-type': 'text/plain; charset=utf-8',
-      'content-security-policy': failureCsp,
-      'cache-control': 'no-store',
-    });
-    response.end('The panel document is not available.\n');
-  };
-
-  const server = http.createServer((request, response) => {
-    // Host は先に自身の物と照合する（要求の Host の値を URL の解析に使わない）
-    const host = request.headers.host ?? '';
-    if (host !== `localhost:${server.address()!.port}`) {
-      serveFailure(response, 403);
-      return;
-    }
-    let url: URL;
-    try {
-      url = new URL(request.url ?? '/', `http://localhost:${server.address()!.port}`);
-    } catch {
-      serveFailure(response, 400);
-      return;
-    }
-    const match = /^\/panel\/([0-9a-f]+)$/.exec(url.pathname);
-    if (!match || request.method !== 'GET') {
-      serveFailure(response, 404);
-      return;
-    }
-    const lease = leases.get(match[1]);
-    if (!lease || lease.used || Date.now() > lease.expiresAt) {
-      serveFailure(response, 404);
-      return;
-    }
-    // 送出する応答を組み立てる。注入がある時はその内容を、無い時は本文を返す
-    let prepared: { status: number; headers: Record<string, string>; body: string };
-    if (armed !== null) {
-      const injected = armed;
-      armed = null;
-      prepared = {
-        status: injected.status,
-        headers: injected.location ? { location: injected.location } : {},
-        body: '',
-      };
-    } else {
-      prepared = {
-        status: 200,
-        headers: {
-          'content-type': 'text/html; charset=utf-8',
-          'content-security-policy': [
-            "default-src 'none'",
-            `script-src ${lease.body.scriptHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
-            `style-src ${lease.body.styleHashes.map((hash) => `'sha256-${hash}'`).join(' ')}`,
-            "base-uri 'none'",
-            "form-action 'none'",
-            'frame-ancestors app://bundle',
-          ].join('; '),
-          'cache-control': 'no-store',
-        },
-        body: lease.body.html,
-      };
-    }
-    // 最後の検査。3xx か Location 付きの応答は出さずに配信権を失効させ、
-    // Location の無い実行できない 4xx にする
-    const headers = prepared.headers ?? {};
-    if ((prepared.status >= 300 && prepared.status < 400) || headers.location !== undefined) {
-      leases.delete(match[1]);
-      serveFailure(response, 409);
-      return;
-    }
-    lease.used = true;
-    response.writeHead(prepared.status, headers);
-    response.end(prepared.body);
-  });
-
-  // 待受を開けてから port を返す（窓を作る前に台帳の origin が要る）
-  const listen = () =>
-    new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => resolve());
-    });
-  const started = listen();
-  const api = {
-    async ready(): Promise<void> {
-      await started;
-    },
-    get port(): number {
-      return (server.address() as { port: number }).port;
-    },
-    get origin(): string {
-      return `http://localhost:${api.port}`;
-    },
-    issue(ref: { pluginId: string; version: string; panelId: string }, buildId: string) {
-      // 参照は固定の宣言（2 件）と照合し、ビルド ID は既知の本文と照合する
-      const known =
-        (ref.pluginId === PANEL_REF.pluginId || ref.pluginId === SECOND_REF.pluginId) &&
-        ref.version === PANEL_REF.version &&
-        ref.panelId === PANEL_REF.panelId;
-      if (!known) {
-        throw new Error('the panel ref does not match the test registry');
-      }
-      const body = Object.values(bodies).find((candidate) => candidate.buildId === buildId);
-      if (!body) throw new Error('the build id is not a known panel body');
-      const pathToken = crypto.randomBytes(16).toString('hex');
-      let leaseId = crypto.randomBytes(16).toString('hex');
-      while (leaseId === pathToken) leaseId = crypto.randomBytes(16).toString('hex');
-      leases.set(pathToken, { leaseId, used: false, expiresAt: Date.now() + PANEL_TTL_MS, body });
-      return { url: `http://localhost:${api.port}/panel/${pathToken}`, lease: leaseId };
-    },
-    revoke(lease: string) {
-      for (const [token, record] of leases) {
-        if (record.leaseId === lease) leases.delete(token);
-      }
-    },
-    armRedirect(injection: { status: number; location: string }) {
-      armed = { status: injection.status, location: injection.location };
-    },
-  };
-  return api;
-}
-
-// ---------------------------------------------------------------------------
 // main の組み立て
 // ---------------------------------------------------------------------------
 
@@ -201,12 +72,23 @@ if (!existsSync(bodyFile)) {
 const bodyManifest = JSON.parse(readFileSync(bodyFile, 'utf8')) as {
   bodies: { default: PanelBody; wrongTarget: PanelBody };
 };
-const delivery = createPanelDelivery(bodyManifest.bodies);
-await delivery.ready();
+// 配信は共通の実装（deliveryRuntime.mjs）。この main はビルドの選択・起動と IPC だけを担当する
+const delivery = await createPanelDelivery({
+  bodies: bodyManifest.bodies,
+  parentOrigin: 'app://bundle',
+  ttlMs: PANEL_TTL_MS,
+});
 
 // 登録 API は変えない。発行・失効・転送注入は ipc（electron/ipc/registry）で、
-// 親の main frame からだけ受け付ける
-ipc.handle('panel-test:issue', (_event, ref, buildId) => {
+// 親の main frame からだけ受け付ける。参照は固定の宣言（2 件）と照合する
+ipc.handle('panel-test:issue', (_event, ref: { pluginId: string; version: string; panelId: string }, buildId: string) => {
+  const known =
+    (ref.pluginId === PANEL_REF.pluginId || ref.pluginId === SECOND_REF.pluginId) &&
+    ref.version === PANEL_REF.version &&
+    ref.panelId === PANEL_REF.panelId;
+  if (!known) {
+    throw new Error('the panel ref does not match the test registry');
+  }
   return delivery.issue(ref, buildId);
 });
 ipc.handle('panel-test:revoke', (_event, lease: string) => {

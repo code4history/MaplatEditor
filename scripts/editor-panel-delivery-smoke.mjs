@@ -54,6 +54,12 @@ try {
 } catch {
   delivery = null;
 }
+let runtime = null;
+try {
+  runtime = await import(pathToFileURL(path.join(fixtureDir, 'deliveryRuntime.mjs')).href);
+} catch {
+  runtime = null;
+}
 
 // ---------------------------------------------------------------------------
 // 道具
@@ -135,9 +141,29 @@ function nonExecutable(response) {
 section('panelSdk.ts and the test delivery are available', () => {
   assert.ok(sdkApi, 'src/plugins/panelSdk.ts must bundle on its own');
   assert.ok(delivery, 'tests/fixtures/editor-panel/delivery.mjs must import');
+  assert.ok(runtime, 'tests/fixtures/editor-panel/deliveryRuntime.mjs must import');
 });
 
-let built = null;
+// 配信の規則は一か所で判定する（設計 §4.1）。単体試験（delivery.mjs の再輸出）と
+// Electron 試験（試験用 main）が同じ createPanelDelivery を通ることを機械的に照合する
+section('the delivery rules live in one place shared by the smoke and the test main', async () => {
+  assert.ok(delivery && runtime);
+  assert.equal(
+    delivery.createPanelDelivery,
+    runtime.createPanelDelivery,
+    'delivery.mjs re-exports the shared createPanelDelivery of deliveryRuntime.mjs',
+  );
+  const mainSource = fs.readFileSync(path.join(fixtureDir, 'main.ts'), 'utf8');
+  assert.ok(
+    /from\s+['"]\.\/deliveryRuntime\.mjs['"]/.test(mainSource),
+    'the test main imports the shared delivery runtime',
+  );
+  assert.ok(
+    !/function\s+createPanelDelivery/.test(mainSource),
+    'the test main defines no delivery rules of its own',
+  );
+});
+
 section('the fixed body is a single html whose parent origin comes from the build input', async () => {
   assert.ok(delivery, 'delivery.mjs is not available');
   built = await delivery.buildFixedPanelBody({
@@ -199,6 +225,43 @@ section('the parent origin is validated as exactly one origin and shared by the 
   );
 });
 
+section('the shared delivery serves several fixed builds by build id', async () => {
+  assert.ok(runtime && built);
+  const other = await delivery.buildFixedPanelBody({
+    scratchDir: path.join(workDir, 'body-other'),
+    parentOrigin: PARENT_ORIGIN,
+    element: 'other-sample-point-guide',
+  });
+  assert.notEqual(other.buildId, built.buildId, 'the two builds differ');
+  const server = await runtime.createPanelDelivery({
+    bodies: { default: built, other },
+    parentOrigin: PARENT_ORIGIN,
+    ttlMs: 60000,
+  });
+  try {
+    const ref = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
+    const first = await server.issue(ref, built.buildId);
+    const firstResponse = await get(first.url);
+    assert.equal(firstResponse.status, 200);
+    assert.equal(firstResponse.body, built.html, 'the build id picks its own body');
+    const second = await server.issue(ref, other.buildId);
+    const secondResponse = await get(second.url);
+    assert.equal(secondResponse.body, other.html, 'the other build id picks the other body');
+    assert.notEqual(secondResponse.body, firstResponse.body, 'the builds serve different bodies');
+    const secondDirectives = cspOf(secondResponse);
+    assert.deepEqual(
+      [...secondDirectives.get('script-src')].sort(),
+      other.scriptHashes.map((hash) => `'sha256-${hash}'`).sort(),
+      'the CSP carries the hashes of the served build',
+    );
+    // 知らない buildId は拒む
+    await assert.rejects(() => server.issue(ref, 'deadbeefdeadbeef'), Error);
+  } finally {
+    await server.close();
+  }
+});
+
+let built = null;
 section('the delivery serves the body once per path with the matching CSP', async () => {
   assert.ok(delivery && built);
   const server = await delivery.createPanelDelivery({
@@ -332,7 +395,7 @@ section('every outgoing response passes the final redirect guard', async () => {
   try {
     const ref = { pluginId: '@example/alpha', version: '1.0.0', panelId: 'guide' };
     // 302（同一 origin・fragment なしの Location）を送出直前に注入する
-    server.armResponse({ status: 302, location: `${server.origin}/elsewhere` });
+    server.armRedirect({ status: 302, location: `${server.origin}/elsewhere` });
     const first = await server.issue(ref, built.buildId);
     const blocked = await get(first.url);
     nonExecutable(blocked);
@@ -341,19 +404,19 @@ section('every outgoing response passes the final redirect guard', async () => {
     nonExecutable(await get(first.url));
 
     // 307（別 origin・fragment なしの Location）
-    server.armResponse({ status: 307, location: 'https://evil.example.invalid/next' });
+    server.armRedirect({ status: 307, location: 'https://evil.example.invalid/next' });
     const second = await server.issue(ref, built.buildId);
     nonExecutable(await get(second.url));
     nonExecutable(await get(second.url));
 
     // 3xx だけでも遮断する（Location が無くても 3xx は出さない）
-    server.armResponse({ status: 302 });
+    server.armRedirect({ status: 302 });
     const third = await server.issue(ref, built.buildId);
     nonExecutable(await get(third.url), 'a 3xx without a Location is blocked');
     nonExecutable(await get(third.url), 'the revoked path answers no more');
 
     // Location だけでも遮断する（3xx 以外でも Location 付きは出さない）
-    server.armResponse({ status: 200, location: 'https://evil.example.invalid/next' });
+    server.armRedirect({ status: 200, location: 'https://evil.example.invalid/next' });
     const fourth = await server.issue(ref, built.buildId);
     nonExecutable(await get(fourth.url), 'a Location on a non-3xx status is blocked');
     nonExecutable(await get(fourth.url), 'the revoked path answers no more');
