@@ -103,6 +103,11 @@ contextBridge.exposeInMainWorld('mapupload', {
   // 新規チャネルは作らない（useRevisionedAssetSave の revision 衝突と同形）
   showMapSelectDialog: (mapImageLabel: string, draftAssetUid: string, confirmed?: boolean) =>
     ipcRenderer.invoke('mapupload:showMapSelectDialog', mapImageLabel, draftAssetUid, confirmed),
+  // 走っている取り込みの中断。受理の可否だけが返り、中断した結果は
+  // showMapSelectDialog の応答（{ err: 'Interrupted' }）で届く。
+  // どの取り込みかは渡さない（main 側が webContents 単位で持っている札を 1 つだけ叩く）
+  cancelMapImport: () =>
+    ipcRenderer.invoke('mapupload:cancelMapImport'),
 })
 
 contextBridge.exposeInMainWorld('versions', {

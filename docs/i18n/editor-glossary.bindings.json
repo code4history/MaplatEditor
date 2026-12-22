@@ -378,6 +378,12 @@
         "ja"
       ]
     },
+    "mapedit.import_interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiio.format_geojson_desc": {
       "by": [
         "en",
@@ -1662,6 +1668,12 @@
       ]
     },
     "mapedit.import_inline_poi_alert": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.import_interrupted": {
       "by": [
         "en",
         "ja"
