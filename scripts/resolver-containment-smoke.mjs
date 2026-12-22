@@ -386,14 +386,23 @@ try {
       assert.ok(isLocalUrlFor(legacyStartFrom, nodePath.join(dataDir, 'tiles', tileUid, '0', '0', '0.png')),
         'case 8-d: start_from（旧 snake_case）と mapSlug 参照で startFrom 地図へ到達できる: ' + legacyStartFrom);
 
-      // トップレベル startFrom を持たず、ソース旗だけが立つ旧保存形
+      // トップレベル startFrom を持たず、ソース旗だけが立つ旧保存形。
+      // 旗の無い地図を先頭に置き、参照ごとに別の地図を返す。旗を読まずに先頭のソースを
+      // 選ぶ実装では先頭の地図のタイルが返るので、旗の段が効いていることを区別できる。
+      const otherUid = 'cccccccc-dddd-eeee-ffff-000000000000';
+      await fsMkdir(nodePath.join(dataDir, 'tiles', otherUid, '0', '0'), { recursive: true });
+      await fsWriteFile(nodePath.join(dataDir, 'tiles', otherUid, '0', '0', '0.png'), PNG);
+      SqliteDataService.findMapByRef = async (ref) => ({ uid: ref });
       const flagStartFromDoc = {
         lang: 'ja',
-        sources: [{ sourceType: 'maplat', mapUid: tileUid, role: 'maplat', startFrom: true }],
+        sources: [
+          { sourceType: 'maplat', mapUid: otherUid, role: 'maplat' },
+          { sourceType: 'maplat', mapUid: tileUid, role: 'maplat', startFrom: true },
+        ],
       };
       const flagStartFrom = await resolveAppListImage(flagStartFromDoc);
       assert.ok(isLocalUrlFor(flagStartFrom, nodePath.join(dataDir, 'tiles', tileUid, '0', '0', '0.png')),
-        'case 8-d: ソース旗の startFrom だけでも startFrom 地図へ到達できる: ' + flagStartFrom);
+        'case 8-d: ソース旗の startFrom だけでも、旗の立つ地図へ到達できる: ' + flagStartFrom);
       console.log('ok: case 8-d legacy startFrom shapes resolve');
 
       console.log('smoke: ALL PASS');
