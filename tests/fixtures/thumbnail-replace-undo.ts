@@ -40,8 +40,8 @@ const rendererFrame = { url: 'app://bundle/index.html', parent: null };
 assert.ok(handlers?.['appassets:pick-map-thumbnail-pair'], 'pick-map-thumbnail-pair handler が登録されている');
 (globalThis as any).window = {
   appAssets: {
-    pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
-      handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, mapUid, kind, derive52, ext),
+    pickMapThumbnailPair: (...args: Parameters<typeof window.appAssets.pickMapThumbnailPair>) =>
+      handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, ...args),
     writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
       handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
@@ -370,6 +370,9 @@ for (const own512Exists of [false, true]) {
   if (own512Exists) await fs.outputFile(at(rel512), SOURCE_512);
   const session = replacerFor({ uid, slug: 'duplicate', thumbnail: source });
   await session.replace.replaceThumbnail('52');
+  const inherited = own512Exists ? null : `data:image/webp;base64,${image.toString('base64')}`;
+  assert.equal(session.replace.captureState()?.bytes512, inherited, '複製先にない場合だけ置換した段に実体を載せる');
+  if (inherited) assert.equal(session.replace.thumbnail512Url.value, inherited, '保存前にも 512px を表示する');
   await session.commit();
   session.save();
   assert.equal(session.replace.captureState(), null);

@@ -1430,7 +1430,7 @@
     "data_license_note": "Saisissez des précisions sur la licence des données."
   },
   "editor_ui": {
-    "thumbnail_pending_note": "L’image remplacée est appliquée à l’enregistrement. Jusque-là, Annuler restaure l’image précédente.",
+    "thumbnail_pending_note": "La nouvelle image est appliquée à l’enregistrement. Même après avoir enregistré, vous pouvez utiliser « Annuler » pour restaurer l’image précédente.",
     "slug_format_help": "Utilisez uniquement lettres, chiffres, tiret et underscore.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Langue par défaut",

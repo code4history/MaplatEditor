@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs-extra';
+import { Jimp } from 'jimp';
+import { encodeImageByExt } from '../../electron/utils/thumbnail512Codec';
 import Settings from '../../electron/services/SettingsService';
 import Sqlite from '../../electron/services/SqliteDataService';
 import { registerAppAssetHandlers } from '../../electron/ipc/appassets';
@@ -36,8 +38,8 @@ assert.ok(handlers?.['appassets:pick-map-thumbnail-pair'], 'pick-map-thumbnail-p
 assert.ok(handlers?.['appassets:write-map-thumbnail-pair'], 'write-map-thumbnail-pair handler が登録されている');
 (globalThis as any).window = {
   appAssets: {
-    pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
-      handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, mapUid, kind, derive52, ext),
+    pickMapThumbnailPair: (...args: Parameters<typeof window.appAssets.pickMapThumbnailPair>) =>
+      handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, ...args),
     writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
       handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
@@ -60,7 +62,8 @@ await fs.outputFile(
 (globalThis as any).__pickImagePath = replacementImage;
 
 const SOURCE_52 = '52-source-sentinel';
-const SOURCE_512 = '512-source-sentinel';
+// 引き継いだ画像も保存時の検証を通る実画像にする。
+const SOURCE_512 = await encodeImageByExt(new Jimp({ width: 12, height: 6, color: 0xab1234ff }), thumb512PathFor('tmbs/source.png')!);
 
 async function seedSource(sourceUid: string, ext: string): Promise<string> {
   await fs.emptyDir(root);
@@ -113,7 +116,7 @@ function replacerFor(doc: Doc) {
 async function assertSourceUntouched(sourceUid: string, ext: string): Promise<void> {
   assert.equal(await fs.readFile(at(`tmbs/${sourceUid}.${ext}`), 'utf8'), SOURCE_52,
     `複製元の 52px（tmbs/${sourceUid}.${ext}）を書き換えてはならない`);
-  assert.equal(await fs.readFile(at(thumb512PathFor(`tmbs/${sourceUid}.${ext}`)!), 'utf8'), SOURCE_512,
+  assert.deepEqual(await fs.readFile(at(thumb512PathFor(`tmbs/${sourceUid}.${ext}`)!)), SOURCE_512,
     `複製元の 512px（${thumb512PathFor(`tmbs/${sourceUid}.${ext}`)}）を書き換えてはならない`);
 }
 
@@ -211,7 +214,7 @@ console.log('ok: 複製直後の 512px 置換（derive OFF でも）は複製元
   assert.equal(await fs.readFile(at(rel52), 'utf8'), SOURCE_52, '保存前は自分の 52px も書き換えない');
   await replace.commitPending();
   assert.notEqual(await fs.readFile(at(rel52), 'utf8'), SOURCE_52, '保存の確定で自分のファイルを置換する');
-  assert.equal(await fs.readFile(at(thumb512PathFor(rel52)!), 'utf8'), SOURCE_512, 'K1 の 512px は触らない');
+  assert.deepEqual(await fs.readFile(at(thumb512PathFor(rel52)!)), SOURCE_512, 'K1 の 512px は触らない');
   console.log('ok: 自分の uid 名（K1）は従来どおり');
 }
 
