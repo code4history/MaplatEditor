@@ -1100,7 +1100,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 プラグインが提供して地図編集画面に開く埋め込みの表示領域。CRS の推定結果の表示や POI 一覧など、編集画面に元からある領域とは区別する。単独の「パネル」や “panel” には結び付けない
 
-根拠キー `plugin_panel.choose`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `plugin_panel.choose`
+根拠キー `plugin_panel.choose`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|

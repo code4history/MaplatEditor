@@ -7705,9 +7705,6 @@
         "zh",
         "zh-TW"
       ],
-      "pendingKeys": [
-        "plugin_panel.choose"
-      ],
       "locales": {
         "de": {
           "preferred": "Plugin-Panel",
