@@ -22,6 +22,7 @@
 // 確定待ちペアの書き出し先も同様に、main 側が `thumb52PathFor` / `thumb512PathFor` から
 // 導いた `target52` を返す形で受け取る。
 import { computed, ref, type ComputedRef, type Ref, type WritableComputedRef } from "vue";
+import type { ThumbnailWrite, ThumbnailWriteResult } from "../types/thumbnailWrite";
 import i18next from "i18next";
 import { thumb512PathFor } from "../utils/thumbnailPaths";
 import {
@@ -99,6 +100,11 @@ export interface ThumbnailReplace {
   captureState: () => ThumbnailEditPair | null;
   /** 履歴の restore（undo / redo / 下書き復元）で確定待ち状態を戻す */
   restoreState: (state: ThumbnailEditPair | null | undefined) => void;
+  /** ベースマップでは文書と同じ IPC に渡し、その保存が成功してから履歴を確定する。 */
+  prepareCommit: () => {
+    args: ThumbnailWrite;
+    commitPending: (result: ThumbnailWriteResult) => Promise<void>;
+  } | null;
   /** 保存成功時に確定待ちの実体をファイルへ書き出す（無いときは no-op） */
   commitPending: () => Promise<void>;
 }
@@ -213,30 +219,38 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
     void refreshThumbnails();
   };
 
-  async function commitPending(): Promise<void> {
+  function prepareCommit() {
     const pair = pending.value;
-    if (!pair) return;
-    const result = await window.appAssets.writeMapThumbnailPair({
+    if (!pair) return null;
+    const args: ThumbnailWrite = {
       target52: pair.target52,
       dataUrl52: pair.bytes52,
       dataUrl512: pair.bytes512,
       copy512From: pair.copy512From,
       delete52: pair.missing52 === true && pair.bytes52 === null,
       delete512: pair.missing512 === true && pair.bytes512 === null,
-    });
-    if (result?.err) throw new Error(result.err);
-    // 保存前の実体・書き出した実体を履歴へ記録する（埋め戻しと正規化。thumbnailEditState.ts）
-    host.onCommitted?.({
-      target52: pair.target52,
-      replaced52: result.replaced52 ?? null,
-      replaced512: result.replaced512 ?? null,
-      committed52: pair.bytes52,
-      committed512: pair.bytes512,
-      missing52: result.missing52,
-      missing512: result.missing512,
-    });
-    thumbnailNonce.value++;
-    await refreshThumbnails();
+    };
+    // IPC の応答までに別の編集が入っても、送った段の実体を基準に履歴を更新する。
+    async function commitPending(result: ThumbnailWriteResult): Promise<void> {
+      if (result.err) throw new Error(result.err);
+      host.onCommitted?.({
+        target52: args.target52,
+        replaced52: result.replaced52 ?? null,
+        replaced512: result.replaced512 ?? null,
+        committed52: args.delete52 ? null : args.dataUrl52 ?? undefined,
+        committed512: args.delete512 ? null : args.dataUrl512 ?? undefined,
+        missing52: result.missing52,
+        missing512: result.missing512,
+      });
+      thumbnailNonce.value++;
+      await refreshThumbnails();
+    }
+    return { args, commitPending };
+  }
+
+  async function commitPending(): Promise<void> {
+    const commit = prepareCommit();
+    if (commit) await commit.commitPending(await window.appAssets.writeMapThumbnailPair(commit.args));
   }
 
   return {
@@ -253,6 +267,7 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
     replaceThumbnail,
     captureState,
     restoreState,
+    prepareCommit,
     commitPending,
   };
 }

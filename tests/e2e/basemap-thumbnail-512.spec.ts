@@ -176,7 +176,8 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
 
       // 保存で書き出される
       await page.getByTestId('editor-save').click();
-      await expect.poll(async () => (await readFile(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))).equals(before512), { timeout: 30_000 }).toBe(false);
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect((await readFile(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))).equals(before512)).toBe(false);
 
       const { Jimp } = await import('jimp');
       const image512 = (await readImageMeta(path.join(saveFolder, 'tmbs', `${uid}_512.webp`)))!;
@@ -212,9 +213,8 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
       await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
       expect((await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before)).toBe(true);
       await page.getByTestId('editor-save').click();
-      await expect
-        .poll(async () => (await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before), { timeout: 30_000 })
-        .toBe(false);
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect((await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before)).toBe(false);
 
       // 規則 U の同値ガード: K1 では thumbnail は同値のため更新されない（不変であることが正）
       expect(await readBaseMapThumbnail(page, uid)).toBe(`tmbs/${uid}.png`);
@@ -430,7 +430,8 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
       await page.getByTestId('editor-save').click();
 
       // (2) 保存で 512px が更新される
-      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 30_000 }).toBe(false);
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect((await readFile(path512)).equals(before512)).toBe(false);
       // (3) 二重派生（_512_512）が生成されない
       expect(await exists(path.join(saveFolder, 'tmbs', `${uid}_512_512.webp`))).toBe(false);
       // (4) 52px は更新されない（derive52 OFF の意味論）

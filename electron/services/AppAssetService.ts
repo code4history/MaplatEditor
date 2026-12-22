@@ -1,3 +1,4 @@
+import type { ThumbnailWrite, ThumbnailWriteResult } from '../../src/types/thumbnailWrite';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import fs from 'fs-extra';
 import path from 'path';
@@ -132,14 +133,10 @@ class AppAssetService {
   // 52px だけ書くと、置換後の thumbnail（自分の uid 名）から導く 512px が実体を失う。
   // ∴ 元の 52px パスを受け取り、その 512px が実在して自分の 512px が無いときだけ**複製**する
   // （元ファイルは読むだけで書き換えない。既存の自分の 512px は上書きしない）。
-  async writeMapThumbnailPair(args: {
-    target52: string;
-    dataUrl52?: string | null;
-    dataUrl512?: string | null;
-    copy512From?: string;
-    delete52?: boolean;
-    delete512?: boolean;
-  }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; missing52?: boolean; missing512?: boolean; err?: string }> {
+  async writeMapThumbnailPair(
+    args: ThumbnailWrite,
+    saveDocument?: () => Promise<boolean>,
+  ): Promise<ThumbnailWriteResult> {
     const { target52, dataUrl52, dataUrl512, copy512From, delete52, delete512 } = args;
     // renderer から渡る相対パスを fs へ直接渡さない（入れ子・絶対パス・`..` を拒否）
     // `\` も区切りとして拒否する（Windows では `..\..\x.png` の形で保存フォルダの外を指せるため）
@@ -147,68 +144,71 @@ class AppAssetService {
     if (!relPattern.test(target52)) return { err: 'InvalidPath' };
     const rel512 = thumb512PathFor(target52);
     if (!rel512) return { err: 'InvalidPath' };
-    const at = (rel: string) => path.join(this.saveFolder, rel);
-    // 書き換える前の実体を先に捕まえる（書き換えた後では取り出せない）
-    let replaced52: string | undefined;
-    let replaced512: string | undefined;
-    const existed52 = !!dataUrl52 && await fs.pathExists(at(target52));
-    const existed512 = !!dataUrl512 && await fs.pathExists(at(rel512));
-    if (dataUrl52) replaced52 = await readImageFileAsDataUrl(at(target52), target52);
-    if (dataUrl512) replaced512 = await readImageFileAsDataUrl(at(rel512), rel512);
+    if ((dataUrl52 && delete52) || (dataUrl512 && delete512)) return { err: 'InvalidImage' };
     const bytes52 = dataUrl52 ? await validateImageDataUrl(dataUrl52, target52) : null;
     const bytes512 = dataUrl512 ? await validateImageDataUrl(dataUrl512, rel512) : null;
     if (dataUrl52 && !bytes52) return { err: 'InvalidImage' };
     if (dataUrl512 && !bytes512) return { err: 'InvalidImage' };
-    const destinations = [
-      ...(bytes512 ? [{ dest: at(rel512), bytes: bytes512 }] : []),
-      ...(bytes52 ? [{ dest: at(target52), bytes: bytes52 }] : []),
-    ];
-    const staged: Array<{ dest: string; temp: string; backup: string; hadOriginal: boolean }> = [];
-    const deleteTargets = [
-      ...(delete512 ? [at(rel512)] : []),
-      ...(delete52 ? [at(target52)] : []),
-    ];
-    const deleteBackups: Array<{ dest: string; backup: string }> = [];
+    const folder = this.saveFolder;
+    const stage = (rel: string, bytes: Buffer | null) => {
+      const dest = path.join(folder, rel);
+      const prefix = `${dest}.thumbnail-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      return {
+        rel, dest, bytes, temp: `${prefix}.tmp`, backup: `${prefix}.bak`,
+        backedUp: false, installed: false, replaced: undefined as string | undefined,
+      };
+    };
+    // 削除も同じ手順で退避する。退避した実体は redo と DB 保存失敗時の復元に使う。
+    const large = bytes512 || delete512 ? stage(rel512, bytes512) : null;
+    const small = bytes52 || delete52 ? stage(target52, bytes52) : null;
+    const staged = [large, small].filter(item => item !== null);
+    let committed = false;
     try {
-      for (const item of destinations) {
+      for (const item of staged) {
+        if (!item.bytes) continue;
         await fs.ensureDir(path.dirname(item.dest));
-        const suffix = `.thumbnail-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        const temp = `${item.dest}${suffix}.tmp`;
-        const backup = `${item.dest}${suffix}.bak`;
-        await fs.writeFile(temp, item.bytes, { flag: 'wx' });
-        staged.push({ dest: item.dest, temp, backup, hadOriginal: await fs.pathExists(item.dest) });
+        await fs.writeFile(item.temp, item.bytes, { flag: 'wx' });
       }
-      // 先に両方の新内容を同じディレクトリへ書き終えてから確定する。
-      for (const item of staged) if (item.hadOriginal) await fs.rename(item.dest, item.backup);
-      for (const dest of deleteTargets) {
-        if (await fs.pathExists(dest)) {
-          const backup = `${dest}.thumbnail-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.bak`;
-          await fs.rename(dest, backup);
-          deleteBackups.push({ dest, backup });
-        }
+      for (const item of staged) {
+        if (!(await fs.pathExists(item.dest))) continue;
+        await fs.rename(item.dest, item.backup);
+        item.backedUp = true;
+        const bytes = await fs.readFile(item.backup);
+        item.replaced = `data:${imageMimeOfExt(item.rel)};base64,${bytes.toString('base64')}`;
       }
-      for (const item of staged) await fs.rename(item.temp, item.dest);
-      // 一時バックアップの片付け失敗で確定済み画像をロールバックしない。
-      for (const item of staged) if (item.hadOriginal) await fs.remove(item.backup).catch(() => undefined);
-      for (const item of deleteBackups) await fs.remove(item.backup).catch(() => undefined);
-      if (copy512From && bytes52 && !bytes512) await this.copyThumbnail512IfMissing(copy512From, target52);
+      for (const item of staged) {
+        if (!item.bytes) continue;
+        await fs.rename(item.temp, item.dest);
+        item.installed = true;
+      }
+      // 競合・重複などで文書を保存できなければ、finally で置換前に戻してから応答する。
+      if (saveDocument && !await saveDocument()) return { err: 'SaveRejected' };
+      committed = true;
     } catch (cause) {
-      for (const item of staged.reverse()) {
-        try {
-          await fs.remove(item.dest);
-          if (await fs.pathExists(item.backup)) await fs.rename(item.backup, item.dest);
-          await fs.remove(item.temp);
-        } catch { /* rollback best effort; original backup is retained if restore itself fails */ }
-      }
-      for (const item of deleteBackups.reverse()) {
-        try { if (await fs.pathExists(item.backup)) await fs.rename(item.backup, item.dest); } catch { /* retain backup */ }
-      }
       console.error('[AppAssetService] failed to write thumbnail pair', cause);
       return { err: 'WriteFailed' };
+    } finally {
+      for (const item of staged.reverse()) {
+        if (committed) {
+          if (item.backedUp) await fs.remove(item.backup).catch(() => undefined);
+          continue;
+        }
+        // 一時ファイル作成中・退避前の失敗では、まだ触っていない原本を消さない。
+        try {
+          if (item.backedUp) await fs.rename(item.backup, item.dest);
+          else if (item.installed) await fs.remove(item.dest);
+        } catch (cause) {
+          console.error('[AppAssetService] failed to restore thumbnail', cause);
+        }
+        if (item.bytes && !item.installed) await fs.remove(item.temp).catch(() => undefined);
+      }
     }
-    return { path: target52, path512: rel512, replaced52, replaced512,
-      ...(dataUrl52 || delete52 ? { missing52: !!dataUrl52 && !existed52 } : {}),
-      ...(dataUrl512 || delete512 ? { missing512: !!dataUrl512 && !existed512 } : {}) };
+    if (copy512From && bytes52 && !large) await this.copyThumbnail512IfMissing(copy512From, target52);
+    return {
+      path: target52, path512: rel512,
+      ...(small ? { replaced52: small.replaced, missing52: !small.backedUp } : {}),
+      ...(large ? { replaced512: large.replaced, missing512: !large.backedUp } : {}),
+    };
   }
 
   /**
@@ -524,18 +524,6 @@ function resizeClone(image: { clone: () => any }, px: number): any {
   const resized = image.clone();
   resizeToLongSide(resized, px);
   return resized;
-}
-
-// 既存のサムネイル実体を data URL として読み出す（保存時の履歴の埋め戻しが使う）。
-// ファイルが無いときは undefined（＝「この側は書き換えていない」）。
-async function readImageFileAsDataUrl(absPath: string, relForMime: string): Promise<string | undefined> {
-  try {
-    if (!(await fs.pathExists(absPath))) return undefined;
-    const bytes = await fs.readFile(absPath);
-    return `data:${imageMimeOfExt(relForMime)};base64,${bytes.toString('base64')}`;
-  } catch {
-    return undefined;
-  }
 }
 
 function lngLatToMerc(lng: number, lat: number): [number, number] {

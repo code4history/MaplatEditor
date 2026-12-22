@@ -1,3 +1,4 @@
+import type { ThumbnailWrite, ThumbnailWriteResult } from './types/thumbnailWrite';
 import type { Options as TinOptions } from '@maplat/tin';
 import type { CrsObject } from '@maplat/transform';
 import type { PoiImportParseResult } from './utils/poiImportRows';
@@ -336,14 +337,7 @@ export interface AppAssetsAPI {
     // replaced52 / replaced512: 書き換えた前の実体（data URL）。ファイルが無かったら載らない
     // （履歴の埋め戻しに使う）。copy512From: 52px 単独置換のとき、512px を引き継ぐ元の
     // 52px パス（issue #192）
-    writeMapThumbnailPair(args: {
-        target52: string;
-        dataUrl52?: string | null;
-        dataUrl512?: string | null;
-        copy512From?: string;
-      delete52?: boolean;
-      delete512?: boolean;
-    }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; missing52?: boolean; missing512?: boolean; err?: string }>;
+    writeMapThumbnailPair(args: ThumbnailWrite): Promise<ThumbnailWriteResult>;
     generateTmsThumbnail(
         mapID: string,
         tms: { url?: string; minZoom?: number; maxZoom?: number },
@@ -370,7 +364,7 @@ export interface BaseMapSavePayload {
 export type BaseMapSaveResult =
     // thumbnail は永続化された実効値。新規作成では backend が 52px/512px を
     // uid 名へ付け替えるため payload の値と異なりうる（renderer は返値側を採ること）
-    | { result: 'Success'; uid: string; revision: number; thumbnail?: string }
+    | { result: 'Success'; uid: string; revision: number; thumbnail?: string; thumbnailWrite?: ThumbnailWriteResult }
     | { result: 'Exist' }
     | { result: 'Error'; code: 'not-found' | 'invalid-request' | 'internal'; message?: string }
     | { error: 'revision-conflict'; current: number };
@@ -405,7 +399,7 @@ export interface BaseMapsAPI {
     // url_ は merc の実行時専用タイルURL。IPC 返却時にのみ item レベルへ付与され、
     // 永続化されない（merc かつ導出可能なときのみ own key として存在する）
     list(): Promise<Array<{ uid: string; mapID: string; scope: "builtin" | "user"; data: any; revision: number; thumbnailUrl?: string | null; url_?: string; alwaysVisible: boolean; alwaysLocked: boolean }>>;
-    saveUser(payload: BaseMapSavePayload): Promise<BaseMapSaveResult>;
+    saveUser(payload: BaseMapSavePayload, thumbnail?: ThumbnailWrite): Promise<BaseMapSaveResult>;
     deleteUser(baseMapUid: string): Promise<void>;
     setAlways(baseMapUid: string, always: boolean): Promise<void>;
     // tms 編集画面の「TileJSON から読み込む」ボタン用

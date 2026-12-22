@@ -18,6 +18,7 @@ import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 // 512px は webp。符号化/復号の唯一の実装（宛先拡張子で選ぶ）へ委譲する
 import { writeImageByExt } from '../../electron/utils/thumbnail512Codec';
+import { thumb512PathFor } from '../../src/utils/thumbnailPaths';
 import { evalMain } from './helpers/evalMain';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
@@ -120,6 +121,20 @@ async function readBaseMapThumbnail(page: Page, uid: string): Promise<string> {
   }, uid);
 }
 
+// 保存後は data URL からファイルに切り替わり、同じ URL の旧画像も表示されないこと。
+async function expectSavedPreview(page: Page, uid: string, ext: 'jpg' | 'png'): Promise<void> {
+  await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+  const image = ext === 'jpg' ? page.locator('img[alt="52px"]') : page.locator('img.base-map-icon');
+  await expect(image).toHaveAttribute('src', new RegExp(`${uid}\\.${ext}(?:\\?|$)`));
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => {
+    if (!img.complete || img.naturalWidth !== 52) return false;
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const [r, g, b] = ctx.getImageData(26, 13, 1, 1).data;
+    return r < 10 && g > 245 && b < 10;
+  })).toBe(true);
+}
+
 // 地図側の fixture（tests/e2e/thumbnail-512.spec.ts と同型）
 async function seedMap(page: Page): Promise<{ uid: string; slug: string }> {
   return page.evaluate(async () => {
@@ -186,8 +201,8 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
 
       // (6) 保存でだけファイルが書き換わる
       await page.getByTestId('editor-save').click();
-      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 30_000 }).toBe(false);
-
+      await expectSavedPreview(page, uid, 'png');
+      expect((await readFile(path512)).equals(before512)).toBe(false);
       console.log('  E1: PASS');
     } finally {
       await quitElectronApplication(app);
@@ -238,6 +253,7 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
       await expect
         .poll(async () => (await exists(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))), { timeout: 30_000 })
         .toBe(true);
+      await expectSavedPreview(page, uid, 'png');
       // 一覧が検索層から読むため、検索層が保存内容を返すまで待ってから開き直す。
       // 検索層が古いまま再オープンすると編集画面が保存前の内容で作り直される（合間の既知の挙動）
       await expect
@@ -296,9 +312,86 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
       // (4) 保存でだけファイルが書き換わる（地図の保存は確認ダイアログが先に出る）
       await stubMessageBoxOk(app);
       await page.getByTestId('editor-save').click();
-      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 30_000 }).toBe(false);
-
+      await expectSavedPreview(page, uid, 'jpg');
+      expect((await readFile(path512)).equals(before512)).toBe(false);
       console.log('  E3: PASS');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  for (const kind of ['map', 'K1', 'K2'] as const) {
+    test(`${kind}: 元画像なしで置換を保存し、タイトルだけ再保存しても両サイズが残る`, async () => {
+      const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-resave-'));
+      const { app, page } = await launch(root);
+      try {
+        const map = kind === 'map';
+        const { uid } = map ? await seedMap(page) : await seedSavedBaseMap(page,
+          (u) => kind === 'K1' ? `tmbs/${u}.png` : 'basemap_icons/maplibre.png');
+        const saveFolder = await saveFolderOf(page);
+        const ext = map ? 'jpg' : 'png';
+        const rel = `tmbs/${uid}.${ext}`;
+        const paths = [rel, thumb512PathFor(rel)!].map((file) => path.join(saveFolder, file));
+        const readPair = () => Promise.all(paths.map((file) => readFile(file)));
+        expect(await Promise.all(paths.map(exists))).toEqual([false, false]);
+        await installDialogHarness(app, await makeSourceImage(root, 'replace.png'));
+        if (map) await stubMessageBoxOk(app);
+        await openHash(page, `#/${map ? 'mapedit' : 'basemaps'}?uid=${uid}`);
+        const save = page.getByTestId('editor-save');
+        await page.getByTestId(map ? 'thumbnail-replace-512' : 'basemap-thumbnail-replace-512').click();
+        await save.click();
+        await expectSavedPreview(page, uid, ext);
+        const saved = await readPair();
+
+        const title = page.getByTestId(map ? 'map-title' : 'basemap-title');
+        await title.fill('タイトルのみ変更');
+        await title.press('Tab');
+        await save.click();
+        await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+        await expect.poll(() => page.evaluate(async ({ map, uid }) => {
+          const data = map ? await window.mapedit.request(uid)
+            : (await window.baseMaps.list()).find((row) => row.uid === uid)?.data;
+          return data?.title?.ja;
+        }, { map, uid })).toBe('タイトルのみ変更');
+        if (!map) expect(await readBaseMapThumbnail(page, uid)).toBe(rel);
+        expect(await readPair()).toEqual(saved);
+      } finally {
+        await quitElectronApplication(app);
+      }
+    });
+  }
+
+  test('revision conflict で両方の原本を戻し、置換は下書きに残す', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-conflict-'));
+    const { app, page } = await launch(root);
+    try {
+      const { uid, slug } = await seedSavedBaseMap(page, (u) => `tmbs/${u}.png`);
+      const saveFolder = await saveFolderOf(page);
+      await placeThumbnails(saveFolder, uid);
+      const rel = `tmbs/${uid}.png`;
+      const readPair = () => Promise.all([rel, thumb512PathFor(rel)!].map((file) => readFile(path.join(saveFolder, file))));
+      const original = await readPair();
+      await installDialogHarness(app, await makeSourceImage(root, 'replace.png'));
+      await openHash(page, `#/basemaps?uid=${uid}`);
+      await page.getByTestId('basemap-thumbnail-replace-512').click();
+      const image = page.locator('img.base-map-icon');
+      await expect(image).toHaveAttribute('src', /^data:image/);
+      const draft = await image.getAttribute('src');
+      // 同じ行を画面の外から更新して、実 DB の revision を進める。
+      const other = await page.evaluate(async ({ uid, slug }) => {
+        const row = (await window.baseMaps.list()).find((r) => r.uid === uid)!;
+        return window.baseMaps.saveUser({ uid, slug, expectedRevision: row.revision, tms: row.data });
+      }, { uid, slug });
+      expect(other).toMatchObject({ result: 'Success' });
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('basemap-revision-conflict')).toBeVisible();
+      expect((await readPair()).map((bytes, i) => bytes.equals(original[i]))).toEqual([true, true]);
+      await expect(image).toHaveAttribute('src', draft!);
+      await stubMessageBoxOk(app);
+      await page.getByTestId('basemap-revision-conflict').locator('button.btn-warning').click();
+      await page.getByTestId('editor-save').click();
+      await expectSavedPreview(page, uid, 'png');
+      expect((await readPair()).map((bytes, i) => bytes.equals(original[i]))).toEqual([false, false]);
     } finally {
       await quitElectronApplication(app);
     }

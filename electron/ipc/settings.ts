@@ -1,3 +1,6 @@
+import type { ThumbnailWrite } from '../../src/types/thumbnailWrite';
+import AppAssetService from '../services/AppAssetService';
+import { runGuarded } from '../utils/inflightGuard';
 import { app, BrowserWindow } from 'electron';
 import { ipc } from './registry';
 import SettingsService from '../services/SettingsService';
@@ -101,9 +104,18 @@ export function registerSettingsHandlers() {
   // uid正準の保存 (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): payload = { uid?, slug, tms }(uidなし=新規作成)
   // NOTE: maplist:refresh は発行しない — リスナーは MapList のみで、ベースマップは地図一覧に
   // 表示されないため実益がない (レビューの指摘)
-  ipc.handle('basemaps:save-user', async (_, payload: { uid?: string; slug: string; tms: any }) => {
-    const result = await SettingsService.saveUserBaseMap(payload);
-    return result;
+  ipc.handle('basemaps:save-user', async (_, payload: { uid?: string; slug: string; tms: any }, thumbnail?: ThumbnailWrite) => {
+    if (!thumbnail) return SettingsService.saveUserBaseMap(payload);
+    return runGuarded('basemaps:save-user', async () => {
+      let saved: Awaited<ReturnType<typeof SettingsService.saveUserBaseMap>> | undefined;
+      const thumbnailWrite = await AppAssetService.writeMapThumbnailPair(thumbnail, async () => {
+        saved = await SettingsService.saveUserBaseMap(payload);
+        return 'result' in saved && saved.result === 'Success';
+      });
+      if (!saved) return { result: 'Error', code: 'internal' };
+      if (!('result' in saved) || saved.result !== 'Success') return saved;
+      return { ...saved, thumbnailWrite };
+    });
   });
 
   ipc.handle('basemaps:delete-user', async (_, baseMapUid: string) => {

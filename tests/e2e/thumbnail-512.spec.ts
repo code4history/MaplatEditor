@@ -140,7 +140,8 @@ test.describe('512pxアイコン活用', () => {
         dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
       });
       await page.getByTestId('editor-save').click();
-      await expect.poll(async () => (await readFile(thumb512Path)).equals(before512), { timeout: 30_000 }).toBe(false);
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect((await readFile(thumb512Path)).equals(before512)).toBe(false);
 
       // 置換された 512px が実ファイルとして存在（緑画像から生成）
       // 512px は webp。Jimp は webp を decode できないため codec の readImageMeta を使う

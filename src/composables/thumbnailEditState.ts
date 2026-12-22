@@ -8,15 +8,10 @@
 //
 // 【履歴 1 段が持つ形】`ThumbnailEditPair | null`
 //   null    = この段に置換も無い（各サイズとも**ファイルの現物**が実効値）
-//   ペア    = 各サイズの実効値が `bytesXX`（data URL）。null の側はファイルの現物のまま
+//   ペア    = 各サイズが「実体（data URL）」「欠損（missing）」「現物を参照」のいずれか
 //
-// 【保存時の埋め戻し（fill）】保存は実効ペアをファイルへ書き出す。書き出す前には、
-//   置き換える前のファイルの実体を捕まえる。書き出し後に「ファイルの現物」を意味する
-//   null を、その捕まえた実体で埋め戻す（`fillThumbnailEditState`）。これを怠ると、
-//   保存後に undo しても「ファイルの現物」が保存済みの新しい画像を指してしまい、
-//   置換が undo できなくなる。ファイルが**無かった**側（新規作成された側）は null の
-//   まま残す。その側の実効値は履歴の指し先（文書の thumbnail）の移動で決まり、
-//   指し先ごと undo すれば元のプリセット等へ戻るため、実体の埋め戻しは要らない。
+// 保存すると現物が入れ替わる。現物を参照する段には入れ替え前の値（欠損を含む）を
+// 埋め戻し、新しい現物と一致する段だけを現物参照に戻す。undo 側も redo 側も同じ規約。
 //
 // 本モジュールは副作用なしの純関数のみを持つ（履歴機構そのものは各ホストの
 // UndoStack が担う。二重実装をしない）。
@@ -28,11 +23,11 @@ export interface ThumbnailEditPair {
    * 512px の書き出し先は `thumb512PathFor(target52)` からのみ導く（INV-T）。
    */
   target52: string;
-  /** 52px の実効画像（data URL）。null = 52px はファイルの現物のまま（保存でも書き換えない） */
+  /** 52px の実効画像（data URL）。null で missing52 が無ければ現物を参照 */
   bytes52: string | null;
-  /** 512px の実効画像（data URL）。null = 512px はファイルの現物のまま */
+  /** 512px の実効画像（data URL）。null で missing512 が無ければ現物を参照 */
   bytes512: string | null;
-  /** 確定時に上書きする前のファイルが存在しなかった側。undo 後の保存で削除する。 */
+  /** この段ではファイルが存在しない。保存すると削除する。 */
   missing52?: boolean;
   missing512?: boolean;
   /**
@@ -50,7 +45,7 @@ export interface ThumbnailCommitRecord {
   replaced52: string | null;
   /** 同・512px */
   replaced512: string | null;
-  /** 今回書き出した 52px の実体（data URL）。書かなかったら null / 未記録 */
+  /** 今回書き出した 52px の実体（data URL）。削除なら null、変更なしなら未記録 */
   committed52?: string | null;
   /** 同・512px */
   committed512?: string | null;
@@ -74,43 +69,40 @@ export function buildThumbnailEditPair(
     target52: next.target52,
     bytes52: next.bytes52 ?? carry?.bytes52 ?? null,
     bytes512: next.bytes512 ?? carry?.bytes512 ?? null,
+    ...(next.bytes52 === null && carry?.missing52 ? { missing52: true } : {}),
+    ...(next.bytes512 === null && carry?.missing512 ? { missing512: true } : {}),
     ...(copy512From ? { copy512From } : {}),
   };
 }
 
-/**
- * 保存の確定書き込みの後、履歴 1 段を正規化する（同じ宛先の段だけを対象にする）。
- *   1. 「ファイルの現物」（null）だった側を、書き換える前に捕まえた実体へ埋め戻す。
- *      これを怠ると保存後に undo しても「ファイルの現物」が保存済みの新しい画像を指してしまい、
- *      置換が undo できなくなる。ファイルが**無かった**側は null のまま残す
- *      （その側の実効値は履歴の指し先の移動で決まり、指し先ごと undo すれば元へ戻る）。
- *   2. 今回書き出した実体と一致する側は null（＝ファイルの現物）へ寄せる。保存後は
- *      プレビューもファイルの所在から解決する（保存済みの内容と同一なので往復しても同じ）。
- */
+/** 保存で変更した側だけ、保存前の現物を履歴へ埋め戻して新しい現物との差分にする。 */
 export function fillThumbnailEditState(
   state: ThumbnailEditPair | null | undefined,
   record: ThumbnailCommitRecord,
 ): ThumbnailEditPair | null {
-  const sameTarget = state && state.target52 === record.target52;
+  const pair = state?.target52 === record.target52 ? state : null;
   const normalizeSide = (
-    pairBytes: string | null,
+    bytes: string | null,
+    missing: boolean | undefined,
     committed: string | null | undefined,
     replaced: string | null,
-    missing: boolean,
-  ): string | null => {
-    const written = committed != null || replaced != null;
-    if (!written) return pairBytes; // この側は書き換えていない
-    if (committed != null && pairBytes === committed) return null; // 保存済みの実体 = ファイルの現物
-    if (pairBytes === null) return missing ? null : replaced; // 元から無いファイルは「無い」を履歴に保持
-    return pairBytes; // 別の実体（別段の置換）
+    wasMissing: boolean | undefined,
+  ) => {
+    // undefined は現物参照、null は欠損、文字列は実体。明示した値は書き換え前の現物に依存しない。
+    let value = bytes ?? (missing ? null : undefined);
+    if (value === undefined) value = wasMissing ? null : replaced ?? undefined;
+    if (value === committed) value = undefined;
+    return { bytes: value ?? null, missing: value === null };
   };
-  const bytes52 = normalizeSide(sameTarget ? state.bytes52 : null, record.committed52, record.replaced52, record.missing52 === true);
-  const bytes512 = normalizeSide(sameTarget ? state.bytes512 : null, record.committed512, record.replaced512, record.missing512 === true);
-  // 両側とも実体が無くなった段は「ファイルの現物」そのもの（＝null）に戻す
-  const missing52 = record.missing52 ?? (sameTarget ? state!.missing52 : undefined);
-  const missing512 = record.missing512 ?? (sameTarget ? state!.missing512 : undefined);
-  if (bytes52 === null && bytes512 === null && !missing52 && !missing512) return null;
-  return sameTarget
-    ? { ...state!, bytes52, bytes512, missing52, missing512 }
-    : { target52: record.target52, bytes52, bytes512, missing52, missing512 };
+  const small = normalizeSide(pair?.bytes52 ?? null, pair?.missing52, record.committed52, record.replaced52, record.missing52);
+  const large = normalizeSide(pair?.bytes512 ?? null, pair?.missing512, record.committed512, record.replaced512, record.missing512);
+  if (!small.bytes && !large.bytes && !small.missing && !large.missing) return null;
+  return {
+    target52: record.target52,
+    bytes52: small.bytes,
+    bytes512: large.bytes,
+    ...(small.missing ? { missing52: true } : {}),
+    ...(large.missing ? { missing512: true } : {}),
+    ...(pair?.copy512From && small.bytes ? { copy512From: pair.copy512From } : {}),
+  };
 }

@@ -1130,16 +1130,9 @@ async function save(): Promise<void> {
       payload.uid = captured.uid;
       payload.create = true;
     }
-    // 画像を先に確定する。画像書き込み失敗で DB だけ revision を進めてしまうと、
-    // 再保存が revision conflict になるため、DB 保存より前に検証・確定する。
-    try {
-      await thumbnailReplace.commitPending();
-    } catch (cause) {
-      console.error("Failed to commit thumbnail replacement", cause);
-      error.value = t("basemap.errors.save_failed");
-      return;
-    }
-    const result = await window.baseMaps.saveUser(payload);
+    // 画像の退避・書き込みと DB 保存を main でまとめる。競合時には下書きをそのまま残す。
+    const thumbnail = thumbnailReplace.prepareCommit();
+    const result = await window.baseMaps.saveUser(payload, thumbnail?.args);
     if (!("result" in result)) {
       conflictRevision.value = result.current;
       error.value = "";
@@ -1147,6 +1140,7 @@ async function save(): Promise<void> {
     }
     if (result.result !== "Success") { error.value = saveFailure(result); return; }
     revision.value = result.revision;
+    if (thumbnail && result.thumbnailWrite) await thumbnail.commitPending(result.thumbnailWrite);
     savedDocument.value = clone(captured);
     // 保存成功(saved)で初めて originalSlug を確定 slug へ更新する(と同型の残作業引き継ぎ規約)
     originalSlug.value = captured.slug;

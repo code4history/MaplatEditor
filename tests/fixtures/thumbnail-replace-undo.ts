@@ -11,9 +11,11 @@
 //   U5 指し先（thumbnail）の移動は同じ履歴 1 段（1 commit = 1 undo）
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { mock } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs-extra';
 import { Jimp } from 'jimp';
+import AppAssetService from '../../electron/services/AppAssetService';
 import Settings from '../../electron/services/SettingsService';
 import { registerAppAssetHandlers } from '../../electron/ipc/appassets';
 import { UndoStack } from '../../src/services/editorUndoStack';
@@ -187,22 +189,86 @@ const exists = (rel: string) => fs.pathExists(at(rel));
   console.log('ok: U3 保存後の undo が置換前に戻る（埋め戻し）');
 }
 
-// ---- U3b: 置換前にファイルが無い場合、保存後 undo の再保存で新規画像を削除する ----
-{
+// ---- U3b: 元ファイルなし → 保存 → undo → 保存 → redo → 保存を実ファイルで往復 ----
+for (const kind of ['52', '512'] as const) {
   const uid = randomUUID();
   await fs.emptyDir(root);
   const rel52 = `tmbs/${uid}.png`;
+  const rel512 = thumb512PathFor(rel52)!;
   const doc = { uid, slug: `undo3b-${uid.slice(0, 8)}`, thumbnail: rel52 };
   const session = replacerFor(doc);
   await session.replace.refreshThumbnails();
-  await session.replace.replaceThumbnail('52');
+  await session.replace.replaceThumbnail(kind);
   await session.commit();
   session.save();
-  assert.equal(await exists(rel52), true, 'U3b: 最初の保存で新規画像が作られる');
+  const saved52 = await fs.readFile(at(rel52));
+  const saved512 = kind === '512' ? await fs.readFile(at(rel512)) : null;
   session.undo();
   await session.commit();
-  assert.equal(await exists(rel52), false, 'U3b: 元ファイルが無い場合、undo 後の保存で画像が消える');
-  console.log('ok: U3b 置換前ファイルなしの保存後 undo');
+  session.save();
+  assert.equal(await exists(rel52), false);
+  assert.equal(await exists(rel512), false);
+  assert.ok(session.canRedo());
+  session.redo();
+  assert.ok(session.replace.captureState()?.bytes52, 'redo は削除前の 52px を持つ');
+  if (saved512) assert.ok(session.replace.captureState()?.bytes512, 'redo は削除前の 512px を持つ');
+  await session.commit();
+  session.save();
+  assert.deepEqual(await fs.readFile(at(rel52)), saved52);
+  if (saved512) assert.deepEqual(await fs.readFile(at(rel512)), saved512);
+  else assert.equal(await exists(rel512), false);
+  assert.equal(session.replace.captureState(), null, '保存した現在段に欠損を残さない');
+  console.log(`ok: U3b ${kind}px 置換前ファイルなしの保存後 undo / 保存 / redo / 保存`);
+}
+
+// 52px の準備・退避・確定で順に失敗させ、先行する 512px と両方の一時ファイルを検査する。
+for (const failure of ['write', 'backup', 'install']) {
+  const uid = randomUUID();
+  const rel52 = await seedOwnFiles(uid, 'png');
+  const rel512 = thumb512PathFor(rel52)!;
+  const session = replacerFor({ uid, slug: 'rollback', thumbnail: rel52 });
+  await session.replace.replaceThumbnail('512');
+  const { writeFile, rename } = fs;
+  const dest = at(rel52);
+  let injected = false;
+  const fail = () => { injected = true; throw new Error(`injected ${failure} failure`); };
+  try {
+    mock.method(fs, 'writeFile', async (file: string, bytes: Buffer, options: { flag: string }) => {
+      await writeFile(file, bytes, options);
+      // 書きかけのファイルが残った場合も回収する。
+      if (failure === 'write' && file.startsWith(dest + '.thumbnail-')) fail();
+    });
+    mock.method(fs, 'rename', async (from: string, to: string) => {
+      if (failure === 'backup' && from === dest) fail();
+      if (failure === 'install' && to === dest && from.endsWith('.tmp')) fail();
+      await rename(from, to);
+    });
+    await assert.rejects(session.commit(), /WriteFailed/);
+  } finally {
+    mock.restoreAll();
+  }
+  assert.ok(injected);
+  assert.equal(await fs.readFile(at(rel512), 'utf8'), SOURCE_512);
+  assert.equal(await fs.readFile(dest, 'utf8'), SOURCE_52);
+  assert.deepEqual((await fs.readdir(at('tmbs'))).sort(), [path.basename(rel52), path.basename(rel512)].sort());
+  console.log(`ok: ${failure} 失敗後も両方の原本だけが残る`);
+}
+
+// 片方だけ原本がある状態でも、保存の拒否で新規作成分は消し、削除分は復元する。
+{
+  await fs.emptyDir(root);
+  const uid = randomUUID();
+  const target52 = `tmbs/${uid}.png`;
+  const rel512 = thumb512PathFor(target52)!;
+  await fs.outputFile(at(rel512), SOURCE_512);
+  const session = replacerFor({ uid, slug: 'rejected', thumbnail: target52 });
+  await session.replace.replaceThumbnail('52');
+  const write = session.replace.prepareCommit()!;
+  const result = await AppAssetService.writeMapThumbnailPair({ ...write.args, delete512: true }, async () => false);
+  assert.equal(result.err, 'SaveRejected');
+  assert.equal(await fs.readFile(at(rel512), 'utf8'), SOURCE_512);
+  assert.deepEqual(await fs.readdir(at('tmbs')), [path.basename(rel512)]);
+  console.log('ok: 文書保存の拒否で新規作成と削除を両方取り消す');
 }
 
 // ---- U4: 保存せずに破棄すると置換も破棄される（ファイルが残らない・孤児画像を作らない）----
