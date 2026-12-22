@@ -18,7 +18,8 @@ export async function initI18n(): Promise<void> {
     .init({
       lng: lang,
       fallbackLng: 'en',
-      debug: true,
+      // 読み込みの記録は開発時だけ出す
+      debug: import.meta.env.DEV,
       // 補間値の HTML エスケープを無効化する (Vue 環境の標準設定)。
       // Vue テンプレートは自動エスケープするため二重エスケープになるうえ、
       // t() の結果をネイティブダイアログ (showMessageBox) に渡す箇所では
