@@ -30,9 +30,18 @@
               </div>
             </div>
           </div>
-          <!-- OKボタン行: 旧実装 btn-default 相当 -->
+          <!-- ボタン行: 旧実装 btn-default 相当。
+               中断ボタンは cancelable のときだけ出す（進み具合のすぐ下＝操作の場所） -->
           <div class="row text-center">
             <div>
+              <button
+                v-if="cancelable"
+                type="button"
+                class="btn btn-outline-secondary me-2"
+                data-testid="operation-progress-cancel"
+                :disabled="!cancelEnabled"
+                @click="$emit('cancel')"
+              >{{ cancelLabel }}</button>
               <button
                 type="button"
                 class="btn btn-primary"
@@ -75,6 +84,12 @@ interface Props {
   message?: string;
   /** ボタンの字（訳し済み）。省けば OK */
   closeLabel?: string;
+  /** 中断ボタンを出す（地図画像の取り込みの間だけ。エクスポートやタイル生成では出さない） */
+  cancelable?: boolean;
+  /** 中断ボタンの字（訳し済み）。cancelable のときだけ使う */
+  cancelLabel?: string;
+  /** 中断ボタンが押せる（処理が走っていて、まだ確定していない） */
+  cancelEnabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -86,10 +101,14 @@ const props = withDefaults(defineProps<Props>(), {
   enableClose: false,
   message: '',
   closeLabel: 'OK',
+  cancelable: false,
+  cancelLabel: '',
+  cancelEnabled: false,
 });
 
 defineEmits<{
   (e: 'close'): void;
+  (e: 'cancel'): void;
 }>();
 
 /**

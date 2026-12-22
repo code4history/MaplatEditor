@@ -64,8 +64,11 @@ assert.doesNotMatch(onMapImagePickerClose, /documentEditsBlocked/);
 // 進み具合の画面の「閉じる」: 選んでいる間は、答えを捨ててから閉じる
 assert.match(code(onProgressModalClose), /if \(mapImageSources\.picking\.value\) mapImageSources\.close\(\);\s*modalHide\(\);/);
 assert.doesNotMatch(onProgressModalClose, /documentEditsBlocked/);
-// 進み具合の画面の 4 つの props と閉じる受け口
-assert.match(view, /:text="mapImageSources\.unresponsive\.value \? 'plugin_action\.unresponsive' : modalText"/);
+// 進み具合の画面の props と閉じる受け口。
+// 選び元が応答しない時の文は、中断を待つ間の文よりも、取り込みの文よりも先に勝つ
+assert.match(view, /:text="mapImageSources\.unresponsive\.value \? 'plugin_action\.unresponsive' : \(modalCancelWaiting \? 'mapedit\.import_interrupting' : modalText\)"/);
+// 応答しない時には、中断は押せない（押せるのは「閉じる」だけ）
+assert.match(view, /:cancel-enabled="modalCancelable && !modalCancelPending && !modalEnableClose && !mapImageSources\.unresponsive\.value"/);
 assert.match(view, /:enable-close="modalEnableClose \|\| mapImageSources\.unresponsive\.value"/);
 assert.match(view, /:close-label="mapImageSources\.unresponsive\.value \? t\('common\.close'\) : undefined"\s*@close="onProgressModalClose"/);
 // 選び元が 0 になったら、選ぶ画面を閉じる
