@@ -252,7 +252,7 @@
 | # | 場所 | 中身 | 適用する決定 |
 |---|---|---|---|
 | 5 | `src/views/MapEdit.vue:4885` | ダイアログの `form-text`。説明とファイルサイズ・写真の付帯情報の注意が 1 文に入っている（`mapedit.export_option_originals_note`。`_help` と `_warning` に分けた） | U1 |
-| 16 | `src/components/basemap/BaseMapEdit.vue:411` | 置換した画像は保存・元に戻すの対象外という注意（`editor_ui.thumbnail_immediate_note`） | U1 |
+| 16 | `src/components/basemap/BaseMapEdit.vue:411` | サムネイル置換が保存で確定することの注意（`editor_ui.thumbnail_pending_note`） | U1 |
 | 17 | `src/views/MapEdit.vue:5195` | 同上（同じキー） | U1 |
 | 18 | `src/views/MapEdit.vue:5153` | 写せなかったときの代わりの手の案内（エラーの直後。`iiif_metadata.recopy_failed_help`） | U1 |
 | 19 | `src/views/Settings.vue:440` | 接続の手順の URL（`settings.mcp_docs_link`） | U1 |

@@ -3,12 +3,12 @@
 // 対象ケース:
 //   S1  thumb512PathFor の全域性 + ビルトイン 329 件の thumbnail512 明示属性との完全一致
 //   S2  public/basemap_icons と basemap_icons_512 の basename 集合一致
-//   S3  replaceMapThumbnail(win, key, '512', true, 'png') が _512.webp と .png を書く
-//   S4  replaceMapThumbnail(win, key, '512', true)（ext 省略）が .jpg 規約を保つ
+//   S3  pickMapThumbnailPair は書かず、writeMapThumbnailPair が _512.webp と .png を書く
+//   S4  pick/write（ext 省略）が .jpg 規約を保つ
 //   S5  user ベースマップ書き出しで tmbs/{slug}.png と tmbs/{slug}_512.webp の両方が出る
 //   S6  BaseMapEditDocument / BaseMapSavePayload に thumbnail512 が無い
 //   S7  11 言語の basemap.thumbnail_* 4 キーが揃い、mapedit.thumbnail_* が消えていない
-//   S8  返値セマンティクスと規則 U の機械証明 + 禁止形のソーステキスト assert
+//   S8  pick/write の返値セマンティクスと規則 U の機械証明 + 禁止形のソーステキスト assert
 //   S9  grep 系の受け入れ条件（インライン派生の不在・置換経路の単一性・結線）
 //
 // basemap-512-export と同型 harness（vite SSR ビルド + electron/electron-store スタブ +
@@ -167,9 +167,11 @@ const runLateStaticChecks = async () => {
   assert.equal(countMatches(assetSrc, /_512/), 0,
     'AppAssetService.ts に _512 リテラルが残っていない（thumb512PathFor 経由）');
 
-  // 置換経路の単一性 + 本体に tmbs/ リテラルが無い
-  assert.equal(countMatches(assetSrc, /async replaceMapThumbnail/), 1,
-    'replaceMapThumbnail は 1 実装のみ（並行実装なし）');
+  // 置換経路の単一性（描画と確定は 1 組ずつ）+ 本体に tmbs/ リテラルが無い
+  assert.equal(countMatches(assetSrc, /async pickMapThumbnailPair/), 1,
+    'pickMapThumbnailPair は 1 実装のみ（並行実装なし）');
+  assert.equal(countMatches(assetSrc, /async writeMapThumbnailPair/), 1,
+    'writeMapThumbnailPair は 1 実装のみ（並行実装なし）');
   assert.equal(countMatches(assetSrc, /['"`]tmbs\//), 0,
     'AppAssetService.ts の本体に tmbs/ リテラルが無い（thumb52PathFor / thumb512PathFor へ集約）');
 
@@ -288,26 +290,42 @@ await writeFile(
     const longSide = async (p) => { const i = await readImageMeta(p); return Math.max(i.width, i.height); };
 
     // ============ S3: ext='png' で tmbs/{key}_512.webp と tmbs/{key}.png を書く ============
+    // issue #83: 描画（pick）は書かず、保存の確定（write）で書く。pick 後・write 前に
+    // ファイルが増えないことも新しい意味論（保存ゲート）の証拠として見る
     {
       (globalThis as any).__pickImagePath = srcImagePath;
       const key = 's3-basemap';
-      const r = await AppAssetService.replaceMapThumbnail(fakeWin, key, '512', true, 'png');
-      assert.ok(!r.err, 'S3: 成功する: ' + JSON.stringify(r));
+      const picked = await AppAssetService.pickMapThumbnailPair(fakeWin, key, '512', true, 'png');
+      assert.ok(!picked.err, 'S3: pick が成功する: ' + JSON.stringify(picked));
+      assert.equal(picked.target52, 'tmbs/' + key + '.png', 'S3: target52 は 52px の書き込み先');
+      assert.ok(picked.dataUrl512 && picked.dataUrl512.startsWith('data:'), 'S3: 512px が data URL で返る');
+      assert.ok(picked.dataUrl52 && picked.dataUrl52.startsWith('data:'), 'S3: derive52 で 52px も data URL');
       const p512 = nodePath.join(dataDir, 'tmbs', key + '_512.webp');
       const p52 = nodePath.join(dataDir, 'tmbs', key + '.png');
+      assert.equal(await exists(p512), false, 'S3: pick だけでは 512px は書かれない（保存ゲート）');
+      assert.equal(await exists(p52), false, 'S3: pick だけでは 52px は書かれない（保存ゲート）');
+      const w = await AppAssetService.writeMapThumbnailPair({
+        target52: picked.target52, dataUrl52: picked.dataUrl52, dataUrl512: picked.dataUrl512,
+      });
+      assert.ok(!w.err, 'S3: write が成功する: ' + JSON.stringify(w));
       assert.ok(await exists(p512), 'S3: tmbs/{key}_512.webp が書かれる');
       assert.ok(await exists(p52), 'S3: tmbs/{key}.png が書かれる（derive52）');
       assert.equal(await longSide(p512), 512, 'S3: 512px 側の長辺は 512');
       assert.equal(await longSide(p52), 52, 'S3: 52px 側の長辺は 52');
-      console.log('ok: S3 ext=png の 512/52 同時書き込み');
+      console.log('ok: S3 ext=png の 512/52 同時書き込み（pick では書かない）');
     }
 
     // ============ S4: ext 省略時は .jpg 規約（地図側の既定挙動が不変） ============
     {
       (globalThis as any).__pickImagePath = srcImagePath;
       const key = 's4-map-uid';
-      const r = await AppAssetService.replaceMapThumbnail(fakeWin, key, '512', true);
-      assert.ok(!r.err, 'S4: 成功する: ' + JSON.stringify(r));
+      const picked = await AppAssetService.pickMapThumbnailPair(fakeWin, key, '512', true);
+      assert.ok(!picked.err, 'S4: pick が成功する: ' + JSON.stringify(picked));
+      assert.equal(picked.target52, 'tmbs/' + key + '.jpg', 'S4: ext 省略で target52 は .jpg 規約');
+      const w = await AppAssetService.writeMapThumbnailPair({
+        target52: picked.target52, dataUrl52: picked.dataUrl52, dataUrl512: picked.dataUrl512,
+      });
+      assert.ok(!w.err, 'S4: write が成功する: ' + JSON.stringify(w));
       assert.ok(await exists(nodePath.join(dataDir, 'tmbs', key + '_512.webp')), 'S4: ext 省略で tmbs/{key}_512.webp');
       assert.ok(await exists(nodePath.join(dataDir, 'tmbs', key + '.jpg')), 'S4: ext 省略で tmbs/{key}.jpg');
       // 512px は入力拡張子によらず常に正規形（webp）。png 名の 512px も 52px も書かれない
@@ -318,37 +336,56 @@ await writeFile(
 
     // ============ S8: 返値セマンティクスと規則 U の機械証明 ============
     {
-      // (a) kind='512', derive52=false → path は 512px / path52 は undefined
+      const invalidBase64 = await AppAssetService.writeMapThumbnailPair({
+        target52: 'tmbs/invalid-data.png', dataUrl52: 'data:image/png;base64,!!!',
+      });
+      assert.equal(invalidBase64.err, 'InvalidImage', '不正な Base64 は拒否する');
+      const invalidMime = await AppAssetService.writeMapThumbnailPair({
+        target52: 'tmbs/invalid-mime.png', dataUrl52: 'data:text/plain;base64,SGVsbG8=',
+      });
+      assert.equal(invalidMime.err, 'InvalidImage', '画像以外の MIME は拒否する');
+      assert.equal(await exists(nodePath.join(dataDir, 'tmbs', 'invalid-data.png')), false, '拒否時にファイルを書かない');
+      assert.equal(await exists(nodePath.join(dataDir, 'tmbs', 'invalid-mime.png')), false, '拒否時にファイルを書かない');
+      // (a) kind='512', derive52=false → 512px だけを用意する
       (globalThis as any).__pickImagePath = srcImagePath;
       const k = 's8-a';
-      const a = await AppAssetService.replaceMapThumbnail(fakeWin, k, '512', false, 'png');
-      assert.equal(a.path, 'tmbs/' + k + '_512.webp', 'S8(a): path は 512px の相対パス');
-      assert.equal(a.path52, undefined, 'S8(a): path52 は undefined（← path52 ?? path が 512px を掴む理由）');
-      assert.ok(a.fileUrl && a.fileUrl.includes(k + '_512.webp'), 'S8(a): fileUrl は 512px');
-      assert.equal(a.fileUrl52, undefined, 'S8(a): fileUrl52 は undefined');
+      const a = await AppAssetService.pickMapThumbnailPair(fakeWin, k, '512', false, 'png');
+      assert.ok(a.dataUrl512 && a.dataUrl512.startsWith('data:image/webp'), 'S8(a): 512px は webp の data URL');
+      assert.equal(a.dataUrl52, undefined, 'S8(a): 52px は用意されない（← 512px で代用してはならない理由）');
+      const wa = await AppAssetService.writeMapThumbnailPair({
+        target52: a.target52, dataUrl52: a.dataUrl52, dataUrl512: a.dataUrl512,
+      });
+      assert.equal(wa.path, 'tmbs/' + k + '.png', 'S8(a): 書き込み先は 52px の相対パス');
+      assert.equal(wa.path512, 'tmbs/' + k + '_512.webp', 'S8(a): 512px の相対パスも返る');
       assert.equal(await exists(nodePath.join(dataDir, 'tmbs', k + '.png')), false, 'S8(a): 52px は書かれない');
 
-      // (b) kind='512', derive52=true → path=512px / path52=52px
+      // (b) kind='512', derive52=true → 512px と 52px の両方
       (globalThis as any).__pickImagePath = srcImagePath;
       const kb = 's8-b';
-      const b = await AppAssetService.replaceMapThumbnail(fakeWin, kb, '512', true, 'png');
-      assert.equal(b.path, 'tmbs/' + kb + '_512.webp', 'S8(b): path は 512px');
-      assert.equal(b.path52, 'tmbs/' + kb + '.png', 'S8(b): path52 は 52px');
+      const b = await AppAssetService.pickMapThumbnailPair(fakeWin, kb, '512', true, 'png');
+      assert.ok(b.dataUrl512, 'S8(b): 512px がある');
+      assert.ok(b.dataUrl52, 'S8(b): derive52 で 52px もある');
+      await AppAssetService.writeMapThumbnailPair({
+        target52: b.target52, dataUrl52: b.dataUrl52, dataUrl512: b.dataUrl512,
+      });
 
-      // (c) kind='52' → path=52px / path52 は undefined（derive52 は無視される）
+      // (c) kind='52' → 52px だけ（derive52 は無視される）
       (globalThis as any).__pickImagePath = srcImagePath;
       const kc = 's8-c';
-      const c = await AppAssetService.replaceMapThumbnail(fakeWin, kc, '52', true, 'png');
-      assert.equal(c.path, 'tmbs/' + kc + '.png', 'S8(c): path は 52px');
-      assert.equal(c.path52, undefined, 'S8(c): path52 は常に undefined');
+      const c = await AppAssetService.pickMapThumbnailPair(fakeWin, kc, '52', true, 'png');
+      assert.ok(c.dataUrl52, 'S8(c): 52px がある');
+      assert.equal(c.dataUrl512, undefined, 'S8(c): 512px は用意されない');
+      await AppAssetService.writeMapThumbnailPair({
+        target52: c.target52, dataUrl52: c.dataUrl52, dataUrl512: c.dataUrl512,
+      });
       assert.equal(await exists(nodePath.join(dataDir, 'tmbs', kc + '_512.webp')), false, 'S8(c): 512px は書かれない');
 
-      // 失敗経路（Canceled）: すべて undefined
+      // 失敗経路（Canceled）: 実体も宛先も無い
       (globalThis as any).__pickImagePath = null;
-      const f = await AppAssetService.replaceMapThumbnail(fakeWin, 's8-f', '512', true, 'png');
+      const f = await AppAssetService.pickMapThumbnailPair(fakeWin, 's8-f', '512', true, 'png');
       assert.equal(f.err, 'Canceled', 'S8: キャンセルは err=Canceled');
-      assert.equal(f.path, undefined, 'S8: 失敗時 path は undefined');
-      assert.equal(f.path52, undefined, 'S8: 失敗時 path52 は undefined');
+      assert.equal(f.dataUrl52, undefined, 'S8: 失敗時 dataUrl52 は undefined');
+      assert.equal(f.dataUrl512, undefined, 'S8: 失敗時 dataUrl512 は undefined');
 
       // (d) いずれの経路でも _512_512 は生成されない
       for (const key of [k, kb, kc]) {
@@ -356,11 +393,20 @@ await writeFile(
           'S8(d): ' + key + ' で _512_512 が生成されない');
       }
 
-      // 規則 U のテーブルそのものを固定する（renderer 実装が写すべき式）
-      const written52 = (kind, r) => (kind === '52' ? r.path : r.path52);
-      assert.equal(written52('512', a), undefined, 'S8/規則U: derive52 OFF の 512px 置換は 52px を書いていない');
-      assert.equal(written52('512', b), 'tmbs/' + kb + '.png', 'S8/規則U: derive52 ON では path52 が新しい 52px');
-      assert.equal(written52('52', c), 'tmbs/' + kc + '.png', 'S8/規則U: kind=52 では path が新しい 52px');
+      // 規則 U のテーブルそのものを固定する（renderer 実装が写すべき式）。
+      // 「この置換が 52px の実体を用意するか」は pick の dataUrl52 の有無だけで決まる
+      const provides52 = (r) => r.dataUrl52 !== undefined;
+      assert.equal(provides52(a), false, 'S8/規則U: derive52 OFF の 512px 置換は 52px を用意しない');
+      assert.equal(provides52(b), true, 'S8/規則U: derive52 ON では 52px を用意する');
+      assert.equal(provides52(c), true, 'S8/規則U: kind=52 では 52px を用意する');
+
+      // 確定の埋め戻し（fill）入力: 2 回目の確定は書き換えた前の実体を返す
+      const again = await AppAssetService.writeMapThumbnailPair({
+        target52: a.target52, dataUrl52: a.dataUrl52, dataUrl512: a.dataUrl512,
+      });
+      assert.ok(again.replaced512 && again.replaced512.startsWith('data:'),
+        'S8: 2 回目の確定は書き換えた前の 512px 実体を返す（履歴の埋め戻し）');
+      assert.equal(again.replaced52, undefined, 'S8: 52px を書かないので前の 52px 実体も無い');
       console.log('ok: S8 返値セマンティクス 3 組み合わせ + 規則 U の式');
     }
 

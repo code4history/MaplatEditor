@@ -1,3 +1,4 @@
+import type { ThumbnailWrite } from '../src/types/thumbnailWrite';
 import { ipcRenderer, contextBridge } from 'electron'
 import type { Options as TinOptions } from '@maplat/tin'
 import type { CrsObject } from '@maplat/transform'
@@ -197,7 +198,8 @@ contextBridge.exposeInMainWorld('baseMaps', {
   list: () => ipcRenderer.invoke('basemaps:list'),
   // uid正準の保存 (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): payload = { uid?, slug, tms }(uidなし=新規作成)。
   // create=true は新規作成の明示合図(uid=事前採番preset)
-  saveUser: (payload: { uid?: string; slug: string; tms: any; expectedRevision?: number; create?: boolean }) => ipcRenderer.invoke('basemaps:save-user', payload),
+  saveUser: (payload: { uid?: string; slug: string; tms: any; expectedRevision?: number; create?: boolean }, thumbnail?: ThumbnailWrite) =>
+    ipcRenderer.invoke('basemaps:save-user', payload, thumbnail),
   deleteUser: (baseMapUid: string) => ipcRenderer.invoke('basemaps:delete-user', baseMapUid),
   setAlways: (baseMapUid: string, always: boolean) => ipcRenderer.invoke('basemaps:set-always', baseMapUid, always),
   // tms 編集画面の「TileJSON から読み込む」ボタン用
@@ -208,10 +210,13 @@ contextBridge.exposeInMainWorld('baseMaps', {
 
 contextBridge.exposeInMainWorld('appAssets', {
   // Maplat地図サムネイル置換（512px/52px 独立 + 512px→52px 流用）
-  // ext は省略可能（既定 'jpg'）。ベースマップは document.thumbnail の実拡張子を渡す
+  // ext は省略可能（既定 'jpg'）。ベースマップは document.thumbnail の実拡張子を渡す。
+  // 描画（確定待ちペア）と保存時の確定（writeMapThumbnailPair）に分かれる（#83）
+  pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
+    ipcRenderer.invoke('appassets:pick-map-thumbnail-pair', mapUid, kind, derive52, ext),
   // issue #192: copy512From は 52px 単独置換で 512px を引き継ぐ元（他者のファイルを指す間だけ）
-  replaceMapThumbnail: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, copy512From?: string) =>
-    ipcRenderer.invoke('appassets:replace-map-thumbnail', mapUid, kind, derive52, ext, copy512From),
+  writeMapThumbnailPair: (args: ThumbnailWrite) =>
+    ipcRenderer.invoke('appassets:write-map-thumbnail-pair', args),
   generateTmsThumbnail: (mapID: string, tms: any, coverageLngLats: [number, number][]) =>
     ipcRenderer.invoke('appassets:generate-tms-thumbnail', mapID, tms, coverageLngLats),
   uploadSplash: () => ipcRenderer.invoke('appassets:upload-splash'),

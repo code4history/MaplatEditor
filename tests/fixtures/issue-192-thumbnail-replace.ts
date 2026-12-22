@@ -4,6 +4,10 @@
 // 書き込み先の決定（規則 K）は production と同じ
 // `src/components/basemap/baseMapThumbnailTarget.ts` を直接呼ぶ。ここで決定を書き写すと
 // 「実サービスを呼んだ」ことにならず、実装の証明にならない。
+//
+// issue #83: 置換は確定待ち（下書き）編集で、**保存でだけファイルへ書き出す**。∴ この fixture は
+// 置換直後（commit 前）に複製元も自分の対も**書かれない**こと、commit 後に自分の uid 名へだけ
+// 書かれることを見る。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -28,11 +32,14 @@ const at = (rel: string) => path.join(root, rel);
 registerAppAssetHandlers();
 const handlers = (globalThis as any).__ipcHandlers as Record<string, (...args: any[]) => any>;
 const rendererFrame = { url: 'app://bundle/index.html', parent: null };
-assert.ok(handlers?.['appassets:replace-map-thumbnail'], 'replace-map-thumbnail handler が登録されている');
+assert.ok(handlers?.['appassets:pick-map-thumbnail-pair'], 'pick-map-thumbnail-pair handler が登録されている');
+assert.ok(handlers?.['appassets:write-map-thumbnail-pair'], 'write-map-thumbnail-pair handler が登録されている');
 (globalThis as any).window = {
   appAssets: {
-    replaceMapThumbnail: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, copy512From?: string) =>
-      handlers['appassets:replace-map-thumbnail']({ sender: {}, senderFrame: rendererFrame }, mapUid, kind, derive52, ext, copy512From),
+    pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
+      handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, mapUid, kind, derive52, ext),
+    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
+      handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
   },
 };
@@ -99,7 +106,7 @@ function replacerFor(doc: Doc) {
       ownKey: doc.uid,
       exists52,
     }),
-    onPointerMoved: (next) => { doc.thumbnail = next; },
+    onEdited: ({ pointer52 }) => { if (pointer52) doc.thumbnail = pointer52; },
   });
 }
 
@@ -132,21 +139,30 @@ async function replaceCase(kind: '52' | '512', opts: { deriveOff?: boolean } = {
   if (opts.deriveOff) replace.derive52Model.value = false;
   await replace.replaceThumbnail(kind);
   assert.equal(replace.thumbnailError.value, "", `置換が成功する（kind=${kind}）`);
+  // issue #83: 置換は確定待ち。保存するまでファイルを一切書かない（保存ゲート）。
   // 先に「データが壊れていないか」を見る（この smoke の主目的）
   await assertSourceUntouched(sourceUid, 'png');
-  await assertOwnPair(doc);
+  assert.equal(await fs.pathExists(at(`tmbs/${doc.uid}.png`)), false, '保存前は自分の 52px は書かれない');
+  assert.equal(await fs.pathExists(at(thumb512PathFor(`tmbs/${doc.uid}.png`)!)), false,
+    '保存前は自分の 512px は書かれない（孤児画像を作らない）');
+  // 指し先（thumbnail）は同じ履歴 1 段で自分の uid 名へ動く（undo 対象の文書編集）
+  assert.equal(isOwnThumbnail(doc.thumbnail, doc.uid), true,
+    `thumbnail は自分の uid 名へ付け替える（実測: ${doc.thumbnail}）`);
   assert.deepEqual({ ...row(sourceUid) }, { ...sourceRowBefore }, '複製元の DB 行も変わらない');
 
-  // 置換後の初回保存（複製先の新規作成）で、二重のファイルや参照の食い違いが起きない
+  // 保存: 文書の保存成功と同じ checkpoint で確定書き込み（BaseMapEdit の save と同順序）。
+  // 二重のファイルや参照の食い違いが起きないことを見る
   const saved = await Sqlite.saveUserBaseMap({
     uid: doc.uid,
     create: true,
     slug: doc.slug,
     tms: { kind: 'tms', thumbnail: doc.thumbnail, attr: { ja: '© Example' } } as any,
   });
+  await replace.commitPending();
   assert.equal(saved.thumbnail, doc.thumbnail, '初回保存は置換で書いた自分の uid 名を保持する');
   assert.equal(saved.revision, 1, '既に自分の uid 名なので保存時の付け替え（revision +1）は起きない');
   assert.equal(document(doc.uid).thumbnail, doc.thumbnail);
+  await assertOwnPair(doc);
   await assertSourceUntouched(sourceUid, 'png');
   const files = (await fs.readdir(at('tmbs'))).sort();
   assert.deepEqual(files, [
@@ -175,8 +191,9 @@ console.log('ok: 複製直後の 512px 置換（derive OFF でも）は複製元
   await replace.refreshThumbnails();
   await replace.replaceThumbnail('52');
   await assertSourceUntouched(sourceUid, 'jpg');
-  await assertOwnPair(doc);
   assert.equal(doc.thumbnail, `tmbs/${doc.uid}.jpg`, '書き込み先の拡張子は thumbnail から引き継ぐ');
+  await replace.commitPending();
+  await assertOwnPair(doc);
   console.log('ok: jpg の複製元でも拡張子を引き継いで自分の uid 名へ書く');
 }
 
@@ -190,7 +207,10 @@ console.log('ok: 複製直後の 512px 置換（derive OFF でも）は複製元
   assert.equal(replace.derive52Forced.value, false, '自分の uid 名かつ実体ありなら 52px 派生の強制は外れる');
   await replace.replaceThumbnail('52');
   assert.equal(doc.thumbnail, rel52, 'K1 では thumbnail を動かさない（同値ガード）');
-  assert.notEqual(await fs.readFile(at(rel52), 'utf8'), SOURCE_52, 'K1 は従来どおり自分のファイルを置換する');
+  // issue #83: 確定待ちでは自分のファイルも書き換えない（保存するまで）
+  assert.equal(await fs.readFile(at(rel52), 'utf8'), SOURCE_52, '保存前は自分の 52px も書き換えない');
+  await replace.commitPending();
+  assert.notEqual(await fs.readFile(at(rel52), 'utf8'), SOURCE_52, '保存の確定で自分のファイルを置換する');
   assert.equal(await fs.readFile(at(thumb512PathFor(rel52)!), 'utf8'), SOURCE_512, 'K1 の 512px は触らない');
   console.log('ok: 自分の uid 名（K1）は従来どおり');
 }

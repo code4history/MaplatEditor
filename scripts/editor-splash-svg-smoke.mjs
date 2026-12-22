@@ -77,7 +77,7 @@ function methodOf(source, name) {
   const uploadSplash = methodOf(service, "uploadSplash");
   assert.match(uploadSplash, /pickImage\(\s*win\s*,\s*SPLASH_IMAGE_FILTERS\s*\)/, "uploadSplash がスプラッシュ用 filter で選んでいない");
   const others = [
-    methodOf(service, "replaceMapThumbnail"),
+    methodOf(service, "pickMapThumbnailPair"),
     methodOf(service, "uploadPwaIcon"),
   ];
   for (const body of others) {

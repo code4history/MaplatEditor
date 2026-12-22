@@ -368,8 +368,9 @@ Documents otherwise.
   both. For base maps, **Generate from coverage** produces the 512px
   thumbnail and the 52px icon together from the same crop. Built-in base
   maps cannot have their thumbnails replaced or generated
-- Thumbnail replacement bypasses Save and Undo — a replaced image is
-  written to file immediately; to revert, replace the image again
+- Map and base map thumbnail replacements support Undo and Redo. Save
+  writes the changes to disk. You can undo a replacement after saving
+  and save again to restore the previous image on disk
 - UI available in 11 languages: English, Japanese, German, Korean,
   Vietnamese, Chinese (Simplified), Chinese (Traditional), French, Spanish,
   Thai, and Indonesian. The 9 languages beyond English/Japanese are machine

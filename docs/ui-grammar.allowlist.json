@@ -79,9 +79,9 @@
   {
     "rule": "help.key-outside-contexthelp",
     "file": "src/components/basemap/BaseMapEdit.vue",
-    "testid": "thumbnail-immediate-note",
-    "key": "editor_ui.thumbnail_immediate_note",
-    "reason": "取り消せない画像置換の注意。U1 に従い field warning で常設する。",
+    "testid": "thumbnail-pending-note",
+    "key": "editor_ui.thumbnail_pending_note",
+    "reason": "サムネイル置換が保存で確定することの注意。U1 に従い field warning で常設する。",
     "source": "docs/ui-grammar.md#24-常設の注意書き"
   },
   {
@@ -241,9 +241,9 @@
   {
     "rule": "help.key-outside-contexthelp",
     "file": "src/views/MapEdit.vue",
-    "testid": "thumbnail-immediate-note",
-    "key": "editor_ui.thumbnail_immediate_note",
-    "reason": "取り消せない画像置換の注意。U1 に従い field warning で常設する。",
+    "testid": "thumbnail-pending-note",
+    "key": "editor_ui.thumbnail_pending_note",
+    "reason": "サムネイル置換が保存で確定することの注意。U1 に従い field warning で常設する。",
     "source": "docs/ui-grammar.md#24-常設の注意書き"
   },
   {

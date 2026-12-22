@@ -1430,7 +1430,7 @@
     "data_license_note": "Masukkan detail tambahan tentang lisensi data."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Gambar yang diganti langsung ditulis ke berkas (tidak termasuk dalam Simpan atau Urungkan). Untuk mengembalikannya, ganti gambar sekali lagi.",
+    "thumbnail_pending_note": "Gambar yang diganti diterapkan saat menyimpan. Sampai saat itu, Urungkan mengembalikan gambar sebelumnya.",
     "slug_format_help": "Gunakan hanya huruf, angka, tanda hubung, dan garis bawah.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Bahasa default",

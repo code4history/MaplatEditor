@@ -1430,7 +1430,7 @@
     "data_license_note": "Enter additional details about the data license."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Replaced images are written to file immediately (not covered by Save or Undo). To revert, replace the image again.",
+    "thumbnail_pending_note": "The replaced image is applied on save. Until then, Undo restores the previous image.",
     "slug_format_help": "Use only letters, numbers, hyphen, and underscore.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Default language",
