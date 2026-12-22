@@ -38,7 +38,7 @@ assert.ok(handlers?.['appassets:write-map-thumbnail-pair'], 'write-map-thumbnail
   appAssets: {
     pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
       handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, mapUid, kind, derive52, ext),
-    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string }) =>
+    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
       handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
   },

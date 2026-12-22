@@ -341,7 +341,9 @@ export interface AppAssetsAPI {
         dataUrl52?: string | null;
         dataUrl512?: string | null;
         copy512From?: string;
-    }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; err?: string }>;
+      delete52?: boolean;
+      delete512?: boolean;
+    }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; missing52?: boolean; missing512?: boolean; err?: string }>;
     generateTmsThumbnail(
         mapID: string,
         tms: { url?: string; minZoom?: number; maxZoom?: number },

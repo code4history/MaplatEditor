@@ -221,6 +221,8 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
       dataUrl52: pair.bytes52,
       dataUrl512: pair.bytes512,
       copy512From: pair.copy512From,
+      delete52: pair.missing52 === true && pair.bytes52 === null,
+      delete512: pair.missing512 === true && pair.bytes512 === null,
     });
     if (result?.err) throw new Error(result.err);
     // 保存前の実体・書き出した実体を履歴へ記録する（埋め戻しと正規化。thumbnailEditState.ts）
@@ -230,6 +232,8 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
       replaced512: result.replaced512 ?? null,
       committed52: pair.bytes52,
       committed512: pair.bytes512,
+      missing52: result.missing52,
+      missing512: result.missing512,
     });
     thumbnailNonce.value++;
     await refreshThumbnails();

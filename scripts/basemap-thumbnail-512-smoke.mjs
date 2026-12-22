@@ -336,6 +336,16 @@ await writeFile(
 
     // ============ S8: 返値セマンティクスと規則 U の機械証明 ============
     {
+      const invalidBase64 = await AppAssetService.writeMapThumbnailPair({
+        target52: 'tmbs/invalid-data.png', dataUrl52: 'data:image/png;base64,!!!',
+      });
+      assert.equal(invalidBase64.err, 'InvalidImage', '不正な Base64 は拒否する');
+      const invalidMime = await AppAssetService.writeMapThumbnailPair({
+        target52: 'tmbs/invalid-mime.png', dataUrl52: 'data:text/plain;base64,SGVsbG8=',
+      });
+      assert.equal(invalidMime.err, 'InvalidImage', '画像以外の MIME は拒否する');
+      assert.equal(await exists(nodePath.join(dataDir, 'tmbs', 'invalid-data.png')), false, '拒否時にファイルを書かない');
+      assert.equal(await exists(nodePath.join(dataDir, 'tmbs', 'invalid-mime.png')), false, '拒否時にファイルを書かない');
       // (a) kind='512', derive52=false → 512px だけを用意する
       (globalThis as any).__pickImagePath = srcImagePath;
       const k = 's8-a';

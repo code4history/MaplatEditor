@@ -32,6 +32,9 @@ export interface ThumbnailEditPair {
   bytes52: string | null;
   /** 512px の実効画像（data URL）。null = 512px はファイルの現物のまま */
   bytes512: string | null;
+  /** 確定時に上書きする前のファイルが存在しなかった側。undo 後の保存で削除する。 */
+  missing52?: boolean;
+  missing512?: boolean;
   /**
    * issue #192: 52px 単独置換で、宛先の 512px が無いときだけこの 52px の 512px を引き継ぐ元
    * （`tmbs/…` の相対パス）。コピーは保存時に行い、元ファイルは読むだけで書き換えない。
@@ -51,6 +54,9 @@ export interface ThumbnailCommitRecord {
   committed52?: string | null;
   /** 同・512px */
   committed512?: string | null;
+  /** 上書き前に存在しなかった側。 */
+  missing52?: boolean;
+  missing512?: boolean;
 }
 
 /**
@@ -90,18 +96,21 @@ export function fillThumbnailEditState(
     pairBytes: string | null,
     committed: string | null | undefined,
     replaced: string | null,
+    missing: boolean,
   ): string | null => {
     const written = committed != null || replaced != null;
     if (!written) return pairBytes; // この側は書き換えていない
     if (committed != null && pairBytes === committed) return null; // 保存済みの実体 = ファイルの現物
-    if (pairBytes === null) return replaced; // 書き換える前の「ファイルの現物」
+    if (pairBytes === null) return missing ? null : replaced; // 元から無いファイルは「無い」を履歴に保持
     return pairBytes; // 別の実体（別段の置換）
   };
-  const bytes52 = normalizeSide(sameTarget ? state.bytes52 : null, record.committed52, record.replaced52);
-  const bytes512 = normalizeSide(sameTarget ? state.bytes512 : null, record.committed512, record.replaced512);
+  const bytes52 = normalizeSide(sameTarget ? state.bytes52 : null, record.committed52, record.replaced52, record.missing52 === true);
+  const bytes512 = normalizeSide(sameTarget ? state.bytes512 : null, record.committed512, record.replaced512, record.missing512 === true);
   // 両側とも実体が無くなった段は「ファイルの現物」そのもの（＝null）に戻す
-  if (bytes52 === null && bytes512 === null) return null;
+  const missing52 = record.missing52 ?? (sameTarget ? state!.missing52 : undefined);
+  const missing512 = record.missing512 ?? (sameTarget ? state!.missing512 : undefined);
+  if (bytes52 === null && bytes512 === null && !missing52 && !missing512) return null;
   return sameTarget
-    ? { ...state!, bytes52, bytes512 }
-    : { target52: record.target52, bytes52, bytes512 };
+    ? { ...state!, bytes52, bytes512, missing52, missing512 }
+    : { target52: record.target52, bytes52, bytes512, missing52, missing512 };
 }

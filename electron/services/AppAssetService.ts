@@ -13,7 +13,7 @@ import { isBundledThumbnailPath, thumb512PathFor, thumb52PathFor } from '../../s
 // 符号化は宛先の拡張子だけで決まる唯一の実装へ委譲する（規則 C）。
 // 52px 経路も同じ関数を通るが、拡張子が変わらないため挙動は不変である。
 // 確定待ち（data URL）経路は encodeImageByExt / imageDataUrlByExt が同じ分岐を通る。
-import { writeImageByExt, imageDataUrlByExt, dataUrlToBuffer, imageMimeOfExt } from '../utils/thumbnail512Codec';
+import { writeImageByExt, imageDataUrlByExt, imageMimeOfExt, validateImageDataUrl } from '../utils/thumbnail512Codec';
 // 画像の内部名の命名規則（UUID）は assetImageRefs が唯一の定義
 import { lowerExtOf, newIconSourceRel, newSplashName } from './assetImageRefs';
 // editor-splash-svg (#462): スプラッシュだけ SVG も選べる（他の経路は Jimp で読む ∴ 従来の集合）
@@ -137,8 +137,10 @@ class AppAssetService {
     dataUrl52?: string | null;
     dataUrl512?: string | null;
     copy512From?: string;
-  }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; err?: string }> {
-    const { target52, dataUrl52, dataUrl512, copy512From } = args;
+    delete52?: boolean;
+    delete512?: boolean;
+  }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; missing52?: boolean; missing512?: boolean; err?: string }> {
+    const { target52, dataUrl52, dataUrl512, copy512From, delete52, delete512 } = args;
     // renderer から渡る相対パスを fs へ直接渡さない（入れ子・絶対パス・`..` を拒否）
     // `\` も区切りとして拒否する（Windows では `..\..\x.png` の形で保存フォルダの外を指せるため）
     const relPattern = /^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/;
@@ -149,29 +151,64 @@ class AppAssetService {
     // 書き換える前の実体を先に捕まえる（書き換えた後では取り出せない）
     let replaced52: string | undefined;
     let replaced512: string | undefined;
+    const existed52 = !!dataUrl52 && await fs.pathExists(at(target52));
+    const existed512 = !!dataUrl512 && await fs.pathExists(at(rel512));
     if (dataUrl52) replaced52 = await readImageFileAsDataUrl(at(target52), target52);
     if (dataUrl512) replaced512 = await readImageFileAsDataUrl(at(rel512), rel512);
-    const bytes52 = dataUrl52 ? dataUrlToBuffer(dataUrl52) : null;
-    const bytes512 = dataUrl512 ? dataUrlToBuffer(dataUrl512) : null;
+    const bytes52 = dataUrl52 ? await validateImageDataUrl(dataUrl52, target52) : null;
+    const bytes512 = dataUrl512 ? await validateImageDataUrl(dataUrl512, rel512) : null;
     if (dataUrl52 && !bytes52) return { err: 'InvalidImage' };
     if (dataUrl512 && !bytes512) return { err: 'InvalidImage' };
+    const destinations = [
+      ...(bytes512 ? [{ dest: at(rel512), bytes: bytes512 }] : []),
+      ...(bytes52 ? [{ dest: at(target52), bytes: bytes52 }] : []),
+    ];
+    const staged: Array<{ dest: string; temp: string; backup: string; hadOriginal: boolean }> = [];
+    const deleteTargets = [
+      ...(delete512 ? [at(rel512)] : []),
+      ...(delete52 ? [at(target52)] : []),
+    ];
+    const deleteBackups: Array<{ dest: string; backup: string }> = [];
     try {
-      // 512px 側を先に書く（従来と同じ順序。52px の書き込みに失敗したら 512px だけ増やさない）
-      if (bytes512) {
-        await fs.ensureDir(path.dirname(at(rel512)));
-        await fs.writeFile(at(rel512), bytes512);
+      for (const item of destinations) {
+        await fs.ensureDir(path.dirname(item.dest));
+        const suffix = `.thumbnail-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const temp = `${item.dest}${suffix}.tmp`;
+        const backup = `${item.dest}${suffix}.bak`;
+        await fs.writeFile(temp, item.bytes, { flag: 'wx' });
+        staged.push({ dest: item.dest, temp, backup, hadOriginal: await fs.pathExists(item.dest) });
       }
-      if (bytes52) {
-        await fs.ensureDir(path.dirname(at(target52)));
-        await fs.writeFile(at(target52), bytes52);
-        // issue #192: 52px だけを置換するとき、元の 512px を自分の uid 名へ引き継ぐ
-        if (copy512From && !bytes512) await this.copyThumbnail512IfMissing(copy512From, target52);
+      // 先に両方の新内容を同じディレクトリへ書き終えてから確定する。
+      for (const item of staged) if (item.hadOriginal) await fs.rename(item.dest, item.backup);
+      for (const dest of deleteTargets) {
+        if (await fs.pathExists(dest)) {
+          const backup = `${dest}.thumbnail-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.bak`;
+          await fs.rename(dest, backup);
+          deleteBackups.push({ dest, backup });
+        }
       }
+      for (const item of staged) await fs.rename(item.temp, item.dest);
+      // 一時バックアップの片付け失敗で確定済み画像をロールバックしない。
+      for (const item of staged) if (item.hadOriginal) await fs.remove(item.backup).catch(() => undefined);
+      for (const item of deleteBackups) await fs.remove(item.backup).catch(() => undefined);
+      if (copy512From && bytes52 && !bytes512) await this.copyThumbnail512IfMissing(copy512From, target52);
     } catch (cause) {
+      for (const item of staged.reverse()) {
+        try {
+          await fs.remove(item.dest);
+          if (await fs.pathExists(item.backup)) await fs.rename(item.backup, item.dest);
+          await fs.remove(item.temp);
+        } catch { /* rollback best effort; original backup is retained if restore itself fails */ }
+      }
+      for (const item of deleteBackups.reverse()) {
+        try { if (await fs.pathExists(item.backup)) await fs.rename(item.backup, item.dest); } catch { /* retain backup */ }
+      }
       console.error('[AppAssetService] failed to write thumbnail pair', cause);
       return { err: 'WriteFailed' };
     }
-    return { path: target52, path512: rel512, replaced52, replaced512 };
+    return { path: target52, path512: rel512, replaced52, replaced512,
+      ...(dataUrl52 || delete52 ? { missing52: !!dataUrl52 && !existed52 } : {}),
+      ...(dataUrl512 || delete512 ? { missing512: !!dataUrl512 && !existed512 } : {}) };
   }
 
   /**

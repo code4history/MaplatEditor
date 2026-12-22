@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs-extra';
+import { Jimp } from 'jimp';
 import Settings from '../../electron/services/SettingsService';
 import { registerAppAssetHandlers } from '../../electron/ipc/appassets';
 import { UndoStack } from '../../src/services/editorUndoStack';
@@ -38,7 +39,7 @@ assert.ok(handlers?.['appassets:pick-map-thumbnail-pair'], 'pick-map-thumbnail-p
   appAssets: {
     pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
       handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, mapUid, kind, derive52, ext),
-    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string }) =>
+    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
       handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
   },
@@ -46,13 +47,7 @@ assert.ok(handlers?.['appassets:pick-map-thumbnail-pair'], 'pick-map-thumbnail-p
 
 // 置換に使う実画像（Jimp が読める最小 PNG）
 const replacementImage = path.join(String(process.env.MAPLAT_E2E_ROOT), 'replacement.png');
-await fs.outputFile(
-  replacementImage,
-  Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
-    'base64',
-  ),
-);
+await new Jimp({ width: 4, height: 3, color: 0x12ab34ff }).write(replacementImage as `${string}.${string}`);
 (globalThis as any).__pickImagePath = replacementImage;
 
 const SOURCE_52 = '52-source-sentinel';
@@ -169,6 +164,9 @@ const exists = (rel: string) => fs.pathExists(at(rel));
 {
   const uid = randomUUID();
   const rel52 = await seedOwnFiles(uid, 'png');
+  // 保存後 undo で復元する元画像は、厳密な画像検証を通る実画像にする。
+  const originalImage = await new Jimp({ width: 7, height: 5, color: 0x2255aaff }).getBuffer('image/png');
+  await fs.writeFile(at(rel52), originalImage);
   const doc = { uid, slug: `undo3-${uid.slice(0, 8)}`, thumbnail: rel52 };
   const session = replacerFor(doc);
   await session.replace.refreshThumbnails();
@@ -183,10 +181,28 @@ const exists = (rel: string) => fs.pathExists(at(rel));
   session.undo();
   assert.ok(session.replace.captureState()?.bytes52, 'U3: undo の段が保存前の実体を持つ');
   await session.commit();
-  assert.equal(await fs.readFile(at(rel52), 'utf8'), SOURCE_52,
-    'U3: 保存後に undo して確定すると置換前の実体へ戻る');
+  assert.deepEqual(await fs.readFile(at(rel52)), originalImage,
+    'U3: 保存後に undo して確定すると置換前の画像へ戻る');
   assert.ok(session.lastRecord?.replaced52, 'U3: 確定は書き換えた前の実体を返す（次の埋め戻しの入力）');
   console.log('ok: U3 保存後の undo が置換前に戻る（埋め戻し）');
+}
+
+// ---- U3b: 置換前にファイルが無い場合、保存後 undo の再保存で新規画像を削除する ----
+{
+  const uid = randomUUID();
+  await fs.emptyDir(root);
+  const rel52 = `tmbs/${uid}.png`;
+  const doc = { uid, slug: `undo3b-${uid.slice(0, 8)}`, thumbnail: rel52 };
+  const session = replacerFor(doc);
+  await session.replace.refreshThumbnails();
+  await session.replace.replaceThumbnail('52');
+  await session.commit();
+  session.save();
+  assert.equal(await exists(rel52), true, 'U3b: 最初の保存で新規画像が作られる');
+  session.undo();
+  await session.commit();
+  assert.equal(await exists(rel52), false, 'U3b: 元ファイルが無い場合、undo 後の保存で画像が消える');
+  console.log('ok: U3b 置換前ファイルなしの保存後 undo');
 }
 
 // ---- U4: 保存せずに破棄すると置換も破棄される（ファイルが残らない・孤児画像を作らない）----

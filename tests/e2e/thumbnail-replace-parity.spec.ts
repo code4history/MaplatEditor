@@ -251,6 +251,7 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
       await openHash(page, '#/basemaps');
       await openHash(page, `#/basemaps?uid=${uid}`);
       await expect(page.getByTestId('basemap-editor')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('img.base-map-icon')).toHaveAttribute('src', new RegExp(`${uid}\\.png`), { timeout: 30_000 });
       await expect(page.locator('img[alt="512px"]')).toHaveAttribute('src', new RegExp(`${uid}_512\\.webp`), { timeout: 30_000 });
 
       console.log('  E2: PASS');

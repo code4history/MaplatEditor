@@ -1130,15 +1130,8 @@ async function save(): Promise<void> {
       payload.uid = captured.uid;
       payload.create = true;
     }
-    const result = await window.baseMaps.saveUser(payload);
-    if (!("result" in result)) {
-      conflictRevision.value = result.current;
-      error.value = "";
-      return;
-    }
-    if (result.result !== "Success") { error.value = saveFailure(result); return; }
-    // サムネイル置換の確定書き込み（issue #83）。保存が成功した文書と同じ checkpoint にだけ
-    // 書き出す。失敗したら保存済みにせず、置換は確定待ちのまま残す（次の保存で再試行できる）
+    // 画像を先に確定する。画像書き込み失敗で DB だけ revision を進めてしまうと、
+    // 再保存が revision conflict になるため、DB 保存より前に検証・確定する。
     try {
       await thumbnailReplace.commitPending();
     } catch (cause) {
@@ -1146,6 +1139,13 @@ async function save(): Promise<void> {
       error.value = t("basemap.errors.save_failed");
       return;
     }
+    const result = await window.baseMaps.saveUser(payload);
+    if (!("result" in result)) {
+      conflictRevision.value = result.current;
+      error.value = "";
+      return;
+    }
+    if (result.result !== "Success") { error.value = saveFailure(result); return; }
     revision.value = result.revision;
     savedDocument.value = clone(captured);
     // 保存成功(saved)で初めて originalSlug を確定 slug へ更新する(と同型の残作業引き継ぎ規約)
@@ -1167,6 +1167,15 @@ async function save(): Promise<void> {
       })),
     });
     document.value = clone(history.current());
+    // K2 のように指し先自体が移動しない保存でも、外部管理の raw52 URL を
+    // 保存後のファイルから引き直す。古い一覧 URL が残ると 52px 表示が空／旧画像へ戻る。
+    if (savedThumbnail) {
+      try {
+        thumbnailUrl.value = await window.appAssets.fileUrl(savedThumbnail);
+      } catch (cause) {
+        console.error("Failed to resolve saved base map thumbnail", cause);
+      }
+    }
     if (relocatedThumbnail) {
       // 52px の生 URL も付け替え後の実体へ張り直す（旧 URL は移動済みで解決できない）。
       // ここは「たった今書かれた 52px の所在」が確定している経路であり、が温存を

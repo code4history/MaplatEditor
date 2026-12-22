@@ -16,6 +16,8 @@
 // （実測: `TypeError: fetch failed / Error: not implemented... yet...`）。外から wasm を先に
 // init しても毎回上書きされるため回避できない。∴ @jsquash を直接使い、wasm は自分で読む。
 import fs from 'fs-extra';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Jimp } from 'jimp';
 
@@ -186,12 +188,39 @@ export async function imageDataUrlByExt(
 
 /** data URL から符号化済みバイト列を取り出す。形が違うときは null。 */
 export function dataUrlToBuffer(dataUrl: string): Buffer | null {
-  const match = /^data:[^;,]*;base64,(.*)$/s.exec(dataUrl);
+  const match = /^data:(image\/(?:png|jpeg|webp|bmp|gif|tiff));base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
   if (!match) return null;
   try {
-    return Buffer.from(match[1], 'base64');
+    const bytes = Buffer.from(match[2], 'base64');
+    if (bytes.toString('base64') !== match[2] || bytes.length === 0 || bytes.length > 20 * 1024 * 1024) return null;
+    return bytes;
   } catch {
     return null;
+  }
+}
+
+/** 拡張子と MIME を照合し、画像として完全に復号できる入力だけを受け付ける。 */
+export async function validateImageDataUrl(dataUrl: string, extOrPath: string): Promise<Buffer | null> {
+  const match = /^data:(image\/(?:png|jpeg|webp|bmp|gif|tiff));base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
+  const bytes = dataUrlToBuffer(dataUrl);
+  if (!match || !bytes) return null;
+  let expected: string;
+  try {
+    expected = imageMimeOfExt(extOrPath);
+  } catch {
+    return null;
+  }
+  const compatible = match[1] === expected || (expected === 'image/jpeg' && match[1] === 'image/jpeg');
+  if (!compatible) return null;
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'maplat-thumbnail-'));
+  const temp = path.join(dir, `image.${extensionOf(extOrPath)}`);
+  try {
+    await fs.writeFile(temp, bytes);
+    return (await readImageMeta(temp)) ? bytes : null;
+  } catch {
+    return null;
+  } finally {
+    await fs.remove(dir);
   }
 }
 
