@@ -357,6 +357,18 @@ MaplatEditor は Apache License 2.0（バージョン 0.7.0 以降）のオー�
   （`Copyright 2019-2026 Kohei Otsuka, Code for History / Nayuta, Inc.`）で、
   バージョン表記はハードコードではなく実行中のアプリから動的に取得される
 
+### ホストプラグイン
+
+- MaplatEditor を組み込むホスト（SaaS ホストなど）は、
+  `window.maplatEditor.plugins` を通じて v1 の操作・選び元に加え、
+  v2 の独自パネル（地図の編集画面で別オリジンの sandbox 付き
+  `<iframe>` 内に描画）を登録できる。詳細は
+  [Maplat Editor のホストのためのプラグインの操作・選び元・パネル](docs/plugin-registry.ja.md)
+  を参照
+- 既存の v1 プラグインはそのまま動作する
+- デスクトップ版にはプラグインの配信機能がない。プラグインを登録しない
+  場合、画面の見た目や動きは変わらない
+
 <!-- SECTION 5: Quick Start -->
 ## クイックスタート
 
@@ -389,6 +401,8 @@ MaplatEditor はデスクトップインストーラーとして GitHub Releases
 > MapList・MapEdit 画面の現行版スクリーンショットは、旧 Wiki チュートリアルの
 > 画像とともに [Wiki ギャラリー](https://github.com/code4history/MaplatEditor/wiki/Gallery)
 > に掲載しています。
+> スクリーンショットは、ホストプラグインを登録していない標準のデスクトップ版
+> の画面です。
 
 ### 開発
 

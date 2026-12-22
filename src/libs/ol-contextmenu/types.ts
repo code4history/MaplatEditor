@@ -65,4 +65,5 @@ export type Options = {
     items: Item[]
     scrollAt: number
     width: number
+    clampWithinVisibleBounds?: () => boolean
 }

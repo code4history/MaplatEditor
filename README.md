@@ -393,6 +393,17 @@ Documents otherwise.
   repositories (`Copyright 2019-2026 Kohei Otsuka, Code for History / Nayuta, Inc.`) and
   its version line is read from the running app rather than hard-coded
 
+### Host Plugins
+
+- Hosts that embed MaplatEditor (such as SaaS hosts) can register v1
+  actions and sources, as well as v2 custom-element panels rendered in a
+  separate-origin sandboxed `<iframe>` on the map editing screen, via
+  `window.maplatEditor.plugins`. See
+  [Plugin actions, sources and panels for Maplat Editor hosts](docs/plugin-registry.md)
+- Existing v1 plugins continue to work as before
+- The desktop edition has no plugin distribution feature. When no plugin is
+  registered, the editor's appearance and behaviour are unchanged
+
 <!-- SECTION 5: Quick Start -->
 ## Quick Start
 
@@ -423,6 +434,8 @@ MaplatEditor is distributed as a desktop installer via GitHub Releases.
 > Current-version screenshots of the MapList and MapEdit screens are in the
 > [Wiki Gallery](https://github.com/code4history/MaplatEditor/wiki/Gallery),
 > alongside the legacy Wiki tutorial images.
+> The screenshots show the standard desktop edition with no host plugins
+> registered.
 
 ### Development
 

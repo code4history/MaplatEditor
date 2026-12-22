@@ -1553,5 +1553,15 @@
     "load_failed": "Die Liste konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
     "pick_failed": "Die Auswahl konnte nicht verwendet werden. Bitte versuchen Sie es erneut.",
     "pick_withdrawn": "Der Ort, aus dem Sie ausgewählt haben, ist nicht mehr verfügbar. Die Auswahl wurde abgebrochen."
+  },
+  "plugin_panel": {
+    "choose": "Plugin-Panel wählen",
+    "provider": "Anbieter: {{name}}",
+    "preparing": "Wird vorbereitet…",
+    "timeout": "Die Vorbereitung wurde nicht rechtzeitig abgeschlossen.",
+    "failed": "Die Vorbereitung ist fehlgeschlagen.",
+    "protocol_error": "Die empfangenen Inhalte waren nicht gültig.",
+    "invalid_asset": "Das Dokument stimmt nicht mit dem Register des Hosts überein.",
+    "point_count_denied": "Die Punktzahl ist nicht erlaubt."
   }
 }
