@@ -520,6 +520,7 @@
     "confirm_save": "Perubahan akan disimpan.\nApakah Anda yakin?",
     "copy_or_move": "ID Peta telah diubah. Apakah Anda ingin membuat salinan?\nPilih OK untuk menyalin, Batal untuk memindahkan.",
     "success_save": "Berhasil disimpan.",
+    "previous_tile_backup_failed": "Gambar peta berhasil disimpan, tetapi gambar sebelumnya tidak dapat dicadangkan. Riwayat urungkan dimulai dari versi yang disimpan ini.",
     "error_duplicate_id": "ID Peta duplikat.\nSilakan ubah ID Peta.",
     "error_saving": "Terjadi kesalahan saat menyimpan.",
     "mesh_origin_incremental_notice": "Triangulasi ini disimpan sebagai kasus khusus yang bergantung pada riwayat penyuntingan. Jika dibangun ulang dari titik korespondensi yang sama, hasilnya tidak akan strict. Triangulasi diperiksa ulang sebelum setiap penyimpanan.",

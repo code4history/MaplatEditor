@@ -258,7 +258,10 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         // 保存結果は編集ではない。undo / redo のどの段に移っても同じ版を参照する。
         // 保存した画像の段には恒久 URL を、そこを使っていた前の画像の段には退避先を割り当てる。
         const snapshot = historyStack.value?.snapshot();
-        if (snapshot) {
+        if (result.previousTileBackupFailed) {
+            cancelPendingSnapshot();
+            historyStack.value = new UndoStack<MapEditHistoryState>(captureHistoryState());
+        } else if (snapshot) {
             const { uid, revision, status } = mapData.value;
             const sentUrl = pendingSave!.sentDocument.url_;
             const previous = result.previousTiles;
@@ -314,8 +317,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         }
         mapSaveSucceeded = true;
         notifyOperation({
-            type: 'success',
-            message: t('mapedit.success_save')
+            type: result.previousTileBackupFailed ? 'warning' : 'success',
+            message: t(result.previousTileBackupFailed ? 'mapedit.previous_tile_backup_failed' : 'mapedit.success_save')
         });
         markHistorySaved();
         // その編集は未保存のまま残す（保存済みと読まない）

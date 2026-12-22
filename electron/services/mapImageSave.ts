@@ -75,6 +75,7 @@ export async function saveMapImage(
     };
     let revision: number;
     let savedPreviousTiles = previousTiles;
+    let previousTileBackupFailed = false;
     try {
         if (work) await fs.copy(source, incoming);
         if (hasTiles) await move(tiles, outgoing);
@@ -97,6 +98,7 @@ export async function saveMapImage(
                 console.warn('[mapImageSave] previous tile backup failed', backup, cause);
                 await cleanup(backup);
                 savedPreviousTiles = undefined;
+                previousTileBackupFailed = true;
             }
         }
         revision = await saveDocument();
@@ -125,5 +127,6 @@ export async function saveMapImage(
     return {
         result: 'Success' as const, uid, revision, url,
         previousTiles: savedPreviousTiles && thumbnailCommit ? { ...savedPreviousTiles, thumbnailCommit } : undefined,
+        previousTileBackupFailed,
     };
 }

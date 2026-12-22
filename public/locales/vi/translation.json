@@ -520,6 +520,7 @@
     "confirm_save": "Sẽ lưu các thay đổi.\nBạn có chắc chắn không?",
     "copy_or_move": "ID bản đồ đã bị thay đổi. Bạn có muốn tạo bản sao không?\nChọn OK để sao chép, Hủy để di chuyển.",
     "success_save": "Đã lưu thành công.",
+    "previous_tile_backup_failed": "Đã lưu ảnh bản đồ, nhưng không thể sao lưu ảnh trước đó. Lịch sử hoàn tác bắt đầu từ phiên bản vừa lưu này.",
     "error_duplicate_id": "ID bản đồ bị trùng lặp.\nVui lòng thay đổi ID bản đồ.",
     "error_saving": "Đã xảy ra lỗi khi lưu.",
     "mesh_origin_incremental_notice": "Lưới tam giác này được lưu như một trường hợp đặc biệt phụ thuộc vào lịch sử chỉnh sửa. Nếu dựng lại từ cùng các điểm tương ứng, kết quả sẽ không còn là strict. Hệ thống kiểm tra lại trước mỗi lần lưu.",

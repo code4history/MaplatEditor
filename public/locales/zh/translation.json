@@ -520,6 +520,7 @@
     "confirm_save": "将保存所做的更改。\n确定继续吗?",
     "copy_or_move": "地图ID已更改。是否要进行复制?\n复制请选择确定,移动请选择取消。",
     "success_save": "保存成功。",
+    "previous_tile_backup_failed": "地图图像已保存，但无法备份以前的图像。撤销历史将从本次保存的版本开始。",
     "error_duplicate_id": "地图ID重复。\n请更改地图ID。",
     "error_saving": "保存时发生错误。",
     "mesh_origin_incremental_notice": "此三角网是依赖编辑历史的特例保存。用同样的控制点重新生成，不会得到严格（strict）的三角网。每次保存前都会重新确认。",

@@ -500,6 +500,7 @@
     "confirm_save": "Save your changes. \nAre you sure?",
     "copy_or_move": "Map ID has been changed. Do you want to make a copy?\nSelect OK to copy, Cancel to move.",
     "success_save": "Save succeeded.",
+    "previous_tile_backup_failed": "The map image was saved, but the previous image could not be backed up. Undo history now starts from this saved version.",
     "error_duplicate_id": "The slug (ID) is already in use.\nPlease change the slug (ID).",
     "error_saving": "Error occurred during save.",
     "mesh_origin_incremental_notice": "This triangulation was saved as a special case that depends on the editing history. Rebuilding it from the same control points would not give a strict triangulation. It is checked again before each save.",
