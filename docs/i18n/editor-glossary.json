@@ -7687,6 +7687,96 @@
         }
       },
       "additionalBindings": []
+    },
+    {
+      "id": "plugin-panel",
+      "description": "プラグインが提供して地図編集画面に開く埋め込みの表示領域。CRS の推定結果の表示や POI 一覧など、編集画面に元からある領域とは区別する。単独の「パネル」や “panel” には結び付けない",
+      "rootKey": "plugin_panel.choose",
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "pendingKeys": [
+        "plugin_panel.choose"
+      ],
+      "locales": {
+        "de": {
+          "preferred": "Plugin-Panel",
+          "acceptedForms": [
+            "Plugin-Panel"
+          ]
+        },
+        "en": {
+          "preferred": "plugin panel",
+          "acceptedForms": [
+            "plugin panel"
+          ]
+        },
+        "es": {
+          "preferred": "panel del plugin",
+          "acceptedForms": [
+            "panel del plugin"
+          ]
+        },
+        "fr": {
+          "preferred": "panneau du plugin",
+          "acceptedForms": [
+            "panneau du plugin"
+          ]
+        },
+        "id": {
+          "preferred": "panel plugin",
+          "acceptedForms": [
+            "panel plugin"
+          ]
+        },
+        "ja": {
+          "preferred": "プラグインのパネル",
+          "acceptedForms": [
+            "プラグインのパネル"
+          ]
+        },
+        "ko": {
+          "preferred": "플러그인 패널",
+          "acceptedForms": [
+            "플러그인 패널"
+          ]
+        },
+        "th": {
+          "preferred": "แผงของปลั๊กอิน",
+          "acceptedForms": [
+            "แผงของปลั๊กอิน"
+          ]
+        },
+        "vi": {
+          "preferred": "bảng của plugin",
+          "acceptedForms": [
+            "bảng của plugin"
+          ]
+        },
+        "zh": {
+          "preferred": "插件面板",
+          "acceptedForms": [
+            "插件面板"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "外掛面板",
+          "acceptedForms": [
+            "外掛面板"
+          ]
+        }
+      },
+      "additionalBindings": []
     }
   ]
 }
