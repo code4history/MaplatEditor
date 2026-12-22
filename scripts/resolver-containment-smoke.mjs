@@ -12,11 +12,15 @@
 //          かつ復号した実パスが期待のファイルと一致することを断言する
 //
 // 以下を追加で検査する:
-//   case 4(t7): resolveMapTileByRef 経路（唯一の呼び出し元 resolveAppListImage を実経路で駆動）で
+//   case 4(t7): アプリ一覧の startFrom 地図（resolveAppListImage を実経路で駆動）で
 //            uid が saveFolder 外へ脱出する場合に app://bundle/__local を返さず null
 //   case 5(t7): 共通ヘルパ resolveTileZeroFileUrl が素性 fileKey で app://bundle/__local を返し、脱出 fileKey で null
-//   case 6(t7): resolveMapTileByRef が独自にパスを組み立てず共通ヘルパへ委譲している（ソース検査）
+//   case 6(t7): startFrom 地図のタイル解決の写し（resolveMapTileByRef）が削除され、
+//            tiles/0/0/0 の組み立てが resolveTileZeroFileUrl に1つだけ残っている（ソース検査）
 //   case 7(t7): 実体の無い AppDataService.getMapTile への stale 参照が解消されている（ソース検査）
+//   case 8: 残す旧識別子フォールバック（uid 欠落時の _id / mapID / slug、ベースマップの slug）と
+//            アプリの旧形読み込み（httpSettings.iconSource / トップレベル splash / start_from /
+//            ソース旗の startFrom / mapSlug 参照）が到達できること（残す判断根拠の実測）
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { rm, writeFile, mkdir } from 'node:fs/promises';
@@ -44,26 +48,41 @@ const bundledFile = path.join(outDir, 'resolver-containment-smoke.mjs');
     'utf8',
   );
 
-  // 行番号ではなく関数の構造で本体を切り出す（周辺の編集に強い）
-  const byRefMatch = resolverSrc.match(
-    /async function resolveMapTileByRef\([\s\S]*?\n\}\n/u,
-  );
-  assert.ok(byRefMatch, 'case 6(t7): resolveMapTileByRef の定義が見つからない');
-  const byRefBody = byRefMatch[0];
-
-  assert.match(
-    byRefBody,
-    /resolveTileZeroFileUrl\(/u,
-    'case 6(t7): resolveMapTileByRef は共通ヘルパ resolveTileZeroFileUrl() へ委譲すること',
+  // 到達不能だった startFrom 地図タイルの写し（resolveMapTileByRef）は削除済み。
+  // 戻ると同一解決の二重実装になるため、定義が復活していないことを確認する。
+  // 定義と呼び出しの両方を検査する。コメント本文（後から省みての説明）は名前だけを書きうるため、
+  // 定義は `function <name>`、呼び出しは `<name>(` の形でそれぞれ探す。
+  assert.doesNotMatch(
+    resolverSrc,
+    /function\s+resolveMapTileByRef/u,
+    'case 6(t7): 到達不能だった resolveMapTileByRef の定義を残さないこと（同一解決の写しの再発）',
   );
   assert.doesNotMatch(
-    byRefBody,
-    /path\.join\(/u,
-    'case 6(t7): resolveMapTileByRef が独自に tiles パスを組み立ててはならない（写しの再発）',
+    resolverSrc,
+    /resolveMapTileByRef\s*\(/u,
+    'case 6(t7): 到達不能だった resolveMapTileByRef への呼び出しを残さないこと',
   );
-  console.log('ok: case 6(t7) resolveMapTileByRef delegates to the shared helper');
+  console.log('ok: case 6(t7) unreachable resolveMapTileByRef stays deleted');
 
-  // 共通ヘルパは resolveMapListImage の tiles fallback からも使われること（写しが1つに畳まれている）
+  // アプリ一覧の画像解決は resolveMapListImage512 の単一チェーンに委譲しており、
+  // tiles/0/0/0 の組み立て（path.join(saveFolder, 'tiles', ...) 相当）を自分で持たないこと
+  const appImageMatch = resolverSrc.match(
+    /export async function resolveAppListImage\(doc:[\s\S]*?\n\}\n/u,
+  );
+  assert.ok(appImageMatch, 'case 6(t7): resolveAppListImage の定義が見つからない');
+  assert.match(
+    appImageMatch[0],
+    /resolveMapListImage512\(/u,
+    'case 6(t7): resolveAppListImage は resolveMapListImage512 のチェーンへ委譲すること',
+  );
+  assert.doesNotMatch(
+    appImageMatch[0],
+    /path\.join\([^)]*tiles/u,
+    'case 6(t7): resolveAppListImage が tiles パスを自前に組み立ててはならない（写しの再発）',
+  );
+  console.log('ok: case 6(t7) resolveAppListImage delegates to the single chain');
+
+  // 共通ヘルパは resolveMapListImage の tiles fallback から使われること（写しが1つに畳まれている）
   const listImageMatch = resolverSrc.match(
     /export async function resolveMapListImage\(doc:[\s\S]*?\n\}\n/u,
   );
@@ -264,10 +283,10 @@ try {
         'isUnderFolder: base ちょうどは false（対象は常に配下ファイルのため実害なし）');
       console.log('ok: isUnderFolder util contract');
 
-      // ================= resolveMapTileByRef の封じ込め =================
-      // resolveMapTileByRef は非 export のため、唯一の呼び出し元 resolveAppListImage を
-      // 実経路で駆動する（テスト内でロジックを再現しない）。SqliteDataService は
-      // default export の singleton なので findMapByRef を差し替えれば DB なしで動く。
+      // ================= アプリ一覧の startFrom 地図解決の封じ込め =================
+      // resolveAppListImage を実経路で駆動する（テスト内でロジックを再現しない）。
+      // SqliteDataService は default export の singleton なので findMapByRef を差し替えれば
+      // DB なしで動く。
       const { resolveAppListImage, resolveTileZeroFileUrl } =
         await import(${JSON.stringify(path.join(projectRoot, 'electron/services/resourceImageResolver.ts'))});
       const { default: SqliteDataService } =
@@ -288,7 +307,7 @@ try {
       const ac4t7 = await resolveAppListImage(maplatAppDoc('../../escape-apptile'));
       assert.equal(ac4t7, null,
         'case 4(t7): startFrom 地図の uid が saveFolder 外へ脱出しても app://bundle/__local を返さない: ' + ac4t7);
-      console.log('ok: case 4(t7) resolveMapTileByRef path returns null for escaping uid');
+      console.log('ok: case 4(t7) app-list startFrom map path returns null for escaping uid');
 
       // ---- case 5(t7): 共通ヘルパの両極性（素性 fileKey は app://bundle/__local、脱出 fileKey は null）----
       const tileUid = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
@@ -307,15 +326,75 @@ try {
 
       // ---- case 5(t7)-b: アプリ一覧の観測可能な非退行 ----
       // 素性 uid では resolveAppListImage が従来どおり tiles の app://bundle/__local を返す。
-      // 実測の注記: この成功系は resolveMapListImage512 → resolveMapListImage の
-      // tiles fallback が先に解決するため、resolveMapTileByRef の成功分岐は現状到達しない
-      // （両者が同じ uid の同じパスを見るため、後段は前段の部分集合になる）。
-      // したがってここで担保しているのは「アプリ一覧の画像解決が壊れていないこと」である。
+      // 画像解決は resolveMapListImage512 → resolveMapListImage → resolveTileZeroFileUrl の
+      // 単一チェーンだけが担う（512px → 52px → 0/0/0 タイルの順）。
       SqliteDataService.findMapByRef = async () => ({ uid: tileUid });
       const ac5t7b = await resolveAppListImage(maplatAppDoc(tileUid));
       assert.ok(isLocalUrlFor(ac5t7b, nodePath.join(dataDir, 'tiles', tileUid, '0', '0', '0.png')),
         'case 5(t7)-b: 素性 uid のアプリ一覧画像は tiles の app://bundle/__local を返す（非退行・#105）: ' + ac5t7b);
       console.log('ok: case 5(t7)-b resolveAppListImage non-regression for regular uid');
+
+      // ================= 残す旧識別子・旧形読み込みの到達確認 =================
+      // 到達不能と誤判定しがちな旧形式の読み込み経路を、あえて到達させる。
+      // 削除せず残す判断根拠（古い保存形の文書が通る）の実測担保にする。
+
+      // ---- case 8-a: uid 欠落時の識別子キー名の揺れ（_id / mapID / slug） ----
+      const legacyKey = 'legacy-id-map';
+      await fsWriteFile(nodePath.join(tmbsDir, legacyKey + '.jpg'), PNG);
+      const byOldId = await resolveMapListImage({ _id: legacyKey });
+      assert.ok(isLocalUrlFor(byOldId, nodePath.join(tmbsDir, legacyKey + '.jpg')),
+        'case 8-a: _id だけの文書も tmbs を解決する（旧識別子の読み込み）: ' + byOldId);
+      const byLegacyMapID = await resolveMapListImage({ mapID: legacyKey });
+      assert.ok(isLocalUrlFor(byLegacyMapID, nodePath.join(tmbsDir, legacyKey + '.jpg')),
+        'case 8-a: mapID だけの文書も tmbs を解決する（旧識別子の読み込み）: ' + byLegacyMapID);
+      const bySlugKey = await resolveMapListImage({ slug: legacyKey });
+      assert.ok(isLocalUrlFor(bySlugKey, nodePath.join(tmbsDir, legacyKey + '.jpg')),
+        'case 8-a: slug だけの文書も tmbs を解決する（識別子キー名の揺れ）: ' + bySlugKey);
+      console.log('ok: case 8-a legacy identifier keys resolve');
+
+      // ---- case 8-b: ベースマップの legacyPath を slug キーでも解決 ----
+      await fsWriteFile(nodePath.join(tmbsDir, 'legacy-bm_menu.jpg'), PNG);
+      const bmBySlug = resolveBaseMapListImage({ slug: 'legacy-bm', data: {} });
+      assert.ok(isLocalUrlFor(bmBySlug, nodePath.join(tmbsDir, 'legacy-bm_menu.jpg')),
+        'case 8-b: item.slug の legacyPath 補完が生きている: ' + bmBySlug);
+      console.log('ok: case 8-b basemap legacy path resolves by slug key');
+
+      // ---- case 8-c: アプリの旧形フィールド（httpSettings.iconSource / トップレベル splash） ----
+      await fsMkdir(nodePath.join(dataDir, 'img'), { recursive: true });
+      await fsWriteFile(nodePath.join(dataDir, 'img', 'legacy-icon.png'), PNG);
+      await fsWriteFile(nodePath.join(dataDir, 'img', 'legacy-splash.png'), PNG);
+      const legacyIcon = await resolveAppListImage({ httpSettings: { iconSource: 'img/legacy-icon.png' } });
+      assert.ok(isLocalUrlFor(legacyIcon, nodePath.join(dataDir, 'img', 'legacy-icon.png')),
+        'case 8-c: 旧配置 httpSettings.iconSource が解決できる: ' + legacyIcon);
+      const legacySplash = await resolveAppListImage({ splash: 'legacy-splash.png' });
+      assert.ok(isLocalUrlFor(legacySplash, nodePath.join(dataDir, 'img', 'legacy-splash.png')),
+        'case 8-c: 旧トップレベル splash が解決できる（img/ 付きで見る）: ' + legacySplash);
+      console.log('ok: case 8-c legacy app image fields resolve');
+
+      // ---- case 8-d: startFrom の旧形（start_from / ソース旗 / mapSlug 参照） ----
+      // start_from（snake_case）だけをトップレベルに持つ旧保存形。
+      // ソースは新形(mapUid=uid)だが表示用 slug を持ち、startFrom はその slug を指す。
+      SqliteDataService.findMapByRef = async () => ({ uid: tileUid });
+      const legacyStartFromDoc = {
+        lang: 'ja',
+        start_from: 'legacy-start-slug',
+        sources: [{
+          sourceType: 'maplat', mapUid: tileUid, mapSlug: 'legacy-start-slug', role: 'maplat',
+        }],
+      };
+      const legacyStartFrom = await resolveAppListImage(legacyStartFromDoc);
+      assert.ok(isLocalUrlFor(legacyStartFrom, nodePath.join(dataDir, 'tiles', tileUid, '0', '0', '0.png')),
+        'case 8-d: start_from（旧 snake_case）と mapSlug 参照で startFrom 地図へ到達できる: ' + legacyStartFrom);
+
+      // トップレベル startFrom を持たず、ソース旗だけが立つ旧保存形
+      const flagStartFromDoc = {
+        lang: 'ja',
+        sources: [{ sourceType: 'maplat', mapUid: tileUid, role: 'maplat', startFrom: true }],
+      };
+      const flagStartFrom = await resolveAppListImage(flagStartFromDoc);
+      assert.ok(isLocalUrlFor(flagStartFrom, nodePath.join(dataDir, 'tiles', tileUid, '0', '0', '0.png')),
+        'case 8-d: ソース旗の startFrom だけでも startFrom 地図へ到達できる: ' + flagStartFrom);
+      console.log('ok: case 8-d legacy startFrom shapes resolve');
 
       console.log('smoke: ALL PASS');
     `
