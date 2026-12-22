@@ -293,22 +293,7 @@ itest('follow の地図の格上げ（地理の y の向きを戻す）', async 
     const tin2 = await buildTin([...gcps, promoted], { yaxisMode: 'follow' });
     assert.equal((tin2.getCompiled().supplementPairs ?? []).length, 0);
     assert.equal(tin2.kinks?.bakw?.features?.length ?? 0, 0, '格上げで交差ができない');
-    // 格上げで対応点が増えると、補助頂点の輪が組み直される。輪の辺が、いちばん外の対応点をちょうど通ると、
-    // その点と輪の上の補助頂点が一直線に並び、つぶれた三角形が残って strict_error になる（MaplatTin#133）。
-    // strict でないのを認めるのは、この形（残ったつぶれた三角形が全部、対応点 1 つと補助頂点 2 つ）のときだけ。
-    // MaplatTin#133 の直しが入った版では strict になる（そのときは、下の分岐は通らない）
-    if (tin2.strict_status !== 'strict') {
-        assert.equal(tin2.strict_status, 'strict_error');
-        const collapsed = tin2.collapsedTriangles;
-        assert.ok(collapsed.length >= 1, 'strict でない理由は、残ったつぶれた三角形');
-        for (const { vertices, planes } of collapsed) {
-            const auxiliary = vertices.filter((vertex) => String(vertex).startsWith('b'));
-            const points = vertices.filter((vertex) => typeof vertex === 'number');
-            assert.equal(auxiliary.length, 2, `補助頂点 2 つを含む（${vertices.join('|')}）`);
-            assert.equal(points.length, 1, `対応点 1 つを含む（${vertices.join('|')}）`);
-            assert.equal(planes.length, 1, '片方の面だけでつぶれている');
-        }
-    }
+    assert.equal(tin2.strict_status, 'strict');
 });
 
 itest('格上げの Undo から Redo へ戻れる（履歴は 1 件のまま）', async () => {
