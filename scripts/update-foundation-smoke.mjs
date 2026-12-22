@@ -247,12 +247,13 @@ function mainExternal(src) {
     const base = mainExternal(git('show', `${mergeBase.stdout.trim()}:vite.config.ts`).stdout);
     // jimp/fonts: kept external with jimp so the font files are found next to the module (maps.render_region)
     // J6-T2（#314）が CRS 推定の utilityProcess のために足した external（実行時に node_modules から解決する）
-    const want = new Set([...base, 'electron-updater', 'jimp/fonts', ...CRS_ESTIMATION_EXTERNALS]);
-    assert.deepEqual([...head].sort(), [...want].sort(), 'external(HEAD) が merge-base ∪ {electron-updater, CRS 推定の external} でない');
+    // @jsquash/jpeg: 原寸デコードの高速化で足した external（@jsquash/webp と同じ理由。wasm を実 node_modules から解決する）
+    const want = new Set([...base, 'electron-updater', 'jimp/fonts', '@jsquash/jpeg', ...CRS_ESTIMATION_EXTERNALS]);
+    assert.deepEqual([...head].sort(), [...want].sort(), 'external(HEAD) が merge-base ∪ {electron-updater, @jsquash/jpeg, CRS 推定の external} でない');
     pass(`case 1 vite external = merge-base ∪ {electron-updater}（${[...head].join(', ')}）`);
   } else {
     // CI の浅い checkout には origin/master が無い。Electron 43 への更新の後の master の期待値で比べる
-    const want = new Set(['node:sqlite', 'jimp', 'jimp/fonts', '@jsquash/webp', 'pwa-asset-generator', 'electron-updater', ...CRS_ESTIMATION_EXTERNALS]);
+    const want = new Set(['node:sqlite', 'jimp', 'jimp/fonts', '@jsquash/webp', '@jsquash/jpeg', 'pwa-asset-generator', 'electron-updater', ...CRS_ESTIMATION_EXTERNALS]);
     assert.deepEqual([...head].sort(), [...want].sort(), 'external が期待値と違う');
     pass('case 1 vite external（origin/master が無いので固定の期待値で比べた）');
   }

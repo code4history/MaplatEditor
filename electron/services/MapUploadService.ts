@@ -21,6 +21,7 @@ import { ImportCancelToken } from './importCancelToken';
 import { resolveWorkFolder, removeWorkFolder, commitWorkFolder } from './importWorkFolder';
 import { estimateJpegDecodeBudget, type JpegDecodeBudget } from '../utils/jpegDecodeBudget';
 import { resolveDecodeSafety, type DecodeSafety } from '../utils/decodeSafety';
+import { originalImageDecode } from '../utils/decodeOriginalImage';
 // 512px 中間ファイルの名前は派生規約と同じ場所で導き、符号化は宛先拡張子だけで決める
 // 唯一の実装へ委譲する。
 import { THUMB_512_TMP_BASENAME } from '../../src/utils/thumbnailPaths';
@@ -392,16 +393,14 @@ export async function imageCutter(
 
         // 旧実装: Jimp で画像読み込み、幅・高さ・最大ズーム計算
         // ここが原寸デコード地点であり、大容量原本が jpeg-js のガードで落ちていた箇所。
-        // Jimp.read はローカルファイルパスと Buffer の経路で第2引数 options を捨て、
-        // URL 経路だけが fromBuffer へ渡す（@jimp/core の read 実装）。
-        // ∴ Jimp.read(srcFile, options) では設定が届かないため fromBuffer を直接呼ぶ。
-        // PNG 入力時は image/jpeg の options が参照されないため無害
-        // （@jimp/js-png の DecodePngOptions にメモリ・解像度の上限は無い）。
-        // 上限は設定値から取る（既定 8192 / 800）。読み出し口は
-        // SettingsService.getJpegDecodeLimits の1つだけ（正規化がそこに閉じている）。
-        // 渡す値は 表のとおり画像ごとに自動決定した値である（設定の運用値ではない）。
+        // デコードエンジンだけを decodeOriginalImage.ts の受け口へ預けた（JPEG は
+        // @jsquash/jpeg、それ以外と高速経路が失敗したときの保険は従来どおり Jimp）。
+        // 上限の自動決定値はこの呼び出しの options として**ここ 1 箇所だけ**が渡す
+        // （設定の運用値ではない。読み出し口は SettingsService.getJpegDecodeCaps の1つ）。
+        // 受け口はこの値を jpeg-js のフォールバックへそのまま渡す。PNG 入力時は
+        // image/jpeg の options が参照されないため無害（@jimp/js-png に上限は無い）。
         // デコード自体は割り込めないため、中断はその前後で受ける。
-        const imageJimp = await Jimp.fromBuffer(sourceBuffer, {
+        const imageJimp = await originalImageDecode.decode(sourceBuffer, {
             'image/jpeg': {
                 maxMemoryUsageInMB: effectiveMemoryMB,
                 maxResolutionInMP: effectiveResolutionMP,
@@ -641,7 +640,11 @@ function isJpegContentType(contentType: string | undefined): boolean {
     return contentType.split(';')[0].trim().toLowerCase() === 'image/jpeg';
 }
 
-/** 既定の復号。呼び方は imageCutter の `Jimp.fromBuffer` と同じ形に保つ */
+/**
+ * 既定の復号。IIIF サムネイル（最大 512px 級）のため、原寸デコードの受け口
+ * （decodeOriginalImage.ts）とは別の小さな入口のまま jpeg-js に委ねる。
+ * options の形は imageCutter が受け口へ渡す値と同じ（`image/jpeg` の上限）。
+ */
 function defaultDecodeJpeg(buffer: Buffer, options: JpegFromBufferOptions): Promise<DecodedJpegImage> {
     return Jimp.fromBuffer(buffer, { 'image/jpeg': options });
 }

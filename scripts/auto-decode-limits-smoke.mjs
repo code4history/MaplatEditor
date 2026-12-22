@@ -3,6 +3,9 @@
 // 検証する受け入れ条件:
 //   case 8   設定を一切触らずに、既定 8192 では通らなかったサイズが通る
 //   case 9   デコードへ渡す値が budget.recommendedMemoryMB / recommendedResolutionMP と一致する
+//         （原寸デコードの受け口 decodeOriginalImage.ts への伝達。JPEG の実体は @jsquash/jpeg）
+//   case 9b  高速経路が使えないときのフォールバック（jpeg-js）にも同じ値が届く
+//         （jpeg-js のガードはフォールバックにしか効かないため、この伝達も保つ）
 //   case 10  budget == null（PNG）でも従来どおり取り込める
 //   case 11  decoderHeapMB > safety.maxDecoderHeapMB は jpeg_machine_limit で、デコードせずに返る
 //   case 12  その経路が outFolder に一切触れない（既存の下書きタイルが残る）
@@ -310,12 +313,16 @@ await writeFile(
       // 会計量が 8192 MB（以前の既定）を超える寸法を選ぶ。
       // 4:4:4 = 22 B/px なので 8192 MB ≒ 390 MP。実デコードは重すぎるため、
       // 「デコードへ渡された値」を捕捉して検証する。
+      // 原寸デコードは decodeOriginalImage.ts の受け口へ移った（JPEG は @jsquash/jpeg、
+      // 上限の実効があるのはフォールバックの jpeg-js）。∴ 捕捉は 2 つに分かれる:
+      //   case 9   受け口へ自動決定値が 1 回だけ届く（伝達の契約）
+      //   case 9b  フォールバックの jpeg-js へ同じ値が届く（上限の実効の場所）
+      const { originalImageDecode } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/decodeOriginalImage.ts'))});
       const captured = [];
-      const originalFromBuffer = (await import('jimp')).Jimp.fromBuffer;
-      const JimpNs = (await import('jimp')).Jimp;
-      JimpNs.fromBuffer = async function (buf, opts) {
+      const originalDecode = originalImageDecode.decode;
+      originalImageDecode.decode = async function (buf, opts) {
         captured.push(opts);
-        return await originalFromBuffer.call(this, buf, opts);
+        return await originalDecode.call(this, buf, opts);
       };
 
       const srcFile = await makeRealJpeg('auto-limit.jpg', 1200, 900);
@@ -328,16 +335,51 @@ await writeFile(
 
       await check('case 9 デコードへ渡す値が recommendedMemoryMB / recommendedResolutionMP と一致', () => {
         assert.ok(!r.err, '取り込みが成功する（err=' + (r.err ?? '') + '）');
-        // makeThumbnail / stitchThumbnail512 の Jimp.read も内部で fromBuffer を通るが、
-        // options を渡すのは原寸デコードの1回だけである。そこで絞る
+        // サムネイル（makeThumbnail / stitchThumbnail512）はこの受け口を通らない。
+        // ∴ 原寸デコードの1回だけが捕捉される
         const withOptions = captured.filter((o) => o && o['image/jpeg']);
         assert.equal(withOptions.length, 1,
-          'options 付きの fromBuffer は原寸デコードの1回だけ（実際: ' + withOptions.length
-          + ' / 全 fromBuffer 呼び出し ' + captured.length + '）');
+          'options 付きの受け口の呼び出しは原寸デコードの1回だけ（実際: ' + withOptions.length
+          + ' / 全呼び出し ' + captured.length + '）');
         const o = withOptions[0]['image/jpeg'];
         assert.equal(o.maxMemoryUsageInMB, budget.recommendedMemoryMB);
         assert.equal(o.maxResolutionInMP, budget.recommendedResolutionMP);
       });
+
+      // case 9b: 高速経路が使えないときのフォールバック（jpeg-js）にも同じ値が届く。
+      // jpeg-js のガード（maxMemoryUsageInMB / maxResolutionInMP）はフォールバックにしか
+      // 効かないため、受け口 → jpeg-js の伝達が切れていないことをここに置く。
+      {
+        const capturedFallback = [];
+        const originalFast = originalImageDecode.decodeJpegFast;
+        const originalJimpDecode = originalImageDecode.decodeWithJimp;
+        originalImageDecode.decodeJpegFast = async function () {
+          throw new Error('forced fallback for case 9b');
+        };
+        originalImageDecode.decodeWithJimp = async function (buf, opts) {
+          capturedFallback.push(opts);
+          return await originalJimpDecode.call(this, buf, opts);
+        };
+        try {
+          const outFb = nodePath.join(workDir, 'out-auto-fb');
+          await fs.mkdir(outFb, { recursive: true });
+          globalThis.__nextImagePath = srcFile;
+          const rFb = await showMapSelectDialog(null, outFb, '地図画像');
+          await check('case 9b フォールバックの jpeg-js にも同じ値が届く', () => {
+            assert.ok(!rFb.err, 'フォールバックでも取り込める（err=' + (rFb.err ?? '') + '）');
+            const withOptions = capturedFallback.filter((o) => o && o['image/jpeg']);
+            assert.equal(withOptions.length, 1,
+              'フォールバックの decodeWithJimp は options 付きで 1 回だけ（実際: ' + withOptions.length + '）');
+            const o = withOptions[0]['image/jpeg'];
+            assert.equal(o.maxMemoryUsageInMB, budget.recommendedMemoryMB);
+            assert.equal(o.maxResolutionInMP, budget.recommendedResolutionMP);
+          });
+        } finally {
+          originalImageDecode.decodeJpegFast = originalFast;
+          originalImageDecode.decodeWithJimp = originalJimpDecode;
+        }
+      }
+      originalImageDecode.decode = originalDecode;
 
       await check('case 8 設定を触らずに、旧既定 8192 では通らない会計量の画像が通る', () => {
         // 実デコードせずに「自動値が旧既定を超えて渡される」ことを示す。
@@ -369,8 +411,6 @@ await writeFile(
         assert.ok(!rp.err, 'err=' + (rp.err ?? ''));
         assert.equal(rp.imageExtension, 'png');
       });
-
-      JimpNs.fromBuffer = originalFromBuffer;
     }
 
     if (failures.length > 0) {
@@ -395,7 +435,7 @@ await build({
     ssr: entryFile,
     target: 'node22',
     rollupOptions: {
-      external: [],
+      external: ['@jsquash/jpeg'],
       output: { entryFileNames: 'phase-b.mjs', format: 'es' },
     },
   },

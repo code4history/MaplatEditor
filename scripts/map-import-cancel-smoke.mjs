@@ -514,7 +514,7 @@ await build({
     ssr: entryFile,
     target: 'node22',
     rollupOptions: {
-      external: [],
+      external: ['@jsquash/jpeg'],
       output: { entryFileNames: 'map-import-cancel-smoke.mjs', format: 'es' },
     },
   },
