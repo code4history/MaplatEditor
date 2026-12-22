@@ -42,6 +42,29 @@ function isWebpPath(filePath: string): boolean {
   return extensionOf(filePath) === WEBP_EXT;
 }
 
+/**
+ * 拡張子 → Jimp の getBuffer に渡す MIME。Jimp が write で受け付ける集合（bmp/gif/jpeg/png/tiff）に
+ * 一致させる（それ以外は Jimp の write と同様に拒否する）。webp はここには載せない（wasm 側）。
+ */
+function mimeOfExt(ext: string): 'image/jpeg' | 'image/png' | 'image/bmp' | 'image/gif' | 'image/tiff' {
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'bmp':
+      return 'image/bmp';
+    case 'gif':
+      return 'image/gif';
+    case 'tif':
+    case 'tiff':
+      return 'image/tiff';
+    default:
+      throw new Error(`Unsupported image extension: ${ext}`);
+  }
+}
+
 /** 生のピクセル（RGBA 連続）と寸法。Jimp の bitmap と @jsquash の ImageData の共通形。 */
 type RawImage = { data: Uint8Array; width: number; height: number };
 
@@ -129,21 +152,61 @@ function rawOf(image: { bitmap: { data: Uint8Array; width: number; height: numbe
 }
 
 /**
- * 画像を宛先へ書く。**宛先の拡張子が webp なら wasm 符号化器、それ以外は Jimp へ委譲する。**
- * 512px かどうかは見ない（規則 C）。52px・タイル・PWA アイコンの経路が同じ関数を通っても
+ * 画像を**拡張子が指す符号化形式のバイト列**へ符号化する。
+ * 符号化器の分岐条件は `isWebpPath` の 1 箇所のみ（`writeImageByExt` も本関数へ委譲する）。
+ * 「先に符号化して後で書く」経路（サムネイル置換の確定待ち）が、書く経路と同一の符号化を通るための入口。
+ *
+ * `extOrPath` には拡張子（`webp`）でもファイルパスでも渡せる（`extensionOf` が両方を受け付ける）。
+ */
+export async function encodeImageByExt(
+  image: { bitmap: { data: Uint8Array; width: number; height: number } },
+  extOrPath: string,
+): Promise<Buffer> {
+  if (isWebpPath(extOrPath)) return encodeWebp(rawOf(image));
+  const mime = mimeOfExt(extensionOf(extOrPath));
+  return await (image as unknown as { getBuffer: (m: string) => Promise<Buffer> }).getBuffer(mime);
+}
+
+/** 拡張子から data URL / `<img>` に載せる MIME を導く（webp は wasm 側の符号化形式）。 */
+export function imageMimeOfExt(extOrPath: string): string {
+  const ext = extensionOf(extOrPath);
+  return ext === WEBP_EXT ? 'image/webp' : mimeOfExt(ext);
+}
+
+/**
+ * 符号化した画像を data URL にする（サムネイル置換の確定待ちペアが運ぶ形）。
+ * MIME も同じ拡張子から導く（`<img src>` が形式を誤判定しないように）。
+ */
+export async function imageDataUrlByExt(
+  image: { bitmap: { data: Uint8Array; width: number; height: number } },
+  extOrPath: string,
+): Promise<string> {
+  return `data:${imageMimeOfExt(extOrPath)};base64,${(await encodeImageByExt(image, extOrPath)).toString('base64')}`;
+}
+
+/** data URL から符号化済みバイト列を取り出す。形が違うときは null。 */
+export function dataUrlToBuffer(dataUrl: string): Buffer | null {
+  const match = /^data:[^;,]*;base64,(.*)$/s.exec(dataUrl);
+  if (!match) return null;
+  try {
+    return Buffer.from(match[1], 'base64');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 画像を宛先へ書く。**符号化は encodeImageByExt に一本化**（宛先拡張子で符号化器を選ぶ。規則 C）。
+ * 512px かどうかは見ない。52px・タイル・PWA アイコンの経路が同じ関数を通っても
  * 拡張子が変わらない限り挙動は不変である。
  *
  * ディレクトリは呼び出し元が用意する（Jimp の write と同じ前提を保つ）。
  */
 export async function writeImageByExt(
-  image: { bitmap: { data: Uint8Array; width: number; height: number }; write: (dest: `${string}.${string}`) => Promise<unknown> },
+  image: { bitmap: { data: Uint8Array; width: number; height: number } },
   absDest: string,
 ): Promise<void> {
-  if (isWebpPath(absDest)) {
-    await fs.writeFile(absDest, await encodeWebp(rawOf(image)));
-    return;
-  }
-  await image.write(absDest as `${string}.${string}`);
+  await fs.writeFile(absDest, await encodeImageByExt(image, absDest));
 }
 
 /**

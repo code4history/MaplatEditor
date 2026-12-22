@@ -1430,7 +1430,7 @@
     "data_license_note": "輸入資料授權的補充說明。"
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "替換的圖像會立即寫入檔案（不屬於儲存或復原的範圍）。如需還原，請再次替換圖像。",
+    "thumbnail_pending_note": "取代的影像在儲存時才生效。在此之前，復原可還原先前的影像。",
     "slug_format_help": "僅可使用字母、數字、連字號和底線。",
     "slug_label": "別名 (ID)",
     "default_lang_label": "預設語言",

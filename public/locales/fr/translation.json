@@ -1430,7 +1430,7 @@
     "data_license_note": "Saisissez des précisions sur la licence des données."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Les images remplacées sont écrites immédiatement dans le fichier (hors « Enregistrer » et « Annuler »). Pour revenir en arrière, remplacez à nouveau l’image.",
+    "thumbnail_pending_note": "L’image remplacée est appliquée à l’enregistrement. Jusque-là, Annuler restaure l’image précédente.",
     "slug_format_help": "Utilisez uniquement lettres, chiffres, tiret et underscore.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Langue par défaut",

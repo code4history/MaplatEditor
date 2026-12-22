@@ -321,17 +321,27 @@ export interface ImageAssetsAPI {
 }
 
 export interface AppAssetsAPI {
-    // ext は省略可能（既定 'jpg' = 地図の uid 規約）。返値の path / path52 は kind 依存で、
-    // path は「kind が指す側の所在」である（kind='512' では 512px）。52px の所在は
-    // kind==='52' ? path : path52 でのみ求める（`path52 ?? path` は 512px を掴むため禁止）。
-    // copy512From: 52px 単独置換のとき、512px を引き継ぐ元の 52px パス（issue #192）
-    replaceMapThumbnail(
+    // サムネイル置換の描画（確定待ちペア）。ファイルへは書かず、data URL で返す（#83）。
+    // ext は省略可能（既定 'jpg' = 地図の uid 規約）。
+    // target52: 保存時の 52px 書き込み先（saveFolder 相対。thumb52PathFor から導く）。
+    // dataUrl52 / dataUrl512 は「その側を用意したとき」だけ載る（用意しない側を
+    // 反対側で代用してはならない＝規則 U）。
+    pickMapThumbnailPair(
         mapUid: string,
         kind: '512' | '52',
         derive52: boolean,
-        ext?: string,
-        copy512From?: string
-    ): Promise<{ fileUrl?: string; fileUrl52?: string; path?: string; path52?: string; err?: string }>;
+        ext?: string
+    ): Promise<{ target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string }>;
+    // 保存時の確定。確定待ちペアを target52 / thumb512PathFor(target52) へ書き出す。
+    // replaced52 / replaced512: 書き換えた前の実体（data URL）。ファイルが無かったら載らない
+    // （履歴の埋め戻しに使う）。copy512From: 52px 単独置換のとき、512px を引き継ぐ元の
+    // 52px パス（issue #192）
+    writeMapThumbnailPair(args: {
+        target52: string;
+        dataUrl52?: string | null;
+        dataUrl512?: string | null;
+        copy512From?: string;
+    }): Promise<{ path?: string; path512?: string; replaced52?: string; replaced512?: string; err?: string }>;
     generateTmsThumbnail(
         mapID: string,
         tms: { url?: string; minZoom?: number; maxZoom?: number },

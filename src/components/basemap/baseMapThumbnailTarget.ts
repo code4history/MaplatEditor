@@ -60,7 +60,7 @@ export interface WriteTargetInput {
  *   K1（自分の uid 名）: `thumbnail` が `tmbs/<ownKey>.<ext>` を指しているなら、
  *     従来どおりそのキー・拡張子へ書く。ファイルは自分だけのもの。
  *   K1'（他者の名前・複製直後）: `thumbnail` が `tmbs/` 配下でも自分の uid 名でなければ、
- *     書き込み先を自分の uid 名へ切り替える。`thumbnail` は置換後に onPointerMoved で
+ *     書き込み先を自分の uid 名へ切り替える。`thumbnail` は置換と**同じ履歴 1 段**で
  *     このキーへ付け替える。**複製元のファイルは一切書き換えない。**
  *   K2（同梱画像・URL・空）: 従来どおり自分の uid 名へ png で作る（slug 未入力なら K0 で null）。
  */

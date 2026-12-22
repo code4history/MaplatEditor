@@ -1,12 +1,13 @@
-// E2E: サムネイル置換の永続化セマンティクスを地図とベースマップで統一する。
+// E2E: サムネイル置換を undo / redo と保存ゲートの管制下に置く（issue #83）。
 //
-//   E1 ベースマップ K1（thumbnail が tmbs/…）: 512px 置換で保存 disabled のまま・undo 非活性
-//   E2 ベースマップ K2（thumbnail がプリセット）: 指し先が動き保存が有効／undo で指し先は戻らない
-//      ＋ 保存 → 再オープンで残る
-//   E3 地図管理: 512px 置換で保存 disabled のまま・undo 非活性（＝ E1 と同一の見え方）
+//   E1 ベースマップ K1（thumbnail が tmbs/…）: 置換は確定待ち（ファイル不変）・
+//      保存と undo が活性化・undo で 1 段戻り redo で戻る・保存でだけファイルが変わる
+//   E2 ベースマップ K2（thumbnail がプリセット）: 指し先の移動と置換結果が同じ履歴 1 段。
+//      undo で指し先もプレビューも戻る・redo で戻る・保存 → 再オープンで残る
+//   E3 地図管理: E1 と同じ見え方（置換は確定待ち・保存と undo が活性化・保存で書き出す）
 //   E4 規則 writeTarget() が null のときだけ disabled＋理由。thumbnail 空でも
 //      slug があれば enabled
-//   E5 規則 T1 の注記が両画面に同一文言で出る
+//   E5 保存で確定・undo 可能の注記が両画面に同一文言で出る
 //   E6 K2（指し先がプリセット）で derive52 が checked かつ disabled
 //
 // 参照実装は tests/e2e/basemap-thumbnail-512.spec.ts（fixture 作成手順を踏襲する）。
@@ -21,8 +22,8 @@ import { evalMain } from './helpers/evalMain';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
-// 規則 T1 の注記（editor_ui.thumbnail_immediate_note / ja）。両画面で同一文言であることを E5 が assert する
-const IMMEDIATE_NOTE_JA = '置換した画像はすぐにファイルへ反映されます';
+// 注記（editor_ui.thumbnail_pending_note / ja）。両画面で同一文言であることを E5 が assert する
+const PENDING_NOTE_JA = '置換した画像は保存で確定します。保存するまでは「元に戻す」で置換前に戻せます。';
 // 規則 T3 の理由（mapedit.thumbnail_requires_save / ja）
 const MAP_REQUIRES_SAVE_JA = '地図を保存するとサムネイルを置換できます。';
 // 規則 T3 の理由（basemap.errors.id_required / ja。既存キーの再利用）
@@ -52,6 +53,13 @@ async function installDialogHarness(app: ElectronApplication, imagePath: string)
 
 async function saveFolderOf(page: Page): Promise<string> {
   return page.evaluate(() => window.settings.get('saveFolder'));
+}
+
+// 地図の保存は最初に確認ダイアログを出す（BaseMapEdit には無い）。OK 扱いにする
+async function stubMessageBoxOk(app: ElectronApplication): Promise<void> {
+  await evalMain(app, async ({ dialog }) => {
+    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
+  });
 }
 
 // 置換ソース画像（長辺 800 の緑）
@@ -134,8 +142,8 @@ async function seedMap(page: Page): Promise<{ uid: string; slug: string }> {
   });
 }
 
-test.describe('サムネイル置換の永続化セマンティクス統一', () => {
-  test('E1: ベースマップ K1 の 512px 置換は即時反映され、保存も undo も活性化しない', async () => {
+test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
+  test('E1: ベースマップ K1 の 512px 置換は確定待ちで、保存と undo が活性化し undo/redo で戻る', async () => {
     test.setTimeout(240_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fx-e1-'));
     const { app, page } = await launch(e2eRoot);
@@ -156,14 +164,29 @@ test.describe('サムネイル置換の永続化セマンティクス統一', ()
       const before512 = await readFile(path512);
       await page.getByTestId('basemap-thumbnail-replace-512').click();
 
-      // (1) ファイルは即時に置き換わる
-      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 15000 }).toBe(false);
-      // (2) 規則 保存の対象ではない
-      await expect(page.getByTestId('editor-save')).toBeDisabled();
-      // (3) 規則 undo の対象でもない
-      await expect(page.getByTestId('editor-undo')).toBeDisabled();
-      // (4) 指し先は動かない（規則 U の同値ガード）
+      // (1) 確定待ち: プレビューは置換結果（data URL）になるが、ファイルは変わらない
+      const img512 = page.locator('img[alt="512px"]');
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+      expect((await readFile(path512)).equals(before512)).toBe(true);
+      // (2) 他の編集と同じ保存ゲート: 保存と undo が活性化
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      await expect(page.getByTestId('editor-undo')).toBeEnabled({ timeout: 15000 });
+      // (3) 指し先は動かない（K1。規則 U の同値ガード）
       expect(await readBaseMapThumbnail(page, uid)).toBe(`tmbs/${uid}.png`);
+
+      // (4) undo で 1 段戻る（プレビューもクリーンに戻る）
+      await page.getByTestId('editor-undo').click();
+      await expect(page.getByTestId('editor-save')).toBeDisabled({ timeout: 15000 });
+      await expect(img512).not.toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+
+      // (5) redo で戻る
+      await page.getByTestId('editor-redo').click();
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+
+      // (6) 保存でだけファイルが書き換わる
+      await page.getByTestId('editor-save').click();
+      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 30_000 }).toBe(false);
 
       console.log('  E1: PASS');
     } finally {
@@ -171,58 +194,64 @@ test.describe('サムネイル置換の永続化セマンティクス統一', ()
     }
   });
 
-  test('E2: ベースマップ K2 の 512px 置換は指し先を動かし保存を要するが、undo では戻らない', async () => {
+  test('E2: ベースマップ K2 は指し先の移動と置換結果が同じ履歴 1 段。保存 → 再オープンで残る', async () => {
     test.setTimeout(240_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fx-e2-'));
     const { app, page } = await launch(e2eRoot);
     try {
       // 指し先がプリセット（basemap_icons/*.png）。tmbs/ 配下には何も無い
-      const { uid } = await seedSavedBaseMap(page, () => 'basemap_icons/maplibre.png');
+      const { uid, slug } = await seedSavedBaseMap(page, () => 'basemap_icons/maplibre.png');
       const saveFolder = await saveFolderOf(page);
       await installDialogHarness(app, await makeSourceImage(e2eRoot, 'replace.png'));
 
       await openHash(page, `#/basemaps?uid=${uid}`);
       await expect(page.getByTestId('basemap-editor')).toBeVisible({ timeout: 15000 });
 
-      // 置換の前に先行編集を 1 回入れて undo を活性化しておく。
-      // さもないと「undo が押せない」と「undo しても戻らない」が区別できない。
-      const title = page.getByTestId('basemap-title');
-      await title.fill('edited title');
-      await title.press('Tab');
-      await expect(page.getByTestId('editor-undo')).toBeEnabled({ timeout: 15000 });
-
       await page.getByTestId('basemap-thumbnail-replace-512').click();
 
-      // (1) 実ファイルが書かれる（K2 は derive52 強制 ON なので 52px も作られる）
+      // (1) 確定待ちなので tmbs/ には何も書かれない（孤児画像を作らない）
       await expect
-        .poll(
-          async () => (await exists(path.join(saveFolder, 'tmbs', `${uid}_512.webp`)))
-            && (await exists(path.join(saveFolder, 'tmbs', `${uid}.png`))),
-          { timeout: 15000 },
-        )
-        .toBe(true);
-
-      // (2) 指し先が tmbs/ へ動いたことは 512px プレビューの解決先で観測できる
+        .poll(async () => (await exists(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))), { timeout: 15000 })
+        .toBe(false);
+      // (2) 保存ゲート: 保存までは DB の指し先もプリセットのまま（未保存の編集）
+      expect(await readBaseMapThumbnail(page, uid)).toBe('basemap_icons/maplibre.png');
       const img512 = page.locator('img[alt="512px"]');
-      await expect(img512).toHaveAttribute('src', new RegExp(`${uid}_512\\.webp`), { timeout: 15000 });
-      // (3) 規則 指し先の移動は文書編集 ⇒ 保存ボタンが有効
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+      // (3) 保存が有効（置換 = 履歴 1 段の編集）
       await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
 
-      // (4) undo を押しても指し先は戻らない（先行編集だけが戻る）
-      await expect(page.getByTestId('editor-undo')).toBeEnabled();
+      // (4) undo 1 段で指し先もプレビューも戻る
+      // （指し先が tmbs/ のままだったら 512px プレビューは実体の無いファイルを解決して空になる。
+      //   プリセット 512 に戻ること自体が、指し先が同じ段で戻った証拠）
       await page.getByTestId('editor-undo').click();
-      await expect(title).not.toHaveValue('edited title', { timeout: 15000 });
-      await expect(img512).toHaveAttribute('src', new RegExp(`${uid}_512\\.webp`), { timeout: 15000 });
-      // dirty も解除されない（指し先が未保存のままであるため）
-      await expect(page.getByTestId('editor-save')).toBeEnabled();
+      await expect(page.getByTestId('editor-save')).toBeDisabled({ timeout: 15000 });
+      await expect(img512).toHaveAttribute('src', /basemap_icons_512\//, { timeout: 15000 });
 
-      // (5) 保存 → 一覧 → 再オープンで指し先が永続化されている
+      // (5) redo で戻る（プレビューは確定待ちの実体）
+      await page.getByTestId('editor-redo').click();
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+
+      // (6) 保存 → 一覧 → 再オープンで指し先と画像が永続化される
       await page.getByTestId('editor-save').click();
       await expect.poll(async () => readBaseMapThumbnail(page, uid), { timeout: 30_000 }).toBe(`tmbs/${uid}.png`);
+      await expect
+        .poll(async () => (await exists(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))), { timeout: 30_000 })
+        .toBe(true);
+      // 一覧が検索層から読むため、検索層が保存内容を返すまで待ってから開き直す。
+      // 検索層が古いまま再オープンすると編集画面が保存前の内容で作り直される（合間の既知の挙動）
+      await expect
+        .poll(async () => page.evaluate(async (targetSlug) => {
+          const result = await window.search.baseMaps({ q: targetSlug, page: 1, pageSize: 20 });
+          if (!('docs' in result)) return '';
+          const row = (result.docs as any[]).find((r) => r.mapID === targetSlug);
+          return String(row?.data?.thumbnail ?? '');
+        }, slug), { timeout: 30_000 })
+        .toBe(`tmbs/${uid}.png`);
       await openHash(page, '#/basemaps');
       await openHash(page, `#/basemaps?uid=${uid}`);
       await expect(page.getByTestId('basemap-editor')).toBeVisible({ timeout: 15000 });
-      await expect(page.locator('img[alt="512px"]')).toHaveAttribute('src', new RegExp(`${uid}_512\\.webp`), { timeout: 15000 });
+      await expect(page.locator('img[alt="512px"]')).toHaveAttribute('src', new RegExp(`${uid}_512\\.webp`), { timeout: 30_000 });
 
       console.log('  E2: PASS');
     } finally {
@@ -230,7 +259,7 @@ test.describe('サムネイル置換の永続化セマンティクス統一', ()
     }
   });
 
-  test('E3: 地図管理の 512px 置換は即時反映され、保存も undo も活性化しない（E1 と同一の見え方）', async () => {
+  test('E3: 地図管理の 512px 置換も確定待ちで、保存と undo が活性化（E1 と同一の見え方）', async () => {
     test.setTimeout(240_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fx-e3-'));
     const { app, page } = await launch(e2eRoot);
@@ -249,9 +278,24 @@ test.describe('サムネイル置換の永続化セマンティクス統一', ()
       const before512 = await readFile(path512);
       await page.getByTestId('thumbnail-replace-512').click();
 
-      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 15000 }).toBe(false);
-      await expect(page.getByTestId('editor-save')).toBeDisabled();
-      await expect(page.getByTestId('editor-undo')).toBeDisabled();
+      // (1) 確定待ち: プレビューは data URL、ファイルは不変
+      const img512 = page.locator('img[alt="512px"]');
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+      expect((await readFile(path512)).equals(before512)).toBe(true);
+      // (2) 保存ゲート: 保存と undo が活性化（E1 と同じ）
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      await expect(page.getByTestId('editor-undo')).toBeEnabled({ timeout: 15000 });
+
+      // (3) undo で戻り、redo で戻る
+      await page.getByTestId('editor-undo').click();
+      await expect(page.getByTestId('editor-save')).toBeDisabled({ timeout: 15000 });
+      await page.getByTestId('editor-redo').click();
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+
+      // (4) 保存でだけファイルが書き換わる（地図の保存は確認ダイアログが先に出る）
+      await stubMessageBoxOk(app);
+      await page.getByTestId('editor-save').click();
+      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 30_000 }).toBe(false);
 
       console.log('  E3: PASS');
     } finally {
@@ -295,7 +339,7 @@ test.describe('サムネイル置換の永続化セマンティクス統一', ()
     }
   });
 
-  test('E5: 規則 T1 の注記が両画面のサムネイル管理カードへ同一文言で出る', async () => {
+  test('E5: 保存で確定・undo 可能の注記が両画面のサムネイル管理カードへ同一文言で出る', async () => {
     test.setTimeout(240_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-fx-e5-'));
     const { app, page } = await launch(e2eRoot);
@@ -305,16 +349,16 @@ test.describe('サムネイル置換の永続化セマンティクス統一', ()
 
       await openHash(page, `#/basemaps?uid=${baseMapUid}`);
       await expect(page.getByTestId('basemap-editor')).toBeVisible({ timeout: 15000 });
-      const baseMapNote = page.getByTestId('thumbnail-immediate-note');
+      const baseMapNote = page.getByTestId('thumbnail-pending-note');
       await expect(baseMapNote).toBeVisible({ timeout: 15000 });
       const baseMapText = ((await baseMapNote.textContent()) ?? '').trim();
-      expect(baseMapText).toContain(IMMEDIATE_NOTE_JA);
+      expect(baseMapText).toContain(PENDING_NOTE_JA);
 
       const { uid: mapUid } = await seedMap(page);
       await placeThumbnails(await saveFolderOf(page), mapUid);
       await openHash(page, `#/mapedit?uid=${mapUid}`);
       await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 15000 });
-      const mapNote = page.getByTestId('thumbnail-immediate-note');
+      const mapNote = page.getByTestId('thumbnail-pending-note');
       await expect(mapNote).toBeVisible({ timeout: 15000 });
       const mapText = ((await mapNote.textContent()) ?? '').trim();
 

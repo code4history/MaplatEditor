@@ -181,6 +181,7 @@
     "smoke:preview-bundle-namespaceID": "node scripts/preview-bundle-namespaceID-smoke.mjs",
     "smoke:basemap-thumbnail-512": "node scripts/basemap-thumbnail-512-smoke.mjs",
     "smoke:issue-192-thumbnail-replace": "node scripts/issue-192-thumbnail-replace-smoke.mjs",
+    "smoke:thumbnail-replace-undo": "node scripts/thumbnail-replace-undo-smoke.mjs",
     "test:e2e:basemap-thumbnail-512": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/basemap-thumbnail-512.spec.ts",
     "smoke:builtin-osm-data-attr": "node scripts/builtin-osm-data-attr-smoke.mjs",
     "smoke:check-viewer-freshness": "node scripts/viewer-freshness/check-viewer-freshness.mjs --self-test",

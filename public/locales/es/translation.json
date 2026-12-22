@@ -1430,7 +1430,7 @@
     "data_license_note": "Introduzca detalles adicionales sobre la licencia de los datos."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Las imágenes reemplazadas se escriben en el archivo de inmediato (no se incluyen en Guardar ni Deshacer). Para revertir, vuelve a reemplazar la imagen.",
+    "thumbnail_pending_note": "La imagen reemplazada se aplica al guardar. Hasta entonces, Deshacer restaura la imagen anterior.",
     "slug_format_help": "Use solo letras, números, guion y guion bajo.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Idioma predeterminado",

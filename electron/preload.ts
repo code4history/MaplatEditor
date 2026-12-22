@@ -208,10 +208,13 @@ contextBridge.exposeInMainWorld('baseMaps', {
 
 contextBridge.exposeInMainWorld('appAssets', {
   // Maplat地図サムネイル置換（512px/52px 独立 + 512px→52px 流用）
-  // ext は省略可能（既定 'jpg'）。ベースマップは document.thumbnail の実拡張子を渡す
+  // ext は省略可能（既定 'jpg'）。ベースマップは document.thumbnail の実拡張子を渡す。
+  // 描画（確定待ちペア）と保存時の確定（writeMapThumbnailPair）に分かれる（#83）
+  pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
+    ipcRenderer.invoke('appassets:pick-map-thumbnail-pair', mapUid, kind, derive52, ext),
   // issue #192: copy512From は 52px 単独置換で 512px を引き継ぐ元（他者のファイルを指す間だけ）
-  replaceMapThumbnail: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, copy512From?: string) =>
-    ipcRenderer.invoke('appassets:replace-map-thumbnail', mapUid, kind, derive52, ext, copy512From),
+  writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string }) =>
+    ipcRenderer.invoke('appassets:write-map-thumbnail-pair', args),
   generateTmsThumbnail: (mapID: string, tms: any, coverageLngLats: [number, number][]) =>
     ipcRenderer.invoke('appassets:generate-tms-thumbnail', mapID, tms, coverageLngLats),
   uploadSplash: () => ipcRenderer.invoke('appassets:upload-splash'),

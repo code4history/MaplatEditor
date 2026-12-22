@@ -64,6 +64,11 @@ import { thumb52PathFor } from '../utils/thumbnailPaths';
 // サムネイル置換はベースマップ管理と共有する単一実装を通す
 import { useThumbnailReplace } from '../composables/useThumbnailReplace';
 import {
+    fillThumbnailEditState,
+    type ThumbnailCommitRecord,
+    type ThumbnailEditPair,
+} from '../composables/thumbnailEditState';
+import {
     SUPPORTED_LANGUAGES,
     resolveEditorLanguage,
     type LangCode,
@@ -236,6 +241,15 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
     applySuccess: async (result) => {
         // 送った後・答えが届く前に画面の文書へ着地した編集（待っていたタイルの URL など）は、保存版に入っていない
         const editedSinceSent = !isEqual(mapData.value, pendingSave!.sentDocument);
+        // サムネイル置換の確定書き込み（issue #83）。保存が成功した文書と同じ checkpoint にだけ
+        // 書き出す。失敗したら保存済みにせず、置換は確定待ちのまま残す（次の保存で再試行できる）
+        try {
+            await thumbnailReplace.commitPending();
+        } catch (cause) {
+            console.error('[saveMap] thumbnail commit failed:', cause);
+            saveOperationError.value = t('mapedit.error_saving');
+            return;
+        }
         mapSaveSucceeded = true;
         notifyOperation({
             type: 'success',
@@ -544,17 +558,41 @@ function baseMapTitleForSelected(item: BaseMapVisibilityItem): string {
     );
 }
 
-// サムネイル管理（512px/52px の置換アップロード + 512px→52px 流用）。
+// サムネイル管理（512px/52px の置換 + 512px→52px 流用）。
 // プレビューは appAssets.fileUrl で 52px / 512px の各所在を解決する（存在しなければ placeholder）。
 // 拡張子は非対称（52px は地図の .jpg 規約のまま / 512px は THUMB_512_EXT が決める）。
 //
 // 実装本体は useThumbnailReplace（ベースマップ管理と共有する**単一実装**）へ移した。
 // ここが持つのは注入値だけである。地図は「指し先」を持たない（52px の所在は mapUid からの
-// 規約パス）ため、「指し先の移動は undo の対象にしない」規則（onPointerMoved）の事例が存在しない。∴ 規則は 1 つ・実装は 1 つで、
-// 事例の有無だけが 2 画面の差である。
-//   - 規則 置換は即時反映の資源操作。保存・undo の対象ではない（地図側は従来からこの意味論）
+// 規約パス）ため、指し先の移動（onEdited の pointer52）は常に無視する。
+//   - 規則 置換は他の編集と同じ下書き編集。履歴 1 段（thumbEdit）に載り、保存でだけ
+//              tmbs/ へ書き出す。undo / redo で戻せる。保存せずに破棄すれば置換も破棄される
 //   - 規則 mapUid 未確定（未保存の新規地図）は書き込み先が決まらないため、無言 return を
 //              やめて disabled + 理由表示にする
+const thumbnailReplace = useThumbnailReplace({
+    rel52: () => (mapUid.value ? thumb52PathFor(mapUid.value, 'jpg') : null),
+    writeTarget: () => (mapUid.value ? { fileKey: mapUid.value, ext: 'jpg' } : null),
+    disabledReason: () => t('mapedit.thumbnail_requires_save'),
+    // 地図は 52px の実体有無に関わらず強制しない（現行どおり）
+    forceDerive52: () => false,
+    // 置換 1 回 = 履歴 1 段（captureHistoryState が thumbEdit を載せる）。地図に指し先は無い
+    onEdited: () => { commitHistorySnapshot(); },
+    // 保存の確定書き込み後、履歴の「ファイルの現物」を書き換えた前の実体へ埋め戻す
+    onCommitted: (record: ThumbnailCommitRecord) => {
+        const stack = historyStack.value;
+        if (!stack) return;
+        const snapshot = stack.snapshot();
+        historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
+            ...snapshot,
+            history: snapshot.history.map((state) => ({
+                ...state,
+                thumbEdit: fillThumbnailEditState(state.thumbEdit, record),
+            })),
+        });
+        // 現在の段の埋め戻し後も、プレビューと次の capture が同じ内容を持つようにする
+        thumbnailReplace.restoreState(historyStack.value.current().thumbEdit ?? null);
+    },
+});
 const {
     thumbnail512Url,
     thumbnail52Url,
@@ -564,13 +602,7 @@ const {
     replaceDisabledReason: thumbnailReplaceDisabledReason,
     refreshThumbnails,
     replaceThumbnail,
-} = useThumbnailReplace({
-    rel52: () => (mapUid.value ? thumb52PathFor(mapUid.value, 'jpg') : null),
-    writeTarget: () => (mapUid.value ? { fileKey: mapUid.value, ext: 'jpg' } : null),
-    disabledReason: () => t('mapedit.thumbnail_requires_save'),
-    // 地図は 52px の実体有無に関わらず強制しない（現行どおり）
-    forceDerive52: () => false,
-});
+} = thumbnailReplace;
 watch(mapUid, () => { void refreshThumbnails(); }, { immediate: true });
 
 // 楽観更新。旧 setBaseMapVisible と同型（in-place で item.enabled を更新、scroll 保持）。
@@ -763,6 +795,9 @@ type MapEditHistoryState = {
     layerTransformIntents?: Record<string, LayerTransformIntent>;
     layerBuildOptions?: Record<string, TransformLayer['buildOptions']>;
     layerSnapshot?: LayerTransformSnapshot;
+    // サムネイル置換の確定待ち状態（issue #83）。null/欠落 = 置換なし（ファイルの現物）。
+    // 他の編集と同じ履歴 1 段に載り、保存でのみ tmbs/ へ書き出す
+    thumbEdit?: ThumbnailEditPair | null;
 };
 
 const historyStack = ref<UndoStack<MapEditHistoryState> | null>(null);
@@ -784,7 +819,7 @@ let historyShadow: Record<string, unknown> | null = null;
 const WATCHED_FIELDS = [
     'mapData', 'sub_maps', 'gcps', 'edges', 'homePosition',
     'mercZoom', 'strictMode', 'vertexMode', 'currentEditingLayer',
-    'layerIds', 'layerTransformIntents', 'layerBuildOptions',
+    'layerIds', 'layerTransformIntents', 'layerBuildOptions', 'thumbEdit',
 ] as const;
 
 const watchedSnapshotForDiag = (): Record<string, unknown> => ({
@@ -800,6 +835,8 @@ const watchedSnapshotForDiag = (): Record<string, unknown> => ({
     layerIds: [...layerIds.value],
     layerTransformIntents: cloneDeep(layerTransformIntents.value),
     layerBuildOptions: cloneDeep(layerBuildOptions.value),
+    // サムネイル置換の確定待ち状態（data URL は不変の文字列。clone は不要）
+    thumbEdit: thumbnailReplace.captureState(),
 });
 
 /**
@@ -892,6 +929,8 @@ const captureHistoryState = (): MapEditHistoryState => ({
     layerIds: [...layerIds.value],
     layerTransformIntents: cloneDeep(layerTransformIntents.value),
     layerBuildOptions: cloneDeep(layerBuildOptions.value),
+    // サムネイル置換の確定待ち状態も同じ履歴 1 段に載る（issue #83）
+    thumbEdit: thumbnailReplace.captureState(),
 });
 
 function snapshotForHistoryState(state: MapEditHistoryState): LayerTransformSnapshot {
@@ -926,6 +965,8 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     sub_maps.value = cloneDeep(state.sub_maps);
     homePosition.value = cloneDeep(state.homePosition);
     mercZoom.value = state.mercZoom;
+    // サムネイル置換の確定待ち状態も同じ段から戻す（undo/redo/下書き復元でプレビューが追随する）
+    thumbnailReplace.restoreState(state.thumbEdit ?? null);
     // 採用の Undo 中は通知を保持し、層の intent が採用状態へ戻る Redo で再表示する。
     if (crsAdoptionDiagnostic.value?.code !== 'setup_fallback') crsAdoptionDiagnostic.value = null;
     const snapshot = layerTransformState.value.capture();
@@ -988,6 +1029,9 @@ const initializeHistoryStack = () => {
 const resetHistoryBase = () => {
     // 終端廃棄。履歴世代を作り直すため前世代の origin を持ち越さない
     cancelPendingSnapshot();
+    // 読み直し・取り込みで文書ごと入れ替わる。確定待ちのサムネイル置換もこの世代では落とす
+    // （保存していない置換は破棄される。確定までファイルを作っていないため残渣も無い）
+    thumbnailReplace.restoreState(null);
     initializeHistoryStack();
     if (historyStack.value) historyStack.value.save();
 };
@@ -6966,8 +7010,8 @@ const goBack = async () => {
                                             <DiagnosticFeedback v-if="thumbnailError" scope="section" :items="[{ key: 'thumb-error', severity: 'danger', message: thumbnailError }]" />
                                         </div>
                                     </div>
-                                    <!-- 規則 ベースマップ管理と同一の i18n キーで同一文言を出す -->
-                                    <DiagnosticFeedback scope="field" :items="[{ key: 'thumbnail-immediate', severity: 'warning', message: t('editor_ui.thumbnail_immediate_note') }]" data-testid="thumbnail-immediate-note" />
+                                    <!-- 規則 ベースマップ管理と同一の i18n キーで同一文言を出す（保存で確定・undo 可能の注記） -->
+                                    <DiagnosticFeedback scope="field" :items="[{ key: 'thumbnail-pending', severity: 'warning', message: t('editor_ui.thumbnail_pending_note') }]" data-testid="thumbnail-pending-note" />
                                 </div>
                             </div>
                         </div>

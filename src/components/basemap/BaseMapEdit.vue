@@ -444,8 +444,8 @@
                   <DiagnosticFeedback v-if="thumbnailError" scope="section" :items="[{ key: 'thumb-error', severity: 'danger', message: thumbnailError }]" />
                 </div>
               </div>
-              <!-- 規則 地図管理と同一の i18n キーで同一文言を出す -->
-              <DiagnosticFeedback scope="field" :items="[{ key: 'thumbnail-immediate', severity: 'warning', message: t('editor_ui.thumbnail_immediate_note') }]" data-testid="thumbnail-immediate-note" />
+              <!-- 規則 地図管理と同一の i18n キーで同一文言を出す（保存で確定・undo 可能の注記） -->
+              <DiagnosticFeedback scope="field" :items="[{ key: 'thumbnail-pending', severity: 'warning', message: t('editor_ui.thumbnail_pending_note') }]" data-testid="thumbnail-pending-note" />
             </div>
           </div>
         </div>
@@ -534,6 +534,7 @@ import { localFileUrl } from "../../utils/appUrl";
 // サムネイル置換は地図管理と共有する単一実装を通す。
 // 512px パスの派生（thumb512PathFor）も当該 composable の内部へ移った。
 import { useThumbnailReplace } from "../../composables/useThumbnailReplace";
+import { fillThumbnailEditState } from "../../composables/thumbnailEditState";
 // issue #192: 書き込み先の決定（規則 K）は純関数へ切り出し、smoke から実装を直接叩く。
 import {
   resolveBaseMapThumbnailWriteTarget,
@@ -856,6 +857,8 @@ const draftLifecycle = useAssetDraftLifecycle<BaseMapEditDocument>({
     activeLang.value = document.value.defaultLang;
     history = new UndoStack(clone(document.value));
     history.markDirty();
+    // 下書きが運んでいた確定待ちのサムネイル置換も戻す（保存するまでファイルは変わらない）
+    thumbnailReplace.restoreState(document.value.thumbEdit ?? null);
     historyVersion.value++;
   },
   shouldPersist: () => editable.value && dirty.value,
@@ -873,6 +876,9 @@ function resetSession(item: BaseMapCatalogItem | null, uid: string): void {
   document.value = clone(next);
   savedDocument.value = clone(next);
   history = new UndoStack(clone(next));
+  // セッションが入れ替わる。前のセッションの確定待ちサムネイル置換は落とす
+  // （保存していない置換は破棄される。確定までファイルを作っていないため残渣も無い）
+  thumbnailReplace.restoreState(null);
   // 複製内容はどこにも永続化されていないため dirty 扱いにする(即保存可能)
   if (!item && props.isNew && props.duplicateSourceItem) history.markDirty();
   historyVersion.value++;
@@ -990,6 +996,8 @@ function applyHistory(): void {
   // F4: Undo/Redo でも保存時 operation 診断を解消する。
   error.value = "";
   document.value = clone(history.current());
+  // サムネイル置換の確定待ち状態も同じ段から戻す（undo/redo でプレビューが追随する）
+  thumbnailReplace.restoreState(document.value.thumbEdit ?? null);
   historyVersion.value++;
   scheduleDraft(dirty.value);
 }
@@ -1129,6 +1137,15 @@ async function save(): Promise<void> {
       return;
     }
     if (result.result !== "Success") { error.value = saveFailure(result); return; }
+    // サムネイル置換の確定書き込み（issue #83）。保存が成功した文書と同じ checkpoint にだけ
+    // 書き出す。失敗したら保存済みにせず、置換は確定待ちのまま残す（次の保存で再試行できる）
+    try {
+      await thumbnailReplace.commitPending();
+    } catch (cause) {
+      console.error("Failed to commit thumbnail replacement", cause);
+      error.value = t("basemap.errors.save_failed");
+      return;
+    }
     revision.value = result.revision;
     savedDocument.value = clone(captured);
     // 保存成功(saved)で初めて originalSlug を確定 slug へ更新する(と同型の残作業引き継ぎ規約)
@@ -1248,19 +1265,9 @@ const iconFileKey = () => document.value.uid;
 //   - writeTarget   : 規則 K（K1 = thumbnail から採る）／K2（iconFileKey）／規則 K0（空なら null）
 //   - forceDerive52 : 述語（下記）
 //   - raw52UrlRef   : 一覧 IPC が解決した値を温存する
-//   - onPointerMoved: 指し先の移動は文書編集だが undo の対象にしない規則
-const {
-  thumbnail512Url,
-  thumbnail52Url,
-  thumbnailError,
-  thumbnailNonce,
-  derive52Model,
-  derive52Forced,
-  replaceDisabled: thumbnailReplaceDisabled,
-  replaceDisabledReason: thumbnailReplaceDisabledReason,
-  refreshThumbnails,
-  replaceThumbnail,
-} = useThumbnailReplace({
+//   - onEdited      : 置換 1 回 = 履歴 1 段（指し先の移動と置換結果を同じ段へ。issue #83）
+//   - onCommitted   : 保存の確定後、履歴の「ファイルの現物」を埋め戻す（undo が置換前に戻る）
+const thumbnailReplace = useThumbnailReplace({
   rel52: () => document.value.thumbnail || null,
   writeTarget: () => {
     // 規則 K: 自分の uid 名を指しているときは thumbnail から採る。
@@ -1291,13 +1298,48 @@ const {
     exists52,
   }),
   raw52UrlRef: thumbnailUrl,
-  onPointerMoved: (next) => { rebaseThumbnailPointer(next); },
+  // 置換 1 回 = 履歴 1 段。指し先が動く置換（52px を用意する置換）では同じ段で
+  // thumbnail も書き換える（1 commit = 1 undo）。同値ガードは useThumbnailReplace 側（規則 U）。
+  onEdited: ({ pointer52 }) => {
+    const next = { ...document.value, thumbEdit: thumbnailReplace.captureState() };
+    if (pointer52 && next.thumbnail !== pointer52) next.thumbnail = pointer52;
+    commit(next);
+  },
+  // 保存の確定後、履歴の「ファイルの現物」（bytes が null の側）を書き換えた前の実体へ
+  // 埋め戻す。これを怠ると保存後に undo しても新しい画像のままになる。
+  // historyVersion は動かさない（pointer / basePointer は変わらず、dirty・canUndo の
+  // 再計算も要らない。保存成功側の capturedVersion 照合も壊さない）
+  onCommitted: (record) => {
+    const snapshot = history.snapshot();
+    history = UndoStack.fromSnapshot({
+      ...snapshot,
+      history: snapshot.history.map((state) => ({
+        ...state,
+        thumbEdit: fillThumbnailEditState(state.thumbEdit, record),
+      })),
+    });
+    // 現在の段の埋め戻し後も、プレビューと次の capture が同じ内容を持つようにする
+    thumbnailReplace.restoreState(history.current().thumbEdit ?? null);
+    document.value = { ...document.value, thumbEdit: history.current().thumbEdit ?? null };
+  },
 });
+const {
+  thumbnail512Url,
+  thumbnail52Url,
+  thumbnailError,
+  thumbnailNonce,
+  derive52Model,
+  derive52Forced,
+  replaceDisabled: thumbnailReplaceDisabled,
+  replaceDisabledReason: thumbnailReplaceDisabledReason,
+  refreshThumbnails,
+  replaceThumbnail,
+} = thumbnailReplace;
 
-// 規則 指し先の移動は「文書編集」だが「undo の対象」ではない。
-// 履歴の全段へ同じ値を焼き、pointer / basePointer を動かさない（＝ undo/redo で戻らない）。
-// これは save() の付け替え追随（初回保存で backend が暫定名→uid 名へ寄せる処理）で
-// ベースマップの 512px サムネイルの導入で採用済みの同型パターンである。
+// 規則 「存在範囲から生成」（generateIcon）は従来どおり**即時にファイルへ書く資源操作**である。
+// issue #83 は「置換」を undo / redo と保存ゲートの管制下へ戻す対象としており、生成はその範囲外。
+// ∴ 生成は置換と異なり undo できず、履歴の全段へ同じ指し先を焼き（下の rebase）、確定待ちの
+// 置換があればそれを**生成結果で上書きした**扱いにして落とす（同一カード内の大小関係を保つ）。
 //
 // push しない理由: push すると undo 1 段で指し先だけが戻り、実ファイル（既に書き換わっている）と
 // 食い違う。全段へ焼けば undo/redo のどの位置からも指し先は新しいままになる。
@@ -1311,9 +1353,11 @@ function rebaseThumbnailPointer(next: string): void {
   const snapshot = history.snapshot();
   history = UndoStack.fromSnapshot({
     ...snapshot,
-    history: snapshot.history.map((state) => ({ ...state, thumbnail: next })),
+    history: snapshot.history.map((state) => ({ ...state, thumbnail: next, thumbEdit: null })),
   });
   history.markDirty();
+  // 確定待ちの置換は生成結果で上書きされた扱い（undo で置換前に戻る経路は生成前にしかない）
+  thumbnailReplace.restoreState(null);
   document.value = clone(history.current());
   historyVersion.value++;
   scheduleDraft(true); // 下書きにも新しい指し先を載せる

@@ -164,8 +164,19 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
       await expect(page.getByTestId('basemap-thumbnail-derive-52')).toBeChecked();
       await page.getByTestId('basemap-thumbnail-replace-512').click();
 
-      // cache buster（?v=）がインクリメントされてプレビューが再読込される
+      // 置換後: プレビューは置換結果（data URL）に変わる（確定待ち。#83）
       await expect.poll(async () => img512.getAttribute('src'), { timeout: 15000 }).not.toBe(srcBefore);
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+      // 保存するまでファイルは変わらない（保存ゲート）
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      const before512 = await readFile(path.join(saveFolder, 'tmbs', `${uid}_512.webp`));
+      const before52 = await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`));
+      expect((await readFile(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))).equals(before512)).toBe(true);
+      expect((await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before52)).toBe(true);
+
+      // 保存で書き出される
+      await page.getByTestId('editor-save').click();
+      await expect.poll(async () => (await readFile(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))).equals(before512), { timeout: 30_000 }).toBe(false);
 
       const { Jimp } = await import('jimp');
       const image512 = (await readImageMeta(path.join(saveFolder, 'tmbs', `${uid}_512.webp`)))!;
@@ -197,8 +208,12 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
 
       const before = await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`));
       await page.getByTestId('basemap-thumbnail-replace-52').click();
+      // 確定待ち（#83）: 保存するまでファイルは変わらない
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      expect((await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before)).toBe(true);
+      await page.getByTestId('editor-save').click();
       await expect
-        .poll(async () => (await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before), { timeout: 15000 })
+        .poll(async () => (await readFile(path.join(saveFolder, 'tmbs', `${uid}.png`))).equals(before), { timeout: 30_000 })
         .toBe(false);
 
       // 規則 U の同値ガード: K1 では thumbnail は同値のため更新されない（不変であることが正）
@@ -240,26 +255,12 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
       // K2 経路と強制 ON も同時に通るぶん検証としては広い。
       await expect(page.getByTestId('basemap-thumbnail-derive-52')).toBeDisabled();
       await page.getByTestId('basemap-thumbnail-replace-512').click();
-      // 512px → 52px の順に書かれるため、両方が揃うまで待つ。未保存でも書かれる名前は
-      // slug ではなく事前採番の uid（保存後の行の uid と同じ）であることを断言する
-      const uuidPng = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.png$/;
-      let preSaveKey = '';
-      await expect
-        .poll(
-          async () => {
-            const names = await readdir(path.join(saveFolder, 'tmbs')).catch(() => [] as string[]);
-            const key = names.map((n) => uuidPng.exec(n)?.[1]).find((k): k is string => !!k && names.includes(`${k}_512.webp`));
-            preSaveKey = key ?? '';
-            return Boolean(key);
-          },
-          { timeout: 15000 },
-        )
-        .toBe(true);
-      expect(await exists(path.join(saveFolder, 'tmbs', `${slug}.png`))).toBe(false);
-      expect(await exists(path.join(saveFolder, 'tmbs', `${slug}_512.webp`))).toBe(false);
-
-      // 保存（既に uid 名なので relocateBaseMapIcon は付け替えない）
+      // issue #83: 置換は確定待ち。保存するまで tmbs/ に何も書かれない（孤児画像を作らない）
       await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      const preSaveNames = await readdir(path.join(saveFolder, 'tmbs')).catch(() => [] as string[]);
+      expect(preSaveNames, `保存前に tmbs/ へ書かれない（実測: ${JSON.stringify(preSaveNames)}）`).toEqual([]);
+
+      // 保存（確定書き込みで uid 名に書き出される）
       await page.getByTestId('editor-save').click();
       await expect(page).not.toHaveURL(/new=1/, { timeout: 30_000 });
 
@@ -270,11 +271,11 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
         return row.uid;
       }, slug);
 
-      // 保存前に書かれた名前が保存後の uid と同じ
-      expect(uid).toBe(preSaveKey);
-      // 512px も uid 名で在り、slug 名の取り残しが無い
-      expect(await exists(path.join(saveFolder, 'tmbs', `${uid}.png`))).toBe(true);
-      expect(await exists(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))).toBe(true);
+      // 保存後の書き出し先は保存後の uid 名（slug 名ではない）
+      await expect
+        .poll(async () => (await exists(path.join(saveFolder, 'tmbs', `${uid}.png`)))
+          && (await exists(path.join(saveFolder, 'tmbs', `${uid}_512.webp`))), { timeout: 30_000 })
+        .toBe(true);
       expect(await exists(path.join(saveFolder, 'tmbs', `${slug}_512.webp`))).toBe(false);
       expect(await exists(path.join(saveFolder, 'tmbs', `${slug}.png`))).toBe(false);
       expect(await readBaseMapThumbnail(page, uid)).toBe(`tmbs/${uid}.png`);
@@ -419,18 +420,25 @@ test.describe('ベースマップのサムネイル管理（512px/52px）', () =
 
       await page.getByTestId('basemap-thumbnail-replace-512').click();
 
-      // (1) 512px は更新される
-      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 15000 }).toBe(false);
-      // (2) 二重派生（_512_512）が生成されない
+      // (0) 確定待ち（issue #83）: 保存するまでファイルは変わらない
+      expect((await readFile(path512)).equals(before512)).toBe(true);
+      expect((await readFile(path52)).equals(before52)).toBe(true);
+      // (1) 置換は 1 段の編集 ⇒ 保存が有効（指し先が動かないこととは別の話）
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      //     保存前は DB の指し先も不変（52px の所在のまま）
+      expect(await readBaseMapThumbnail(page, uid)).toBe(`tmbs/${uid}.png`);
+      await page.getByTestId('editor-save').click();
+
+      // (2) 保存で 512px が更新される
+      await expect.poll(async () => (await readFile(path512)).equals(before512), { timeout: 30_000 }).toBe(false);
+      // (3) 二重派生（_512_512）が生成されない
       expect(await exists(path.join(saveFolder, 'tmbs', `${uid}_512_512.webp`))).toBe(false);
-      // (3) 52px は更新されない（derive52 OFF の意味論）
+      // (4) 52px は更新されない（derive52 OFF の意味論）
       expect((await readFile(path52)).equals(before52)).toBe(true);
 
-      // (4) 規則 U により updateField が呼ばれない ⇒ 文書は dirty にならない。
-      //     欠陥実装（`path52` が無いとき `path` で代替する形）ではここで 512px パスが
-      //     commit されて dirty になり、保存ボタンが有効化されるため、この 1 行で落ちる。
-      await expect(page.getByTestId('editor-save')).toBeDisabled();
-      //     永続化された値も 52px の所在のまま（保存操作が不要＝そもそも変わっていない）
+      // (5) 規則 U / INV-T: 512px 単独置換でも document.thumbnail は 52px の所在のまま。
+      //     欠陥実装（`path52` が無いとき `path` で代替する形）では 512px パスが
+      //     commit されて指し先が 512px を指し、この 1 行で落ちる。
       expect(await readBaseMapThumbnail(page, uid)).toBe(`tmbs/${uid}.png`);
       //     再オープンしても同じ（往復で確認）
       await openHash(page, '#/basemaps');
