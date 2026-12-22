@@ -520,6 +520,7 @@
     "confirm_save": "Se guardarán los cambios.\n¿Desea continuar?",
     "copy_or_move": "El ID del mapa se ha cambiado. ¿Desea crear una copia?\nSeleccione Aceptar para copiar o Cancelar para mover.",
     "success_save": "Se ha guardado correctamente.",
+    "previous_tile_backup_failed": "La imagen del mapa se ha guardado, pero no se pudo guardar una copia de seguridad de la imagen anterior. El historial de deshacer comienza en esta versión guardada.",
     "error_duplicate_id": "El ID de mapa ya está en uso.\nCambie el ID de mapa.",
     "error_saving": "Se ha producido un error al guardar.",
     "mesh_origin_incremental_notice": "Esta triangulación se guardó como un caso especial que depende del historial de edición. Si se reconstruye con los mismos puntos de control, no sería estricta. Se comprueba de nuevo antes de cada guardado.",

@@ -520,6 +520,7 @@
     "confirm_save": "Les modifications vont être enregistrées.\nVoulez-vous continuer ?",
     "copy_or_move": "L'ID de la carte a été modifié. Voulez-vous créer une copie ?\nChoisissez OK pour copier, Annuler pour déplacer.",
     "success_save": "Enregistrement réussi.",
+    "previous_tile_backup_failed": "L'image de la carte a été enregistrée, mais la sauvegarde de l'image précédente a échoué. L'historique d'annulation commence à cette version enregistrée.",
     "error_duplicate_id": "L'ID de carte est déjà utilisé.\nVeuillez changer l'ID de la carte.",
     "error_saving": "Une erreur s'est produite lors de l'enregistrement.",
     "mesh_origin_incremental_notice": "Ce TIN a été enregistré comme un cas particulier qui dépend de l’historique de modification. Reconstruit à partir des mêmes points de contrôle, il ne serait pas strict. Il est revérifié avant chaque enregistrement.",

@@ -520,6 +520,7 @@
     "confirm_save": "Die Änderungen werden gespeichert.\nMöchten Sie fortfahren?",
     "copy_or_move": "Die Karten-ID wurde geändert. Möchten Sie eine Kopie erstellen?\nWählen Sie OK zum Kopieren oder Abbrechen zum Verschieben.",
     "success_save": "Erfolgreich gespeichert.",
+    "previous_tile_backup_failed": "Das Kartenbild wurde gespeichert, aber das vorherige Bild konnte nicht gesichert werden. Der Verlauf für „Rückgängig“ beginnt mit dieser gespeicherten Version.",
     "error_duplicate_id": "Die Karten-ID ist bereits vergeben.\nBitte ändern Sie die Karten-ID.",
     "error_saving": "Beim Speichern ist ein Fehler aufgetreten.",
     "mesh_origin_incremental_notice": "Dieses TIN wurde als Sonderfall gespeichert, der vom Bearbeitungsverlauf abhängt. Aus denselben Passpunkten neu aufgebaut, wäre es nicht strikt. Es wird vor jedem Speichern erneut geprüft.",

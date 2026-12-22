@@ -36,12 +36,12 @@ const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
   );
   assert.match(
     adapterSource,
-    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord \} \}/,
+    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord \}; previousTileBackupFailed\?: boolean \}/,
     'StorageAdapter.ts の MapSaveResult.Success に url?: string が追加されているはず'
   );
   assert.match(
     rendererMirrorSource,
-    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord \} \}/,
+    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord \}; previousTileBackupFailed\?: boolean \}/,
     'src/electron.d.ts (レンダラー側ミラー) の MapSaveResult.Success にも url?: string が同期追加されているはず'
   );
   console.log('ok: (Part A) MapSaveResult.Success.url?: string is defined in both StorageAdapter.ts and src/electron.d.ts');

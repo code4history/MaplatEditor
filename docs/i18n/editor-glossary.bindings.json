@@ -1842,6 +1842,12 @@
         "ja"
       ]
     },
+    "mapedit.previous_tile_backup_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.staging.missing_tiles": {
       "by": [
         "en",
@@ -4320,6 +4326,12 @@
       ]
     },
     "mapedit.poi_format_unsupported": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.previous_tile_backup_failed": {
       "by": [
         "en",
         "ja"

@@ -10,7 +10,7 @@
 // 【測定区間の注意】保存成功ハンドラ（`src/views/MapEdit.vue:189`）も exchangeTileSource() を
 // 呼ぶため、case 2 の増分測定区間に保存操作を入れてはならない。case 2 のテストは保存を一切行わない。
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
@@ -581,6 +581,67 @@ test('画像を保存した直後に両サイズを表示し、差し替えの�
   } finally {
     await quitElectronApplication(app);
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('別ドライブで旧タイルを退避できなかった保存は、その段を履歴の起点にして警告する', async () => {
+  test.skip(process.platform !== 'linux', '別ファイルシステムとして /dev/shm を使う');
+  test.setTimeout(300_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-backup-failure-'));
+  const shm = await mkdtemp('/dev/shm/maplat-backup-failure-');
+  await mkdir(path.join(shm, 'save-folder'));
+  await symlink(path.join(shm, 'save-folder'), path.join(root, 'save-folder'), 'dir');
+  const { app, page } = await launch(root);
+  const draftTiles = path.join(root, 'draft-tiles');
+  try {
+    await stubMessageBoxOk(app);
+    const { uid } = await seedBareMap(page);
+    const folder: string = await page.evaluate(() => window.settings.get('saveFolder'));
+    const { Jimp } = await import('jimp');
+    const a = path.join(root, 'a.png');
+    const b = path.join(root, 'b.png');
+    await new Jimp({ width: 400, height: 300, color: 0xff0000ff }).write(a);
+    await new Jimp({ width: 600, height: 450, color: 0x00ff00ff }).write(b);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('map-title')).toBeVisible();
+    const save = async (width: number, height: number) => {
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect(await page.evaluate(id => window.mapedit.request(id), uid)).toMatchObject({ width, height });
+      return {
+        tile: await readFile(path.join(folder, 'tiles', uid, '0', '0', '0.png')),
+        original: await readFile(path.join(folder, 'originals', uid + '.png')),
+      };
+    };
+
+    await uploadImageViaUi(page, app, a);
+    const first = await save(400, 300);
+    await uploadImageViaUi(page, app, b);
+    await chmod(draftTiles, 0o555);
+    let second: { tile: Buffer; original: Buffer };
+    try {
+      second = await save(600, 450);
+    } finally {
+      await chmod(draftTiles, 0o755);
+    }
+    expect(second.tile.equals(first.tile)).toBe(false);
+    expect(second.original.equals(first.original)).toBe(false);
+
+    await pressUndo(page);
+    await expect(page.getByTestId('editor-undo')).toBeDisabled();
+    await expect(page.getByTestId('editor-redo')).toBeDisabled();
+    expect(await page.evaluate(id => window.mapedit.request(id), uid)).toMatchObject({ width: 600, height: 450 });
+    expect(await readFile(path.join(folder, 'tiles', uid, '0', '0', '0.png'))).toEqual(second.tile);
+    expect(await readFile(path.join(folder, 'originals', uid + '.png'))).toEqual(second.original);
+    await expect(page.getByTestId('operation-notice')).toHaveAttribute('data-diagnostic-severity', 'warning');
+    await expect(page.getByTestId('operation-notice')).toContainText(
+      '地図画像は保存しましたが、以前の画像を退避できなかったため、元に戻す履歴は今回保存した段から始まります。',
+    );
+  } finally {
+    await chmod(draftTiles, 0o755).catch(() => undefined);
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    await rm(shm, { recursive: true, force: true, maxRetries: 3 });
   }
 });
 
