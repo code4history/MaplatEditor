@@ -88,7 +88,14 @@ jobs:
         continue-on-error: true
         env:
           EDITOR_GLOSSARY_BASE: ${{ steps.glossary-base.outputs.sha }}
-        run: node scripts/ci/run-smokes.mjs --report smoke-report.json
+        # editor-panel-browser-boot は Electron の窓を出すので画面が要る。macOS の runner は常に画面がある。
+        # 画面の無い Linux（DISPLAY が空）では仮想画面（xvfb-run）の中で流す
+        run: |
+          if [ "$(uname -s)" = "Linux" ] && [ -z "${DISPLAY:-}" ]; then
+            xvfb-run -a node scripts/ci/run-smokes.mjs --report smoke-report.json
+          else
+            node scripts/ci/run-smokes.mjs --report smoke-report.json
+          fi
 
       - name: Judge smokes
         if: always()

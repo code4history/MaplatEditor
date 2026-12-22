@@ -13,7 +13,9 @@
         {{ t("editor_ui.back") }}
       </button>
       <!-- タイトル空のフォールバックは全エディタ共通でここに一元化(slug 代用はしない) -->
-      <strong class="text-truncate">{{ title || t("editor_ui.untitled") }}</strong>
+      <!-- 題は通常は Tab の停止を持たない。パネルの入口が消えた時だけ、MapEdit から -->
+      <!-- focusTitle() を呼ばれて一時的に tabindex="-1" を受け持ち、blur で戻す。 -->
+      <strong ref="titleRef" class="text-truncate">{{ title || t("editor_ui.untitled") }}</strong>
       <span
         class="small text-nowrap"
         :class="saveStateMeta.className"
@@ -91,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import type { LangCode } from "../../utils/editorLanguages";
 import {
@@ -137,6 +139,28 @@ const emit = defineEmits<{
 
 const { t } = useTranslation();
 const saveStateMeta = computed(() => EDITOR_SAVE_STATE_META[props.saveState]);
+
+// 題（通常は Tab の停止を持たない）。呼ばれたときだけ一時的に tabindex を付ける
+const titleRef = ref<HTMLElement | null>(null);
+
+/**
+ * 画面の見出しへの移動。 tabIndex を付けて (Esc や Tab で抜けられる)
+ * 移動先に据える。blur で tabindex は外す（通常時に Tab の停止に据えない・ほかの画面に付けない）。
+ * この呼び出しを許すのは MapEdit だけ（パネルの入口が消えた時の移動先として）。
+ */
+function focusTitle(): void {
+  const el = titleRef.value;
+  if (!el) return;
+  el.tabIndex = -1;
+  el.focus();
+  const restore = () => {
+    el.removeAttribute("tabindex");
+    el.removeEventListener("blur", restore);
+  };
+  el.addEventListener("blur", restore);
+}
+
+defineExpose({ focusTitle });
 </script>
 
 <style scoped>
