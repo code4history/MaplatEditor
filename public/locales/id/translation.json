@@ -1553,5 +1553,15 @@
     "load_failed": "Daftar tidak dapat dimuat. Silakan coba lagi.",
     "pick_failed": "Item yang dipilih tidak dapat digunakan. Silakan coba lagi.",
     "pick_withdrawn": "Tempat Anda memilih tidak lagi tersedia, sehingga pemilihan dibatalkan."
+  },
+  "plugin_panel": {
+    "choose": "Pilih panel plugin",
+    "provider": "Penyedia: {{name}}",
+    "preparing": "Menyiapkan…",
+    "timeout": "Persiapan tidak selesai tepat waktu.",
+    "failed": "Persiapan gagal.",
+    "protocol_error": "Konten yang diterima tidak valid.",
+    "invalid_asset": "Dokumen tidak sesuai dengan registri host.",
+    "point_count_denied": "Jumlah titik tidak diizinkan."
   }
 }

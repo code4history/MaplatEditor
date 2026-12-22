@@ -1553,5 +1553,15 @@
     "load_failed": "The list could not be loaded. Please try again.",
     "pick_failed": "The selected item could not be used. Please try again.",
     "pick_withdrawn": "The place you were choosing from is no longer available, so the selection was canceled."
+  },
+  "plugin_panel": {
+    "choose": "Choose a plugin panel",
+    "provider": "Provider: {{name}}",
+    "preparing": "Preparing…",
+    "timeout": "Preparation did not finish in time.",
+    "failed": "Preparation failed.",
+    "protocol_error": "The received content was not valid.",
+    "invalid_asset": "The panel document does not match the host registry.",
+    "point_count_denied": "Point count is not allowed."
   }
 }

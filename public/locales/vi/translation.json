@@ -1553,5 +1553,15 @@
     "load_failed": "Không thể tải danh sách. Vui lòng thử lại.",
     "pick_failed": "Không thể dùng mục đã chọn. Vui lòng thử lại.",
     "pick_withdrawn": "Nơi bạn đang chọn không còn khả dụng nên việc chọn đã bị hủy."
+  },
+  "plugin_panel": {
+    "choose": "Chọn bảng của plugin",
+    "provider": "Nhà cung cấp: {{name}}",
+    "preparing": "Đang chuẩn bị…",
+    "timeout": "Việc chuẩn bị không hoàn tất đúng giờ.",
+    "failed": "Chuẩn bị không thành công.",
+    "protocol_error": "Nội dung nhận được không hợp lệ.",
+    "invalid_asset": "Tài liệu không khớp với sổ đăng ký của máy chủ.",
+    "point_count_denied": "Số điểm không được phép."
   }
 }

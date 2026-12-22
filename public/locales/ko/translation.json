@@ -1553,5 +1553,15 @@
     "load_failed": "목록을 불러오지 못했습니다. 다시 시도해 주세요.",
     "pick_failed": "선택한 항목을 사용할 수 없습니다. 다시 시도해 주세요.",
     "pick_withdrawn": "선택하던 곳을 더 이상 사용할 수 없어 선택을 취소했습니다."
+  },
+  "plugin_panel": {
+    "choose": "플러그인 패널 선택",
+    "provider": "제공자: {{name}}",
+    "preparing": "준비 중…",
+    "timeout": "준비가 시간 안에 끝나지 않았습니다.",
+    "failed": "준비하지 못했습니다.",
+    "protocol_error": "받은 내용이 올바르지 않습니다.",
+    "invalid_asset": "문서가 호스트 등록 정보와 일치하지 않습니다.",
+    "point_count_denied": "점 개수는 허용되지 않습니다."
   }
 }
