@@ -515,6 +515,7 @@
     "image_uploading": "กำลังลงทะเบียนภาพแผนที่",
     "import_cancel_button": "ยกเลิก",
     "import_interrupted": "การนำเข้าภาพแผนที่ถูกยกเลิก",
+    "import_interrupting": "กำลังยกเลิก…",
     "export_map_data": "ส่งออกข้อมูลแผนที่",
     "message_export": "กำลังเตรียมข้อมูลแผนที่สำหรับส่งออก",
     "export_success": "ส่งออกสำเร็จแล้ว",

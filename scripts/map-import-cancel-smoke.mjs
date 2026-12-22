@@ -16,6 +16,10 @@
 //         （従来の「取り込みが進めば outFolder は作り直される」の非回帰）
 //   case 8  IPC 経路（mapupload:showMapSelectDialog / mapupload:cancelMapImport）でも
 //         同じ後始末になる（renderer から届く中断の口）
+//   case 9  確定（差し替え）が失敗しても取り込み前の outFolder は壊さない
+//         （置き場が使用中で退けられない / 作業フォルダを据えられない、のどちらでも）
+//   case 10 確定の途中で落ちて残った退避フォルダは、起動時の回収が置き場へ戻す
+//         （置き場が健在なとき・下書きが無いときは戻さない＝残骸として消される側）
 //
 // サンドボックス方式は / auto-decode-limits smoke と同じ（vite SSR + electron / electron-store スタブ）。
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -102,6 +106,8 @@ await writeFile(
     SettingsService.set('lang', 'ja');
 
     const { imageCutter } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/MapUploadService.ts'))});
+    const { commitWorkFolder, recoverRetiredFolder, resolveWorkFolder } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/importWorkFolder.ts'))});
+    const { resolveDraftTileDir } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/draftTilePaths.ts'))});
     const { ImportCancelToken } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/importCancelToken.ts'))});
     const { tileMaxZoom, tileLevelSize } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/tilePyramid.ts'))});
     const { registerMapUploadHandlers } = await import(${JSON.stringify(path.join(projectRoot, 'electron/ipc/mapupload.ts'))});
@@ -409,6 +415,80 @@ await writeFile(
         assert.equal(late.reason, 'idle', '完了後に札は外れている');
         await assertNoWorkLeft(stagingDir, 'case 8e');
         assert.equal(await exists(nodePath.join(stagingDir, '0', '0', '0.jpg')), true, 'staging に生成物が揃う');
+      });
+    }
+
+    // ============================================================
+    // case 9  確定（差し替え）の失敗でも取り込み前の outFolder は壊さない
+    // ============================================================
+    {
+      const realOps = {
+        pathExists: (t) => exists(t),
+        rename: (a, b) => fs.rename(a, b),
+        move: (a, b) => fs.rename(a, b),
+        remove: (t) => fs.rm(t, { recursive: true, force: true }),
+      };
+      const busy = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+      const prepare = async (name) => {
+        const outFolder = nodePath.join(workDir, 'commit-' + name, name);
+        await seedPreImport(outFolder);
+        const work = resolveWorkFolder(outFolder);
+        await fs.mkdir(nodePath.join(work, '0', '0'), { recursive: true });
+        await fs.writeFile(nodePath.join(work, '0', '0', '0.jpg'), 'new');
+        return { outFolder, work };
+      };
+      await check('case 9a 置き場が使用中で退けられないとき、置き場は取り込み前のまま', async () => {
+        const { outFolder, work } = await prepare('busy-out');
+        await assert.rejects(commitWorkFolder(work, outFolder, {
+          ...realOps,
+          rename: (a, b) => (a === outFolder ? Promise.reject(busy()) : fs.rename(a, b)),
+        }), /EPERM/);
+        await assertPreImportKept(outFolder, 'case 9a');
+      });
+      await check('case 9b 作業フォルダを据えられないとき、退けた置き場を戻す', async () => {
+        const { outFolder, work } = await prepare('busy-work');
+        await assert.rejects(commitWorkFolder(work, outFolder, {
+          ...realOps,
+          move: () => Promise.reject(busy()),
+        }), /EPERM/);
+        await assertPreImportKept(outFolder, 'case 9b');
+        const parent = await fs.readdir(nodePath.dirname(outFolder));
+        assert.equal(parent.some((n) => n.includes('busy-work') && n.endsWith('.retired')), false, '退避フォルダが残らない');
+      });
+      await check('case 9c 成功したら置き場は新しい中身になり、退避フォルダは残らない', async () => {
+        const { outFolder, work } = await prepare('ok');
+        await commitWorkFolder(work, outFolder);
+        assert.equal(await fs.readFile(nodePath.join(outFolder, '0', '0', '0.jpg'), 'utf8'), 'new');
+        assert.equal(await exists(nodePath.join(outFolder, PRE_SENTINEL)), false, '取り込み前の中身は入れ替わる');
+        await assertNoWorkLeft(outFolder, 'case 9c');
+      });
+    }
+
+    // ============================================================
+    // case 10  確定の途中で落ちたあとの起動時の回収
+    // ============================================================
+    {
+      const root = nodePath.join(workDir, 'recover');
+      const retiredName = (uid) => '.' + uid + '.importwork.retired';
+      await check('case 10a 置き場が無く下書きが生きていれば、退避フォルダを置き場へ戻す', async () => {
+        await seedPreImport(nodePath.join(root, retiredName('map-a')));
+        const restored = await recoverRetiredFolder(root, retiredName('map-a'), resolveDraftTileDir, (o) => o === 'map-a');
+        assert.equal(restored, true);
+        await assertPreImportKept(nodePath.join(root, 'map-a'), 'case 10a');
+        assert.equal(await exists(nodePath.join(root, retiredName('map-a'))), false);
+      });
+      await check('case 10b 置き場が健在なら戻さない（退避フォルダは古い中身）', async () => {
+        await seedPreImport(nodePath.join(root, retiredName('map-b')));
+        await fs.mkdir(nodePath.join(root, 'map-b'), { recursive: true });
+        assert.equal(await recoverRetiredFolder(root, retiredName('map-b'), resolveDraftTileDir, () => true), false);
+        assert.deepEqual(await fs.readdir(nodePath.join(root, 'map-b')), [], '健在な置き場に触れない');
+      });
+      await check('case 10c 下書きが無ければ戻さない・退避フォルダでない名前には触れない', async () => {
+        await seedPreImport(nodePath.join(root, retiredName('map-c')));
+        assert.equal(await recoverRetiredFolder(root, retiredName('map-c'), resolveDraftTileDir, () => false), false);
+        assert.equal(await exists(nodePath.join(root, 'map-c')), false);
+        assert.equal(await recoverRetiredFolder(root, '.map-c.importwork', resolveDraftTileDir, () => true), false);
+        assert.equal(await recoverRetiredFolder(root, 'map-a', resolveDraftTileDir, () => true), false);
       });
     }
 

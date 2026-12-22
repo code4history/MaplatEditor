@@ -248,6 +248,7 @@ import { runManual } from './services/OriginalsMigrationService'
 import fs from 'fs-extra'
 import AssetDraftService from './services/AssetDraftService'
 import { draftTileRoot, resolveDraftTileDir } from './services/draftTilePaths'
+import { recoverRetiredFolder } from './services/importWorkFolder'
 
 // 下書きタイル staging 領域 (<draftTileRoot>/*) のうち、対応する
 // draft envelope が存在しない孤児 dir を起動時に回収する。ウィンドウ生成前に完了させるため、
@@ -270,6 +271,10 @@ async function gcOrphanDraftTiles(): Promise<void> {
     }
     try {
       if (AssetDraftService.get('map', entry)) continue
+      // 取り込みの確定の途中で落ちて残った退避フォルダは、置き場が無ければ置き場へ戻す
+      // （取り込み前のタイルを消さない）。戻さなかった名前は残骸として下で消す
+      if (await recoverRetiredFolder(draftTileRoot, entry, resolveDraftTileDir,
+        (owner) => Boolean(AssetDraftService.get('map', owner)))) continue
       // fs.remove は symlink 非追従（削除プリミティブ契約）
       await fs.remove(stagingDir)
     } catch (e) {

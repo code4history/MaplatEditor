@@ -515,6 +515,7 @@
     "image_uploading": "지도 이미지를 등록하는 중입니다.",
     "import_cancel_button": "중단",
     "import_interrupted": "지도 이미지 가져오기가 중단되었습니다.",
+    "import_interrupting": "중단하는 중…",
     "export_map_data": "지도 데이터 내보내기",
     "message_export": "내보낼 지도 데이터를 준비하고 있습니다.",
     "export_success": "내보내기에 성공했습니다.",

@@ -515,6 +515,7 @@
     "image_uploading": "地図画像登録中です。",
     "import_cancel_button": "中断",
     "import_interrupted": "地図画像のインポートを中断しました。",
+    "import_interrupting": "中断しています…",
     "export_map_data": "地図データのエクスポート",
     "message_export": "エクスポート用の地図データを準備しています。",
     "export_success": "エクスポートに成功しました。",

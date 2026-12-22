@@ -515,6 +515,7 @@
     "image_uploading": "Đang đăng ký ảnh bản đồ.",
     "import_cancel_button": "Dừng",
     "import_interrupted": "Việc nhập ảnh bản đồ đã bị dừng.",
+    "import_interrupting": "Đang dừng…",
     "export_map_data": "Xuất dữ liệu bản đồ",
     "message_export": "Đang chuẩn bị dữ liệu bản đồ để xuất.",
     "export_success": "Xuất thành công.",

@@ -18,6 +18,7 @@ import { Jimp } from 'jimp';
 import { ProgressReporter } from '../utils/ProgressReporter';
 import SettingsService from './SettingsService';
 import { ImportCancelToken } from './importCancelToken';
+import { resolveWorkFolder, removeWorkFolder, commitWorkFolder } from './importWorkFolder';
 import { estimateJpegDecodeBudget, type JpegDecodeBudget } from '../utils/jpegDecodeBudget';
 import { resolveDecodeSafety, type DecodeSafety } from '../utils/decodeSafety';
 // 512px 中間ファイルの名前は派生規約と同じ場所で導き、符号化は宛先拡張子だけで決める
@@ -288,58 +289,6 @@ function preflightJpegDecode(
 }
 
 /**
- * 生成の置き場（作業フォルダ）を決める。
- *
- * - `explicit` があればそれを使う（呼び出し側が共通バリデータで解決済みの前提）。
- * - 無ければ `outFolder` の**隣**にだけ作る。`outFolder` は呼び出し側が検証済みの
- *   絶対パスであり、ここから親へは絶対に出ない。名前も `outFolder` の基の名前から
- *   組み立てるだけで、uid 等の外部から来た値は入らない。
- * - 同じ `outFolder` からの取り込みは常に同じ名前になるので、途中で落ちた前の
- *   作業フォルダは次の取り込みが始まるときに消える（残骸が増えない）。
- * - 名前が共通バリデータの上限（256）を超えるような `outFolder` には組み立てられない
- *   （孤児 GC が解決できず残置になるため）。その限界の場合は作業フォルダを作らず、
- *   従来どおり `outFolder` 自身を置き場にする（このとき取り込み前の中身は残らない）。
- */
-function resolveWorkFolder(outFolder: string, explicit?: string): string {
-    if (typeof explicit === 'string' && explicit.length > 0) {
-        const given = path.resolve(explicit);
-        if (given !== path.resolve(outFolder)) return given;
-    }
-    const base = path.basename(outFolder);
-    if (!base || base === '.' || base === '..') return outFolder;
-    const suffix = '.importwork';
-    const room = 256 - suffix.length;
-    if (base.length > room) return outFolder;
-    return path.join(path.dirname(outFolder), `.${base}${suffix}`);
-}
-
-/** 中断・失敗の後始末: 作業フォルダを丸ごと消す。消せなくても孤児 GC が拾う */
-async function removeWorkFolder(workFolder: string, outFolder: string): Promise<void> {
-    if (path.resolve(workFolder) === path.resolve(outFolder)) return;
-    try {
-        // 削除プリミティブは fs.remove（symlink 非追従。契約 — fs.emptyDir 等
-        // リンク先へ降りるプリミティブは使わない）
-        await fs.remove(workFolder);
-    } catch {
-        // 消せなくても残骸は次の取り込みか起動時の孤児 GC が回収する
-    }
-}
-
-/**
- * 確定: 作業フォルダを置き場へ差し替える。
- * 取り込み前の `outFolder` を退けてから、作業フォルダをそのまま置き場にする
- * （同じ親の中での rename。1 回で終わる）。この瞬間より前は `outFolder` に
- * 一切触れていないので、中断・失敗のときは退けるだけで取り込み前の状態に戻る。
- */
-async function commitWorkFolder(workFolder: string, outFolder: string): Promise<void> {
-    const work = path.resolve(workFolder);
-    const out = path.resolve(outFolder);
-    if (work === out) return;
-    await fs.remove(outFolder);
-    await fs.move(work, out);
-}
-
-/**
  * 旧実装 MapUpload.imageCutter() 相当
  * 画像を 256x256 タイルピラミッドに分割し、サムネイルを生成する
  *
@@ -592,9 +541,10 @@ export async function imageCutter(
     try {
         await commitWorkFolder(workFolder, outFolder);
     } catch (err) {
-        // 差し替えに失敗した。作業フォルダは完成分を握ったまま残す
-        // （次回の取り込みが始まるときに同じ名前で消える。起動時の孤児 GC も拾う）。
-        // outFolder は退けたままなので、取り込みは失敗として返す
+        // 差し替えに失敗した（置き場が使用中・権限が無い など）。置き場は取り込み前の
+        // 中身のまま残っている（importWorkFolder の手順）ので、作業フォルダを消して
+        // 失敗として返す（＝取り込み前の状態に戻る）
+        await removeWorkFolder(workFolder, outFolder);
         const message = err instanceof Error ? err.message : String(err);
         return { err: message, errorCode: 'unknown' };
     }

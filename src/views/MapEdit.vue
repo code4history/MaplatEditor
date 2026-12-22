@@ -5564,6 +5564,9 @@ const modalEnableClose = ref(false);
 const modalCancelable = ref(false);
 // 中断を要求したあと（その場の応答。ボタンを押せなくして、結果を待つ）
 const modalCancelPending = ref(false);
+// 中断を頼んでから結果が届くまでの間。進み具合の文を「中断しています…」に替える
+// （原寸デコードの最中は割り込めず、結果まで時間がかかることがある。その間も頼んだことが見える）
+const modalCancelWaiting = computed(() => modalCancelPending.value && !modalEnableClose.value);
 
 /** vueModal.show(text) 相当。cancelable を付けると進み具合の下に中断ボタンが出る */
 const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { cancelable?: boolean }) => {
@@ -6672,12 +6675,12 @@ const goBack = async () => {
         <!-- ProgressModal: 旧実装の #staticModal 相当 -->
         <ProgressModal
             :visible="modalVisible"
-            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : modalText"
-            :text-params="modalTextParams"
+            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : (modalCancelWaiting ? 'mapedit.import_interrupting' : modalText)"
+            :text-params="modalCancelWaiting ? undefined : modalTextParams"
             :percent="modalPercent"
             :progress-text="modalProgressText"
             :enable-close="modalEnableClose || mapImageSources.unresponsive.value"
-            :cancelable="modalCancelable"
+            :cancelable="modalCancelable && !modalEnableClose"
             :cancel-label="t('mapedit.import_cancel_button')"
             :cancel-enabled="modalCancelable && !modalCancelPending && !modalEnableClose && !mapImageSources.unresponsive.value"
             :close-label="mapImageSources.unresponsive.value ? t('common.close') : undefined"

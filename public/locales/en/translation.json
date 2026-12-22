@@ -495,6 +495,7 @@
     "image_uploading": "Registering map image...",
     "import_cancel_button": "Stop",
     "import_interrupted": "Importing the map image was stopped.",
+    "import_interrupting": "Stopping…",
     "export_map_data": "Export map data",
     "message_export": "Now preparing map data for exporting...",
     "export_success": "Successfully exported.",

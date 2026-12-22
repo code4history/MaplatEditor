@@ -106,8 +106,10 @@ test.describe('地図画像の取り込みの中断', () => {
       await shot('before');
 
       // case 2 押したその場でボタンが押せなくなる（送らず届く・その場の応答）
+      // 小さい画像ではすぐ結果が届き、済んだあとはボタンが消える。
+      // ∴「押せる中断ボタンが無い」で見る（押せないまま残っている間も、消えたあとも通る）
       await cancelButton.click();
-      await expect(cancelButton).toBeDisabled();
+      await expect(page.locator('[data-testid="operation-progress-cancel"]:enabled')).toHaveCount(0);
       await shot('after-click');
 
       // case 3 結果が見える（中断したことが文で残る。OK で閉じられる）
@@ -117,6 +119,8 @@ test.describe('地図画像の取り込みの中断', () => {
         { timeout: 30_000 },
       );
       await expect(okButton).toBeEnabled();
+      // 済んだあとは中断ボタンを出さない（押せないボタンを結果の横に残さない）
+      await expect(cancelButton).toBeHidden();
       await shot('after');
 
       // case 4 生成途中のタイル・一時ファイルが残らない（取り込み前の状態）

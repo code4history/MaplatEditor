@@ -515,6 +515,7 @@
     "image_uploading": "Kartenbild wird registriert.",
     "import_cancel_button": "Abbrechen",
     "import_interrupted": "Der Import des Kartenbilds wurde abgebrochen.",
+    "import_interrupting": "Wird abgebrochen…",
     "export_map_data": "Kartendaten exportieren",
     "message_export": "Kartendaten für den Export werden vorbereitet.",
     "export_success": "Export erfolgreich abgeschlossen.",

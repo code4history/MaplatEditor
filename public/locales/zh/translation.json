@@ -515,6 +515,7 @@
     "image_uploading": "正在注册地图图像。",
     "import_cancel_button": "停止",
     "import_interrupted": "地图图像的导入已停止。",
+    "import_interrupting": "正在停止…",
     "export_map_data": "导出地图数据",
     "message_export": "正在准备导出用的地图数据。",
     "export_success": "导出成功。",
