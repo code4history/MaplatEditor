@@ -27,6 +27,7 @@ import {
   type ThumbnailEditPair,
 } from '../../src/composables/thumbnailEditState';
 import { resolveBaseMapThumbnailWriteTarget } from '../../src/components/basemap/baseMapThumbnailTarget';
+import { writeImageByExt } from '../../electron/utils/thumbnail512Codec';
 import { thumb512PathFor } from '../../src/utils/thumbnailPaths';
 
 assert.ok(process.env.MAPLAT_E2E_ROOT, 'MAPLAT_E2E_ROOT is required');
@@ -204,6 +205,9 @@ for (const kind of ['52', '512'] as const) {
   const saved52 = await fs.readFile(at(rel52));
   const saved512 = kind === '512' ? await fs.readFile(at(rel512)) : null;
   session.undo();
+  assert.equal(session.replace.thumbnail52Url.value, null);
+  assert.equal(session.replace.thumbnail512Url.value, null);
+  assert.equal(session.replace.exists52.value, false);
   await session.commit();
   session.save();
   assert.equal(await exists(rel52), false);
@@ -219,6 +223,27 @@ for (const kind of ['52', '512'] as const) {
   else assert.equal(await exists(rel512), false);
   assert.equal(session.replace.captureState(), null, '保存した現在段に欠損を残さない');
   console.log(`ok: U3b ${kind}px 置換前ファイルなしの保存後 undo / 保存 / redo / 保存`);
+}
+
+// 片側だけが欠損なら、もう片側のファイル参照と派生可否はそのまま。
+for (const missing of ['52', '512'] as const) {
+  const uid = randomUUID();
+  const rel52 = await seedOwnFiles(uid, 'png');
+  const rel512 = thumb512PathFor(rel52)!;
+  await fs.remove(at(missing === '52' ? rel52 : rel512));
+  const session = replacerFor({ uid, slug: 'partial', thumbnail: rel52 });
+  session.replace.derive52Model.value = false;
+  await session.replace.replaceThumbnail(missing);
+  await session.commit();
+  session.save();
+  session.undo();
+  await session.replace.refreshThumbnails();
+  assert.equal(session.replace.exists52.value, missing !== '52');
+  assert.equal(!!session.replace.thumbnail52Url.value, missing !== '52');
+  assert.equal(!!session.replace.thumbnail512Url.value, missing !== '512');
+  await session.commit();
+  assert.equal(await exists(rel52), missing !== '52');
+  assert.equal(await exists(rel512), missing !== '512');
 }
 
 // 52px の準備・退避・確定で順に失敗させ、先行する 512px と両方の一時ファイルを検査する。
@@ -252,6 +277,29 @@ for (const failure of ['write', 'backup', 'install']) {
   assert.equal(await fs.readFile(dest, 'utf8'), SOURCE_52);
   assert.deepEqual((await fs.readdir(at('tmbs'))).sort(), [path.basename(rel52), path.basename(rel512)].sort());
   console.log(`ok: ${failure} 失敗後も両方の原本だけが残る`);
+}
+
+// 保存後の退避ファイルの削除失敗は、保存結果を変えずに警告する。
+{
+  const uid = randomUUID();
+  const rel52 = await seedOwnFiles(uid, 'png');
+  const session = replacerFor({ uid, slug: 'backup-cleanup', thumbnail: rel52 });
+  await session.replace.replaceThumbnail('52');
+  const remove = fs.remove.bind(fs);
+  const failure = new Error('injected cleanup failure');
+  try {
+    const warn = mock.method(console, 'warn', () => {});
+    mock.method(fs, 'remove', async (file: string) => {
+      if (file.endsWith('.bak')) throw failure;
+      await remove(file);
+    });
+    await session.commit();
+    assert.ok(warn.mock.calls.some(({ arguments: args }) => args.includes(failure)));
+    assert.notEqual(await fs.readFile(at(rel52), 'utf8'), SOURCE_52);
+  } finally {
+    mock.restoreAll();
+  }
+  console.log('ok: 退避ファイルの削除失敗を警告し、保存は確定する');
 }
 
 // 片方だけ原本がある状態でも、保存の拒否で新規作成分は消し、削除分は復元する。
@@ -308,6 +356,39 @@ for (const failure of ['write', 'backup', 'install']) {
   session.redo();
   assert.equal(doc.thumbnail, `tmbs/${uid}.png`, 'U5: redo 1 段で両方戻る');
   console.log('ok: U5 指し先の移動は同じ履歴 1 段');
+}
+
+// 複製直後の 52px 単独置換。今回作った 512px だけを undo の保存で回収する。
+for (const own512Exists of [false, true]) {
+  const source = await seedOwnFiles(randomUUID(), 'png');
+  const source512 = thumb512PathFor(source)!;
+  await writeImageByExt(new Jimp({ width: 12, height: 6, color: 0xab1234ff }), at(source512));
+  const image = await fs.readFile(at(source512));
+  const uid = randomUUID();
+  const rel52 = `tmbs/${uid}.png`;
+  const rel512 = thumb512PathFor(rel52)!;
+  if (own512Exists) await fs.outputFile(at(rel512), SOURCE_512);
+  const session = replacerFor({ uid, slug: 'duplicate', thumbnail: source });
+  await session.replace.replaceThumbnail('52');
+  await session.commit();
+  session.save();
+  assert.equal(session.replace.captureState(), null);
+  const saved52 = await fs.readFile(at(rel52));
+  const saved512 = own512Exists ? Buffer.from(SOURCE_512) : image;
+  assert.deepEqual(await fs.readFile(at(rel512)), saved512);
+  session.undo();
+  await session.commit();
+  session.save();
+  assert.equal(await exists(rel52), false);
+  assert.equal(await exists(rel512), own512Exists);
+  if (own512Exists) assert.deepEqual(await fs.readFile(at(rel512)), saved512);
+  session.redo();
+  await session.commit();
+  assert.deepEqual(await fs.readFile(at(rel52)), saved52);
+  assert.deepEqual(await fs.readFile(at(rel512)), saved512);
+  assert.equal(await fs.readFile(at(source), 'utf8'), SOURCE_52);
+  assert.deepEqual(await fs.readFile(at(source512)), image);
+  console.log(`ok: 複製後の 52px 置換と undo / redo（既存 512px: ${own512Exists}）`);
 }
 
 // ---- 純関数の規約（共通実装）----

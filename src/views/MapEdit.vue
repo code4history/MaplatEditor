@@ -582,6 +582,14 @@ const thumbnailReplace = useThumbnailReplace({
         const stack = historyStack.value;
         if (!stack) return;
         const snapshot = stack.snapshot();
+        // 置換を undo して保存するとき、revision の更新だけで markHistorySaved が
+        // 新しい編集を積むと redo が消える。現在段の revision だけ保存結果に合わせる。
+        if (stack.canRedo()) {
+            const current = snapshot.history[snapshot.pointer];
+            snapshot.history[snapshot.pointer] = {
+                ...current, mapData: { ...current.mapData, revision: revision.value },
+            };
+        }
         historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
             ...snapshot,
             history: snapshot.history.map((state) => ({

@@ -1,6 +1,7 @@
 import type { ThumbnailWrite, ThumbnailWriteResult } from '../../src/types/thumbnailWrite';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import fs from 'fs-extra';
+import { constants } from 'node:fs';
 import path from 'path';
 import { dialog, type BrowserWindow } from 'electron';
 import { Jimp } from 'jimp';
@@ -190,7 +191,9 @@ class AppAssetService {
     } finally {
       for (const item of staged.reverse()) {
         if (committed) {
-          if (item.backedUp) await fs.remove(item.backup).catch(() => undefined);
+          if (item.backedUp) await fs.remove(item.backup).catch((cause) => {
+            console.warn('[AppAssetService] failed to remove thumbnail backup', item.backup, cause);
+          });
           continue;
         }
         // 一時ファイル作成中・退避前の失敗では、まだ触っていない原本を消さない。
@@ -203,9 +206,11 @@ class AppAssetService {
         if (item.bytes && !item.installed) await fs.remove(item.temp).catch(() => undefined);
       }
     }
-    if (copy512From && bytes52 && !large) await this.copyThumbnail512IfMissing(copy512From, target52);
+    const copied512From = copy512From && bytes52 && !large && await this.copyThumbnail512IfMissing(copy512From, target52)
+      ? copy512From : undefined;
     return {
       path: target52, path512: rel512,
+      ...(copied512From ? { copied512From, missing512: true } : {}),
       ...(small ? { replaced52: small.replaced, missing52: !small.backedUp } : {}),
       ...(large ? { replaced512: large.replaced, missing512: !large.backedUp } : {}),
     };
@@ -216,25 +221,28 @@ class AppAssetService {
    * `fromRel52` の 512px（`thumb512PathFor`）が実在し、`toRel52` の 512px が無いときだけ複製する。
    * 元ファイルは読むだけで、削除・移動・書き換えを一切しない。失敗しても置換自体は成立させる。
    */
-  private async copyThumbnail512IfMissing(fromRel52: string, toRel52: string): Promise<void> {
+  private async copyThumbnail512IfMissing(fromRel52: string, toRel52: string): Promise<boolean> {
     // renderer から渡る相対パスを fs へ直接渡さない（入れ子・絶対パス・`..` を拒否）
     // `\` も区切りとして拒否する（Windows では `..\..\x.png` の形で保存フォルダの外を指せるため）
     const relPattern = /^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/;
-    if (!relPattern.test(fromRel52) || !relPattern.test(toRel52)) return;
+    if (!relPattern.test(fromRel52) || !relPattern.test(toRel52)) return false;
     const fromRel512 = thumb512PathFor(fromRel52);
     const toRel512 = thumb512PathFor(toRel52);
-    if (!fromRel512 || !toRel512) return;
+    if (!fromRel512 || !toRel512) return false;
     const from = path.join(this.saveFolder, fromRel512);
     const to = path.join(this.saveFolder, toRel512);
     const tmbsDir = path.join(this.saveFolder, 'tmbs');
-    if (!isUnderFolder(from, tmbsDir) || !isUnderFolder(to, tmbsDir)) return;
+    if (!isUnderFolder(from, tmbsDir) || !isUnderFolder(to, tmbsDir)) return false;
     try {
-      if (!(await fs.pathExists(from)) || (await fs.pathExists(to))) return;
+      if (!(await fs.pathExists(from)) || (await fs.pathExists(to))) return false;
       await fs.ensureDir(path.dirname(to));
-      await fs.copy(from, to, { overwrite: false, errorOnExist: false });
+      // 存在確認の直後にほかの書き込みがあっても、それを今回の複製として履歴に載せない。
+      await fs.copyFile(from, to, constants.COPYFILE_EXCL);
+      return true;
     } catch (e: any) {
       // 52px は置換済みで参照も自分の uid 名へ移る。512px の引き継ぎだけが失敗したことを黙らせない
       console.warn(`[AppAssetService] 512px の引き継ぎに失敗: ${fromRel512} -> ${toRel512} (${e?.message ?? e})`);
+      return false;
     }
   }
 

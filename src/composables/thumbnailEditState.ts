@@ -52,6 +52,8 @@ export interface ThumbnailCommitRecord {
   /** 上書き前に存在しなかった側。 */
   missing52?: boolean;
   missing512?: boolean;
+  /** 52px 単独置換で 512px を新たに複製した場合だけ、その複製元の 52px パス。 */
+  copied512From?: string;
 }
 
 /**
@@ -95,7 +97,10 @@ export function fillThumbnailEditState(
     return { bytes: value ?? null, missing: value === null };
   };
   const small = normalizeSide(pair?.bytes52 ?? null, pair?.missing52, record.committed52, record.replaced52, record.missing52);
-  const large = normalizeSide(pair?.bytes512 ?? null, pair?.missing512, record.committed512, record.replaced512, record.missing512);
+  // 同じ複製を予約した段は新しい現物を参照する。複製前の段にだけ欠損を埋め戻す。
+  const copied = record.copied512From && pair?.copy512From === record.copied512From;
+  const large = normalizeSide(pair?.bytes512 ?? null, pair?.missing512, record.committed512,
+    record.replaced512, copied ? false : record.missing512);
   if (!small.bytes && !large.bytes && !small.missing && !large.missing) return null;
   return {
     target52: record.target52,
@@ -103,6 +108,6 @@ export function fillThumbnailEditState(
     bytes512: large.bytes,
     ...(small.missing ? { missing52: true } : {}),
     ...(large.missing ? { missing512: true } : {}),
-    ...(pair?.copy512From && small.bytes ? { copy512From: pair.copy512From } : {}),
+    ...(!copied && pair?.copy512From && small.bytes ? { copy512From: pair.copy512From } : {}),
   };
 }

@@ -55,15 +55,8 @@ export interface ThumbnailReplaceHost {
    * `exists52` は本モジュールが算出して**引数で渡す**（ホストは自前で解決しない）。
    */
   forceDerive52: (ctx: { exists52: boolean }) => boolean;
-  /**
-   * 52px プレビューの**生 URL を保持する ref**（任意）。
-   *   - 与えた場合: この ref を生 URL の正本として `?v=` を付けて表示し、確定待ちペアが
-   *     無い側の表示に使う。`rel52()` からの再解決は行わない
-   *   - 与えない場合: `rel52()` から毎回 `fileUrl` で解決する
-   * ベースマップは**与える**（一覧 IPC が持つレガシー補完 `tmbs/{mapID}_menu.jpg` を温存する
-   * 決定を壊さないため）。地図は与えない。
-   */
-  raw52UrlRef?: Ref<string | null>;
+  /** 指し先から解決できない旧ベースマップだけ、一覧 IPC の補完画像を使う。 */
+  fallback52Url?: () => string | null;
   /**
    * 置換 1 回が新しい**履歴 1 段**として確定するときに呼ばれる。
    * ホストは「文書（指し先）の変更 + サムネイル確定待ち状態」を **1 commit** で履歴へ積むこと
@@ -112,13 +105,10 @@ export interface ThumbnailReplace {
 export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplace {
   /** 確定待ちの置換結果。履歴 1 段と対で動き、undo/redo ごとに入れ替わる */
   const pending = ref<ThumbnailEditPair | null>(null);
-  // ファイル側の解決結果（確定待ちペアが無い側の表示に使う）
-  const resolved512Url = ref<string | null>(null);
-  // ホストが raw52UrlRef を与えない場合の受け皿（地図側）。与えた場合はそちらが正本。
-  const ownRaw52Url = ref<string | null>(null);
-  const raw52Url = host.raw52UrlRef ?? ownRaw52Url;
-  const ownsRaw52 = host.raw52UrlRef === undefined;
-  const resolved52Exists = ref(false);
+  // 古い指し先への問い合わせが後から完了しても、現在の履歴の表示を上書きしない。
+  let refreshVersion = 0;
+  const resolved = ref<{ rel52: string | null; url52: string | null; url512: string | null } | null>(null);
+  const files = computed(() => resolved.value?.rel52 === host.rel52() ? resolved.value : null);
   const thumbnailError = ref("");
   // ファイルの表示に付ける cache buster（?v={nonce}）。確定待ちペアの data URL には付けない。
   const thumbnailNonce = ref(0);
@@ -128,16 +118,14 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
   const withCacheBuster = (url: string | null): string | null =>
     url ? `${url}?v=${thumbnailNonce.value}` : null;
 
-  const thumbnail512Url = computed<string | null>(() =>
-    pending.value?.bytes512 ?? withCacheBuster(resolved512Url.value),
-  );
-  const thumbnail52Url = computed<string | null>(() =>
-    pending.value?.bytes52 ?? withCacheBuster(raw52Url.value),
-  );
-
-  const exists52 = computed<boolean>(
-    () => pending.value?.bytes52 != null || resolved52Exists.value,
-  );
+  // 欠損や置換画像は書き込み先の状態。undo で指し先がプリセットや複製元へ戻った段では、
+  // 自分のファイルの削除予定を保持したまま、戻った指し先の画像を表示する。
+  const preview = computed(() => pending.value?.target52 === host.rel52() ? pending.value : null);
+  const thumbnail512Url = computed(() => preview.value?.missing512
+    ? null : preview.value?.bytes512 ?? withCacheBuster(files.value?.url512 ?? null));
+  const thumbnail52Url = computed(() => preview.value?.missing52
+    ? null : preview.value?.bytes52 ?? withCacheBuster(files.value?.url52 ?? host.fallback52Url?.() ?? null));
+  const exists52 = computed(() => !preview.value?.missing52 && !!(preview.value?.bytes52 || files.value?.url52));
 
   const derive52Forced = computed(() => host.forceDerive52({ exists52: exists52.value }));
   const derive52Model = computed<boolean>({
@@ -151,24 +139,19 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
   const replaceDisabledReason = computed(() => (replaceDisabled.value ? host.disabledReason() : ""));
 
   async function refreshThumbnails(): Promise<void> {
+    const version = ++refreshVersion;
     const rel52 = host.rel52();
-    try {
-      // 512px の所在は派生規約の単一関数からのみ導く（INV-T）
-      const rel512 = rel52 ? thumb512PathFor(rel52) : null;
-      const url512 = rel512 ? await window.appAssets.fileUrl(rel512) : null;
-      resolved512Url.value = url512;
-    } catch {
-      resolved512Url.value = null;
-    }
-    try {
-      const url52 = rel52 ? await window.appAssets.fileUrl(rel52) : null;
-      // exists52 の所有権は本モジュールにある。ホストは forceDerive52 の引数として受け取る
-      resolved52Exists.value = !!url52;
-      if (ownsRaw52) ownRaw52Url.value = url52;
-    } catch {
-      resolved52Exists.value = false;
-      if (ownsRaw52) ownRaw52Url.value = null;
-    }
+    const resolve = async (rel: string | null) => {
+      try {
+        return rel ? await window.appAssets.fileUrl(rel) : null;
+      } catch {
+        return null;
+      }
+    };
+    const [url52, url512] = await Promise.all([
+      resolve(rel52), resolve(rel52 ? thumb512PathFor(rel52) : null),
+    ]);
+    if (version === refreshVersion) resolved.value = { rel52, url52, url512 };
   }
 
   async function replaceThumbnail(kind: "512" | "52"): Promise<void> {
@@ -241,6 +224,7 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
         committed512: args.delete512 ? null : args.dataUrl512 ?? undefined,
         missing52: result.missing52,
         missing512: result.missing512,
+        copied512From: result.copied512From,
       });
       thumbnailNonce.value++;
       await refreshThumbnails();

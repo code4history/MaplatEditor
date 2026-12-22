@@ -11,7 +11,7 @@
 //   E6 K2（指し先がプリセット）で derive52 が checked かつ disabled
 //
 // 参照実装は tests/e2e/basemap-thumbnail-512.spec.ts（fixture 作成手順を踏襲する）。
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { mkdtemp, mkdir, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -126,13 +126,17 @@ async function expectSavedPreview(page: Page, uid: string, ext: 'jpg' | 'png'): 
   await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
   const image = ext === 'jpg' ? page.locator('img[alt="52px"]') : page.locator('img.base-map-icon');
   await expect(image).toHaveAttribute('src', new RegExp(`${uid}\\.${ext}(?:\\?|$)`));
-  await expect.poll(() => image.evaluate((img: HTMLImageElement) => {
-    if (!img.complete || img.naturalWidth !== 52) return false;
+  await expectGreenPreview(image, 52);
+}
+
+async function expectGreenPreview(image: Locator, width: 52 | 512): Promise<void> {
+  await expect.poll(() => image.evaluate((img: HTMLImageElement, size) => {
+    if (!img.complete || img.naturalWidth !== size) return false;
     const ctx = document.createElement('canvas').getContext('2d')!;
-    ctx.drawImage(img, 0, 0);
-    const [r, g, b] = ctx.getImageData(26, 13, 1, 1).data;
+    ctx.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
     return r < 10 && g > 245 && b < 10;
-  })).toBe(true);
+  }, width)).toBe(true);
 }
 
 // 地図側の fixture（tests/e2e/thumbnail-512.spec.ts と同型）
@@ -321,6 +325,98 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
   });
 
   for (const kind of ['map', 'K1', 'K2'] as const) {
+    test(`${kind}: 保存後の undo → 保存 → redo → 保存でプレビューと両ファイルが各段に従う`, async () => {
+      test.setTimeout(180_000);
+      const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-thumb-history-'));
+      const { app, page } = await launch(root);
+      try {
+        const map = kind === 'map';
+        const preset = 'basemap_icons/maplibre.png';
+        const { uid } = map ? await seedMap(page) : await seedSavedBaseMap(page,
+          (u) => kind === 'K1' ? `tmbs/${u}.png` : preset);
+        const folder = await saveFolderOf(page);
+        const ext = map ? 'jpg' : 'png';
+        const rel = `tmbs/${uid}.${ext}`;
+        const paths = [rel, thumb512PathFor(rel)!].map((file) => path.join(folder, file));
+        const files = () => Promise.all(paths.map(exists));
+        const readPair = () => Promise.all(paths.map((file) => readFile(file)));
+        const small = page.locator(map ? 'img[alt="52px"]' : 'img.base-map-icon');
+        const large = page.locator('img[alt="512px"]');
+        const save = page.getByTestId('editor-save');
+        const undo = page.getByTestId('editor-undo');
+        const expectSavedPair = async () => {
+          await expectSavedPreview(page, uid, ext);
+          await expect(large).toHaveAttribute('src', new RegExp(`${uid}_512\\.webp`));
+          await expectGreenPreview(large, 512);
+        };
+        const expectOriginal = async () => {
+          if (kind === 'K2') {
+            await expect(small).toHaveAttribute('src', /basemap_icons\/maplibre\.png/);
+            await expect(large).toHaveAttribute('src', /basemap_icons_512\/maplibre\.webp/);
+            for (const img of [small, large]) await expect.poll(() => img.evaluate(
+              (el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+          } else {
+            await expect(small).toHaveCount(0);
+            await expect(large).toHaveCount(0);
+          }
+          if (!map) await expect(page.getByTestId('basemap-thumbnail-derive-52')).toBeDisabled();
+        };
+        await installDialogHarness(app, await makeSourceImage(root, 'replace.png'));
+        if (map) await stubMessageBoxOk(app);
+        await openHash(page, `#/${map ? 'mapedit' : 'basemaps'}?uid=${uid}`);
+        const replace = page.getByTestId(map ? 'thumbnail-replace-512' : 'basemap-thumbnail-replace-512');
+        await expect(replace).toBeEnabled({ timeout: 30_000 });
+        await expectOriginal();
+        expect(await files()).toEqual([false, false]);
+        await replace.click();
+        for (const img of [small, large]) await expect(img).toHaveAttribute('src', /^data:image\//);
+        await expectGreenPreview(small, 52);
+        await expectGreenPreview(large, 512);
+        expect(await files()).toEqual([false, false]);
+        await save.click();
+        await expectSavedPair();
+        const saved = await readPair();
+
+        await undo.click();
+        // 地図の保存時に置換とは別の履歴が積まれた場合、置換前の段まで戻す。
+        await expect(save).toBeEnabled();
+        if (map && await undo.isEnabled()) await undo.click();
+        await expectOriginal();
+        expect(await readPair()).toEqual(saved);
+        await save.click();
+        await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+        await expectOriginal();
+        expect(await files()).toEqual([false, false]);
+        if (!map) expect(await readBaseMapThumbnail(page, uid)).toBe(kind === 'K2' ? preset : rel);
+
+        await expect(page.getByTestId('editor-redo')).toBeEnabled();
+        await page.getByTestId('editor-redo').click();
+        for (const img of [small, large]) await expect(img).toHaveAttribute('src', /^data:image\//);
+        await expectGreenPreview(small, 52);
+        await expectGreenPreview(large, 512);
+        expect(await files()).toEqual([false, false]);
+        await save.click();
+        await expectSavedPair();
+        expect(await readPair()).toEqual(saved);
+        if (!map) expect(await readBaseMapThumbnail(page, uid)).toBe(rel);
+
+        if (kind === 'K2') {
+          await undo.click();
+          await expectOriginal();
+          await page.getByTestId('basemap-thumbnail-replace-52').click();
+          await expect(small).toHaveAttribute('src', /^data:image\//);
+          await expect(large).toHaveCount(0);
+          expect(await readPair()).toEqual(saved);
+          await save.click();
+          await expectSavedPreview(page, uid, ext);
+          await expect(large).toHaveCount(0);
+          expect(await files()).toEqual([true, false]);
+        }
+      } finally {
+        await quitElectronApplication(app);
+      }
+    });
+
     test(`${kind}: 元画像なしで置換を保存し、タイトルだけ再保存しても両サイズが残る`, async () => {
       const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-resave-'));
       const { app, page } = await launch(root);

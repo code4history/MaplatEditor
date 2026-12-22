@@ -636,14 +636,8 @@ const tileJsonUrlInput = ref("");
 const importingTileJson = ref(false);
 const conflictRevision = ref<number | null>(null);
 const overwritePending = ref(false);
-// 52px プレビューの生 URL（クエリなし）。初期値は一覧 IPC が解決した値。
-// 52px は従来の解決経路を温存する（thumbnail からの再解決へ切り替えない）。
-// resolveBaseMapListImage は thumbnail が空の旧ベースマップに対して tmbs/{mapID}_menu.jpg の
-// レガシー補完を持っており、切り替えるとその補完で表示できていた文書のプレビューが消えるため。
-const thumbnailUrl = ref<string | null>(props.item?.thumbnailUrl ?? null);
-// サムネイル置換の state（nonce / 512px URL / エラー / derive52 / 52px 実体の有無）は
-// useThumbnailReplace が所有する（下の「サムネイル管理」節で生成する）。ここで持つのは
-// ホスト固有の thumbnailUrl（= raw52UrlRef。一覧 IPC のレガシー補完を温存する）だけ。
+// 一覧 IPC の旧形式の補完（tmbs/{mapID}_menu.jpg）は、開いたときの指し先だけに使う。
+const listThumbnail = ref({ path: initial.thumbnail, url: props.item?.thumbnailUrl ?? null });
 const showEnvelopeModal = ref(false);
 const readOnly = computed(() => document.value.scope === "builtin");
 // Google の地図か（帰属表記とデータの帰属表記を入力させない）。旧保存形も読み込みで kind を google に
@@ -885,7 +879,7 @@ function resetSession(item: BaseMapCatalogItem | null, uid: string): void {
   revision.value = item?.revision ?? null;
   originalSlug.value = item?.mapID;
   activeLang.value = next.defaultLang;
-  thumbnailUrl.value = item?.thumbnailUrl ?? null;
+  listThumbnail.value = { path: next.thumbnail, url: item?.thumbnailUrl ?? null };
   error.value = "";
   conflictRevision.value = null;
   overwritePending.value = false;
@@ -1161,25 +1155,7 @@ async function save(): Promise<void> {
       })),
     });
     document.value = clone(history.current());
-    // K2 のように指し先自体が移動しない保存でも、外部管理の raw52 URL を
-    // 保存後のファイルから引き直す。古い一覧 URL が残ると 52px 表示が空／旧画像へ戻る。
-    if (savedThumbnail) {
-      try {
-        thumbnailUrl.value = await window.appAssets.fileUrl(savedThumbnail);
-      } catch (cause) {
-        console.error("Failed to resolve saved base map thumbnail", cause);
-      }
-    }
     if (relocatedThumbnail) {
-      // 52px の生 URL も付け替え後の実体へ張り直す（旧 URL は移動済みで解決できない）。
-      // ここは「たった今書かれた 52px の所在」が確定している経路であり、が温存を
-      // 決めた一覧側のレガシー補完経路とは別物である。
-      try {
-        const url52 = await window.appAssets.fileUrl(relocatedThumbnail);
-        if (url52) thumbnailUrl.value = url52;
-      } catch (cause) {
-        console.error("Failed to resolve relocated base map thumbnail", cause);
-      }
       thumbnailNonce.value++;
       await refreshThumbnails();
     }
@@ -1267,7 +1243,7 @@ const iconFileKey = () => document.value.uid;
 //   - rel52         : ベースマップだけが「指し先」を文書属性として持つ（地図は uid 規約パス）
 //   - writeTarget   : 規則 K（K1 = thumbnail から採る）／K2（iconFileKey）／規則 K0（空なら null）
 //   - forceDerive52 : 述語（下記）
-//   - raw52UrlRef   : 一覧 IPC が解決した値を温存する
+//   - fallback52Url : 一覧 IPC の旧形式の補完を温存する
 //   - onEdited      : 置換 1 回 = 履歴 1 段（指し先の移動と置換結果を同じ段へ。issue #83）
 //   - onCommitted   : 保存の確定後、履歴の「ファイルの現物」を埋め戻す（undo が置換前に戻る）
 const thumbnailReplace = useThumbnailReplace({
@@ -1300,7 +1276,7 @@ const thumbnailReplace = useThumbnailReplace({
     ownKey: iconFileKey(),
     exists52,
   }),
-  raw52UrlRef: thumbnailUrl,
+  fallback52Url: () => document.value.thumbnail === listThumbnail.value.path ? listThumbnail.value.url : null,
   // 置換 1 回 = 履歴 1 段。指し先が動く置換（52px を用意する置換）では同じ段で
   // thumbnail も書き換える（1 commit = 1 undo）。同値ガードは useThumbnailReplace 側（規則 U）。
   onEdited: ({ pointer52 }) => {
@@ -1427,7 +1403,6 @@ async function generateIcon(): Promise<void> {
     if (result.err || !result.path) { error.value = t("basemap.errors.icon_generate_failed"); return; }
     // キャッシュバスターは ?v={nonce} へ一本化する（旧 ?t=Date.now() を廃止）。
     // 生成は 512px も同時に作るため、512px プレビューの再解決も要る（下の refreshThumbnails）
-    thumbnailUrl.value = result.fileUrl ?? null;
     // 生成もファイルを即時に書く資源操作である。同一カード内で置換と異なる
     // 意味論（dirty + undo 1 段）を持たせないため、置換と同じ rebase 経路へ寄せる。
     // 副作用: K2 で生成した直後に undo でプリセットへ戻す経路は失われる（規則 T2 の帰結）。
