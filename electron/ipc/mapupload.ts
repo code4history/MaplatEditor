@@ -14,6 +14,7 @@ import { BrowserWindow } from 'electron';
 import { ipc } from './registry';
 import { selectMapImage, imageCutter } from '../services/MapUploadService';
 import { draftTileRoot, resolveDraftTileDir } from '../services/draftTilePaths';
+import { ImportCancelToken } from '../services/importCancelToken';
 // #100: 長時間 IPC ハンドラを uncaughtException 時の settle 保証で wrap する
 import { runGuarded } from '../utils/inflightGuard';
 
@@ -28,6 +29,16 @@ import { runGuarded } from '../utils/inflightGuard';
  * 単一スロットにすると、ウィンドウ A の確認がウィンドウ B の選択を拾ってしまう。
  */
 const pendingSelections = new Map<number, { filePath: string; draftAssetUid: string }>();
+
+/**
+ * 走っている取り込みの中断の札（webContents 単位）。
+ *
+ * `mapupload:cancelMapImport` はここから札を探して `cancel()` するだけなので、
+ * 「どの取り込みを中断したか」を renderer から指定する口を作らない（取り違えの排除）。
+ * 終わったら必ず消す（`finally`）。消えたあとに届く中断は受理されず、
+ * すでに確定した結果が残る（中断と完了の競合は importCancelToken の 1 点で決まる）。
+ */
+const runningImports = new Map<number, ImportCancelToken>();
 
 export function registerMapUploadHandlers() {
     // 旧実装: ipcMain.on('mapupload_showMapSelectDialog', ...)
@@ -61,16 +72,14 @@ export function registerMapUploadHandlers() {
                 }
                 // 一致したときだけ消費する（同じ確認を二度使えないようにする）
                 pendingSelections.delete(senderId);
-                return await runGuarded('mapupload:showMapSelectDialog', () =>
-                    imageCutter(win, pending.filePath, stagingDir, { confirmed: true }));
+                return await runCutting(senderId, win, pending.filePath, stagingDir, { confirmed: true });
             }
 
             const filePath = await selectMapImage(win, mapImageLabel);
             if (filePath === null) {
                 return { err: 'Canceled' };
             }
-            const result = await runGuarded('mapupload:showMapSelectDialog', () =>
-                imageCutter(win, filePath, stagingDir));
+            const result = await runCutting(senderId, win, filePath, stagingDir);
             if ('needsConfirmation' in result) {
                 pendingSelections.set(senderId, { filePath, draftAssetUid });
                 // ウィンドウが閉じられたら保持を捨てる（破棄済みウィンドウのエントリを残さない）
@@ -81,4 +90,41 @@ export function registerMapUploadHandlers() {
             return result;
         },
     );
+
+    /**
+     * 走っている取り込みの中断の要求。
+     *
+     * 戻り値は受理の可否だけを返す。中断が受理されたら、走っている
+     * `mapupload:showMapSelectDialog` の方の応答が `{ err: 'Interrupted' }` になる
+     * （中断の結果はそちらで届く — 二重に結果を返さない）。
+     * 受理できなかった（すでに確定していた）ときは `ok: false`。このとき走っている応答は
+     * 通常どおり成功で届き、取り込んだ結果が残る（済んだ作業を捨てない）。
+     */
+    ipc.handle('mapupload:cancelMapImport', (event) => {
+        const token = runningImports.get(event.sender.id);
+        if (!token) return { ok: false, reason: 'idle' };
+        const accepted = token.cancel();
+        return { ok: accepted, reason: accepted ? 'accepted' : 'already_finished' };
+    });
+}
+
+/**
+ * タイル化を中断の札つきで走らせる。札はこの呼び出しの間だけ webContents に載せる。
+ * `finally` で必ず外す（走っていないうちに届く中断は受理しない）。
+ */
+async function runCutting(
+    senderId: number,
+    win: BrowserWindow,
+    filePath: string,
+    stagingDir: string,
+    options: { confirmed?: boolean } = {},
+) {
+    const cancel = new ImportCancelToken();
+    runningImports.set(senderId, cancel);
+    try {
+        return await runGuarded('mapupload:showMapSelectDialog', () =>
+            imageCutter(win, filePath, stagingDir, { ...options, cancel }));
+    } finally {
+        if (runningImports.get(senderId) === cancel) runningImports.delete(senderId);
+    }
 }

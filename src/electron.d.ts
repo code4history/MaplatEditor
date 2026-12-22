@@ -500,6 +500,8 @@ export interface IiifImportAPI {
 
 export interface MapUploadAPI {
     showMapSelectDialog(label: string, mapUid: string, confirmed?: boolean): Promise<any>;
+    /** 走っている取り込みの中断。受理できたら ok:true。結果は showMapSelectDialog の応答で届く */
+    cancelMapImport(): Promise<{ ok: boolean; reason?: string }>;
 }
 
 declare global {

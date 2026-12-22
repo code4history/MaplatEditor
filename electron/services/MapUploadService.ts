@@ -17,6 +17,8 @@ import { localFileUrl } from '../utils/appScheme';
 import { Jimp } from 'jimp';
 import { ProgressReporter } from '../utils/ProgressReporter';
 import SettingsService from './SettingsService';
+import { ImportCancelToken } from './importCancelToken';
+import { resolveWorkFolder, removeWorkFolder, commitWorkFolder } from './importWorkFolder';
 import { estimateJpegDecodeBudget, type JpegDecodeBudget } from '../utils/jpegDecodeBudget';
 import { resolveDecodeSafety, type DecodeSafety } from '../utils/decodeSafety';
 // 512px 中間ファイルの名前は派生規約と同じ場所で導き、符号化は宛先拡張子だけで決める
@@ -36,6 +38,11 @@ import { tileLevelSize, tileMaxZoom } from '../utils/tilePyramid';
 export type MapUploadResult =
     | { width: number; height: number; url: string; imageExtension: string }
     | { err: 'Canceled' }
+    /**
+     * 利用者が取り込みの途中で中断した。生成途中のタイル・一時ファイルは残さず、
+     * 取り込み前の状態へ戻してから返す（`errorCode` は付かない — 失敗ではなく中断である）。
+     */
+    | { err: 'Interrupted' }
     /**
      * 取り込み前の確認要求。`err` を持たない点が分岐鍵である
      * （renderer は `needsConfirmation` を最優先で見る）。
@@ -285,19 +292,26 @@ function preflightJpegDecode(
  * 旧実装 MapUpload.imageCutter() 相当
  * 画像を 256x256 タイルピラミッドに分割し、サムネイルを生成する
  *
+ * 生成は **作業フォルダ** で行い、最後に `outFolder` へ差し替える（確定）。
+ * 途中で中断・失敗しても `outFolder` は触れないため、取り込み前の下書きタイルが
+ * 残る（＝取り込み前の状態に戻る）。作業フォルダは差し替えの瞬間まで一時ファイルに
+ * しかならないので、中断したときはそれを丸ごと消すだけで済む。
+ *
  * @param win       - プログレス通知先 BrowserWindow
  * @param srcFile   - アップロード元画像ファイルパス
  * @param outFolder - 下書き staging dir（必ず共通バリデータ
  *                    resolveDraftTileDir で解決済みのパスを handler から受け取る。
- *                    imageCutter 自身はパスを組み立てない — assetUid='..' 等での
- *                    親領域クリア事故の構造的排除）
+ *                    imageCutter 自身は assetUid 等からパスを組み立てない —
+ *                    assetUid='..' 等での親領域クリア事故の構造的排除。
+ *                    作業フォルダは **この既に検証済みのパスの隣** にだけ作る
+ *                    （`options.workFolder` で明示もできる）。親へは絶対に出ない）
  * @returns { width, height, url, imageExtension } or { err }
  */
 export async function imageCutter(
     win: BrowserWindow,
     srcFile: string,
     outFolder: string,
-    options: { confirmed?: boolean } = {}
+    options: { confirmed?: boolean; cancel?: ImportCancelToken; workFolder?: string } = {}
 ): Promise<MapUploadResult> {
     // 事前判定に使う材料を先に揃える。
     //   caps   = 利用者が明示したキャップ（null = 自動）
@@ -345,17 +359,36 @@ export async function imageCutter(
         return { err: err instanceof Error ? err.message : String(err), errorCode: 'unknown' };
     }
 
+    // 生成の置き場。ここより前は outFolder に一切触れていない（事前判定・確認は
+    // どちらもこの前）。この後は作業フォルダにだけ書き、最後に差し替える。
+    const workFolder = resolveWorkFolder(outFolder, options.workFolder);
+    const interruptCheck = async (): Promise<MapUploadResult | null> => {
+        if (!options.cancel?.interrupted) return null;
+        await removeWorkFolder(workFolder, outFolder);
+        return { err: 'Interrupted' };
+    };
+    const stopped = await interruptCheck();
+    if (stopped) return stopped;
+
+    // 成功した生成物（width/height）。確定より前の中断では返さない。
+    // 確定の後ろにだけ使うので、代入は try の最後の 1 箇所である
+    let produced!: { width: number; height: number; imageExtension: string };
+
     try {
         // 自 dir のみをクリアして書く（旧実装の tmpFolder/tiles 全消しを置換。
-        // 単一スロット衝突の解消）。削除プリミティブは fs.remove（symlink 非追従。契約
+        // 単一スロット衝突の解消）。クリアするのは**作業フォルダだけ**で、
+        // outFolder は確定まで触れない（取り込み前の下書きタイルを壊さない）。
+        // 削除プリミティブは fs.remove（symlink 非追従。契約
         // — fs.emptyDir 等リンク先へ降りるプリミティブは使わない）
         try {
-            await fs.stat(outFolder);
-            await fs.remove(outFolder);
+            await fs.stat(workFolder);
+            await fs.remove(workFolder);
         } catch {
             // 存在しない場合は何もしない
         }
-        await fs.ensureDir(outFolder);
+        await fs.ensureDir(workFolder);
+        const stopped1 = await interruptCheck();
+        if (stopped1) return stopped1;
 
         // 旧実装: Jimp で画像読み込み、幅・高さ・最大ズーム計算
         // ここが原寸デコード地点であり、大容量原本が jpeg-js のガードで落ちていた箇所。
@@ -367,6 +400,7 @@ export async function imageCutter(
         // 上限は設定値から取る（既定 8192 / 800）。読み出し口は
         // SettingsService.getJpegDecodeLimits の1つだけ（正規化がそこに閉じている）。
         // 渡す値は 表のとおり画像ごとに自動決定した値である（設定の運用値ではない）。
+        // デコード自体は割り込めないため、中断はその前後で受ける。
         const imageJimp = await Jimp.fromBuffer(sourceBuffer, {
             'image/jpeg': {
                 maxMemoryUsageInMB: effectiveMemoryMB,
@@ -381,6 +415,8 @@ export async function imageCutter(
         sourceBuffer = Buffer.alloc(0);
         const width: number = imageJimp.width;   // 旧: imageJimp.bitmap.width
         const height: number = imageJimp.height; // 旧: imageJimp.bitmap.height
+        const stopped2 = await interruptCheck();
+        if (stopped2) return stopped2;
         // ズームの数と各段の幅高は、タイルを読む側（MCP の読み取りほか）と同じ関数で決める
         const maxZoom = tileMaxZoom(width, height);
 
@@ -394,7 +430,7 @@ export async function imageCutter(
                 const sw = (tx + 1) * 256 * Math.pow(2, maxZoom - z) > width
                     ? width - sx
                     : 256 * Math.pow(2, maxZoom - z);
-                const tileDir = path.resolve(outFolder, `${z}`, `${tx}`);
+                const tileDir = path.resolve(workFolder, `${z}`, `${tx}`);
                 await fs.ensureDir(tileDir);
                 for (let ty = 0; ty * 256 < ph; ty++) {
                     const th = (ty + 1) * 256 > ph ? ph - ty * 256 : 256;
@@ -407,6 +443,8 @@ export async function imageCutter(
                 }
             }
         }
+        const stopped3 = await interruptCheck();
+        if (stopped3) return stopped3;
 
         // 旧実装: ProgressReporter("mapedit", tasks.length, 'mapupload.dividing_tile', 'mapupload.next_thumbnail')
         const progress = new ProgressReporter(
@@ -418,8 +456,10 @@ export async function imageCutter(
         progress.setWindow(win);
         progress.update(0);
 
-        // タイル生成ループ
+        // タイル生成ループ（いちばん長い段。1 タイルごとに中断を受け付ける）
         for (let i = 0; i < tasks.length; i++) {
+            const stoppedInLoop = await interruptCheck();
+            if (stoppedInLoop) return stoppedInLoop;
             const task = tasks[i];
             // 旧実装は imageJimp.clone() で原寸 RGBA 全体を毎回複製していた
             // （旧 Electron 版 backend/src/mapupload.js:123 から引き継いだ形）。
@@ -436,32 +476,35 @@ export async function imageCutter(
         }
 
         // オリジナル画像コピー
-        await fs.copy(srcFile, path.resolve(outFolder, `original.${toExtKey}`));
+        const stopped4 = await interruptCheck();
+        if (stopped4) return stopped4;
+        await fs.copy(srcFile, path.resolve(workFolder, `original.${toExtKey}`));
 
         // サムネイル生成（旧実装: thumbExtractor.make_thumbnail）
-        const thumbFrom = path.resolve(outFolder, '0', '0', `0.${toExtKey}`);
-        const thumbTo = path.resolve(outFolder, 'thumbnail.jpg');
+        const stopped5 = await interruptCheck();
+        if (stopped5) return stopped5;
+        const thumbFrom = path.resolve(workFolder, '0', '0', `0.${toExtKey}`);
+        const thumbTo = path.resolve(workFolder, 'thumbnail.jpg');
         await makeThumbnail(thumbFrom, thumbTo);
 
         // タイルから長辺512pxサムネイル生成。
         // 長辺 512px 以下の画像（maxZoom < 2）も原寸のまま作る（以前はここで飛ばしていた）
         // 段の選び方と縫い合わせは起動時の補完と同じ関数（タイルの実寸から大きさを出す）
-        const thumb512Level = await selectThumbnail512Level(outFolder);
+        const stopped6 = await interruptCheck();
+        if (stopped6) return stopped6;
+        const thumb512Level = await selectThumbnail512Level(workFolder);
         if (thumb512Level !== null) {
             await stitchThumbnail512(
-                path.resolve(outFolder, `${thumb512Level}`),
-                path.resolve(outFolder, THUMB_512_TMP_BASENAME)
+                path.resolve(workFolder, `${thumb512Level}`),
+                path.resolve(workFolder, THUMB_512_TMP_BASENAME)
             );
         }
-
-        // 旧実装: url = `${fileUrl(outFolder)}/{z}/{x}/{y}.${toExtKey}`（#105: app://local へ移行）
-        const url = `${localFileUrl(outFolder)}/{z}/{x}/{y}.${toExtKey}`;
-        return { width, height, url, imageExtension: toExtKey };
-
+        produced = { width, height, imageExtension: toExtKey };
     } catch (err) {
         // 事前判定を通り抜けたのにガードへ当たった場合の保険。
         // 予測が立っていれば prediction を丸ごと添え、無ければキーごと省く
         // （個々のフィールドに undefined を入れて部分的な payload を作らない）。
+        await removeWorkFolder(workFolder, outFolder);
         const message = err instanceof Error ? err.message : String(err);
         const errorCode = classifyDecodeError(err);
         if (errorCode === 'jpeg_memory_limit') {
@@ -488,6 +531,32 @@ export async function imageCutter(
         }
         return { err: message, errorCode: 'unknown' };
     }
+
+    // 確定。中断と完了が競合したら、この 1 点で決める（完了が先に確定したら中断は却下）。
+    // 受理された中断は確定せず、作業フォルダを消して取り込み前の状態へ戻る。
+    if (options.cancel && !options.cancel.tryCommit()) {
+        await removeWorkFolder(workFolder, outFolder);
+        return { err: 'Interrupted' };
+    }
+    try {
+        await commitWorkFolder(workFolder, outFolder);
+    } catch (err) {
+        // 差し替えに失敗した（置き場が使用中・権限が無い など）。置き場は取り込み前の
+        // 中身のまま残っている（importWorkFolder の手順）ので、作業フォルダを消して
+        // 失敗として返す（＝取り込み前の状態に戻る）
+        await removeWorkFolder(workFolder, outFolder);
+        const message = err instanceof Error ? err.message : String(err);
+        return { err: message, errorCode: 'unknown' };
+    }
+
+    // 旧実装: url = `${fileUrl(outFolder)}/{z}/{x}/{y}.${toExtKey}`（#105: app://local へ移行）
+    const url = `${localFileUrl(outFolder)}/{z}/{x}/{y}.${produced!.imageExtension}`;
+    return {
+        width: produced!.width,
+        height: produced!.height,
+        url,
+        imageExtension: produced!.imageExtension,
+    };
 }
 
 /**
@@ -525,7 +594,7 @@ export async function showMapSelectDialog(
     win: BrowserWindow,
     stagingDir: string,
     mapImageLabel: string,
-    options: { confirmed?: boolean } = {}
+    options: { confirmed?: boolean; cancel?: ImportCancelToken; workFolder?: string } = {}
 ): Promise<MapUploadResult> {
     const filePath = await selectMapImage(win, mapImageLabel);
     if (filePath === null) {

@@ -5560,14 +5560,23 @@ const modalTextParams = ref<Record<string, unknown> | undefined>(undefined);
 const modalPercent = ref(0);
 const modalProgressText = ref('');
 const modalEnableClose = ref(false);
+// 中断ボタンの有無。地図画像の取り込みの間だけ立てる（エクスポート・タイル生成では出さない）
+const modalCancelable = ref(false);
+// 中断を要求したあと（その場の応答。ボタンを押せなくして、結果を待つ）
+const modalCancelPending = ref(false);
+// 中断を頼んでから結果が届くまでの間。進み具合の文を「中断しています…」に替える
+// （原寸デコードの最中は割り込めず、結果まで時間がかかることがある。その間も頼んだことが見える）
+const modalCancelWaiting = computed(() => modalCancelPending.value && !modalEnableClose.value);
 
-/** vueModal.show(text) 相当 */
-const modalShow = (textKey: string, params?: Record<string, unknown>) => {
+/** vueModal.show(text) 相当。cancelable を付けると進み具合の下に中断ボタンが出る */
+const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { cancelable?: boolean }) => {
     modalText.value = textKey;
     modalTextParams.value = params;
     modalPercent.value = 0;
     modalProgressText.value = '';
     modalEnableClose.value = false;
+    modalCancelable.value = opts?.cancelable === true;
+    modalCancelPending.value = false;
     modalVisible.value = true;
 };
 /** vueModal.progress(text, percent, progressText) 相当 — IPC progress イベントから呼ぶ */
@@ -5646,7 +5655,8 @@ const applyMapImageResult = async (arg: any): Promise<void> => {
 
 const runLocalUpload = async (): Promise<void> => {
     if (isUnmounted || documentEditsBlocked.value) return;
-    modalShow('mapedit.image_uploading');
+    // 取り込みのあいだだけ中断ボタンを出す（生成物を残さず取り込み前の状態へ戻せる）
+    modalShow('mapedit.image_uploading', undefined, { cancelable: true });
     const unsubscribe = window.mapedit.onProgress((progress) => {
         modalProgress(progress.text, progress.percent, progress.progress);
     });
@@ -5689,6 +5699,12 @@ const runLocalUpload = async (): Promise<void> => {
         if (arg.err) {
             if (arg.err === 'Canceled') {
                 modalHide();
+                return;
+            }
+            if (arg.err === 'Interrupted') {
+                // 利用者が中断した。生成途中のタイル・一時ファイルは残さず、
+                // 取り込み前の状態へ戻してからこの応答が届く（結果はこの文で見える）
+                modalFinish('mapedit.import_interrupted');
                 return;
             }
             console.error('[mapUpload] Error:', arg.err);
@@ -5827,6 +5843,25 @@ const onMapImagePickerClose = (): void => {
 const onProgressModalClose = (): void => {
     if (mapImageSources.picking.value) mapImageSources.close();
     modalHide();
+};
+
+/**
+ * 進み具合の下の「中断」。地図画像の取り込みの間だけ出る。
+ *
+ * 押したその場でボタンを押せなくし（送らず届く・その場）、main に中断を頼む。
+ * 結果は走っている showMapSelectDialog の応答として届き、
+ * `{ err: 'Interrupted' }` なら「中断しました」、確定の方が先に勝ったら成功の文が
+ * そのまま出る（済んだ取り込みを捨てない）。どちらでもモーダルの文に結果が見える。
+ */
+const onProgressCancel = async (): Promise<void> => {
+    if (!modalCancelable.value || modalCancelPending.value || modalEnableClose.value) return;
+    modalCancelPending.value = true;
+    try {
+        await window.mapupload?.cancelMapImport();
+    } catch (error) {
+        // 中断の要求が届かなかった。走っている取り込みは続き、結果は通常どおり出る
+        console.error('[mapupload] cancel failed:', error);
+    }
 };
 
 /**
@@ -6640,13 +6675,17 @@ const goBack = async () => {
         <!-- ProgressModal: 旧実装の #staticModal 相当 -->
         <ProgressModal
             :visible="modalVisible"
-            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : modalText"
-            :text-params="modalTextParams"
+            :text="mapImageSources.unresponsive.value ? 'plugin_action.unresponsive' : (modalCancelWaiting ? 'mapedit.import_interrupting' : modalText)"
+            :text-params="modalCancelWaiting ? undefined : modalTextParams"
             :percent="modalPercent"
             :progress-text="modalProgressText"
             :enable-close="modalEnableClose || mapImageSources.unresponsive.value"
+            :cancelable="modalCancelable && !modalEnableClose"
+            :cancel-label="t('mapedit.import_cancel_button')"
+            :cancel-enabled="modalCancelable && !modalCancelPending && !modalEnableClose && !mapImageSources.unresponsive.value"
             :close-label="mapImageSources.unresponsive.value ? t('common.close') : undefined"
             @close="onProgressModalClose"
+            @cancel="onProgressCancel"
         />
         <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->
         <ProgressModal
