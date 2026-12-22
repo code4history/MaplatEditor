@@ -4844,8 +4844,6 @@ const loadMapTiles = async (installed?: any) => {
     if (!source) return;
 
     try {
-        console.log('[loadMapTiles] source ready, mapData.gcps:', mapData.value.gcps?.length);
-
         // illstMapのビュー中心を設定（旧実装 reflectIllstMap に完全準拠）
         // 旧実装は illstView.setCenter(initialCenter) のみ実行し、ビューのプロジェクションは変更しない
         const initialCenter = source.xy2SysCoord([mapData.value.width / 2, mapData.value.height / 2]);
@@ -5380,10 +5378,8 @@ const setupBaseMaps = async () => {
             try {
                 // @ts-ignore
                 const list = await (window as any).mapedit.getTmsListOfMapID(baseMapVisibilityMapRef());
-                console.log("MapEdit.vue: Received tms list from IPC", list);
                 if (list && list.length > 0) {
                     baseMapList.value = list;
-                    console.log("MapEdit.vue: set baseMapList to", baseMapList.value);
                 }
             } catch (e) {
                 console.error("Failed to fetch base map list via legacy API:", e);
