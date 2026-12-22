@@ -2043,7 +2043,7 @@ test.describe('plugin actions', () => {
         await page.waitForTimeout(800);
         await page.mouse.click(point.x, point.y, { button: 'right' });
       };
-      // 地図の移動（undo の後の再描画・ズームの調整）が遅れて届くと、開いたメニューはその場で閉じる（製品の仕様）。
+      // 地図の移動（何の移動かは特定していない）が遅れて届くと、開いたメニューはその場で閉じる（製品の仕様）。
       // 負荷が高いと 1 回目の右クリックの直後に移動が届くことがあるので、メニューが出るまで右クリックをやり直す
       const openMarkerMenu = async (xy: [number, number]) => {
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -2053,6 +2053,10 @@ test.describe('plugin actions', () => {
             return;
           } catch (error) {
             if (attempt === 2) throw error;
+            // やり直すのは「開いてから地図の移動で閉じた」ときだけ。隠れたメニューに項目が無ければ、右クリックが効いていない
+            const hidden = await page.locator('#illstMap .ol-ctx-menu-container.ol-ctx-menu-hidden > ul > li')
+              .evaluateAll((items) => items.map((item) => (item as HTMLElement).textContent?.trim() ?? ''));
+            expect(hidden).toContain('マーカー削除');
           }
         }
       };
@@ -2070,8 +2074,10 @@ test.describe('plugin actions', () => {
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 250], [350, 50]]);
       await page.waitForTimeout(1000);
 
-      // 戻す前の文書の上で開いたメニューは、もう出ていない（項目は、戻す前の点の番号を持っていた）
+      // 戻す前の文書の上で開いたメニューは、もう出ていない（項目は、戻す前の点の番号を持っていた）。
+      // 移動で閉じただけなら項目が残るので、隠れたものも含めて項目が消えていることを見る
       expect(await illstMenuTexts(page)).toEqual([]);
+      expect(await page.locator('#illstMap .ol-ctx-menu-container > ul > li').count()).toBe(0);
 
       // 開き直したメニューは、見えている点（(350, 250)）に効く
       await openMarkerMenu([350, 250]);
