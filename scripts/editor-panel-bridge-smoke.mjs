@@ -1,5 +1,5 @@
 // パネル（v2）の試験専用の IPC 4 本（panel-test:*）の一致を確かめる smoke。
-// 設計 §4.1「IPC は 4 本に限定」のとおり、橋の型（bootstrap.ts の PanelTestBridge）・
+// 試験専用の IPC は 4 本に限るので、橋の型（bootstrap.ts の PanelTestBridge）・
 // preload の公開する関数（preload.ts）・main の受け口（main.ts）・試験側の利用型が
 // 同じ 4 本・同じ引数の形であることを機械的に照合する。台帳・ビルドの一覧は URL の
 // query の固定データであって橋の型には載せない。試験の制御・観測を PanelHost・子・
@@ -13,7 +13,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixtureDir = path.join(root, 'tests/fixtures/editor-panel');
 const read = (file) => fs.readFileSync(path.join(fixtureDir, file), 'utf8');
 
-/** 設計 §4.1 の 4 本。それぞれの IPC の通路の名前と引数の形 */
+/** 試験専用の IPC 4 本。それぞれの IPC の通路の名前と引数の形 */
 const CHANNELS = [
   { member: 'issue', channel: 'panel-test:issue' },
   { member: 'revoke', channel: 'panel-test:revoke' },
@@ -35,7 +35,7 @@ section('the bridge type carries exactly the four members of the design', () => 
     'PanelTestBridge has exactly issue, revoke, armRedirect, and downloadCount',
   );
   // メンバーはメソッドだけ。`foo: string` のような欄が混ざっていても見逃さない
-  // （ledger|builds だけの禁止に頼らない）。欄は型に載せないのが設計 §4.1 の前提
+  // （ledger|builds だけの禁止に頼らない）。欄は型に載せない前提
   const memberLines = match[1]
     .split('\n')
     .map((line) => line.trim())

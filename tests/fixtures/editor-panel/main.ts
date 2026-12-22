@@ -2,7 +2,7 @@
 // - app:// スキームで隔離ルートの dist を配る（製品と同じ枠組み・CSP）
 // - 設定（settings:get / settings:set）を製品の SettingsService で（保存先は MAPLAT_E2E_ROOT 隔離）
 // - 固定見本配信（本文の配信と同じ規則: 一回用パス・期限・失効・Host 照合・転送遮断・frame-ancestors）
-// - 試験専用の IPC 4 本（設計 §4.1。発行・失効・転送注入・ダウンロードの計上。
+// - 試験専用の IPC 4 本（発行・失効・転送注入・ダウンロードの計上。
 //   electron/ipc/registry 経由。親の main frame だけ）
 // - 地図の編集の画面（MapEdit）をこの main でも動かすための製品の IPC（保存・下書き・予約・
 //   CRS 推定・ZIP 取り込み。registerMapHandlers らの製品の登録。新しい IPC も配信も足さない）。保存先は MAPLAT_E2E_ROOT の
@@ -32,7 +32,7 @@ import { registerAssetHandlers } from '../../../electron/ipc/assets';
 import { registerSlugReservationHandlers } from '../../../electron/ipc/slugReservations';
 // 地図データの ZIP 取り込み（importMap）も製品の登録のまま動かす（配信・追加 IPC は足さない）
 import { registerDataUploadHandlers } from '../../../electron/ipc/dataupload';
-// 配信の規則は deliveryRuntime.mjs に一か所だけ（設計 §4.1）。この main はビルドの選択と
+// 配信の規則は deliveryRuntime.mjs に一か所だけ。この main はビルドの選択と
 // IPC を担当し、配信の判定を持ち込まない
 import { createPanelDelivery } from './deliveryRuntime.mjs';
 
@@ -82,7 +82,7 @@ const delivery = await createPanelDelivery({
   ttlMs: PANEL_TTL_MS,
 });
 
-// 登録 API は変えない。試験専用の IPC は設計 §4.1 の 4 本
+// 登録 API は変えない。試験専用の IPC は 4 本
 // （panel-test:issue・panel-test:revoke・panel-test:arm-redirect・
 // panel-test:download-count）で、ipc（electron/ipc/registry）を通して親の main frame
 // からだけ受け付ける。発行の参照は固定の宣言（2 件）と照合する

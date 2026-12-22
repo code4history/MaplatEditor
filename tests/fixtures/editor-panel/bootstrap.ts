@@ -5,7 +5,7 @@
 import type { PanelAsset, PanelHost, PanelRef } from "../../../src/plugins/contract";
 
 /**
- * 試験用 preload が載せる橋。試験専用の IPC は設計 §4.1 の 4 本
+ * 試験用 preload が載せる橋。試験専用の IPC は 4 本
  * （panel-test:issue・panel-test:revoke・panel-test:arm-redirect・
  * panel-test:download-count）だけ。いずれも親の main frame からだけ使える。
  * やり取りする値は参照・ビルド ID・URL・lease・転送の注入・ダウンロードの試行数だけ。

@@ -144,7 +144,7 @@ section('panelSdk.ts and the test delivery are available', () => {
   assert.ok(runtime, 'tests/fixtures/editor-panel/deliveryRuntime.mjs must import');
 });
 
-// 配信の規則は一か所で判定する（設計 §4.1）。単体試験（delivery.mjs の再輸出）と
+// 配信の規則は一か所で判定する。単体試験（delivery.mjs の再輸出）と
 // Electron 試験（試験用 main）が同じ createPanelDelivery を通ることを機械的に照合する
 section('the delivery rules live in one place shared by the smoke and the test main', async () => {
   assert.ok(delivery && runtime);

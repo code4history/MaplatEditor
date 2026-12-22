@@ -124,7 +124,7 @@ const onFocusOut = (event: FocusEvent): void => {
   focusInside.value = false;
 };
 
-// 枠内の要素が消えて焦点を失したときの行き先（設計 §3.2）。失敗時は再試行へ、
+// 枠内の要素が消えて焦点を失したときの行き先。失敗時は再試行へ、
 // 再試行・再準備の時は閉じるへ移す。焦点が枠の外の要素にあるときは何もしない
 watch(
   () => props.state,

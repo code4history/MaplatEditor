@@ -24,7 +24,7 @@ export type PanelSessionFailure =
 /** 枠の文言キー（plugin_panel.*）の名 */
 export type PanelFailureDisplayKey = "timeout" | "protocol_error" | "failed";
 
-/** 失敗の符号を枠の文言キーへ写す（設計 §3.2 の表どおり。符号や例外の自由文は
+/** 失敗の符号を枠の文言キーへ写す（符号や例外の自由文は
  *  表示も記録もしないので、写し先はこの 3 キーだけ） */
 export const PANEL_FAILURE_DISPLAY_KEY: Record<PanelSessionFailure, PanelFailureDisplayKey> = {
   timeout: "timeout",
@@ -552,7 +552,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
 
   /** 台帳の値が変わった: 枠を保ち、旧本文を破棄して準備だけやり直す。
    *  準備の途中の作り直しは初めの期限の残りを引き継ぐ。表示済みなら旧期限は終わっているので、
-   *  作り直しの開始から新たに 30 秒（設計 §3.2） */
+   *  作り直しの開始から新たに 30 秒 */
   const reprepare = (next: PanelSessionRow, status: { kind: "launchable"; asset: Readonly<PanelAsset> }): void => {
     const inherit =
       state === "preparing" ? remainingDeadlineMs() : mountTimeoutMs;
@@ -609,7 +609,7 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     }
     if (capturedAsset === null || !samePanelAsset(capturedAsset, status.asset)) {
       if (state === "failed") {
-        // 失敗の後は台帳が変わっても自動で再準備しない（再試行は手動だけ。設計 §3.2）。
+        // 失敗の後は台帳が変わっても自動で再準備しない（再試行は手動だけ）。
         // 行の身元だけ新しい key に付け替えて、失敗の表示は保つ
         row = successor;
         return;

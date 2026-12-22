@@ -1,6 +1,6 @@
 // 試験用の固定見本配信（パネル v2 の本文を配る）。試験用 main から使い、製品には入らない。
 // - buildFixedPanelBody: SDK・要素・スタイルを単一 HTML にまとめる。親 origin・要素名はビルド入力で固定する。
-// - createPanelDelivery: 再輸出。定義は deliveryRuntime.mjs に一か所だけ（設計 §4.1）。
+// - createPanelDelivery: 再輸出。定義は deliveryRuntime.mjs に一か所だけ。
 // 正常応答は Content-Security-Policy に script-src・style-src のビルド時のハッシュだけを載せ、
 // 認証 cookie も転送も使わない。失敗応答は実行不能にする。
 import assert from 'node:assert/strict';
@@ -146,5 +146,5 @@ export async function buildFixedPanelBody(options) {
   };
 }
 
-// 配信の規則は deliveryRuntime.mjs に一か所だけ（設計 §4.1）。単体試験はこの再輸出を通す
+// 配信の規則は deliveryRuntime.mjs に一か所だけ。単体試験はこの再輸出を通す
 export { createPanelDelivery };

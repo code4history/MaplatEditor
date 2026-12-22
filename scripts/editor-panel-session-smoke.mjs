@@ -501,7 +501,7 @@ section('manual retry alone starts a new generation', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// 期限の引き継ぎ（設計 §3.2。準備の途中の作り直しは初めの 30 秒を延ばさない）
+// 期限の引き継ぎ（準備の途中の作り直しは初めの 30 秒を延ばさない）
 // ---------------------------------------------------------------------------
 section('a ledger change 29 seconds into the preparation still fails at the original 30 seconds', async () => {
   const env = makeEnv();
@@ -1278,7 +1278,7 @@ section('table notifications arrive batched after synchronous operations', async
 });
 
 // ---------------------------------------------------------------------------
-// 失敗の理由の表示（設計 §3.2 の表。符号 9 種 → 文言キー 3 つ）
+// 失敗の理由の表示（符号 9 種 → 文言キー 3 つ）
 // ---------------------------------------------------------------------------
 section('the nine failure codes map onto the three display keys of the design table', () => {
   // 自由文は表示も記録もしない。写し先は plugin_panel.* の 3 キーだけ

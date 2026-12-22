@@ -2399,7 +2399,7 @@ section('the panel contract types accept the designed input and reject the broke
     "// 印は数値なら型としては通る（読むかどうかは Editor が決める）",
     "const unknownVersion: EditorContributions = { panelVersion: 2 };",
     "",
-    "// 新型の利用例（設計 §2 の宣言）",
+    "// 新型の利用例",
     "const guide: EditorPanelDeclaration = {",
     "  id: 'guide',",
     "  title: { ja: '対応点ガイド', en: 'Point guide' },",
