@@ -74,7 +74,8 @@ export const test = base.extend<{ panelTestBuild: string; panelTestApp: PanelTes
         await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       }
     },
-    { scope: 'worker' },
+    // ビルドはテストの 60 秒とは別の制限時間で待つ（混んだ機械では 60 秒を超える）
+    { scope: 'worker', timeout: BUILD_TIMEOUT_MS + 30_000 },
   ],
   panelTestApp: async ({ panelTestBuild }, use) => {
     // テストごとに別の保存先を作る

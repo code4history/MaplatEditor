@@ -1557,6 +1557,13 @@ const flushGcpBandReveal = () => {
             if (target) revealElementInsideBand(el, target);
         }
     }
+    // 焦点先は隠さない。帯の中に焦点があれば、配分と見せる送りの後に最後に見せる
+    const focused = document.activeElement;
+    for (const [clamped, el] of [[panelBandTop.value, gcpTopBandRef.value], [panelBandBottom.value, gcpBottomBandRef.value]] as const) {
+        if (clamped !== null && el !== null && focused instanceof HTMLElement && el.contains(focused)) {
+            revealElementInsideBand(el, focused);
+        }
+    }
 };
 
 const clearPanelBandLayout = () => {
