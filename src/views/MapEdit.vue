@@ -1549,7 +1549,8 @@ const revealElementInsideBand = (band: HTMLElement, target: HTMLElement) => {
     }
 };
 const flushGcpBandReveal = () => {
-    for (const { band, pick } of pendingGcpBandReveal.splice(0)) {
+    const reveals = pendingGcpBandReveal.splice(0);
+    for (const { band, pick } of reveals) {
         const clamped = band === 'top' ? panelBandTop.value : panelBandBottom.value;
         const el = band === 'top' ? gcpTopBandRef.value : gcpBottomBandRef.value;
         if (clamped !== null && el !== null) {
@@ -1557,7 +1558,9 @@ const flushGcpBandReveal = () => {
             if (target) revealElementInsideBand(el, target);
         }
     }
-    // 焦点先は隠さない。帯の中に焦点があれば、配分と見せる送りの後に最後に見せる
+    // 新しい診断などを見せた時はそれを優先する。見せる物が無い測り直しでは、
+    // 配分の付け直しで動いた焦点先を帯の中に戻す（焦点先を隠さない）
+    if (reveals.length > 0) return;
     const focused = document.activeElement;
     for (const [clamped, el] of [[panelBandTop.value, gcpTopBandRef.value], [panelBandBottom.value, gcpBottomBandRef.value]] as const) {
         if (clamped !== null && el !== null && focused instanceof HTMLElement && el.contains(focused)) {
