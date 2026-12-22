@@ -99,7 +99,7 @@ export function recommendedViewpointModeFor(layer: TransformLayer, tin: unknown)
 }
 
 /**
- * 地図全体に推奨する視点の変換モード（設計書 §10.3）。モードは地図に 1 つで全層に効くので、全層の推奨を出し、
+ * 地図全体に推奨する視点の変換モード。モードは地図に 1 つで全層に効くので、全層の推奨を出し、
  * まとめる規則（全層が固定のときだけ固定）は combineViewpointModes。
  */
 export function recommendedViewpointModeForMap(

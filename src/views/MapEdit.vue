@@ -1040,7 +1040,7 @@ const commitHistorySnapshot = () => {
 // 局所更新の網から書き出した三角網（保存の前に清書が要るもの）を持つ層。全部組み直した結果が入ると外れる。
 // 反応式にして、清書（外れる）をほかの層の推奨の印（crsOtherLayersMark）が拾えるようにする
 const incrementalOrigins = reactive(new Set<string>());
-// 編集が止まってから清書するまでの時間（設計書 §9.3 の 3）
+// 編集が止まってから清書するまでの時間
 const INCREMENTAL_FINALIZE_IDLE_MS = 1000;
 const displaySubscriptions = new Map<string, () => void>();
 // 特例の保存（局所更新の網をそのまま保存したもの）の層。Tin の証拠が合格しても、表示用の Tin に印は付かないので、Editor が持つ。
@@ -1050,7 +1050,7 @@ const finalizeDecisions = new Map<string, { source: 'rebuild' | 'incremental'; r
 function noticeSpecialMesh() {
     notifyOperation({ origin: 'mesh-origin', type: 'info', message: t('mapedit.mesh_origin_incremental_notice') });
 }
-// 開いた地図の層ごとの保存済みの三角網。網を持たない層の最初の編集で、全部組み直す代わりに、restoreMesh で網を戻す（§9.5 (c)）。
+// 開いた地図の層ごとの保存済みの三角網。網を持たない層の最初の編集で、全部組み直す代わりに、restoreMesh で網を戻す。
 // 使ったら外すのは consume（種を使い切った知らせ。失効した依頼では呼ばれないので、その種は次の編集でも使える）。
 const restoreSeeds = new Map<string, { tin: Tin; layer: TransformLayer }>();
 // 設定 incrementalEdits は、画面を開いたときに 1 回だけ読んで持つ（依頼のたびに IPC で読まない）。設定画面での切り替えは、
@@ -1223,12 +1223,12 @@ let mercPreviewOverlayLayer: any = null;
 let lastAppliedRasterSpec: CrsRasterPreviewSpec | null = null;
 let crsPreviewRasterToken = 0;
 
-// 推定の入力は WGS84 [lon, lat]（§1(b)）。層の座標のまま渡さない。
+// 推定の入力は WGS84 [lon, lat]（(b)）。層の座標のまま渡さない。
 const crsGcpsForEstimate = computed(() => estimateGcpsFromLayer(gcps.value, activeLayerCrs.value));
 const crsCurrentSetup = computed(() =>
     layerTransformIntents.value[layerIds.value[currentEditingLayer.value]]?.setup ?? 'legacyV2');
 // 試し表示の層以外の、推奨に使ってよい三角網（採用の差し込みと同じ規則）。層ごとに、取れれば三角網・取れなければ undefined。
-// 清書や三角網の完成は編集の世代を進めないので、世代とは別の印としてパネルへ渡す（MaplatEditor#335・設計書 §5.3 4.）
+// 清書や三角網の完成は編集の世代を進めないので、世代とは別の印としてパネルへ渡す（MaplatEditor#335）
 const crsOtherLayers = computed(() => {
     const model = layerTransformState.value;
     const editingId = layerIds.value[currentEditingLayer.value];
@@ -1281,7 +1281,7 @@ function layerEditFingerprint(layerId: string): string {
     return roundedSignature({ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [] });
 }
 
-// Plan A 採用後の GCP・対応線編集は自動再計算しない（§1(d).6）。案内だけ出す。
+// Plan A 採用後の GCP・対応線編集は自動再計算しない（(d).6）。案内だけ出す。
 watch(editGeneration, () => {
     const notice = crsAdoptedNotice.value;
     if (!restoringHistoryDocuments && notice
@@ -3364,7 +3364,7 @@ function seedTinObjects(snapshot: LayerTransformSnapshot, tins: any[] | null = n
             return;
         }
         if (!compiled || typeof compiled !== 'object') return;
-        // crs から導いた向きと食い違う compiled は鏡像になるので種にせず、診断を残して作り直す（設計書 §4.6）。
+        // crs から導いた向きと食い違う compiled は鏡像になるので種にせず、診断を残して作り直す。
         const mismatch = compiledYaxisMismatch(layer, compiled);
         if (mismatch) {
             layerLoadDiagnostics.value = [...layerLoadDiagnostics.value,
@@ -3390,7 +3390,7 @@ function initializeLayerTransformState(tins: any[] | null) {
         transformLayerFromDocument(index === 0 ? 'main' : `sub:${crypto.randomUUID()}`, document, tins?.[index], mapData.value));
     const next = createLayerTransformState(snapshot, seedTinObjects(snapshot, tins));
     // 保存した三角網（compiled）から網を戻せるように覚える。特例の保存（meshOrigin）の地図は、これが無いと、
-    // 編集のたびに全部組み直して strict でなくなる。印のある地図には、そのことを知らせる（§9.5 (d)）
+    // 編集のたびに全部組み直して strict でなくなる。印のある地図には、そのことを知らせる
     let specialSave = false;
     for (const layer of snapshot) {
         const seed = next.getTinState(layer.layerId)?.tin;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // エディタ UI の全言語用語集（docs/i18n/editor-glossary.json）による locale の検査。
-// 設計「MaplatEditor 全言語用語集・CI検査 タスク設計書」実装。Node の標準ライブラリだけで動く。
+// 全言語用語集・CI 検査。Node の標準ライブラリだけで動く。
 //
 // 使い方:
 //   node scripts/editor-glossary-check.mjs                 検査だけ（何も書かない）

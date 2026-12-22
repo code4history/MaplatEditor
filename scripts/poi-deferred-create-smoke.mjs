@@ -207,7 +207,7 @@ try {
   process.stdout.write(stdout);
   if (stderr) process.stderr.write(stderr);
 
-  // Part 2: 静的検査（設計 §イベント契約表 のコードアンカー）
+  // Part 2: 静的検査（イベント契約表のコードアンカー）
   const poiSourceListSrc = await readFile(path.join(projectRoot, 'src/views/PoiSourceList.vue'), 'utf8');
   assert.ok(!poiSourceListSrc.includes('poiSources.createLocal('), 'PoiSourceList が createLocal を直接呼ばないこと');
   assert.ok(!poiSourceListSrc.includes('poiSources.importFile('), 'PoiSourceList が importFile を直接呼ばないこと');

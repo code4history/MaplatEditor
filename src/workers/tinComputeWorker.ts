@@ -3,7 +3,7 @@ import { TinWorkerSession } from './tinWorkerSession.ts';
 import type { TinWorkerRequest } from './tinWorkerProtocol.ts';
 
 /**
- * worker 1 つにつき、層ごとの網を持つ 1 つの状態（MaplatTin#100・設計書 §9.3）。
+ * worker 1 つにつき、層ごとの網を持つ 1 つの状態（MaplatTin#100）。
  * 依頼は `tinWorkerSession.ts` が 1 つずつ処理する。
  */
 const session = new TinWorkerSession();

@@ -1,5 +1,5 @@
 /**
- * Editor の対応点・必須エッジの変化から、Tin の編集（`TinEdit`）を作る（MaplatTin#100・設計書 §9.2「最初の id の規約」）。
+ * Editor の対応点・必須エッジの変化から、Tin の編集（`TinEdit`）を作る（MaplatTin#100・「最初の id の規約」）。
  *
  * Editor の文書（層の `gcps`・`edges`）は、配列で、安定した id を持たない。Tin は、点と必須エッジを id で指す。
  * そこで、worker の網が持っている入力（`TrackedInputs`: 並び + id の並び）を主スレッドも写して持ち、

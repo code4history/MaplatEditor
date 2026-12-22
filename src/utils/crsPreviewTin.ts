@@ -1,5 +1,5 @@
 /**
- * CRS 推定パネルの「試しの三角網」と、そこから出す視点の変換モードの推奨（MaplatEditor#335・設計書 §5.3 4.）。
+ * CRS 推定パネルの「試しの三角網」と、そこから出す視点の変換モードの推奨（MaplatEditor#335）。
  * 「見た目の比較」の表示と、採用ボタンのそばの推奨は、同じ手順（resolveTinBuildOptions → previewTinEdges → updateTin）を通す。
  * 三角網の計算は updateTin を引数で受ける（画面は editorComputeBackend.updateTin、試験は worker の updateTin）。
  */
@@ -157,7 +157,7 @@ let markSerial = 0;
 const markIds = new WeakMap<object, number>();
 /**
  * ほかの層の「推奨に使ってよい三角網」の並びの印。三角網の参照が変わる（作り直し・清書）か、使えるかどうかが変わると、
- * 印が変わる。清書や三角網の完成は editGeneration を進めないので、世代とは別に見る（設計書 §5.3 4.）。
+ * 印が変わる。清書や三角網の完成は editGeneration を進めないので、世代とは別に見る。
  */
 export function otherLayersMarkKey(marks: readonly unknown[]): string {
   return marks.map((mark) => {

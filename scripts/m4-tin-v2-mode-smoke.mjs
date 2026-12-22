@@ -36,7 +36,7 @@ assert.deepEqual(
 assert.deepEqual(
   resolveTinBuildOptions({ crs: { epsg: 6677 }, compiled: { outerTransform: 'worldFile', worldFile } }, {}, 'C'),
   { useV2Algorithm: false, yaxisMode: 'invert', outerTransform: 'extrapolate' }, 'C への降格は extrapolate');
-// 設計書 §4.6: y 軸の向きは crs から導く。保存された値（層の直下・compiled）が follow でも crs を正とする。
+// y 軸の向きは crs から導く。保存された値（層の直下・compiled）が follow でも crs を正とする。
 assert.deepEqual(
   resolveTinBuildOptions({ crs: { epsg: 6677 }, yaxisMode: 'follow', compiled: { yaxisMode: 'follow' } }, { strictMode: 'loose', vertexMode: 'birdeye' }),
   { useV2Algorithm: false, strictMode: 'loose', vertexMode: 'birdeye', yaxisMode: 'invert', outerTransform: 'extrapolate' },
@@ -278,7 +278,7 @@ try {
     const service: any = MapEditService;
     {
       // 主図は従来(follow)、副層は C（crs 有り）・A・従来。crs の無い副層は地図最上位の yaxisMode を継承し、
-      // crs のある副層は crs から導く（設計書 §4.6）。
+      // crs のある副層は crs から導く。
       const main = { gcps: legacyGcps, edges: [], width: W, height: H, strictMode: 'loose', vertexMode: 'birdeye', yaxisMode: 'follow' };
       const subs = [
         { gcps: crsGcps, edges: [], bounds: wholeBounds, crs: IX },

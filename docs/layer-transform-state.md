@@ -52,9 +52,9 @@
 | CRS 採用、キーボード・メニュー操作 | `prepareAdoption(copy, selection, signal)` で一時コピー上の座標変換・往復検査を済ませる。`history.withoutHistoryAsync(apply)` を既存の `withoutHistoryAsync('adopt-crs', apply)` につなぎ、解除後に履歴を一件記録する。採用の開始前に入力欄のフォーカスを外し、`App.vue` のネイティブテキスト Undo への経路を閉じる。画面側の編集・保存確認・再推定・メニューの入口でもロックを確認する。 |
 | `saveMap`、`saveMapAfterConfirm`、`onBeforeUnmount` | 保留中の履歴確定や保存確認のダイアログより先にロックを確認する。`startAdoption` は保存の生成待ち中も `rejected` を返すが、この間はモデルの `adoptionInProgress` と `saveWriting` のどちらにも現れないため、画面側は保存準備・保存中の印（`preparingSave` と `saving`）を使って採用の入口を閉じる。保存確認後に `save` を呼び、そのコールバック内で既存の永続化へ渡す。`writeFailed` の例外内容を画面表示に使う場合は、`persist` の catch 内で例外を控える。離脱時は `dispose()` を呼ぶ。 |
 
-`resolveTinBuildOptions` の所在は J6-T1b の `jan27/j6-t1b-projection-paths:src/utils/tinOptions.ts`。呼び出しは `resolveTinBuildOptions(layer, layerBuildOptions, intent)`。第 1 引数は `crs`・`worldFile` などの層直下の鍵と、利用する場合は `compiled` を持つ層のオブジェクト。旧 V2 層には `crs` 鍵を付けず、採用済みの層は現在の意図に合う値を渡す。第 2 引数には対象層の `buildOptions`（`strictMode`・`vertexMode`）、第 3 引数には `intent.setup` を渡す。worker・Electron IPC・比較のプレビューは解決済みの設定で生成する。
+`resolveTinBuildOptions` の所在は `src/utils/tinOptions.ts`。呼び出しは `resolveTinBuildOptions(layer, layerBuildOptions, intent)`。第 1 引数は `crs`・`worldFile` などの層直下の鍵と、利用する場合は `compiled` を持つ層のオブジェクト。旧 V2 層には `crs` 鍵を付けず、採用済みの層は現在の意図に合う値を渡す。第 2 引数には対象層の `buildOptions`（`strictMode`・`vertexMode`）、第 3 引数には `intent.setup` を渡す。worker・Electron IPC・比較のプレビューは解決済みの設定で生成する。
 
-## y 軸の向き（`yaxisMode`）は CRS から導く（設計書 §4.6）
+## y 軸の向き（`yaxisMode`）は CRS から導く
 
 `yaxisMode` は地理の面の座標系の性質で、三角網の作り方の選択肢ではない。`buildOptions` には入れない。
 

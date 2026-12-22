@@ -343,7 +343,7 @@ try {
     };
     const isCorrupt = (e) => e instanceof guard.ZipImportError && e.kind === 'corrupt';
 
-    // ---- (f) 末尾の記録を adm-zip が別の位置から読む ZIP は corrupt（SR-DEC26-C1-1） ----
+    // ---- (f) 末尾の記録を adm-zip が別の位置から読む ZIP は corrupt ----
     {
       const N = 300;
       const first = localHeader('maps/a.json');

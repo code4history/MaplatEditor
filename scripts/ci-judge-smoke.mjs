@@ -321,7 +321,7 @@ const green = (r, msg, re) => {
   assert.match(String(wf.concurrency?.['cancel-in-progress']), /github\.event_name\s*==\s*'pull_request'/, 'cancel-in-progress は PR のときだけ');
   assert.deepEqual(Object.keys(wf.jobs).sort(), ['e2e', 'glossary-summary', 'smoke'], 'job は smoke・e2e・glossary-summary');
 
-  // SR-DEC26-C2-04: PR のコード（依存・lint・build・smoke・e2e）を動かす job は書き込みのトークンを持たない。
+  // PR のコード（依存・lint・build・smoke・e2e）を動かす job は書き込みのトークンを持たない。
   // PR へのコメントは、PR のコードを動かさない別の job（glossary-summary）だけが行う
   const TEST_JOBS = ['smoke', 'e2e'];
   for (const jobName of TEST_JOBS) {
