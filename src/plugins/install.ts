@@ -4,6 +4,9 @@
 import type { EditorPluginRegistry, PanelHost } from "./contract";
 import { fixEditorPluginPanelsHost, getEditorPluginTable } from "./hostPort";
 
+// ホストが panels を実装するための型を、入口と同じ所から出す。
+export type { PanelAsset, PanelHost, PanelRef } from "./contract";
+
 declare global {
   interface Window {
     maplatEditor?: { plugins: EditorPluginRegistry };

@@ -255,6 +255,9 @@ registration (see `src/plugins/contract.ts` for `PanelHost`, `PanelRef`, and `Pa
   characters) as the URL `#` fragment right before setting `src`. The body HTML should be served
   with strict CSP (such as `default-src 'none'`, hashed scripts/styles, and `frame-ancestors` set
   to the single allowed parent origin) and must reject redirects (3xx / `Location`).
+- **Building the body**: The editor ships no built-in panel body; each plugin's body is served by the delivery origin.
+  The `PanelHost`, `PanelRef` and `PanelAsset` types that a host implements can be imported from
+  `src/plugins/install.ts`, the same module as `installEditorPluginRegistry`.
 - **Port handshake and limits**: The panel body uses `startPanelSdk` (`src/plugins/panelSdk.ts`),
   which reads the fragment `nonce`, creates a `MessageChannel`, and posts
   `{ type: "hello", v: 1, nonce }` with one transferred `MessagePort` to the fixed `parentOrigin`.

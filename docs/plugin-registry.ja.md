@@ -222,6 +222,9 @@ Editor の DOM・登録の表・ホストの IPC には触れられません。
   `src` を設定する直前に 128 bit の使い捨て乱数 `nonce`（小文字 16 進 32 桁）を `#` フラグメントとして
   付けます。本文 HTML は厳しい CSP（`default-src 'none'`、ハッシュ指定の script/style、許可した単一の親
   origin を指定した `frame-ancestors` など）で配信し、3xx や `Location` 付きの転送応答を拒否してください。
+- **本文の作り方**: Editor は内蔵の本文を持たず、本文はプラグインごとに配信元が配ります。ホストが実装する
+  `PanelHost`・`PanelRef`・`PanelAsset` の型は、`installEditorPluginRegistry` と同じ `src/plugins/install.ts` から
+  読み込めます。
 - **port のやり取りと上限**: 本文側は `startPanelSdk`（`src/plugins/panelSdk.ts`）を使い、フラグメントの
   `nonce` を読んで `MessageChannel` を作り、固定の `parentOrigin` へ `{ type: "hello", v: 1, nonce }` と
   1 つの `MessagePort` を渡します。初回の `load`（2 回目の `load` は失敗扱い）と `hello` の照合
