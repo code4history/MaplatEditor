@@ -89,7 +89,8 @@ async function buildTin(request: TinUpdateRequest, createTin: (options: TinOptio
   // tinOptions があるときは、それがそのまま Tin の作り方。古い strict / vertex は無いときの代わりだけ。
   const options = tinOptions ?? resolveTinBuildOptions({}, { strictMode: strict, vertexMode: vertex }) ?? {};
   // 局所更新のスイッチが入っているときだけ、網を取り込ませ、帯の更新を許す（出力の compiled は、切っても入れても同じ）。
-  // `incrementalRebuild`（繰り返しの置き換え。出力が変わりうる）は入れない
+  // `incrementalRebuild`（組み直しの繰り返しの置き換え。出力が変わりうる）は指定せず、Tin の既定に従う。
+  // 清書の結果を比べる試験の fixture（scripts/generate-tatebayashi-exception.mjs）も、同じ既定で作る
   const buildOptions = request.incrementalEdits ? { ...options, incremental: true, incrementalBand: true } : options;
   const tin = createTin(buildOptions) as Tin;
   const wh = index === 0 ? bounds as number[] | undefined : undefined;

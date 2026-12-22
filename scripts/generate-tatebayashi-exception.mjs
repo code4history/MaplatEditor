@@ -12,7 +12,7 @@
  * manifest に実行エンジンと atan2 の指紋を記録する。
  *
  * - 使うのは MaplatTin の既存 fixture（tests/maps/tatebayashi_kaei_jokamachi.json）と
- *   tests/incremental/fixtures.ts の mapOptions、乱数 seed=1 の 40 編集の再生だけ。数値を作り直さない。
+ *   tests/incremental/fixtures.ts の mapOptions、乱数 seed=1 の 90 編集の再生だけ。数値を作り直さない。
  * - 生成物（tatebayashi-exception.json）は tests/fixtures/incremental-mesh/ に置き、
  *   tests/e2e/incremental-mesh-*.spec.ts が MAPLAT_INCREMENTAL_FIXTURE の代わりに既定で読む。
  * - 生成は MaplatTin の checkout（tests/ を含むもの）を必要とする。--tin-dir の既定は
@@ -57,7 +57,9 @@ const outFile = outArg ? resolve(outArg) : resolve(repoRoot, 'tests/fixtures/inc
 const relOut = relative(tinDir, outFile);
 assert(relOut.startsWith('..') || isAbsolute(relOut), '--out は Tin の checkout の外に置く');
 const expectedTinSha = arg('--expected-tin-sha', '');
-const expectedEdits = Number(arg('--expected-edits', '40'));
+// 特例の状態が現れるまでの編集の数。Tin の組み方が変わると動く（つぶれた三角形の最終判定が入る前は 40）。
+// 変わったら、黙って違うケースを使わずに、再生の中身を確かめてからこの値を直す
+const expectedEdits = Number(arg('--expected-edits', '90'));
 const moduleFile = resolve(tinDir, arg('--tin-module', 'dist/maplat_tin.js'));
 const fixtureFile = resolve(tinDir, 'tests/maps/tatebayashi_kaei_jokamachi.json');
 const helperFile = resolve(tinDir, 'tests/incremental/fixtures.ts');
@@ -81,7 +83,12 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 // MaplatEditor の CRS 指定の C 経路（TIN + 扇形外挿）に合わせる。crs が無いと legacy V2 へ進む
 const tinOptions = { useV2Algorithm: false, outerTransform: 'extrapolate', strictMode: 'strict', vertexMode: 'plain', yaxisMode: 'invert' };
 const options = mapOptions('tatebayashi_kaei_jokamachi', 'strict', tinOptions);
-const newLive = () => new Tin({ ...clone(options), incremental: true, incrementalBand: true, incrementalRebuild: false });
+// Tin の作り方は、アプリの worker（src/workers/tinWorkerSession.ts の buildTin・restore）と同じにする:
+// 局所更新の網は incremental・incrementalBand を入れ、清書は入れない。それ以外は Tin の既定のまま。
+// `incrementalRebuild`（組み直しの繰り返しの置き換え）を、ここだけ切らないこと。Tin の既定が入になってから、
+// 切って作った清書は、アプリの清書と三角形の集合は同じでも並びが違い、compiled の全体の一致で比べる試験が
+// 落ちる（アプリは既定のまま組む）。
+const newLive = () => new Tin({ ...clone(options), incremental: true, incrementalBand: true });
 
 function random(seed) {
   let state = seed >>> 0;
@@ -97,7 +104,7 @@ function inputsOf(tin) {
 }
 function cleanBuild(tin) {
   const input = tin.incrementalMesh.inputs();
-  const other = new Tin({ ...clone(options), points: undefined, edges: undefined, incremental: false, incrementalBand: false, incrementalRebuild: false });
+  const other = new Tin({ ...clone(options), points: undefined, edges: undefined, incremental: false, incrementalBand: false });
   // inputs() は内部座標。そのまま渡して follow の二重反転を避ける
   other.points = clone(input.points);
   other.setEdges(clone(input.edges));
@@ -140,7 +147,7 @@ function applyPhase(tin, edit) {
   return { edit: clone(edit), patch: clone(patch), rawCompiled, ...exceptionalFinalize(tin) };
 }
 
-// ---- E0: seed=1 の 40 編集の再生で、通常清書が strict_error になる状態を作る ----
+// ---- E0: seed=1 の編集の再生で、通常清書が strict_error になる状態を作る（今の Tin では 90 編集） ----
 const tin = newLive();
 tin.updateTin();
 assert.equal(tin.strict_status, 'strict');
