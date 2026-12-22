@@ -5921,5 +5921,12 @@
       ]
     }
   },
-  "plugin-panel": {}
+  "plugin-panel": {
+    "plugin_panel.choose": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  }
 }

@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 53・結び付いたキー 651・例外 292（anchorExclusion 11・omission 100・untranslated 181）
+概念 53・結び付いたキー 652・例外 292（anchorExclusion 11・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -63,7 +63,7 @@
 | [home-position](#home-position) | 地図を開いたときに最初に見せる位置（ホーム位置）。人が置く。地図の上では赤い家の印 | `mapedit.control_set_home` | 5 |
 | [transform-test](#transform-test) | 地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない | `mapedit.testerror_too_short` | 6 |
 | [map-outline](#map-outline) | 地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない | `mapedit.legend_map_outline` | 2 |
-| [plugin-panel](#plugin-panel) | プラグインが提供して地図編集画面に開く埋め込みの表示領域。CRS の推定結果の表示や POI 一覧など、編集画面に元からある領域とは区別する。単独の「パネル」や “panel” には結び付けない | `plugin_panel.choose` | 0 |
+| [plugin-panel](#plugin-panel) | プラグインが提供して地図編集画面に開く埋め込みの表示領域。CRS の推定結果の表示や POI 一覧など、編集画面に元からある領域とは区別する。単独の「パネル」や “panel” には結び付けない | `plugin_panel.choose` | 1 |
 
 ## asset
 

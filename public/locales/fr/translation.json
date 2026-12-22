@@ -1553,5 +1553,15 @@
     "load_failed": "Impossible de charger la liste. Veuillez réessayer.",
     "pick_failed": "Impossible d’utiliser l’élément choisi. Veuillez réessayer.",
     "pick_withdrawn": "L’emplacement dans lequel vous choisissiez n’est plus disponible ; la sélection a été annulée."
+  },
+  "plugin_panel": {
+    "choose": "Choisir un panneau du plugin",
+    "provider": "Fournisseur : {{name}}",
+    "preparing": "Préparation…",
+    "timeout": "La préparation ne s’est pas terminée à temps.",
+    "failed": "La préparation a échoué.",
+    "protocol_error": "Le contenu reçu n’était pas valide.",
+    "invalid_asset": "Le document ne correspond pas au registre de l’hôte.",
+    "point_count_denied": "Le nombre de points n’est pas autorisé."
   }
 }

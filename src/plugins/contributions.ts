@@ -2,18 +2,23 @@
 import type {
   EditorActionDeclaration,
   EditorActionPlace,
+  EditorPanelDeclaration,
+  EditorPanelPlace,
   EditorPluginEntry,
   EditorSourceDeclaration,
   EditorSourcePlace,
 } from "./contract";
+import { panelDeclarationsOf } from "./panelDeclaration";
 
 /** この版の Editor が知っている置き場の名前。ここに無い名前の宣言は、どの画面にも出ない */
 const KNOWN_PLACES: {
   readonly actions: readonly EditorActionPlace[];
   readonly sources: readonly EditorSourcePlace[];
+  readonly panels: readonly EditorPanelPlace[];
 } = {
   actions: ["mapEdit.header", "assetList.row", "mapList.row"],
   sources: ["mapImage", "asset", "iiifImport"],
+  panels: ["mapEdit.header"],
 };
 
 /** プラグインの id を比べるときの畳み方（大文字小文字を区別しない。id の字種は ASCII に限られている） */
@@ -54,9 +59,11 @@ export function sameContribution(a: ContributionIdentity, b: ContributionIdentit
   );
 }
 
-type DeclarationOf<Kind extends "actions" | "sources"> = Kind extends "actions"
+type DeclarationOf<Kind extends "actions" | "sources" | "panels"> = Kind extends "actions"
   ? EditorActionDeclaration
-  : EditorSourceDeclaration;
+  : Kind extends "sources"
+    ? EditorSourceDeclaration
+    : EditorPanelDeclaration;
 
 export interface ActiveContribution<Declaration> {
   key: string;
@@ -66,10 +73,11 @@ export interface ActiveContribution<Declaration> {
 }
 
 /**
- * active の項目から、その置き場を宣言した操作（"actions"）か選び元（"sources"）を取り出す。
- * 並びは、畳んだプラグインの id の符号単位の順、次に宣言の並びの順（登録の順に依らない）。
+ * active の項目から、その置き場を宣言した操作（"actions"）・選び元（"sources"）・パネル（"panels"）を
+ * 取り出す。並びは、畳んだプラグインの id の符号単位の順、次に宣言の並びの順（登録の順に依らない）。
+ * パネルは検証済みの panels だけを読む（印が 1 以外の unknown を配列として扱わない）。
  */
-export function activeContributions<Kind extends "actions" | "sources">(
+export function activeContributions<Kind extends "actions" | "sources" | "panels">(
   entries: readonly EditorPluginEntry[],
   kind: Kind,
   place: string,
@@ -82,13 +90,13 @@ export function activeContributions<Kind extends "actions" | "sources">(
   const found: ActiveContribution<DeclarationOf<Kind>>[] = [];
   for (const { entry } of active) {
     const editor = entry.manifest.contributes?.editor;
-    const declarations: Array<EditorActionDeclaration | EditorSourceDeclaration> =
-      (kind === "actions" ? editor?.actions : editor?.sources) ?? [];
+    const declarations: Array<EditorActionDeclaration | EditorSourceDeclaration | EditorPanelDeclaration> =
+      kind === "actions" ? editor?.actions ?? [] : kind === "sources" ? editor?.sources ?? [] : panelDeclarationsOf(editor);
     for (const declaration of declarations) {
       const offered =
         kind === "actions"
           ? (declaration as EditorActionDeclaration).places.includes(place)
-          : (declaration as EditorSourceDeclaration).place === place;
+          : (declaration as EditorSourceDeclaration | EditorPanelDeclaration).place === place;
       if (offered) {
         found.push({
           key: entry.key,

@@ -1,26 +1,38 @@
-# Plugin actions and sources for Maplat Editor hosts
+# Plugin actions, sources and panels for Maplat Editor hosts
 
 [日本語](plugin-registry.ja.md)
 
 This page is for the makers of a host product that shows the Maplat Editor screen inside their
 own product and wants to add its own **actions** (buttons in the map editing header and items in
-the asset list row menu) and **sources** (pickers offered in the asset picker, the IIIF import
-dialog and the map image picker). A plugin is code the host trusts and registers at run time; it
-runs in the same place as the screen. The exact types are in `src/plugins/contract.ts` — read
-that file rather than copying them from here.
+the asset list row menu), **sources** (pickers offered in the asset picker, the IIIF import
+dialog and the map image picker) and **panels** (custom-element panels rendered in a separate-origin
+iframe on the map editing screen). A v1 plugin (actions and sources) is code the host trusts and
+registers at run time in the same place as the screen; all existing v1 plugins continue to work as
+before. A v2 panel renders its body from a host-managed dedicated origin inside a sandboxed iframe.
+
+In production, panel delivery is used only by SaaS hosts that embed the editor; the desktop edition
+has no plugin distribution feature. When no plugin is registered, nothing is offered and the
+editor's appearance and behaviour are unchanged.
+
+The exact types are in `src/plugins/contract.ts` — read that file rather than copying them from
+here.
 
 ## The entry point
 
-The registry is at `window.maplatEditor.plugins`. Call `installEditorPluginRegistry()` at the
-startup of the screen (where `window` exists), synchronously, before the first registration.
-Calling it any number of times leaves one registry and gives back the same object. Calling it
-where there is no `window` throws a `ReferenceError`. When `window.maplatEditor.plugins` already
-holds a value that other code put there, or `window.maplatEditor` is a value that cannot hold
-the registry, the installer throws instead of overwriting it. A host that does not install the
+The registry is at `window.maplatEditor.plugins`. Call `installEditorPluginRegistry(options?)` at
+the startup of the screen (where `window` exists), synchronously, before the first registration.
+A host that provides panels passes `{ panels: PanelHost }` on the first successful call; once set,
+the panel host is fixed for that window. Calling `installEditorPluginRegistry()` again with no
+arguments or with the same `PanelHost` object returns the same registry, while passing a different
+`PanelHost` throws. Calling it where there is no `window` throws a `ReferenceError`. When
+`window.maplatEditor.plugins` already holds a value that other code put there, or
+`window.maplatEditor` is a value that cannot hold the registry, the installer throws instead of
+overwriting it (and does not leave a panel host configured). A host that does not install the
 entry point sees the same behaviour as an empty registry: nothing is offered and nothing is
 called.
 The installer is exported from `src/plugins/install.ts`; when you load the editor's own startup
-(`src/main.ts`), it is already called first thing.
+(`src/main.ts`), `installEditorPluginRegistry()` is already called first thing without `panels`,
+so the desktop edition has no panel delivery.
 
 ## The four functions
 
@@ -41,10 +53,24 @@ one function for now: `window.maplatEditor.plugins.host.reportProgress(invocatio
 
 At registration the manifest is checked: its shape (a JSON Schema subset), the manifest version,
 the kind, the license text, the host version (`requires.host`), and that every declared action or
-source has its implementation functions. An id holds one registration at a time: a second
-registration with the same id stays blocked until the first one leaves. A declaration with a
-place the host does not know is skipped, not rejected. A manifest that declares neither an entry
-file nor any contribution is refused.
+source has its implementation functions (a panel-only plugin may pass `{}` as `impl`). An id holds
+one registration at a time: a second registration with the same id stays blocked until the first one
+leaves. A declaration with a place the host does not know is skipped, not rejected. A manifest that
+declares neither an entry file nor any contribution is refused.
+
+For panels under `contributes.editor`, `panelVersion` controls how `panels` is read:
+
+- When `panelVersion` is omitted, `panels` is ignored (preserving v1 behaviour).
+- When `panelVersion` is a positive integer other than `1`, `panels` is ignored without rejecting
+  the manifest (the entry remains visible in `list()` as unsupported for panels).
+- When `panelVersion` is `1`, `panels` must be a non-empty array of valid
+  `EditorPanelDeclaration` items (`id` unique within `panels`, `title`, `place`, `element` matching
+  `/^[a-z][a-z0-9]*(-[a-z0-9]+)+$/` and not a reserved name such as `maplat-app`, `maplat-ui`,
+  `annotation-xml`, `color-profile`, `font-face`, `font-face-src`, `font-face-uri`,
+  `font-face-format`, `font-face-name`, or `missing-glyph`, and optional `context` set to `"none"`
+  or `"point-count"`). Validated non-empty `panels` count as an editor contribution.
+- Any other `panelVersion` (not a positive integer) or an invalid `panels` value when
+  `panelVersion` is `1` fails registration with `invalid-manifest`.
 
 The `kind` must be `"editor"`; any other kind is refused. The host version is checked against
 `requires.host["maplat-editor"]`, a semver range. When `requires.host` has no `maplat-editor`
@@ -198,13 +224,103 @@ verifier set later applies to all registrations). Set it in one place in the hos
 code. The verifier decides only what the editor shows; authorization for reading and writing
 data is also enforced by the host's services.
 
+## Panels (v2)
+
+A panel is a custom UI surface rendered on the map editing screen inside a host-managed frame.
+Its body runs inside a sandboxed `<iframe>` loaded from a dedicated origin that differs from the
+editor's own origin; it cannot touch the editor DOM, the plugin registry, or host IPC.
+
+### Host setup and ledger (`PanelHost`)
+
+To offer panels, a host passes `{ panels: PanelHost }` to `installEditorPluginRegistry` before any
+registration (see `src/plugins/contract.ts` for `PanelHost`, `PanelRef`, and `PanelAsset`).
+
+- `lookup(ref)`: Synchronously returns a frozen `PanelAsset` (`{ origin, buildId, element, allowPointCount }`)
+  for `ref` (`{ pluginId, version, panelId }`, where `pluginId` is lower-cased via `foldPluginId`),
+  or `null` when the panel is not in the host's ledger.
+- `issue(ref, buildId)`: Issues a one-time URL and a `lease` for the verified fixed build.
+- `revoke(lease)`: Revokes a lease when the panel closes or when an issued URL fails verification.
+- `subscribe(onChange)`: Synchronously notifies the editor when the ledger or host connection
+  changes. When switching connections, notify once with an empty ledger first so open panels close
+  before re-populating.
+
+### Dedicated origin, isolation and messaging
+
+- **Origin rules**: The asset's `origin` must have a different normalized origin from the editor
+  page. An `https:` editor page (SaaS) allows only an `https:` asset origin. Returned `issue` URLs
+  must be absolute URLs matching the ledger's normalized `origin`, with no credentials and no `#`
+  fragment; otherwise the editor does not load the URL and calls `revoke(lease)`.
+- **Iframe isolation**: The editor creates the iframe with `sandbox="allow-scripts"` and
+  `referrerPolicy="no-referrer"`, and appends a fresh 128-bit random `nonce` (32 lowercase hex
+  characters) as the URL `#` fragment right before setting `src`. The body HTML should be served
+  with strict CSP (such as `default-src 'none'`, hashed scripts/styles, and `frame-ancestors` set
+  to the single allowed parent origin) and must reject redirects (3xx / `Location`).
+- **Building the body**: The editor ships no built-in panel body; each plugin's body is served by the delivery origin.
+  The `PanelHost`, `PanelRef` and `PanelAsset` types that a host implements can be imported from
+  `src/plugins/install.ts`, the same module as `installEditorPluginRegistry`. A body calls `startPanelBody`
+  from `src/plugins/panelBody.ts`, which includes the same value checks as the editor. A minimal example is
+  `tests/fixtures/editor-panel/body.ts` with `pointGuide.ts`.
+
+  ```ts
+  import { startPanelBody } from "<Editor>/src/plugins/panelBody";
+  startPanelBody({
+    parentOrigin: "https://editor.example.com", // the single allowed parent origin, embedded at delivery
+    element: "sample-point-guide",              // the same name as the declaration's element
+    elementFactory: () => class extends HTMLElement {}, // not defined until start
+  });
+  ```
+- **Port handshake and limits**: The panel body uses `startPanelSdk` (`src/plugins/panelSdk.ts`),
+  which reads the fragment `nonce`, creates a `MessageChannel`, and posts
+  `{ type: "hello", v: 1, nonce }` with one transferred `MessagePort` to the fixed `parentOrigin`.
+  After the iframe loads once (a second `load` fails the session) and `hello` is verified
+  (`event.source`, sandbox `"null"` origin, matching `nonce`, single port), all further messages go
+  over the `MessagePort` as JSON strings of at most **4096** UTF-16 code units and **4096** UTF-8
+  bytes:
+  - Editor → panel: `start { element }`, `init { locale, theme, revision, context }`,
+    `update { locale, theme, revision, context }`.
+  - Panel → editor: `ready`, `mounted`, `close` (e.g. on `Escape`),
+    `error { code: "definition" | "render" | "protocol" }`.
+- **Display values**: `theme` is `"light"` (the SDK sets `--panel-background`, `--panel-foreground`,
+  `--panel-accent`, and `--panel-muted` on the custom element). `revision` increases monotonically
+  within a session generation; older revisions are ignored. `context` is `null` unless the
+  declaration specifies `context: "point-count"` and the ledger sets `allowPointCount: true`, in
+  which case `context` is `{ pointCount }` (confirmed GCP pairs in the active editing layer). The
+  element implements `applyPanelDisplay({ lang, pointCount })`.
+
+### Chooser, layout and lifecycle
+
+- **Chooser entry**: `MapEdit.vue` shows a panel chooser button at the end of the map editing
+  header only when at least one row is visible (an empty ledger hides the button completely).
+  Entries with `state === "checking"`, `state === "blocked"` (including denied entitlements),
+  unknown `panelVersion` or `place`, missing `PanelHost`, or `lookup` returning `null` are hidden
+  from the chooser.
+- **Disabled rows**: An `active` entry in the ledger whose `element` or `origin` is invalid is
+  shown as disabled with an `invalid_asset` reason; one declaring `context: "point-count"` when
+  `allowPointCount` is `false` is shown as disabled with a `point_count_denied` reason.
+- **Layout**: When `.mapedit-body` `clientWidth` is **808px or wider**, the 320px panel sits on the
+  right (leaving at least 480px for the map column plus an 8px gap). Below 808px, it sits below
+  at up to **45%** of the container height (minimum 160px), keeping at least 160px per map in the
+  GCP tab.
+- **Lifecycle and failure mapping**: Opening a panel has a **30-second** timeout from selection
+  until `mounted` arrives. Synchronous re-registration with the same contribution keeps an open
+  panel running; reloading the map document or restoring a draft closes it; opening the CRS
+  estimation panel closes it and hides the chooser while CRS is visible. Failures map to fixed
+  frame messages (never raw exceptions):
+
+| Failure code | Frame message key (`plugin_panel.*`) |
+|---|---|
+| `timeout` | `timeout` |
+| `protocol`, `definition` | `protocol_error` |
+| `issue`, `delivery`, `random`, `document`, `hello`, `render` | `failed` |
+
 ## Not in this version
 
 - The export hooks (`exportHooks`) are contract types only; hosts in this version never call
   them.
-- There is no save port and no free-drawing panel.
-- There is no cross-process relay: a plugin runs where the screen runs. **Register only code you
-  trust.**
+- There is no save port.
+- For v1 actions and sources, there is no cross-process relay: they run where the screen runs.
+  **Register only code you trust.**
+- The desktop edition has no panel distribution feature; panels are for SaaS hosts only.
 
 ## Minimal example
 
