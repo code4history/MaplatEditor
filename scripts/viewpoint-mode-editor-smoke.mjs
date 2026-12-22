@@ -251,7 +251,7 @@ test('採用: 失敗と中止では視点の変換モードを変えない', asy
   assert.equal(stack.snapshot().history.length, 1);
 });
 
-// ---- 全層の推奨（§10.3） ----
+// ---- 全層の推奨 ----
 
 const subBounds = [[0, 0], [WH[0], 0], [WH[0], WH[1]], [0, WH[1]]];
 const mainLayer = (warp = 0) => layerOf('C', { warp });
@@ -551,7 +551,7 @@ test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 
   assert.match(mapEdit, /finalized: layerIds\.value\.map\(\(layerId\) => !incrementalOrigins\.has\(layerId\)\)/);
 });
 
-// ---- 推定パネルの推奨の表示（設計書 §5.3・§10.3・§11.3） ----
+// ---- 推定パネルの推奨の表示 ----
 
 // パネルと同じ経路（候補×形 → 層 →（B・C は buildPreviewTin → updateTin）→ 推奨）。updateTin は worker のもの
 const candidateOf = (warp = 0, crs = planeVi, worldFile = planeWorldFile) => ({

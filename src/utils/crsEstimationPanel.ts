@@ -41,7 +41,7 @@ export function usableEstimation(response: CrsEstimationResponse | null | undefi
 }
 
 /**
- * 推定結果が古いか（§4.8: 結果が古くなった後は「推奨のまま採用」を出さない）。
+ * 推定結果が古いか（結果が古くなった後は「推奨のまま採用」を出さない）。
  * `editGeneration` が進んだら古い。推定前（`resultGeneration` 無し）は古くはないが、結果自体が無い。
  */
 export function isEstimationStale(resultGeneration: number | null, editGeneration: number): boolean {
@@ -49,7 +49,7 @@ export function isEstimationStale(resultGeneration: number | null, editGeneratio
 }
 
 /**
- * 推定の入力（§1(b) `geoBasis: LONLAT`）。層の座標系の GCP（`[pixel, geo, …]`）の
+ * 推定の入力（(b) `geoBasis: LONLAT`）。層の座標系の GCP（`[pixel, geo, …]`）の
  * `gcp[1]` を WGS84 `[lon, lat]` へ写す。1 点でも写せなければ全体を出さない。
  */
 export function estimateGcpsFromLayer(
@@ -381,7 +381,7 @@ export interface AdoptRecommendedVerdict {
 }
 
 /**
- * 「推奨のまま採用」の採る内容（§4.8）。画面が「推奨」と示すものと 1 ビットも違わないよう、
+ * 「推奨のまま採用」の採る内容。画面が「推奨」と示すものと 1 ビットも違わないよう、
  * 乗り換え判定（`shouldRecommendCrsSwitch`）と `recommendTransformSetup` だけから組み立てる。
  */
 export function adoptRecommendedPlan(input: AdoptRecommendedInput): AdoptRecommendedVerdict {
@@ -392,7 +392,7 @@ export function adoptRecommendedPlan(input: AdoptRecommendedInput): AdoptRecomme
     return { plan: null, disabled: 'no-base-score' };
   }
   const best = usable.selected;
-  // 画面が「推奨」と示せない（`unavailable`）ときは押せない（§4.8 押せない条件 1）
+  // 画面が「推奨」と示せない（`unavailable`）ときは押せない
   if (setupAdvice(estimationResultFor(best), input.vertexMode).reason === 'unavailable') {
     return { plan: null, disabled: 'unavailable' };
   }

@@ -3,7 +3,7 @@
 //
 // fake build-meta.json + fake installer/blockmap + latest*.yml の一時ディレクトリを作り、
 // scripts/ci-artifact-verify.mjs を spawn して RED/GREEN を assert する。
-// case 7 自体は push 後の orchestrator 実行だが、契約の検出力は本 fixture smoke で単体証明する。
+// case 7 自体は push 後の実行だが、契約の検出力は本 fixture smoke で単体証明する。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";

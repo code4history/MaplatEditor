@@ -1,5 +1,5 @@
 /**
- * 三角網の状態つき worker と、主スレッドの受け渡しの型（MaplatTin#100 の設計書 §9.2・§9.3）。
+ * 三角網の状態つき worker と、主スレッドの受け渡しの型（MaplatTin#100 の）。
  *
  * 型だけを置く（実行時の値は無い）。worker（`tinWorkerSession.ts`）・主スレッドの同期（`tinEditSync.ts`）・
  * 表示用の網（`tinDisplayMesh.ts`）が、同じ型を前提にする。Tin の側の型（`TinEdit`・`TinPatch`・`VertexRef`）は
@@ -131,7 +131,7 @@ export type TinSnapshotResponse =
   | { status: 'noMesh' };
 
 /**
- * 清書（§9.3 の 3）の依頼。同じ入力の複製で、別のインスタンスに全部組み直させる。
+ * 清書の依頼。同じ入力の複製で、別のインスタンスに全部組み直させる。
  * `request` は、`rebuild` と同じ形（編集が止まった時点の、最新の入力の全部）。
  */
 export interface TinFinalizeRequest {
@@ -144,7 +144,7 @@ export interface TinFinalizeRequest {
 }
 
 /**
- * 保存した compiled から網を戻す依頼（`Tin#restoreMesh`。§9.5 (c)）。`request` は作り方（`rebuild` と同じ形）で、
+ * 保存した compiled から網を戻す依頼（`Tin#restoreMesh`）。`request` は作り方（`rebuild` と同じ形）で、
  * その `gcps`・`edges` は、`compiled` と対応する入力（外の座標系）。
  */
 export interface TinRestoreRequest {

@@ -1,5 +1,5 @@
 /**
- * 視点の変換モードの推奨の、画面に出す側の純粋な部分（MaplatEditor#335・設計書 §5.3 / §10.3 / §11.3）。
+ * 視点の変換モードの推奨の、画面に出す側の純粋な部分（MaplatEditor#335）。
  * Transform から読むのは判定の基準の定数だけ（推奨の計算そのものは viewpointTransform.ts）。
  */
 import {
@@ -9,7 +9,7 @@ import {
 import type { ViewpointMode } from './viewpointMode.ts';
 
 /**
- * 推奨の判定の基準（設計書 §10.2: p95 の向きのずれ 1.0°・縮尺のずれ 3%）。値は Transform の定数をそのまま使い、
+ * 推奨の判定の基準。値は Transform の定数をそのまま使い、
  * 画面では縮尺を百分率で出す。
  */
 export const VIEWPOINT_ROTATION_THRESHOLD_DEG = TRANSFORM_ROTATION_THRESHOLD_DEG;
@@ -23,7 +23,7 @@ export interface ViewpointRecommendation {
 }
 
 /**
- * 全層の推奨を地図に 1 つのモードへまとめる規則（§10.3）。全層が固定のときだけ固定、
+ * 全層の推奨を地図に 1 つのモードへまとめる規則。全層が固定のときだけ固定、
  * 1 層でもグリッド（推奨を計算できない層を含む）ならグリッド。層が 0 件ならグリッド。
  */
 export function combineViewpointModes(modes: readonly ViewpointMode[]): ViewpointMode {

@@ -23,7 +23,7 @@ const incrementalTin = typeof Tin.prototype.applyEdits === 'function';
 // （tin-incremental-edits-smoke.mjs の能力ゲートと同じ扱い）。
 const itest = (name, fn) => test(name, { skip: incrementalTin ? false : '@maplat/tin に補完点（applyEdits）が無い' }, fn);
 
-// ---- 補完点が付く入力（MaplatTin#89 §2 の形: 凸包の辺の近くの対応点が、地理の面で弦の外へ出る） ----
+// ---- 補完点が付く入力（MaplatTin#89  の形: 凸包の辺の近くの対応点が、地理の面で弦の外へ出る） ----
 function lcg(seed) {
     let state = seed;
     return () => (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

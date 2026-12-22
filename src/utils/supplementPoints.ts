@@ -16,7 +16,7 @@ import type { YaxisMode } from '@maplat/transform';
 import type { TinDisplayMesh } from './tinDisplayMesh.ts';
 import type { TinMeshSupplementPair, VertexRef } from '../workers/tinWorkerProtocol.ts';
 
-/** compiled の `supplementPairs` の 1 件（MaplatTin#89 §4.1。Transform の型には無いので写す）。 */
+/** compiled の `supplementPairs` の 1 件（MaplatTin#89 。Transform の型には無いので写す）。 */
 export interface CompiledSupplementPairRecord {
   /** `edgeNodes` の中の位置。座標は `edgeNodes[node]` に 1 か所だけ持つ */
   node: number;

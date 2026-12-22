@@ -1,5 +1,5 @@
 /**
- * 三角網の状態つき worker の中身（MaplatTin#100・設計書 §9.3）。`self` に触れないので、worker の外（smoke・主スレッド）でも動く。
+ * 三角網の状態つき worker の中身（MaplatTin#100）。`self` に触れないので、worker の外（smoke・主スレッド）でも動く。
  *
  * 層ごとに `Tin`（網）を持ち続け、版（`TinRevisionStamp`）を付けて受け渡す。
  * - `rebuild`: 入力の全部（対応点・必須エッジ）から、新しい `Tin` を作って全部組み直し、層の網を差し替える。
@@ -315,8 +315,8 @@ export class TinWorkerSession {
   }
 
   /**
-   * 清書（§9.3 の 3）。局所更新の網とは別のインスタンスで全部組み直し、strict のときだけ、層の網を差し替える。
-   * strict にならなかったときは、どちらを保存するかを決める（§9.5）。特例の保存（局所更新の網を保存する）なら網を保ち、
+   * 清書。局所更新の網とは別のインスタンスで全部組み直し、strict のときだけ、層の網を差し替える。
+   * strict にならなかったときは、どちらを保存するかを決める。特例の保存（局所更新の網を保存する）なら網を保ち、
    * 全部組み直した結果を保存するのに条件（証拠）を満たさなかった（evidenceFailed・noEvidence）ときは、網も捨てる
    * （表示・次の編集を清書側へ合わせる）。
    */
@@ -394,7 +394,7 @@ export class TinWorkerSession {
   }
 
   /**
-   * 保存した compiled から、網を戻す（`Tin#restoreMesh`。三角形分けをしない。§9.5 (c)）。印のある（特例の保存の）compiled は、
+   * 保存した compiled から、網を戻す（`Tin#restoreMesh`。三角形分けをしない。 (c)）。印のある（特例の保存の）compiled は、
    * `updateTin()` で開くと strict_error に戻るので、これで開く。印の無い compiled も戻せる（全部組み直しを待たずに編集を始められる）。
    * 戻せなければ `failed`（理由つき）。層の網は変えない（呼び出し側は、`rebuild` で作り直す）。
    * `request` の `gcps`・`edges` は、`compiled` と対応する入力（外の座標系）。

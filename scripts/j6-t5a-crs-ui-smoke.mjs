@@ -1,4 +1,4 @@
-// J6-T5a: CRS 推定結果パネルの判定（推定の入口・単体再推定・残差・推奨 4 種・§4.8 推奨のまま採用・
+// J6-T5a: CRS 推定結果パネルの判定（推定の入口・単体再推定・残差・推奨 4 種・ 推奨のまま採用・
 // YAXIS_FOLLOW ベクタ比較・比較中不変条件）を、画面から切り出した純ロジックと静的検査で確かめる。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -86,7 +86,7 @@ const base3857Selected = candidate({
   score: 0.05, worldFile: { ...worldFile, xOrigin: 7 },
 });
 
-// 人間が「推奨の行と推奨の形」を選んで「この変換の形を採用」する場合の選択（§4.8 同値の相手）
+// 人間が「推奨の行と推奨の形」を選んで「この変換の形を採用」する場合の選択
 function manualRecommended(response, base3857, vertexMode = 'plain') {
   const usable = usableEstimation(response);
   const best = usable.selected;
@@ -225,7 +225,7 @@ test('推定の警告は 3 点のみ・アフィン不足・ほぼ一直線を D
   assert.deepEqual(warningMessageKeys(okResponse(candidate()), 6), []);
 });
 
-// ---- §4.8「推奨のまま採用」 ----
+// ---- 「推奨のまま採用」 ----
 const fixtures = {
   A: { selected: candidate({ score: 0.001 }), base3857Score: 0.0012 },
   B: { selected: candidate({ score: 0.01 }), base3857Score: 0.05 },
@@ -234,7 +234,7 @@ const fixtures = {
 };
 
 for (const [name, fixture] of Object.entries(fixtures)) {
-  test(`§4.8 fixture ${name}: 推奨のまま採用は人間の推奨行＋推奨形の選択と 1 ビットも変わらない`, () => {
+  test(`fixture ${name}: 推奨のまま採用は人間の推奨行＋推奨形の選択と 1 ビットも変わらない`, () => {
     const response = okResponse(fixture.selected, { base3857Score: fixture.base3857Score });
     const verdict = adoptRecommendedPlan({ response, base3857Selected, vertexMode: 'plain' });
     assert.equal(verdict.disabled, null, name);
@@ -244,7 +244,7 @@ for (const [name, fixture] of Object.entries(fixtures)) {
   });
 }
 
-test('§4.8: borderline は setups[0] を採り、脇の案内のラベルキーを持つ', () => {
+test('borderline は setups[0] を採り、脇の案内のラベルキーを持つ', () => {
   const response = okResponse(fixtures.BC.selected, { base3857Score: 0.05 });
   const verdict = adoptRecommendedPlan({ response, base3857Selected, vertexMode: 'plain' });
   assert.equal(verdict.plan.reason, 'borderline');
@@ -252,14 +252,14 @@ test('§4.8: borderline は setups[0] を採り、脇の案内のラベルキー
   assert.equal(verdict.plan.borderlineSetupLabelKey, 'mapedit.crs_setup_b');
 });
 
-test('§4.8: birdeye は C を採る', () => {
+test('birdeye は C を採る', () => {
   const response = okResponse(fixtures.BC.selected, { base3857Score: 0.05 });
   const verdict = adoptRecommendedPlan({ response, base3857Selected, vertexMode: 'birdeye' });
   assert.equal(verdict.plan.setup, 'C');
   assert.equal(verdict.plan.reason, 'birdeye');
 });
 
-test('§4.8: 押せない 4 条件（unavailable / failed / 基準スコア欠損 / core 非互換）', () => {
+test('押せない 4 条件（unavailable / failed / 基準スコア欠損 / core 非互換）', () => {
   const unavailable = adoptRecommendedPlan({
     response: okResponse(candidate({ score: null }), { base3857Score: 0.05 }), base3857Selected, vertexMode: 'plain',
   });
@@ -284,7 +284,7 @@ test('§4.8: 押せない 4 条件（unavailable / failed / 基準スコア欠�
 // 3857 の単体再推定の selected は、全体推定の base3857Score と同じ推定の値（同じ入力なのでスコアは一致する）
 const keptBase = (score) => ({ ...base3857Selected, score });
 
-test('§4.8: 乗り換えが推奨されないときは EPSG:3857 を、3857 の側の形で採る', () => {
+test('乗り換えが推奨されないときは EPSG:3857 を、3857 の側の形で採る', () => {
   const response = okResponse(candidate({ score: 0.0012 }), { base3857Score: 0.00121 });
   const verdict = adoptRecommendedPlan({ response, base3857Selected: keptBase(0.00121), vertexMode: 'plain' });
   assert.equal(verdict.plan.crsChoice, 'base3857');
@@ -295,7 +295,7 @@ test('§4.8: 乗り換えが推奨されないときは EPSG:3857 を、3857 の
   assert.deepEqual(withoutBase, { plan: null, disabled: 'no-base-score' });
 });
 
-test('§4.8: 最良候補と自動の採用先が違うとき（非 3857 が 0.0349・3857 が 0.0351）は 3857 を保ち、3857 の側の形を採る', () => {
+test('最良候補と自動の採用先が違うとき（非 3857 が 0.0349・3857 が 0.0351）は 3857 を保ち、3857 の側の形を採る', () => {
   const best = candidate({ score: 0.0349 });
   const response = okResponse(best, { base3857Score: 0.0351 });
   const base = keptBase(0.0351);
@@ -310,7 +310,7 @@ test('§4.8: 最良候補と自動の採用先が違うとき（非 3857 が 0.0
   assert.equal(verdict.plan.borderlineSetupLabelKey, 'mapedit.crs_setup_c');
 });
 
-test('§4.8: 3857 の単体再推定が要るのは最良候補が非 3857 で順位に 3857 があるときだけ', () => {
+test('3857 の単体再推定が要るのは最良候補が非 3857 で順位に 3857 があるときだけ', () => {
   const non = okResponse(candidate());
   assert.equal(base3857CandidateId(non), 'EPSG:3857');
   assert.equal(base3857CandidateId(okResponse(candidate(), { ranked: [] })), null);
@@ -338,7 +338,7 @@ test('比べている候補が最良候補と違うときだけ、2 つの CRS �
   assert.deepEqual(comparedCandidateNotice(best, base3857Selected), { bestCrs: 'EPSG:6674', comparedCrs: 'EPSG:3857' });
 });
 
-test('§4.8: editGeneration が進んだ結果は古く、ボタンは出さない', () => {
+test('editGeneration が進んだ結果は古く、ボタンは出さない', () => {
   assert.equal(isEstimationStale(0, 0), false);
   assert.equal(isEstimationStale(null, 7), false, '推定前は結果自体が無い');
   assert.equal(isEstimationStale(0, 1), true);
@@ -391,7 +391,7 @@ test('A のベクタ比較は画像側の外枠を worldFileToCrs で 3857 に�
   assert.equal(previewCornerPolygonMercator({ worldFile, crs: planeVi, pixelCorners: [[0, 0], [1, 1]] }), null);
 });
 
-// ---- 推定の入力（§1(b) geoBasis: LONLAT）と B/C プレビューの対応線の内部軸 ----
+// ---- 推定の入力（(b) geoBasis: LONLAT）と B/C プレビューの対応線の内部軸 ----
 test('CRS 推定の入力: 層座標の gcp[1] を WGS84 [lon, lat] へ写す（1 点でも写せなければ null）', () => {
   const lonLats = [[136, 36], [136.01, 36], [136, 36.01]];
   const mercGcps = lonLats.map((lonLat, index) => [[index * 10, index * 20], lonLatToCrs(lonLat, { epsg: 3857 })]);
@@ -458,7 +458,7 @@ test('比較切替・不透明度・残差倍率の操作は地図文書を 1 �
   assert.deepEqual(guarded, before, '比較操作で文書・履歴・下書き・世代が変わらない');
 });
 
-// ---- §4.8 推奨のまま採用 → Undo 1 回復元（採用は履歴に 1 件） ----
+// ---- 推奨のまま採用 → Undo 1 回復元（採用は履歴に 1 件） ----
 const gcps3857 = [
   [[10, 20], [1000, 2000]],
   [[110, 20], [1200, 2000]],
@@ -496,7 +496,7 @@ function historyFixture() {
   return { model, history, events };
 }
 
-test('§4.8: 推奨のまま採用は履歴に 1 件だけ積み、Undo 1 回で採用前の状態に戻る', async () => {
+test('推奨のまま採用は履歴に 1 件だけ積み、Undo 1 回で採用前の状態に戻る', async () => {
   const response = okResponse(candidate({
     id: 'EPSG:3857', authority: 'EPSG', code: '3857', crs: { epsg: 3857 },
     worldFile: { ...worldFile, xOrigin: 7 },
@@ -554,7 +554,7 @@ test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替�
   }
 });
 
-test('静的: 推定パネルは換算済み worldFile を再換算せず、単体再推定と §4.8 を持つ', async () => {
+test('静的: 推定パネルは換算済み worldFile を再換算せず、単体再推定を持つ', async () => {
   const panel = await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8');
   for (const needle of [
     'window.crs',
@@ -690,7 +690,7 @@ test('推奨のまま採用でも prepareCrsAdoption の同じ経路を通る（
   assert.deepEqual(prepared.intent.worldFile, verdict.plan.selection.selected.worldFile);
 });
 
-console.log('J6-T5a CRS 推定パネルの判定・§4.8・YAXIS_FOLLOW ベクタ比較・不変条件を確認');
+console.log('J6-T5a CRS 推定パネルの判定・YAXIS_FOLLOW ベクタ比較・不変条件を確認');
 
 // ---- 横断レビューの直し（対応線・副層の試し表示／B の控え／推定中の編集） ----
 test('試し表示の層は reactive の対応線・bounds でも複製できる（DataCloneError で黙って出ないのを防ぐ）', () => {

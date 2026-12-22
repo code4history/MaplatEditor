@@ -81,7 +81,7 @@ const appRoot = process.env.APP_ROOT || path.resolve(__dirname, '..', '..');
 
 // merc ソースの書き出しディレクトリ名衝突（同一名で異なる baseMapUid）の警告キー。
 // 既存の appedit.warn_* 警告キー群（PROVIDER_KEY_MISSING_WARNING/DUPLICATE_POI_REFERENCE_WARNING 等）
-// の命名規約に合わせる（設計書は appedit.errors.merc_name_collision としていたが、既存の appedit.errors.*
+// の命名規約に合わせる（当初は appedit.errors.merc_name_collision としていたが、既存の appedit.errors.*
 // 名前空間は存在せず、警告チャネルはすべて appedit.warn_* を使っているため、実装時にこの規約へ揃えた）。
 // maps/<slug>.json の出力パス衝突ガード。
 // slug は asset_registry で kind 横断に UNIQUE（資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり）なので、正常系では発火しない。

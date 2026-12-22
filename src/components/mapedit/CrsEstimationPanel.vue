@@ -146,7 +146,7 @@
           <DiagnosticFeedback v-if="candidateSelectionError" scope="operation" :items="candidateSelectionErrorItems" data-testid="crs-candidate-error" />
         </div>
 
-        <!-- 推奨（§4.8「推奨のまま採用」は比較切替なしでも押せる） -->
+        <!-- 推奨（「推奨のまま採用」は比較切替なしでも押せる） -->
         <div class="d-flex flex-column gap-2" data-testid="crs-panel-recommendation">
           <div v-if="recommendedRecommendationText" class="small" data-testid="crs-recommended-viewpoint-recommendation">
             <div>{{ recommendedRecommendationText.headline }}</div>
@@ -588,7 +588,7 @@ const recommendedTarget = computed(() => (recommendedPlan.value
 const adoptionTargetsMatch = computed(() => !!recommendedTarget.value && !!manualTarget.value
   && recommendedTarget.value.crsLabel === manualTarget.value.crsLabel
   && recommendedTarget.value.setupLabelKey === manualTarget.value.setupLabelKey);
-// 視点の変換モードの推奨（MaplatEditor#335・設計書 §5.3）。採用ボタンの対象（選んだ候補×形、推奨のまま採用の選択）ごとに、
+// 視点の変換モードの推奨（MaplatEditor#335）。採用ボタンの対象（選んだ候補×形、推奨のまま採用の選択）ごとに、
 // 見た目の比較の切り替えとは別に求める。2 つの対象が同じなら、計算も表示も 1 つ。
 // 覚えるのはこの層の推奨（null は三角網を作れなかった）だけ。ほかの層の推奨は、印（otherLayersMark）と世代が変わったときだけ求め直す
 const recommendationCache = reactive(new Map<string, ViewpointRecommendation | null>());

@@ -23,7 +23,7 @@
       @click.stop
     >
       <li v-for="action in actions" :key="action.key" role="none" class="d-flex align-items-center">
-        <!-- 押せない項目は赤字にせず、理由を項目の右の i に出す（docs/ui-grammar.md §2.1・§8 U4）。
+        <!-- 押せない項目は赤字にせず、理由を項目の右の i に出す（docs/ui-grammar.md §2.1・ U4）。
              title はキーボード・タッチで出ないので使わない -->
         <!-- 理由の部品は mount の時の文を持ち続けるので、理由が変わったら作り直す（:key） -->
         <button data-testid="resource-menu-action"

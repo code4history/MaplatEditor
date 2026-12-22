@@ -1,5 +1,5 @@
 /**
- * 表示用の網（`TinDisplayMesh`）を、地図の上の三角形として描く（MaplatTin#100・設計書 §9.3 の 2）。
+ * 表示用の網（`TinDisplayMesh`）を、地図の上の三角形として描く（MaplatTin#100・ の 2）。
  *
  * 地図の部品（OpenLayers）には触らず、入口と出口（`TinMeshRenderIO`）を受け取る。画面の側は、座標の変換と、
  * 図形の作成・出し入れだけを渡す。

@@ -1,5 +1,5 @@
 /**
- * 主スレッド側の、層ごとの網の同期（MaplatTin#100・設計書 §9.3）。
+ * 主スレッド側の、層ごとの網の同期（MaplatTin#100）。
  *
  * worker が持つ網の版（`TinRevisionStamp`）・worker の入力の写し（`TrackedInputs`）・画面の表示用の網（`TinDisplayMesh`）を、
  * 1 つにまとめて持つ。
@@ -310,7 +310,7 @@ export class LayerTinSync {
       const rebuilt = async (reason: TinRefreshReason): Promise<TinRefreshOutcome> =>
         ({ kind: 'rebuilt', result: await this.rebuildNow(request, isCurrent), reason });
       if (!request.incrementalEdits) return rebuilt('optionsChanged');
-      // 網が無い層の最初の依頼で、開いた地図の保存済みの三角網があれば、全部組み直さずに、その網から始める（§9.5 (c)）
+      // 網が無い層の最初の依頼で、開いた地図の保存済みの三角網があれば、全部組み直さずに、その網から始める
       if ((!this.stamp || !this.tracked) && seed && await this.restoreNow(seed, request, isCurrent)) {
         // 戻した網（保存した入力）から、今の入力への差を、下で編集にして当てる
       }

@@ -13,7 +13,7 @@ export interface LayerTinBuildOptions {
 }
 
 /**
- * 層の CRS から y 軸の向きを導く（設計書 §4.6・横断設計 §2.x）。
+ * 層の CRS から y 軸の向きを導く。
  * yaxisMode は、TMS（y が上向き）と XYZ（y が下向き）の両方を扱うために付けたフラグで、人間が選ぶものではない。
  * Editor が扱う CRS は東・北（`+axis=enu`。採用で他の軸は拒否する）で、y が上向きなので invert になる。
  */

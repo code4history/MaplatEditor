@@ -227,7 +227,7 @@ export interface BuildEditorLayerTinOptions {
   onBuilt?: (layerId: string, origin: TinOrigin) => void;
   /**
    * 開いた地図の、層ごとの保存済みの三角網（compiled）と、それに対応する層の文書。網を持たない層の最初の編集の依頼で、
-   * 全部組み直す代わりに、`Tin#restoreMesh` で網を戻す（§9.5 (c)）。`consume` は種を使い切ったときに呼ぶ（失効した
+   * 全部組み直す代わりに、`Tin#restoreMesh` で網を戻す。`consume` は種を使い切ったときに呼ぶ（失効した
    * 依頼では呼ばれないので、その種は次の依頼でも使える）。
    */
   restoreSeed?: (layerId: string) => { compiled: unknown; layer: TransformLayer; consume?: () => void } | undefined;
@@ -316,7 +316,7 @@ async function buildLayerTin(
 }
 
 /**
- * 清書（§9.3 の 3）。層の今の入力の全部で、別のインスタンスに全部組み直させる。strict でなければ、worker の網は保たれる。
+ * 清書。層の今の入力の全部で、別のインスタンスに全部組み直させる。strict でなければ、worker の網は保たれる。
  * 結果は、保存してよい三角網（`buildEditorLayerTin` の結果と同じ形）。
  */
 export async function finalizeEditorLayerTin(

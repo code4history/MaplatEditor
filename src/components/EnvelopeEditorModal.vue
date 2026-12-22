@@ -95,7 +95,7 @@ const coordInvalid = ref<Record<CoordField, boolean>>({ west: false, south: fals
 const cropNotice = ref(false);
 
 const isGuide = ref(false);
-// ui-map-overlay-proposal §5-6: 4 色の線はいずれも縁取りを付ける（§4.2）。編集中の図形（赤の範囲）は白 1.5px の halo と
+// ui-map-overlay-proposal §5-6: 4 色の線はいずれも縁取りを付ける。編集中の図形（赤の範囲）は白 1.5px の halo と
 // 濃い灰の細線、参考の図形（絞り込み範囲（自動）・存在範囲・アプリ対象範囲）は白の halo だけ
 const boxStyle = haloLineStyles("#dc3545", 2, { fill: "rgba(220, 53, 69, 0.08)", dash: [6, 6] });
 

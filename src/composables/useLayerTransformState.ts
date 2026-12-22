@@ -3,7 +3,7 @@ import { isEqual } from 'lodash-es';
 import type { CrsObject, EdgeSet, PointSet, StrictMode, VertexMode, WorldFile, YaxisMode } from '@maplat/transform';
 
 export type LayerTransformIntent =
-    // yaxisMode は crs の無い旧 V2 の層だけが持つ「保存されていた値」。crs のある層は crs から導く（設計書 §4.6）。
+    // yaxisMode は crs の無い旧 V2 の層だけが持つ「保存されていた値」。crs のある層は crs から導く。
     // 省略は invert。採用で crs を持つ意図へ替わると、この値も一緒に消え、Undo で一緒に戻る。
     | { setup: 'legacyV2'; yaxisMode?: YaxisMode }
     | { setup: 'A'; crs: CrsObject; worldFile: WorldFile }
@@ -79,7 +79,7 @@ export type AdoptionOutcome =
     | { status: 'adopted' | 'cancelled' | 'rejected' }
     | { status: 'failed'; error: unknown };
 
-/** 清書（§9.3 の 3）の依頼。層の今の文書で、保存してよい三角網（全部組み直しの結果）を作らせる。 */
+/** 清書の依頼。層の今の文書で、保存してよい三角網（全部組み直しの結果）を作らせる。 */
 export type LayerFinalizeRequest = { layer: TransformLayer; layerId: string; isCurrent(): boolean };
 
 export interface LayerTransformHistory {
@@ -345,7 +345,7 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
     }
 
     /**
-     * 清書（§9.3 の 3）。層の三角網が局所更新で済ませたものなら、全部組み直した結果へ置き換える。
+     * 清書。層の三角網が局所更新で済ませたものなら、全部組み直した結果へ置き換える。
      * 編集が入った（世代が変わった）・編集中・採用中なら何もしない（結果は捨てる）。置き換えたら true。
      */
     async function finalizeLayer(layerId: string): Promise<boolean> {
@@ -540,7 +540,7 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
             await Promise.all(stale.map(({ layerId }) => requestTin(layerId)));
             if (disposed) return { ok: false, reason: 'disposed' };
             if (state.value.editGeneration !== reqGen) return { ok: false, reason: 'generationChanged' };
-            // 保存するのは、全部組み直した三角網（局所更新で済ませた層は、保存の前に清書する。§9.3）
+            // 保存するのは、全部組み直した三角網（局所更新で済ませた層は、保存の前に清書する）
             if (dependencies.finalize) {
                 for (const { layerId } of current) {
                     const built = getTinState(layerId)?.tin;

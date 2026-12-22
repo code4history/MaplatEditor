@@ -91,7 +91,7 @@ overrides:
   # minimatch 11 が使う brace-expansion 5 系の下限を留める（以前は全体の brace-expansion: "^2.1.7" から 5 系へ戻す役。
   # 2 系を引いていた minimatch 9 が lock から消えたので、全体の行は 2026-12-19 に消した）
   "minimatch@11>brace-expansion": "^5.0.12"
-  # 2026-12-19（1 月トレイン m4）: tar GHSA-5qxq-cgm8-6j7r・GHSA-343g-5v7x-x325（high・<8.0.0・8.0.0 で修正）。
+  # 2026-12-19: tar GHSA-5qxq-cgm8-6j7r・GHSA-343g-5v7x-x325（high・<8.0.0・8.0.0 で修正）。
   # 経路は app-builder-lib 26（electronGet.js の tar.extract({ file })・targets/archive.js の tar.create）と
   # @electron/rebuild > node-gyp（ヘッダ取得の tar.extract）。どちらも build の時だけ。上流は
   # electron-builder 27（27.0.0-alpha 系の app-builder-lib が tar ^8.0.2）と node-gyp 13（tar ^8.0.2）で 8 系へ移った。

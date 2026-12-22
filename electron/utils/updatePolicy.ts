@@ -5,7 +5,7 @@ export type UpdateAction = 'download' | 'open-releases';
 
 /**
  * Windows でもダウンロードの経路を閉じて「Releases を開く」だけにするか。
- * マイルストーン(イ)（#130 を 12 月へ送る）に落ちたときだけ、orchestrator の指示でこの 1 行を true にする
+ * #130 を送る判断になったときだけ、この 1 行を true にする
  */
 export const WINDOWS_NOTIFY_ONLY = false;
 
