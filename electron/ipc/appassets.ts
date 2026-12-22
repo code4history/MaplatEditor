@@ -1,4 +1,4 @@
-import type { ThumbnailWrite } from '../../src/types/thumbnailWrite';
+import type { ThumbnailInheritance, ThumbnailWrite } from '../../src/types/thumbnailWrite';
 import { BrowserWindow } from 'electron';
 import { ipc } from './registry';
 import AppAssetService from '../services/AppAssetService';
@@ -21,10 +21,10 @@ export function registerAppAssetHandlers() {
   // ext を透過（省略時は 'jpg' = 地図の既定）。
   ipc.handle(
     'appassets:pick-map-thumbnail-pair',
-    async (event, mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) => {
+    async (event, mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, inherit512?: ThumbnailInheritance) => {
       const win = BrowserWindow.fromWebContents(event.sender)!;
       return await runGuarded('appassets:pick-map-thumbnail-pair', () =>
-        AppAssetService.pickMapThumbnailPair(win, mapUid, kind, derive52, ext));
+        AppAssetService.pickMapThumbnailPair(win, mapUid, kind, derive52, ext, inherit512));
     },
   );
 

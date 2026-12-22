@@ -78,7 +78,7 @@ export function resolveBaseMapThumbnailWriteTarget(input: WriteTargetInput): Bas
   };
   if (parts) {
     // 52px 単独置換でも、自分の uid 名の 512px が実体を持つように元の 512px を引き継ぐ。
-    // 元ファイルは読むだけで書き換えない（main 側が存在しないときだけ複製する）。
+    // 元ファイルは読むだけで書き換えない（置換時に読み、保存時に自分の画像だけを書く）。
     // 入れ子パスは main の fs へ渡さない（パスの封じ込めは書き込み側と二重に守る）。
     if (FLAT_TMBS_PATTERN.test(input.thumbnail ?? "")) target.copy512From = input.thumbnail ?? undefined;
   }

@@ -1,4 +1,4 @@
-import type { ThumbnailWrite } from '../src/types/thumbnailWrite';
+import type { ThumbnailInheritance, ThumbnailWrite } from '../src/types/thumbnailWrite';
 import { ipcRenderer, contextBridge } from 'electron'
 import type { Options as TinOptions } from '@maplat/tin'
 import type { CrsObject } from '@maplat/transform'
@@ -212,8 +212,8 @@ contextBridge.exposeInMainWorld('appAssets', {
   // Maplat地図サムネイル置換（512px/52px 独立 + 512px→52px 流用）
   // ext は省略可能（既定 'jpg'）。ベースマップは document.thumbnail の実拡張子を渡す。
   // 描画（確定待ちペア）と保存時の確定（writeMapThumbnailPair）に分かれる（#83）
-  pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string) =>
-    ipcRenderer.invoke('appassets:pick-map-thumbnail-pair', mapUid, kind, derive52, ext),
+  pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, inherit512?: ThumbnailInheritance) =>
+    ipcRenderer.invoke('appassets:pick-map-thumbnail-pair', mapUid, kind, derive52, ext, inherit512),
   // issue #192: copy512From は 52px 単独置換で 512px を引き継ぐ元（他者のファイルを指す間だけ）
   writeMapThumbnailPair: (args: ThumbnailWrite) =>
     ipcRenderer.invoke('appassets:write-map-thumbnail-pair', args),

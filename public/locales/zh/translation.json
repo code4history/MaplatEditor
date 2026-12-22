@@ -1430,7 +1430,7 @@
     "data_license_note": "输入数据许可证的补充说明。"
   },
   "editor_ui": {
-    "thumbnail_pending_note": "替换的图像在保存时才生效。在此之前，撤销可恢复之前的图像。",
+    "thumbnail_pending_note": "替换后的图像在保存时生效。保存后仍可使用“撤销”恢复之前的图像。",
     "slug_format_help": "仅可使用字母、数字、连字符和下划线。",
     "slug_label": "别名 (ID)",
     "default_lang_label": "默认语言",

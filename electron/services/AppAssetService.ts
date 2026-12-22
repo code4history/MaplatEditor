@@ -1,4 +1,4 @@
-import type { ThumbnailWrite, ThumbnailWriteResult } from '../../src/types/thumbnailWrite';
+import type { ThumbnailInheritance, ThumbnailWrite, ThumbnailWriteResult } from '../../src/types/thumbnailWrite';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import fs from 'fs-extra';
 import { constants } from 'node:fs';
@@ -8,14 +8,14 @@ import { Jimp } from 'jimp';
 import SettingsService from './SettingsService';
 import { resourceAssetFileUrl, resourceRoots, isUnderFolder } from '../utils/resourceAssets';
 // #105: saveFolder 配下の表示用 URL は file:// から app://local へ移行する
-import { localFileUrl } from '../utils/appScheme';
+import { localFileUrl, resolveLocalReal } from '../utils/appScheme';
 // 512px パスの派生規約は単一関数へ集約する（マイルストーン）。
 // electron/ から src/utils/ を import する前例は多数実在する（mapDownloadZip.ts / AppPreviewService.ts ほか）。
 import { isBundledThumbnailPath, thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 // 符号化は宛先の拡張子だけで決まる唯一の実装へ委譲する（規則 C）。
 // 52px 経路も同じ関数を通るが、拡張子が変わらないため挙動は不変である。
 // 確定待ち（data URL）経路は encodeImageByExt / imageDataUrlByExt が同じ分岐を通る。
-import { writeImageByExt, imageDataUrlByExt, imageMimeOfExt, validateImageDataUrl } from '../utils/thumbnail512Codec';
+import { writeImageByExt, imageDataUrlByExt, imageMimeOfExt, readImageMeta, validateImageDataUrl } from '../utils/thumbnail512Codec';
 // 画像の内部名の命名規則（UUID）は assetImageRefs が唯一の定義
 import { lowerExtOf, newIconSourceRel, newSplashName } from './assetImageRefs';
 // editor-splash-svg (#462): スプラッシュだけ SVG も選べる（他の経路は Jimp で読む ∴ 従来の集合）
@@ -89,7 +89,7 @@ class AppAssetService {
   // 【返値】
   //   target52   : 保存時の 52px 書き込み先（saveFolder 相対。thumb52PathFor(sanitizeId(key), ext)）
   //   dataUrl52  : kind='52'、または kind='512' かつ derive52 のときだけ
-  //   dataUrl512 : kind='512' のときだけ
+  //   dataUrl512 : kind='512'、または複製元の 512px を引き継ぐとき
   //   err        : 'Canceled' / 'InvalidImage' / 'InvalidPath'
   // ∴ 52px の実体を用意しない呼び出し（kind='512' かつ derive52=false）で dataUrl52 は無い。
   //    呼び出し元が 52px を得るのに 512px 側で代用してはならない（規則 U）。
@@ -99,6 +99,7 @@ class AppAssetService {
     kind: '512' | '52',
     derive52: boolean,
     ext: string = 'jpg',
+    inherit512?: ThumbnailInheritance,
   ): Promise<{ target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string }> {
     const file = await this.pickImage(win);
     if (!file) return { err: 'Canceled' };
@@ -121,8 +122,26 @@ class AppAssetService {
       if (derive52) result.dataUrl52 = await imageDataUrlByExt(resizeClone(image, ICON_LONG_SIDE), rel52);
     } else {
       result.dataUrl52 = await imageDataUrlByExt(resizeClone(image, ICON_LONG_SIDE), rel52);
+      // 置換時点の実体を履歴とプレビューで共有する。既存の自分の 512px は優先するが、
+      // undo で欠損に戻った段では、ディスクに残っている次の段の画像を使わない。
+      if (inherit512 && (inherit512.missingTarget52 === rel52 || !this.fileUrlFor(rel512))) {
+        result.dataUrl512 = await this.readInheritedThumbnail512(inherit512.from52);
+      }
     }
     return result;
+  }
+
+  private async readInheritedThumbnail512(from52: string): Promise<string | undefined> {
+    if (typeof from52 !== 'string' || !/^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/.test(from52)) return;
+    const rel = thumb512PathFor(from52);
+    if (!rel) return;
+    const folder = this.saveFolder;
+    const source = await resolveLocalReal(path.join(folder, rel), [folder]);
+    if (!source.ok) return;
+    const stat = await fs.stat(source.realPath);
+    if (!stat.isFile() || stat.size > PREVIEW_MAX_BYTES || !await readImageMeta(source.realPath)) return;
+    const bytes = await fs.readFile(source.realPath);
+    return `data:${imageMimeOfExt(rel)};base64,${bytes.toString('base64')}`;
   }
 
   // サムネイル置換の確定（保存時）。pickMapThumbnailPair が用意した data URL を

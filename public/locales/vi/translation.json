@@ -1430,7 +1430,7 @@
     "data_license_note": "Nhập chi tiết bổ sung về giấy phép dữ liệu."
   },
   "editor_ui": {
-    "thumbnail_pending_note": "Ảnh đã thay sẽ được áp dụng khi lưu. Cho tới lúc đó, Hoàn tác sẽ đưa ảnh trước đó trở lại.",
+    "thumbnail_pending_note": "Ảnh mới được áp dụng khi lưu. Ngay cả sau khi lưu, bạn vẫn có thể dùng “Hoàn tác” để khôi phục ảnh trước đó.",
     "slug_format_help": "Chỉ dùng chữ cái, số, dấu gạch ngang và gạch dưới.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Ngôn ngữ mặc định",

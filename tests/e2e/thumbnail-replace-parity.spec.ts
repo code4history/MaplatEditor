@@ -24,7 +24,7 @@ import { evalMain } from './helpers/evalMain';
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
 // 注記（editor_ui.thumbnail_pending_note / ja）。両画面で同一文言であることを E5 が assert する
-const PENDING_NOTE_JA = '置換した画像は保存で確定します。保存するまでは「元に戻す」で置換前に戻せます。';
+const PENDING_NOTE_JA = '置換した画像は保存で確定します。保存後も「元に戻す」で置換前の画像に戻せます。';
 // 規則 T3 の理由（mapedit.thumbnail_requires_save / ja）
 const MAP_REQUIRES_SAVE_JA = '地図を保存するとサムネイルを置換できます。';
 // 規則 T3 の理由（basemap.errors.id_required / ja。既存キーの再利用）
@@ -478,6 +478,56 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
         }, { map, uid })).toBe('タイトルのみ変更');
         if (!map) expect(await readBaseMapThumbnail(page, uid)).toBe(rel);
         expect(await readPair()).toEqual(saved);
+      } finally {
+        await quitElectronApplication(app);
+      }
+    });
+  }
+
+  for (const first of ['52', '512'] as const) {
+    test(`複製後に ${first}px を保存して戻し、52px だけ置換し直しても複製元の 512px が残る`, async () => {
+      const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-copy-history-'));
+      const { app, page } = await launch(root);
+      try {
+        const { uid: source } = await seedSavedBaseMap(page, id => `tmbs/${id}.png`);
+        const folder = await saveFolderOf(page);
+        await placeThumbnails(folder, source);
+        const largePath = (id: string) => path.join(folder, thumb512PathFor(`tmbs/${id}.png`)!);
+        const original = await readFile(largePath(source));
+        const uid = await page.evaluate(() => crypto.randomUUID());
+        await installDialogHarness(app, await makeSourceImage(root, 'replace.png'));
+        await openHash(page, `#/basemaps?uid=${source}`);
+        const large = page.locator('img[alt="512px"]');
+        await expect(large).toHaveAttribute('src', new RegExp(source));
+        await openHash(page, `#/basemaps?uid=${uid}&new=1&duplicateFrom=${source}&slug=copy-test`);
+        await expect(page.getByTestId('basemap-slug')).toHaveValue('copy-test');
+        const save = page.getByTestId('editor-save');
+        const small = page.locator('img.base-map-icon');
+        const inherited = `data:image/webp;base64,${original.toString('base64')}`;
+        await page.getByTestId(`basemap-thumbnail-replace-${first}`).click();
+        await expect(small).toHaveAttribute('src', /^data:image/);
+        if (first === '52') await expect(large).toHaveAttribute('src', inherited);
+        else await expectGreenPreview(large, 512);
+        expect(await exists(largePath(uid))).toBe(false);
+        await save.click();
+        await expectSavedPreview(page, uid, 'png');
+        const saved = await readFile(largePath(uid));
+        if (first === '52') expect(saved).toEqual(original);
+        else expect(saved).not.toEqual(original);
+
+        await page.getByTestId('editor-undo').click();
+        await expect(large).toHaveAttribute('src', new RegExp(source));
+        await page.getByTestId('basemap-thumbnail-replace-52').click();
+        await expect(small).toHaveAttribute('src', /^data:image/);
+        await expect(large).toHaveAttribute('src', inherited);
+        expect(await readFile(largePath(uid))).toEqual(saved);
+        await save.click();
+        await expectSavedPreview(page, uid, 'png');
+        expect(await readFile(largePath(uid))).toEqual(original);
+        expect(await readFile(largePath(source))).toEqual(original);
+        await page.reload();
+        await expect(large).toHaveAttribute('src', new RegExp(uid));
+        await expect.poll(() => large.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512);
       } finally {
         await quitElectronApplication(app);
       }

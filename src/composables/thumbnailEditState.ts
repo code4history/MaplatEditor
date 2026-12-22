@@ -31,8 +31,8 @@ export interface ThumbnailEditPair {
   missing52?: boolean;
   missing512?: boolean;
   /**
-   * issue #192: 52px 単独置換で、宛先の 512px が無いときだけこの 52px の 512px を引き継ぐ元
-   * （`tmbs/…` の相対パス）。コピーは保存時に行い、元ファイルは読むだけで書き換えない。
+   * 旧形式の下書きが保存時に 512px を複製するために持つ、複製元の 52px のパス。
+   * 新しい置換では引き継ぐ画像そのものを bytes512 に持つ。
    */
   copy512From?: string;
 }

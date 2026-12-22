@@ -1,4 +1,11 @@
 // 地図単体の書き込みとベースマップ保存に共通の IPC 契約。
+/** 複製後、52px だけを置換するときの 512px の引き継ぎ元。 */
+export interface ThumbnailInheritance {
+  from52: string;
+  /** undo でこの宛先の 512px が欠損に戻った場合、ディスクにはまだ保存版が残っている。 */
+  missingTarget52?: string;
+}
+
 export interface ThumbnailWrite {
   target52: string;
   dataUrl52?: string | null;

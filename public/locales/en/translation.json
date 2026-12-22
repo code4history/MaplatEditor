@@ -1430,7 +1430,7 @@
     "data_license_note": "Enter additional details about the data license."
   },
   "editor_ui": {
-    "thumbnail_pending_note": "The replaced image is applied on save. Until then, Undo restores the previous image.",
+    "thumbnail_pending_note": "Save to apply the replacement image. You can use Undo to restore the previous image even after saving.",
     "slug_format_help": "Use only letters, numbers, hyphen, and underscore.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Default language",

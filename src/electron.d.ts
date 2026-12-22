@@ -1,4 +1,4 @@
-import type { ThumbnailWrite, ThumbnailWriteResult } from './types/thumbnailWrite';
+import type { ThumbnailInheritance, ThumbnailWrite, ThumbnailWriteResult } from './types/thumbnailWrite';
 import type { Options as TinOptions } from '@maplat/tin';
 import type { CrsObject } from '@maplat/transform';
 import type { PoiImportParseResult } from './utils/poiImportRows';
@@ -331,7 +331,8 @@ export interface AppAssetsAPI {
         mapUid: string,
         kind: '512' | '52',
         derive52: boolean,
-        ext?: string
+        ext?: string,
+        inherit512?: ThumbnailInheritance
     ): Promise<{ target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string }>;
     // 保存時の確定。確定待ちペアを target52 / thumb512PathFor(target52) へ書き出す。
     // replaced52 / replaced512: 書き換えた前の実体（data URL）。ファイルが無かったら載らない

@@ -167,6 +167,10 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
       // data URL で受け取る。**ファイルへは書かない**（保存時に writeThumbnailPair が書く）
       const rendered = await window.appAssets.pickMapThumbnailPair(
         target.fileKey, kind, derive52, target.ext,
+        kind === "52" && target.copy512From && !pending.value?.bytes512 ? {
+          from52: target.copy512From,
+          missingTarget52: pending.value?.missing512 ? pending.value.target52 : undefined,
+        } : undefined,
       );
       if (rendered?.err || !rendered.target52) {
         if (rendered?.err !== "Canceled") thumbnailError.value = i18next.t("appedit.error_invalid_image");
@@ -178,7 +182,6 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
         target52: rendered.target52,
         bytes52: rendered.dataUrl52 ?? null,
         bytes512: rendered.dataUrl512 ?? null,
-        copy512From: kind === "52" ? target.copy512From : undefined,
       });
       pending.value = next;
       const pointer52 = next.bytes52 && next.target52 !== host.rel52() ? next.target52 : null;

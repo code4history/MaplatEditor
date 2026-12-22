@@ -1430,7 +1430,7 @@
     "data_license_note": "Geben Sie zusätzliche Angaben zur Datenlizenz ein."
   },
   "editor_ui": {
-    "thumbnail_pending_note": "Das ersetzte Bild wird beim Speichern übernommen. Bis dahin stellt „Rückgängig“ das vorherige Bild wieder her.",
+    "thumbnail_pending_note": "Das neue Bild wird beim Speichern übernommen. Auch nach dem Speichern können Sie mit „Rückgängig“ das vorherige Bild wiederherstellen.",
     "slug_format_help": "Nur Buchstaben, Ziffern, Bindestrich und Unterstrich.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Standardsprache",
