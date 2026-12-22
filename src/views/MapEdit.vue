@@ -279,9 +279,9 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
                 ...snapshot,
                 history: snapshot.history.map(state => {
                     const stateUrl = state.mapData.url_;
-                    const thumbnailCommit = previous && stateUrl === previous.url
-                        ? previous.thumbnailCommit
-                        : result.url && sentUrl && stateUrl === sentUrl ? currentThumbnailCommit : undefined;
+                    // 保存した段は新しい現物で正規化し、ほかの段はすべて入れ替え前の現物で埋める
+                    const thumbnailCommit = result.url && sentUrl && stateUrl === sentUrl
+                        ? currentThumbnailCommit : previous?.thumbnailCommit;
                     return {
                         ...state,
                         thumbEdit: thumbnailCommit
@@ -6189,6 +6189,8 @@ const modalHide = () => {
  * 4. 結果受信後: mapData更新 → loadMapTiles() → gcpsToMarkers() → updateTin()
  */
 const applyMapImageResult = async (arg: any): Promise<void> => {
+    // 画像の登録は両サイズのサムネイルを作り直すので、前の段から引き継いだ確定待ちは持ち越さない
+    thumbnailReplace.restoreState(null);
     if (arg.delivery) {
         mapData.value.delivery = arg.delivery;
         mapData.value.width = arg.width;
