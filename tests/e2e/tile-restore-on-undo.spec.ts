@@ -10,7 +10,7 @@
 // 【測定区間の注意】保存成功ハンドラ（`src/views/MapEdit.vue:189`）も exchangeTileSource() を
 // 呼ぶため、case 2 の増分測定区間に保存操作を入れてはならない。case 2 のテストは保存を一切行わない。
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
@@ -418,4 +418,69 @@ test.describe('undo/redo でのタイルソース復元', () => {
       await quitElectronApplication(app);
     }
   });
+});
+
+test('画像を保存した直後に両サイズを表示し、差し替えの保存後も undo・redo で記録と実ファイルを戻す', async () => {
+  test.setTimeout(150_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-saved-tiles-'));
+  let { app, page } = await launch(root);
+  try {
+    await stubMessageBoxOk(app);
+    const { uid } = await seedBareMap(page);
+    const folder: string = await page.evaluate(() => window.settings.get('saveFolder'));
+    const { Jimp } = await import('jimp');
+    const a = path.join(root, 'a.png');
+    const b = path.join(root, 'b.png');
+    await new Jimp({ width: 400, height: 300, color: 0xff0000ff }).write(a);
+    await new Jimp({ width: 600, height: 450, color: 0x00ff00ff }).write(b);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('map-title')).toBeVisible();
+    const save = async (width: number, height: number) => {
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect(await page.evaluate(id => window.mapedit.request(id), uid)).toMatchObject({ width, height });
+      const tile = await readFile(path.join(folder, 'tiles', uid, '0', '0', '0.png'));
+      const original = await readFile(path.join(folder, 'originals', uid + '.png'));
+      const small = await readFile(path.join(folder, 'tmbs', uid + '.jpg'));
+      const large = await readFile(path.join(folder, 'tmbs', uid + '_512.webp'));
+      return { tile, original, small, large };
+    };
+    await uploadImageViaUi(page, app, a);
+    const first = await save(400, 300);
+    for (const size of [52, 512]) {
+      const preview = page.locator(`img[alt="${size}px"]`);
+      await expect.soft.poll(() => preview.evaluateAll(images =>
+        images.some(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    }
+    await uploadImageViaUi(page, app, b);
+    const second = await save(600, 450);
+    expect(second.tile.equals(first.tile)).toBe(false);
+    await page.getByTestId('editor-undo').click();
+    const restored = await save(400, 300);
+    expect(restored.tile.equals(first.tile)).toBe(true);
+    expect(restored).toEqual(first);
+    await expect(page.getByTestId('editor-redo')).toBeEnabled();
+    await page.getByTestId('editor-redo').click();
+    expect(await save(600, 450)).toEqual(second);
+    expect(await readdir(path.join(folder, 'tiles'))).toEqual([uid]);
+    // 何度入れ替えても退避はもう片方の一式だけ。
+    expect(await readdir(path.join(root, 'draft-tiles'))).toHaveLength(1);
+    // undo のまま終了した下書きは、起動時の孤児回収を経ても保存できる。
+    await page.getByTestId('editor-undo').click();
+    await expect.poll(() => page.evaluate(async id => {
+      const draft = await window.assetDrafts.get('map', id);
+      return (draft?.payload as { mapData?: { width?: number } })?.mapData?.width;
+    }, uid), { timeout: 15_000 }).toBe(400);
+    await quitElectronApplication(app);
+    ({ app, page } = await launch(root));
+    await stubMessageBoxOk(app);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 20_000 });
+    expect(await save(400, 300)).toEqual(first);
+    await openHash(page, '#/maplist');
+    await expect.poll(() => readdir(path.join(root, 'draft-tiles'))).toEqual([]);
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
 });

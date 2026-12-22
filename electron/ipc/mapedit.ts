@@ -11,6 +11,7 @@ import { draftTileRoot, isDraftTileUrl, resolveStagingDirFromUrl, resolveDraftTi
 import csvParser from 'csv-parser';
 // @ts-ignore
 import proj from 'proj4';
+import { setTileHistoryActive } from '../services/AssetDraftService';
 import MapDataService from '../services/MapDataService';
 import SqliteDataService from '../services/SqliteDataService';
 import SettingsService from '../services/SettingsService';
@@ -124,6 +125,8 @@ export const registerMapEditHandlers = () => {
             throw e;
         }
     });
+
+    ipc.handle('mapedit:setTileHistoryActive', (_event, url: string, active: boolean) => setTileHistoryActive(url, active));
 
     // 復元時ガード用の staging 実在照会。
     // alive: url_ の参照先（staging: バリデータ導出 dir / 後方互換 tmp: tmp/tiles 固定 dir）の実在。

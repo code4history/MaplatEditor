@@ -36,12 +36,12 @@ const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
   );
   assert.match(
     adapterSource,
-    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string \}/,
+    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string \} \}/,
     'StorageAdapter.ts の MapSaveResult.Success に url?: string が追加されているはず'
   );
   assert.match(
     rendererMirrorSource,
-    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string \}/,
+    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string \} \}/,
     'src/electron.d.ts (レンダラー側ミラー) の MapSaveResult.Success にも url?: string が同期追加されているはず'
   );
   console.log('ok: (Part A) MapSaveResult.Success.url?: string is defined in both StorageAdapter.ts and src/electron.d.ts');
@@ -346,6 +346,73 @@ try {
         assert.equal(renameF1.result, 'Success', 'rename は成功するはず: ' + JSON.stringify(renameF1));
         assert.equal(renameF1.url, undefined, 'rename (tmpCheck=false) は url を含まないはず ');
         console.log('ok: (Part F) rename omits url (no-regression)');
+      }
+
+      // ファイル交換途中の失敗・DB の競合はどちらも保存前の内容と再試行用の画像を保持する。
+      {
+        const { tileFolder, originalsDir } = setSaveFolder(${JSON.stringify(path.join(workDir, 'data-rollback'))});
+        const uid = 'f2222222-2222-4222-8222-222222222222';
+        const tmp = await prepareTmpUpload('png');
+        const request = {
+          uid, slug: 'rollback', tins: [],
+          mapObject: { mapID: 'rollback', attr: 'test', width: 400, height: 300, imageExtension: 'png',
+            url_: localFileUrl(tmp) + '/{z}/{x}/{y}.png', gcps: [], edges: [], sub_maps: [] },
+        };
+        await fs.outputFile(path.join(tmp, '0/0/0.png'), 'A');
+        assert.equal((await MapEditService.save({ ...request, create: true })).result, 'Success');
+        await prepareTmpUpload('png');
+        await fs.outputFile(path.join(tmp, '0/0/0.png'), 'B');
+        request.mapObject.width = 600;
+        const move = fs.move;
+        let failed = false;
+        fs.move = async (from, to, ...args) => {
+          if (!failed && to === path.join(originalsDir, uid + '.png')) {
+            failed = true;
+            throw new Error('simulated original move failure');
+          }
+          return move(from, to, ...args);
+        };
+        try {
+          assert.equal((await MapEditService.save(request)).result, 'Error');
+          assert.ok(failed);
+        } finally {
+          fs.move = move;
+        }
+        const unchanged = async () => {
+          const saved = await SqliteDataService.findMap(uid);
+          assert.equal(saved.width, 400);
+          assert.equal(saved.revision, 1);
+          assert.equal(await fs.readFile(path.join(tileFolder, uid, '0/0/0.png'), 'utf8'), 'A');
+          assert.equal(await fs.readFile(path.join(tmp, '0/0/0.png'), 'utf8'), 'B');
+        };
+        await unchanged();
+        assert.equal((await MapEditService.save({ ...request, expectedRevision: 0 })).error, 'revision-conflict');
+        await unchanged();
+        // 保存先と下書きが別ドライブのとき、旧版の退避を途中で失敗させる。
+        const { stat, copy } = fs;
+        let partial;
+        fs.stat = async file => file === tmp ? { dev: -1 } : stat(file);
+        fs.copy = async (from, to, ...args) => {
+          if (path.basename(from) === 'outgoing') {
+            partial = to;
+            await fs.outputFile(path.join(to, 'partial'), 'incomplete');
+            throw new Error('simulated copy failure');
+          }
+          return copy(from, to, ...args);
+        };
+        try {
+          assert.equal((await MapEditService.save({ ...request, keepPreviousTiles: true })).result, 'Error');
+          assert.ok(partial);
+          assert.equal(await fs.pathExists(partial), false);
+          assert.deepEqual(await fs.readdir(tileFolder), [uid]);
+          await unchanged();
+        } finally {
+          fs.stat = stat;
+          fs.copy = copy;
+        }
+        assert.equal((await MapEditService.save({ ...request, expectedRevision: 1 })).result, 'Success');
+        assert.equal(await fs.readFile(path.join(tileFolder, uid, '0/0/0.png'), 'utf8'), 'B');
+        console.log('ok: image save rolls back on file failure and revision conflict');
       }
 
       console.log('upload tile ref smoke passed');

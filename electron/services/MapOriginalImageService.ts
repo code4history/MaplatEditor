@@ -6,7 +6,7 @@ import SettingsService from './SettingsService';
 // 拡張子正規化 + canonical-first / legacy fallback resolver。
 
 export type OriginalExt = 'jpg' | 'jpeg' | 'png';
-const ALLOWED_EXTS: readonly OriginalExt[] = ['jpg', 'jpeg', 'png'];
+export const ALLOWED_EXTS: readonly OriginalExt[] = ['jpg', 'jpeg', 'png'];
 
 function getOriginalFolder(): string {
     const saveFolder = SettingsService.get('saveFolder') as string;

@@ -99,6 +99,8 @@ export interface MapSavePayload {
     create?: boolean;
     // UID維持改名の残作業引き継ぎ。Map専用
     renameFromSlug?: string;
+    // 画像を交換した後も画面の undo / redo 用に旧版を保持する。
+    keepPreviousTiles?: boolean;
 }
 
 // slug 予約 API
@@ -115,11 +117,9 @@ export interface SlugReservationApi {
 }
 
 export type MapSaveResult =
-    // url : 新規原本アップロード(tmpCheck)でタイルが恒久領域へ移動された場合のみ設定される
-    // 恒久タイルURL({z}/{x}/{y}.ext パターンのテンプレート文字列)。既存地図の通常更新・clone・
-    // rename 経路(tmpCheckが偽)では省略(undefined)。electron/adapters/StorageAdapter.ts の
-    // 正本定義と同期すること(手動同期ミラー。設計レビューの指摘)
-    | { result: 'Success'; uid: string; slug: string; revision: number; url?: string }
+    // 画像の登録・複製で恒久 URL に変わったときは url を返す。旧版を残した場合は、
+    // 旧版の恒久 URL と、以後の履歴から参照する退避先との対応も返す。
+    | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string } }
     | { result: 'Exist' }
     // uid/slug/revision付きのErrorは「DBコミット済み・ファイル操作のみ失敗」。
     // レンダラはrevision等を補正してから再試行する(偽のrevision-conflict防止)。
@@ -427,6 +427,7 @@ export interface MapEditAPI {
     downloadSaved(mapRef: string, options?: Partial<import('./utils/exportOptions').MapExportOptions>): Promise<'Success' | 'Canceled' | 'Error'>;
     // 休眠パネル専用（削除禁止・あとで再編予定）
     uploadCsv(csvRepl: string, csvUpSettings: any, targetCrs?: unknown): Promise<any>;
+    setTileHistoryActive(url: string, active: boolean): Promise<void>;
     // 復元時ガード用の staging 実在照会
     stagingStatus(url_: string, uid?: string): Promise<{ alive: boolean; savedTilesExist: boolean }>;
     getWmtsFolder(): Promise<any>;

@@ -246,7 +246,7 @@ import { runManual } from './services/OriginalsMigrationService'
 
 // 起動時孤児 GC
 import fs from 'fs-extra'
-import AssetDraftService from './services/AssetDraftService'
+import AssetDraftService, { keepDraftHistory } from './services/AssetDraftService'
 import { draftTileRoot, resolveDraftTileDir } from './services/draftTilePaths'
 
 // 下書きタイル staging 領域 (<draftTileRoot>/*) のうち、対応する
@@ -269,7 +269,7 @@ async function gcOrphanDraftTiles(): Promise<void> {
       continue
     }
     try {
-      if (AssetDraftService.get('map', entry)) continue
+      if (AssetDraftService.get('map', entry) || keepDraftHistory(stagingDir)) continue
       // fs.remove は symlink 非追従（削除プリミティブ契約）
       await fs.remove(stagingDir)
     } catch (e) {

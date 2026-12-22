@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('mapedit', {
   // 休眠パネル専用（削除禁止・あとで再編予定）
   uploadCsv: (csvRepl: string, csvUpSettings: any, targetCrs?: unknown) =>
     ipcRenderer.invoke('mapedit:uploadCsv', csvRepl, csvUpSettings, targetCrs),
+  setTileHistoryActive: (url: string, active: boolean) => ipcRenderer.invoke('mapedit:setTileHistoryActive', url, active),
   // 復元時ガード用の staging 実在照会
   stagingStatus: (url_: string, uid?: string) =>
     ipcRenderer.invoke('mapedit:stagingStatus', url_, uid),
