@@ -214,7 +214,6 @@ contextBridge.exposeInMainWorld('appAssets', {
   // 描画（確定待ちペア）と保存時の確定（writeMapThumbnailPair）に分かれる（#83）
   pickMapThumbnailPair: (mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, inherit512?: ThumbnailInheritance) =>
     ipcRenderer.invoke('appassets:pick-map-thumbnail-pair', mapUid, kind, derive52, ext, inherit512),
-  // issue #192: copy512From は 52px 単独置換で 512px を引き継ぐ元（他者のファイルを指す間だけ）
   writeMapThumbnailPair: (args: ThumbnailWrite) =>
     ipcRenderer.invoke('appassets:write-map-thumbnail-pair', args),
   generateTmsThumbnail: (mapID: string, tms: any, coverageLngLats: [number, number][]) =>

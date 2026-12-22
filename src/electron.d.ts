@@ -336,8 +336,7 @@ export interface AppAssetsAPI {
     ): Promise<{ target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string }>;
     // 保存時の確定。確定待ちペアを target52 / thumb512PathFor(target52) へ書き出す。
     // replaced52 / replaced512: 書き換えた前の実体（data URL）。ファイルが無かったら載らない
-    // （履歴の埋め戻しに使う）。copy512From: 52px 単独置換のとき、512px を引き継ぐ元の
-    // 52px パス（issue #192）
+    // （履歴の埋め戻しに使う）。
     writeMapThumbnailPair(args: ThumbnailWrite): Promise<ThumbnailWriteResult>;
     generateTmsThumbnail(
         mapID: string,

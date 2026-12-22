@@ -28,7 +28,6 @@ export function registerAppAssetHandlers() {
     },
   );
 
-  // issue #192: copy512From を透過（52px 単独置換で 512px を引き継ぐ元。省略時は従来どおり）
   ipc.handle(
     'appassets:write-map-thumbnail-pair',
     async (_event, args: ThumbnailWrite) => {

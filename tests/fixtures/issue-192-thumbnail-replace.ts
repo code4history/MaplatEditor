@@ -40,7 +40,7 @@ assert.ok(handlers?.['appassets:write-map-thumbnail-pair'], 'write-map-thumbnail
   appAssets: {
     pickMapThumbnailPair: (...args: Parameters<typeof window.appAssets.pickMapThumbnailPair>) =>
       handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, ...args),
-    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
+    writeMapThumbnailPair: (args: Parameters<typeof window.appAssets.writeMapThumbnailPair>[0]) =>
       handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
   },
@@ -222,7 +222,7 @@ console.log('ok: 複製直後の 512px 置換（derive OFF でも）は複製元
 for (const thumbnail of ['basemap_icons/osm.png', 'https://example.test/i.png', 'file:///tmp/i.png', '']) {
   const target = resolveBaseMapThumbnailWriteTarget({ thumbnail, ownKey: 'own-uid', slug: 'slug' });
   assert.deepEqual(target, { fileKey: 'own-uid', ext: 'png' }, `K2 の書き込み先（${thumbnail || '空'}）`);
-  assert.equal(target?.copy512From, undefined, 'K2 では他者の 512px を引き継がない');
+  assert.equal(target?.inherit512From, undefined, 'K2 では他者の 512px を引き継がない');
 }
 assert.equal(resolveBaseMapThumbnailWriteTarget({ thumbnail: '', ownKey: 'own-uid', slug: '' }), null,
   '規則 K0: slug 未入力なら書かない');
