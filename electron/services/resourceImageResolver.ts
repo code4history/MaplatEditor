@@ -19,10 +19,13 @@ import { thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths'
 // tiles/{fileKey}/0/0/0.{jpg,jpeg,png} を saveFolder 配下に封じ込めたうえで
 // file:// URL として解決する共通ヘルパ。
 //
-// この処理はもともと resolveMapListImage の tiles fallback と resolveMapTileByRef に
+// この処理はもともと resolveMapListImage の tiles fallback と startFrom 地図のタイル解決に
 // 同じものが2つ写しで存在し、前者にだけ追加された封じ込めが後者へ伝播せず、
 // 以前の版の包括セキュリティとして顕在化した。挙動を似せて2箇所を直すのではなく
 // 単一実装へ畳んで、写しが再発しない形にしている。
+// 重複していた後者（resolveMapTileByRef）は、前段の resolveMapListImage512 が
+// 同じ識別子で同じタイルを見る部分集合であることが判明して削除した
+// （呼び出し元は resolveMapListImage の tiles fallback だけになった）。
 //
 // 封じ込めはディレクトリ（FS 読み取り前）と最終ファイルパスの二段で行う。前者は saveFolder 外の
 // ディレクトリを読みに行かないため、後者は将来 tileFile 名の生成規則が変わっても契約を守るため。
@@ -60,7 +63,9 @@ export async function resolveMapListImage(doc: {
 }): Promise<string | null> {
   const saveFolder = SettingsService.get('saveFolder');
   const uiThumbnailFolder = path.join(saveFolder, 'tmbs');
-  // 旧実装（MapDataService.requestMaps）と同一順序: uid || (_id || mapID)
+  // 識別子キーの優先順序: uid → 旧 _id → 旧 mapID → slug。
+  // 旧実装（MapDataService.requestMaps）の uid || (_id || mapID) を保ち、
+  // v2 が識別子に使うキー名 slug を末尾に加えている（キー名の揺れを受容する旧形式読み込み）。
   const fileKey = doc.uid || doc._id || doc.mapID || doc.slug;
   if (!fileKey) return null;
   const uiThumbnail = path.join(uiThumbnailFolder, `${fileKey}.jpg`);
@@ -74,7 +79,8 @@ export async function resolveMapListImage(doc: {
   return resolveTileZeroFileUrl(saveFolder, fileKey);
 }
 
-// アプリ一覧の画像: アイコン → スプラッシュ → startFrom が Maplat 地図なら 0/0/0 タイル → null。
+// アプリ一覧の画像: アイコン → スプラッシュ → startFrom が Maplat 地図なら
+// 512px → 52px → 0/0/0 タイル → null。
 // AppDataService.resolveAppImage の :58-78 と同一ロジックを共有化したもの（挙動不変）。
 export async function resolveAppListImage(doc: any): Promise<string | null> {
   const iconSource = doc.manifestSettings?.iconSource || doc.httpSettings?.iconSource;
@@ -93,28 +99,14 @@ export async function resolveAppListImage(doc: any): Promise<string | null> {
   const startFromID = doc.startFrom || doc.start_from || sources.find((source: any) => source.startFrom)?.mapUid;
   const startSource = sources.find((source: any) => source.mapUid === startFromID || source.mapSlug === startFromID);
   if (startSource?.sourceType === 'maplat') {
-    // favicon 未設定のアプリは、startFrom の地図の 512px サムネイルを優先解決する
-    // （地図タイル fallback の前に 512px サムネイルを試す）
+    // favicon 未設定のアプリは、startFrom の地図のサムネイルを
+    // 512px → 52px → 0/0/0 タイルの順に解決する（順序は resolveMapListImage512 が担う）。
+    // ここでは地図の参照解決だけを行い、画像解決は上記チェーンに一本化する。
     const mapDoc = await SqliteDataService.findMapByRef(startSource.mapUid);
-    if (mapDoc) {
-      const thumb512 = await resolveMapListImage512(mapDoc);
-      if (thumb512) return thumb512;
-    }
-    return await resolveMapTileByRef(startSource.mapUid);
+    if (!mapDoc) return null;
+    return await resolveMapListImage512(mapDoc);
   }
   return null;
-}
-
-// startFrom 地図の 0/0/0 タイル解決。
-// 旧実装はここで tiles パスを自前に組み立てており、封じ込めの追加が
-// resolveMapListImage 側へ入れた saveFolder 封じ込めが適用されていなかった。
-// 同一操作である resolveTileZeroFileUrl へ委譲して封じ込めを一元化する。
-// あわせて、抽出元として AppDataService 側の同等関数を指していた旧コメントを外した
-// （当該関数は既に存在せず、grep が空振りする stale 参照になっていた）
-async function resolveMapTileByRef(mapRef: string): Promise<string | null> {
-  const mapDoc = await SqliteDataService.findMapByRef(mapRef);
-  if (!mapDoc?.uid) return null;
-  return resolveTileZeroFileUrl(SettingsService.get('saveFolder'), mapDoc.uid);
 }
 
 // 地図一覧の高精細サムネイル解決。
