@@ -119,6 +119,62 @@ async function expectThumbnailColor(
   }
 }
 
+async function expectThumbnailFileColor(
+  page: Page, saveFolder: string, uid: string, width: 52 | 512, channel: 'red' | 'green' | 'blue',
+): Promise<void> {
+  const file = path.join(saveFolder, 'tmbs', width === 52 ? `${uid}.jpg` : `${uid}_512.webp`);
+  const mime = width === 52 ? 'image/jpeg' : 'image/webp';
+  let latest: unknown = null;
+  try {
+    await expect.poll(async () => {
+      const bytes = await readFile(file).catch(() => null);
+      if (!bytes) {
+        latest = 'missing';
+        return false;
+      }
+      latest = await page.evaluate(async (dataUrl) => {
+        const img = new Image();
+        const loaded = await new Promise<boolean>((resolve) => {
+          img.onload = () => resolve(true);
+          img.onerror = () => resolve(false);
+          img.src = dataUrl;
+        });
+        if (!loaded || img.naturalWidth === 0) return { match: false };
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        return { r, g, b };
+      }, `data:${mime};base64,${bytes.toString('base64')}`);
+      const color = latest as { r?: number; g?: number; b?: number };
+      const { r = 0, g = 0, b = 0 } = color;
+      return channel === 'red' ? r > 200 && g < 80 && b < 80
+        : channel === 'green' ? g > 200 && r < 80 && b < 80
+          : b > 200 && r < 80 && g < 80;
+    }, { timeout: 30_000 }).toBe(true);
+  } catch (error) {
+    console.log('thumbnail file color mismatch', file, channel, latest);
+    throw error;
+  }
+}
+
+async function expectSavedThumbnails(
+  page: Page, saveFolder: string, uid: string, channel: 'red' | 'green' | 'blue',
+): Promise<void> {
+  await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+  for (const width of [52, 512] as const) {
+    await expectThumbnailFileColor(page, saveFolder, uid, width, channel);
+    await expectThumbnailColor(page, width, channel);
+  }
+}
+
+async function saveAndExpectThumbnails(
+  page: Page, saveFolder: string, uid: string, channel: 'red' | 'green' | 'blue',
+): Promise<void> {
+  await page.getByTestId('editor-save').click();
+  await expectSavedThumbnails(page, saveFolder, uid, channel);
+  await waitHistoryQuiet(page);
+}
+
 async function historyDebug(page: Page): Promise<any> {
   return page.evaluate(() => (window as any).testDebug?.historyDebug?.() ?? null);
 }
@@ -565,6 +621,135 @@ test('画面を開き直した後の画像保存では、両サムネイルが�
     await open();
     await save(2, 'blue');
     await save(0, 'red');
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+async function makeThumbnailRegressionImages(root: string): Promise<{ a: string; b: string; c: string }> {
+  const { Jimp } = await import('jimp');
+  const a = path.join(root, 'regression-a.png');
+  const b = path.join(root, 'regression-b.png');
+  const c = path.join(root, 'regression-c.png');
+  await new Jimp({ width: 400, height: 300, color: 0xff0000ff }).write(a);
+  await new Jimp({ width: 600, height: 450, color: 0x00ff00ff }).write(b);
+  await new Jimp({ width: 800, height: 400, color: 0x0000ffff }).write(c);
+  return { a, b, c };
+}
+
+test('U1: undo した画像の段で別画像を保存し、その後の undo・redo でも両サムネイルが対応する', async () => {
+  test.setTimeout(600_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-thumbnail-history-u1-'));
+  const { app, page } = await launch(root);
+  try {
+    await stubMessageBoxOk(app);
+    const { uid } = await seedBareMap(page);
+    const saveFolder: string = await page.evaluate(() => window.settings.get('saveFolder'));
+    const images = await makeThumbnailRegressionImages(root);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 20_000 });
+
+    await uploadImageViaUi(page, app, images.a);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'red');
+    await uploadImageViaUi(page, app, images.b);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'green');
+
+    await page.getByTestId('editor-undo').click();
+    await waitHistoryQuiet(page);
+    await expectThumbnailColor(page, 52, 'red');
+    await expectThumbnailColor(page, 512, 'red');
+    await uploadImageViaUi(page, app, images.c);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'blue');
+
+    await page.getByTestId('editor-undo').click();
+    await waitHistoryQuiet(page);
+    await expectThumbnailColor(page, 52, 'red');
+    await expectThumbnailColor(page, 512, 'red');
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'red');
+
+    await expect(page.getByTestId('editor-redo')).toBeEnabled();
+    await page.getByTestId('editor-redo').click();
+    await waitHistoryQuiet(page);
+    await expectThumbnailColor(page, 52, 'blue');
+    await expectThumbnailColor(page, 512, 'blue');
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'blue');
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('U3: undo・保存・redo した画像の段で別画像を保存すると両サムネイルが新しい画像になる', async () => {
+  test.setTimeout(600_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-thumbnail-history-u3-'));
+  const { app, page } = await launch(root);
+  try {
+    await stubMessageBoxOk(app);
+    const { uid } = await seedBareMap(page);
+    const saveFolder: string = await page.evaluate(() => window.settings.get('saveFolder'));
+    const images = await makeThumbnailRegressionImages(root);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 20_000 });
+
+    await uploadImageViaUi(page, app, images.a);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'red');
+    await uploadImageViaUi(page, app, images.b);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'green');
+
+    await page.getByTestId('editor-undo').click();
+    await waitHistoryQuiet(page);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'red');
+    await expect(page.getByTestId('editor-redo')).toBeEnabled();
+    await page.getByTestId('editor-redo').click();
+    await waitHistoryQuiet(page);
+    await expectThumbnailColor(page, 52, 'green');
+    await expectThumbnailColor(page, 512, 'green');
+
+    await uploadImageViaUi(page, app, images.c);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'blue');
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('復元した画像の下書きに別画像を登録して保存すると両サムネイルが新しい画像になる', async () => {
+  test.setTimeout(600_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-thumbnail-history-draft-'));
+  let { app, page } = await launch(root);
+  try {
+    await stubMessageBoxOk(app);
+    const { uid } = await seedBareMap(page);
+    const saveFolder: string = await page.evaluate(() => window.settings.get('saveFolder'));
+    const images = await makeThumbnailRegressionImages(root);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 20_000 });
+
+    await uploadImageViaUi(page, app, images.a);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'red');
+    await uploadImageViaUi(page, app, images.b);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'green');
+    await page.getByTestId('editor-undo').click();
+    await waitHistoryQuiet(page);
+    await expectThumbnailColor(page, 52, 'red');
+    await expectThumbnailColor(page, 512, 'red');
+    await expect.poll(() => page.evaluate(async id => {
+      const draft = await window.assetDrafts.get('map', id);
+      return (draft?.payload as { mapData?: { width?: number } })?.mapData?.width;
+    }, uid), { timeout: 15_000 }).toBe(400);
+
+    await quitElectronApplication(app);
+    ({ app, page } = await launch(root));
+    await stubMessageBoxOk(app);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('editor-save-state')).toHaveText('下書きから復元', { timeout: 20_000 });
+    await expectThumbnailColor(page, 52, 'red');
+    await expectThumbnailColor(page, 512, 'red');
+
+    await uploadImageViaUi(page, app, images.c);
+    await saveAndExpectThumbnails(page, saveFolder, uid, 'blue');
   } finally {
     await quitElectronApplication(app);
     await rm(root, { recursive: true, force: true, maxRetries: 3 });

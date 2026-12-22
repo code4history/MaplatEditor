@@ -262,6 +262,8 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
             const { uid, revision, status } = mapData.value;
             const sentUrl = pendingSave!.sentDocument.url_;
             const previous = result.previousTiles;
+            // 保存した段から見た現物は新しいサムネイルなので、replaced/missing も committed 基準へ組み替える。
+            // 保存前の replaced のままだと、この段を undo/redo した後の保存で旧画像を書き戻してしまう。
             const currentThumbnailCommit = previous?.thumbnailCommit ? {
                 ...previous.thumbnailCommit,
                 replaced52: previous.thumbnailCommit.committed52 ?? null,

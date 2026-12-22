@@ -120,6 +120,8 @@ export interface SlugReservationApi {
 export type MapSaveResult =
     // 画像の登録・複製で恒久 URL に変わったときは url を返す。旧版を残した場合は、
     // 旧版の恒久 URL と、以後の履歴から参照する退避先との対応も返す。
+    // thumbnailCommit は保存前後の 52px/512px の実体を対にした記録。renderer は replaced/missing を
+    // 旧画像の履歴段へ、committed を保存した段へ適用し、別の画像の段からの再保存でも現物を取り違えない。
     | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord } }
     | { result: 'Exist' }
     // uid/slug/revision付きのErrorは「DBコミット済み・ファイル操作のみ失敗」。
