@@ -267,6 +267,23 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
         // 保存直後から恒久的に dirty になる(設計レビューの指摘。実挙動と整合確認済み)
         if (result.url) mapData.value.url_ = result.url;
         originalMapData.value = cloneDeep(mapData.value);
+        // 保存結果は編集ではない。undo / redo のどの段に移っても同じ版を参照する。
+        // 一時 URL が恒久化されたときは、その画像を参照する段だけを更新する。
+        const snapshot = historyStack.value?.snapshot();
+        if (snapshot) {
+            const { uid, revision, status } = mapData.value;
+            const sentUrl = pendingSave!.sentDocument.url_;
+            historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
+                ...snapshot,
+                history: snapshot.history.map(state => ({
+                    ...state,
+                    mapData: {
+                        ...state.mapData, uid, revision, status,
+                        ...(result.url && sentUrl && state.mapData.url_ === sentUrl ? { url_: result.url } : {}),
+                    },
+                })),
+            });
+        }
         markHistorySaved();
         // その編集は未保存のまま残す（保存済みと読まない）
         if (editedSinceSent) historyStack.value?.markDirty();
@@ -582,14 +599,6 @@ const thumbnailReplace = useThumbnailReplace({
         const stack = historyStack.value;
         if (!stack) return;
         const snapshot = stack.snapshot();
-        // 置換を undo して保存するとき、revision の更新だけで markHistorySaved が
-        // 新しい編集を積むと redo が消える。現在段の revision だけ保存結果に合わせる。
-        if (stack.canRedo()) {
-            const current = snapshot.history[snapshot.pointer];
-            snapshot.history[snapshot.pointer] = {
-                ...current, mapData: { ...current.mapData, revision: revision.value },
-            };
-        }
         historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
             ...snapshot,
             history: snapshot.history.map((state) => ({

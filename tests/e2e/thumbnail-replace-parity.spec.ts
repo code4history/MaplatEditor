@@ -161,6 +161,35 @@ async function seedMap(page: Page): Promise<{ uid: string; slug: string }> {
   });
 }
 
+test('地図のタイトルだけを保存した直後に 1 回で戻り、再保存後もやり直せる', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-title-history-'));
+  const { app, page } = await launch(root);
+  try {
+    const { uid } = await seedMap(page);
+    await stubMessageBoxOk(app);
+    await openHash(page, `#/mapedit?uid=${uid}`);
+    const title = page.getByTestId('map-title');
+    const saveTitle = async (expected: string) => {
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect(await page.evaluate(async id => (await window.mapedit.request(id)).title.ja, uid)).toBe(expected);
+    };
+    await expect(title).toHaveValue('map');
+    await title.fill('変更後の題');
+    await title.press('Tab');
+    await saveTitle('変更後の題');
+    await page.getByTestId('editor-undo').click();
+    await expect(title).toHaveValue('map');
+    await saveTitle('map');
+    await expect(page.getByTestId('editor-redo')).toBeEnabled();
+    await page.getByTestId('editor-redo').click();
+    await expect(title).toHaveValue('変更後の題');
+    await saveTitle('変更後の題');
+  } finally {
+    await quitElectronApplication(app);
+  }
+});
+
 test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
   test('E1: ベースマップ K1 の 512px 置換は確定待ちで、保存と undo が活性化し undo/redo で戻る', async () => {
     test.setTimeout(240_000);
@@ -378,9 +407,7 @@ test.describe('サムネイル置換の undo / redo と保存ゲート', () => {
         const saved = await readPair();
 
         await undo.click();
-        // 地図の保存時に置換とは別の履歴が積まれた場合、置換前の段まで戻す。
         await expect(save).toBeEnabled();
-        if (map && await undo.isEnabled()) await undo.click();
         await expectOriginal();
         expect(await readPair()).toEqual(saved);
         await save.click();
