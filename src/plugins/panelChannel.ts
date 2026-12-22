@@ -199,11 +199,8 @@ export function openPanelChannel(options: {
   windowHandler = (event: MessageEvent) => {
     if (done) return;
     const ports: readonly MessagePort[] = event.ports ?? [];
-    // 別窓の送信は無視する（不採用の port は閉じる）
-    if (event.source !== frame.contentWindow) {
-      closePorts(ports);
-      return;
-    }
+    // 別窓の送信は無視する。ほかの機能の port かもしれないので触れない
+    if (frame.contentWindow === null || event.source !== frame.contentWindow) return;
     // hello の移譲は一度だけ。採用済み・保留済みの再送には通信を交換しない
     if (adopted || heldPort !== null) {
       closePorts(ports);

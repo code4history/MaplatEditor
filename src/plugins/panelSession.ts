@@ -226,12 +226,15 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
     lease = null;
     if (held === null || revoking) return;
     revoking = true;
-    host
-      ?.revoke(held)
-      .catch(() => {
+    try {
+      host?.revoke(held)?.catch(() => {
         // 失効の失敗は内部に記録する（URL も lease も載せない。期限切れに頼る）
         console.error("[plugins] パネルの配信権の失効に失敗した");
       });
+    } catch {
+      // 同期で例外が出る契約違反の実装: 後始末は止めず、失効は期限切れに任せる
+      console.error("[plugins] パネルの配信権の失効に失敗した");
+    }
   };
 
   /** 受け取った発行の失効要求。契約を破って同期で例外を出す配信元でも処理を止めない */
@@ -395,6 +398,11 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
   /** 検査済みの URL と容器が揃ったら通信部品に渡す */
   const openBody = (my: number): void => {
     if (my !== launch || state !== "preparing" || channel !== null || parkedUrl === null) return;
+    // 容器を待つ間に地図の差し替えか登録の消失が先に来た: URL を使わずに閉じる
+    if (mapChanged() || !rowActive()) {
+      closeSession();
+      return;
+    }
     const container = getContainer();
     if (container === null) return; // 容器が用意できたら refreshContainer で再開する
     const url = parkedUrl;
@@ -691,6 +699,10 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
 
     onLedgerChanged(): void {
       if (state === "closed" || row === null) return;
+      if (mapChanged()) {
+        closeSession();
+        return;
+      }
       const status = panelRowStatus(parentOrigin(), host, row);
       if (status.kind !== "launchable") {
         // 台帳が空・配信の停止・不適合・点数の許可の消失。同期で閉じる

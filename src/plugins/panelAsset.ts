@@ -43,6 +43,8 @@ export function panelRefOf(row: {
  * パス・query・fragment・資格情報を運ぶ値は origin とは判定しない（null を返して拒む）。
  */
 function originParts(value: string): { scheme: string; host: string; port: string } | null {
+  // 空の query・fragment・資格情報も URL では空になるので、字面で先に拒む
+  if (/[?#@]/.test(value)) return null;
   let parsed: URL;
   try {
     parsed = new URL(value);

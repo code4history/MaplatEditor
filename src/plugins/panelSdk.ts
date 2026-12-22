@@ -62,6 +62,8 @@ export function startPanelSdk(options: {
   checks: PanelSdkChecks;
 }): void {
   const { parentOrigin, element, elementFactory, checks } = options;
+  // iframe の外で開かれた時と、親 origin が 1 つに決まらない値の時は何もしない
+  if ((parent as unknown) === globalThis || !isSingleParentOrigin(parentOrigin)) return;
   const hash: string = location.hash;
   const nonce = hash.startsWith("#") ? hash.slice(1) : hash;
   if (nonce === "") return;
@@ -166,10 +168,24 @@ export function startPanelSdk(options: {
   document.addEventListener("keydown", (event: KeyboardEvent) => {
     if (phase === "failed" || phase === "closed") return;
     if (event.key !== "Escape") return;
+    if (event.isComposing || event.keyCode === 229) return; // IME の変換の取り消し
     phase = "closed";
     send({ type: "close" });
     port.close();
   });
 
   parent.postMessage({ type: "hello", v: 1, nonce }, parentOrigin, [channel.port2]);
+}
+
+/** 親 origin が、資格情報・パス・query・fragment の無い 1 つの origin であるか */
+function isSingleParentOrigin(value: string): boolean {
+  if (value === "*" || value === "null" || /[?#@]/.test(value)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:" && parsed.protocol !== "app:") return false;
+  return parsed.hostname !== "" && (parsed.pathname === "" || parsed.pathname === "/");
 }

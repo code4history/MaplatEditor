@@ -298,7 +298,7 @@ section('the first load and the hello start the sdk in either order', async () =
   }
 });
 
-section('messages from other windows are ignored and their ports are closed', async () => {
+section('messages from other windows are ignored and their ports are left alone', async () => {
   assert.ok(api);
   await withEnvironment(async (environment) => {
     const events = makeEvents();
@@ -312,7 +312,7 @@ section('messages from other windows are ignored and their ports are closed', as
       ports: [foreignPort],
     });
     assert.deepEqual(events.log, [], 'a message from another window is ignored');
-    assert.equal(foreignPort.closed, true, 'the unadopted port is closed');
+    assert.equal(foreignPort.closed, false, 'a port of another window is not touched');
     // その後の正しい hello は通る
     const port = shakeHands(launched);
     assert.equal(port.sent.length, 1, 'the channel still works after the ignored message');

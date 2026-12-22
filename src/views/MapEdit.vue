@@ -1024,6 +1024,8 @@ const restoreHistoryState = async (state: MapEditHistoryState) => {
     await withoutHistoryAsync('W1', () => {
         restoringHistoryDocuments = true;
         try {
+            // 文書を入れ替える前に閉じる（開いていたパネルの通信へ、新しい文書の値を送らない）
+            panels.close();
             const result = layerTransformState.value.restoreDraft(snapshotForHistoryState(state));
             if (!result.restored) return;
             restoreHistoryDocuments(state);
