@@ -63,7 +63,7 @@ export function startPanelSdk(options: {
 }): void {
   const { parentOrigin, element, elementFactory, checks } = options;
   // iframe の外で開かれた時と、親 origin が 1 つに決まらない値の時は何もしない
-  if ((parent as unknown) === globalThis || !isSingleParentOrigin(parentOrigin)) return;
+  if (!parent || (parent as unknown) === globalThis || !isSingleParentOrigin(parentOrigin)) return;
   const hash: string = location.hash;
   const nonce = hash.startsWith("#") ? hash.slice(1) : hash;
   if (nonce === "") return;

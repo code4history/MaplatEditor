@@ -398,9 +398,14 @@ export function openPanelSession(options: PanelSessionOptions): PanelSession {
   /** 検査済みの URL と容器が揃ったら通信部品に渡す */
   const openBody = (my: number): void => {
     if (my !== launch || state !== "preparing" || channel !== null || parkedUrl === null) return;
-    // 容器を待つ間に地図の差し替えか登録の消失が先に来た: URL を使わずに閉じる
-    if (mapChanged() || !rowActive()) {
+    // 容器を待つ間に地図の差し替えが先に来た: URL を使わずに閉じる
+    if (mapChanged()) {
       closeSession();
+      return;
+    }
+    // 登録の通知の前は保留する（同じ物の登録し直しなら後継で続け、無ければ閉じる）
+    if (!gate()) {
+      heldReceipts.push({ run: () => openBody(my), discard: () => {} });
       return;
     }
     const container = getContainer();
