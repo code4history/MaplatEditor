@@ -20,11 +20,11 @@ import type { TinMeshSupplementPair, VertexRef } from '../workers/tinWorkerProto
 export interface CompiledSupplementPairRecord {
   /** `edgeNodes` の中の位置。座標は `edgeNodes[node]` に 1 か所だけ持つ */
   node: number;
-  /** 補完点を足した理由。今は `"hullEdge"` だけ */
+  /** 補完点を足した理由（`"hullEdge"` 凸包の辺・`"collapsedTriangle"` つぶれた三角形。MaplatTin#132） */
   kind: string;
-  /** 足した凸包の辺の両端（対応点は数、中継点・補完点は `"e12"`） */
+  /** 足した辺の両端（対応点は数、中継点・補完点は `"e12"`） */
   edge: [number | string, number | string];
-  /** いちばん凹んだ所の点の添字（無ければ省く） */
+  /** いちばん凹んだ所の点、またはつぶれた面で辺の上に載っていた点（無ければ省く） */
   anchor?: number | string;
 }
 
@@ -48,11 +48,11 @@ export interface SupplementPointView {
   forw: number[];
   /** 地理の面の座標 */
   bakw: number[];
-  /** 種類（`"hullEdge"` など） */
+  /** 種類（`"hullEdge"` 凸包の辺・`"collapsedTriangle"` つぶれた三角形） */
   kind: string;
-  /** 足した凸包の辺の両端 */
+  /** 足した辺の両端 */
   edge: [SupplementVertexLabel, SupplementVertexLabel];
-  /** いちばん凹んだ所の点（無ければ undefined） */
+  /** いちばん凹んだ所の点、またはつぶれた面で辺の上に載っていた点（無ければ undefined） */
   anchor?: SupplementVertexLabel;
 }
 

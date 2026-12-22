@@ -43,7 +43,7 @@ function requestOf(f: any) {
  * E0（特例保存の状態）の局所網を、この試験の実行エンジンの中で作る。
  * Tin#restoreMesh は補助頂点の角度をビット一致で確かめるため、生成したエンジンと違う
  * エンジンでは compiled から戻せない（fixture は Electron の V8 で生成、この部品試験は
- * Playwright の Node で動く）。40 編集の再生は入力だけを使うので、どのエンジンでも同じ状態になる。
+ * Playwright の Node で動く）。fixture の編集の再生は入力だけを使うので、どのエンジンでも同じ状態になる。
  */
 async function buildExceptionMesh(session: TinWorkerSession, f: any) {
   const initialRequest = {

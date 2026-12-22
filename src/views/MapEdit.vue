@@ -114,6 +114,10 @@ import {
     type SupplementPointView, type SupplementDisplay,
 } from '../utils/supplementPoints';
 import {
+    collapsedTrianglesOfTin, COLLAPSED_TRIANGLE_COLOR, COLLAPSED_TRIANGLE_FILL, COLLAPSED_TRIANGLE_WIDTH,
+    type CollapsedTriangle,
+} from '../utils/collapsedTriangles';
+import {
     BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
     GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
@@ -703,6 +707,14 @@ const kinksCount = computed(() => {
     return tin.kinks?.bakw?.features?.length ?? 0;
 });
 
+// 残ったつぶれた三角形（片方の面で 3 点が一直線。MaplatTin#131）の一覧。判定は Tin が持ち、Editor は
+// 三角網の診断（Tin#collapsedTriangles）を読むだけ（utils/collapsedTriangles.ts）。computed にすることで、
+// エラー文言（gcpErrorStatusMessage）と同じ更新のまとまりで読む（描画より先に文言が古い値を出さない）。
+const collapsedTriangles = computed(() => collapsedTrianglesOfTin(tinObject.value));
+/** 交差が 0 件で、つぶれた三角形が見つかる strict_error（MaplatTin#132。エラー 0 件と出さない） */
+const isCollapsedStrictError = computed(() =>
+    errorStatus.value === 'strict_error' && kinksCount.value === 0 && collapsedTriangles.value.length > 0);
+
 // GCP タブ footer のエラーステータス文言。「エラーなし」(strict) は null で非表示。
 // 文言キーは旧 span 表示のものをそのまま DF section バナーへ移す
 const gcpErrorStatusMessage = computed(() => {
@@ -714,7 +726,12 @@ const gcpErrorStatusMessage = computed(() => {
         // 対応点・必須エッジの形が合わない（MaplatEditor#375）。今の編集状態から、どの点かをもう一度確かめて出す
         case 'invalidInput':
             return currentLayerTinInputMessageText();
-        case 'strict_error': return t('mapedit.map_error_number', { num: kinksCount.value });
+        // 交差が 0 件で、つぶれた三角形が残る strict_error（MaplatTin#132）。「エラー 0 件」と出さず、
+        // 理由と直し方の案内を出す（場所は地図のつぶれた三角形の印）
+        case 'strict_error':
+            return isCollapsedStrictError.value
+                ? t('mapedit.map_error_collapsed')
+                : t('mapedit.map_error_number', { num: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
     }
@@ -2119,6 +2136,11 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         // edge 分割 E2E の状態検証と右クリック座標計算用
         edges,
         illstMapInfo: () => ({ map: illstMap, source: illstSource }),
+        // 描いてある、つぶれた三角形の印（両面の範囲。地図の座標）
+        collapsedTriangleMarks: () => collapsedTriangleFeatures.map(({ forw, bakw }) => ({
+            forw: forw ? [...forw.getGeometry().getExtent()] : null,
+            bakw: bakw ? [...bakw.getGeometry().getExtent()] : null,
+        })),
         mercMapInfo: () => ({ map: mercMap, source: illstSource }),
         // url_ を E2E 側で設定した後に illstSource を初期化するための再実行口
         loadMapTiles: async () => loadMapTiles(),
@@ -3895,13 +3917,43 @@ const tinResultUpdate = () => {
         }
         // A-2: kinks（交差エラー点）の表示 - strict_errorの場合のみ
         // 旧実装 mapedit.js L.706-709 に準拠
-        if (tin.strict_status === 'strict_error' && tin.kinks?.bakw) {
-            const mercatorKinks = compiledGeoJsonToMercator(tin.kinks.bakw, yaxisMode, crs);
-            if (mercatorKinks !== false) {
-                const kinkFeatures = jsonReader.readFeatures(mercatorKinks, { dataProjection: 'EPSG:3857' });
-                kinkFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
-                if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
+        // つぶれた三角形の表示（MaplatEditor#394）: 交差が 0 件の strict_error は、片方の面でつぶれた
+        // 三角形が残ったとき（MaplatTin#132）。Tin の診断の一覧を両面に示す。エラー文言（「地図で示して
+        // います」）を出す条件と同じときだけ描く（交差のエラー・strict・loose の網には描かない）。
+        // strict_error かどうかは、交差の表示と同じ 1 箇所で判定する（判定を増やさない）
+        collapsedTriangleFeatures = [];
+        let collapsed: CollapsedTriangle[] = [];
+        if (tin.strict_status === 'strict_error') {
+            if (tin.kinks?.bakw) {
+                const mercatorKinks = compiledGeoJsonToMercator(tin.kinks.bakw, yaxisMode, crs);
+                if (mercatorKinks !== false) {
+                    const kinkFeatures = jsonReader.readFeatures(mercatorKinks, { dataProjection: 'EPSG:3857' });
+                    kinkFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
+                    if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
+                }
             }
+            if (!(tin.kinks?.bakw?.features?.length)) collapsed = collapsedTrianglesOfTin(tin);
+        }
+        for (const triangle of collapsed) {
+            const drawn: { forw?: any; bakw?: any } = {};
+            const forRing = [...triangle.forw, triangle.forw[0]];
+            const bakRing = [...triangle.bakw, triangle.bakw[0]];
+            const forFeature = jsonReader.readFeatures({
+                type: 'Feature', geometry: { type: 'Polygon', coordinates: [forRing] }, properties: {},
+            }, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
+            forFeature.forEach((f: any) => f.setStyle(collapsedTriangleStyle));
+            if (illstJsonSource) illstJsonSource.addFeatures(forFeature);
+            drawn.forw = forFeature[0];
+            const mercator = compiledGeoJsonToMercator({
+                type: 'Feature', geometry: { type: 'Polygon', coordinates: [bakRing] }, properties: {},
+            }, yaxisMode, crs);
+            if (mercator !== false) {
+                const bakFeature = jsonReader.readFeatures(mercator, { dataProjection: 'EPSG:3857' });
+                bakFeature.forEach((f: any) => f.setStyle(collapsedTriangleStyle));
+                if (mercJsonSource) mercJsonSource.addFeatures(bakFeature);
+                drawn.bakw = bakFeature[0];
+            }
+            collapsedTriangleFeatures.push(drawn);
         }
     } catch (e) {
         console.error('[tinResultUpdate] Failed to render TIN:', e);
@@ -3931,6 +3983,17 @@ const supplementMarkerStyle = new Style({
         fill: new Fill({ color: SUPPLEMENT_POINT_COLOR }),
         stroke: new Stroke({ color: '#ffffff', width: 2 }),
     }),
+});
+
+// つぶれた三角形（片方の面で 3 点が一直線。MaplatEditor#394）の印。片方の面では線分になるので、
+// 輪（3 辺）を太い線で描く。対応線（赤）と見分けるため、塗りと太さで区別する
+// 描いた印（「次のエラー表示」で、両面の地図をその場所へ寄せるのに使う。tinResultUpdate が作り直す）
+let collapsedTriangleFeatures: { forw?: any; bakw?: any }[] = [];
+const collapsedTriangleStyle = new Style({
+    stroke: new Stroke({ color: COLLAPSED_TRIANGLE_COLOR, width: COLLAPSED_TRIANGLE_WIDTH }),
+    fill: new Fill({ color: COLLAPSED_TRIANGLE_FILL }),
+    // 三角網の辺（後から差分で描き直される）の下に隠れないようにする
+    zIndex: 10,
 });
 
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
@@ -3970,12 +4033,17 @@ const SUPPLEMENT_REASON_KEYS: Record<string, { withAnchor: string; withoutAnchor
         withAnchor: 'mapedit.tin_supplement_reason_hull_edge',
         withoutAnchor: 'mapedit.tin_supplement_reason_hull_edge_no_anchor',
     },
+    collapsedTriangle: {
+        withAnchor: 'mapedit.tin_supplement_reason_collapsed_triangle',
+        withoutAnchor: 'mapedit.tin_supplement_reason_collapsed_triangle_no_anchor',
+    },
 };
 
 function supplementReasonText(view: SupplementPointView): string {
     const edge = `${supplementVertexText(view.edge[0])} – ${supplementVertexText(view.edge[1])}`;
     const anchor = view.anchor ? supplementVertexText(view.anchor) : undefined;
-    // kind は足した理由（compiled の supplementPairs）。今は "hullEdge"（凸包の辺）だけなので、未知の kind も同じ文言にする
+    // kind は足した理由（compiled の supplementPairs）。`"hullEdge"`（凸包の辺）と
+    // `"collapsedTriangle"`（つぶれた三角形。MaplatTin#132）の 2 種類。未知の kind は凸包の辺の文言にする
     const keys = SUPPLEMENT_REASON_KEYS[view.kind] ?? SUPPLEMENT_REASON_KEYS.hullEdge;
     return anchor !== undefined
         ? t(keys.withAnchor, { edge, anchor })
@@ -5962,7 +6030,26 @@ const viewError = () => {
     const tin = tinObject.value;
     if (!tin || typeof tin !== 'object') return;
     const kinks = tin.kinks?.bakw?.features;
-    if (!kinks || kinks.length === 0) return;
+    // 交差が 0 件の strict_error は、つぶれた三角形の残り（MaplatTin#132）。印の順送りで、両面の地図を
+    // その三角形へ寄せる（つぶれた面では線分に見えるので、面積のある面も一緒に見せる）
+    if (!kinks || kinks.length === 0) {
+        const marks = collapsedTriangleFeatures;
+        if (marks.length === 0) return;
+        if (errorNumber.value === null) {
+            errorNumber.value = 0;
+        } else {
+            errorNumber.value = (errorNumber.value + 1) % marks.length;
+        }
+        const mark = marks[errorNumber.value];
+        const fitOptions = { padding: [80, 80, 80, 80], duration: 0 };
+        if (mark.forw && illstMap) {
+            illstMap.getView().fit(mark.forw.getGeometry().getExtent(), fitOptions);
+        }
+        if (mark.bakw && mercMap) {
+            mercMap.getView().fit(mark.bakw.getGeometry().getExtent(), { ...fitOptions, maxZoom: 19 });
+        }
+        return;
+    }
     if (errorNumber.value === null) {
         errorNumber.value = 0;
     } else {
@@ -7340,8 +7427,8 @@ const goBack = async () => {
 
                              <!-- Column 4: Error status and its action share one flexible column. -->
                              <div class="col-md-3 gcp-error-actions">
-                                 <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                                 <button class="btn btn-sm btn-outline-danger text-nowrap" v-show="errorStatus === 'strict_error'" @click="viewError">
+                                 <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" data-testid="gcp-error-status" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
+                                 <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
                              </div>

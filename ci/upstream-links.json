@@ -2,7 +2,7 @@
   {
     "package": "@maplat/transform",
     "repository": "code4history/MaplatTransform",
-    "ref": "master"
+    "ref": "train/2027-02"
   },
   {
     "package": "@maplat/core",
@@ -12,7 +12,7 @@
   {
     "package": "@maplat/tin",
     "repository": "code4history/MaplatTin",
-    "ref": "master"
+    "ref": "train/2027-02"
   },
   {
     "package": "@c4h/teiresias",

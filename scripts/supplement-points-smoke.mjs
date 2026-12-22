@@ -102,7 +102,9 @@ itest('補完点は gcps・compiled.points に入らず、派生データとし�
 
     const views = supplementPointsFromCompiled(compiled);
     assert.equal(views.length, pairs.length);
-    assert.ok(views.every((view) => view.kind === 'hullEdge'));
+    // 種類は `"hullEdge"`（凸包の辺）と `"collapsedTriangle"`（つぶれた三角形。MaplatTin#132）の 2 種類
+    assert.ok(views.every((view) => view.kind === 'hullEdge' || view.kind === 'collapsedTriangle'),
+        `補完点の種類は hullEdge か collapsedTriangle（${[...new Set(views.map((view) => view.kind))].join(',')}）`);
     // 辺・anchor・kind が読める（画面のツールチップの材料）
     const view = views[0];
     assert.equal(view.edge.length, 2);
@@ -290,6 +292,7 @@ itest('follow の地図の格上げ（地理の y の向きを戻す）', async 
     assert.deepEqual(promoted[1], [views[0].bakw[0], -views[0].bakw[1]], 'follow は内部の y を反転して戻す');
     const tin2 = await buildTin([...gcps, promoted], { yaxisMode: 'follow' });
     assert.equal((tin2.getCompiled().supplementPairs ?? []).length, 0);
+    assert.equal(tin2.kinks?.bakw?.features?.length ?? 0, 0, '格上げで交差ができない');
     assert.equal(tin2.strict_status, 'strict');
 });
 

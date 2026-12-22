@@ -1737,6 +1737,12 @@
         "en"
       ]
     },
+    "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_error_outside": {
       "by": [
         "en",
@@ -3660,6 +3666,12 @@
         "ja"
       ]
     },
+    "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_error_input": {
       "by": [
         "en",
@@ -5529,6 +5541,12 @@
         "ja"
       ]
     },
+    "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.map_error_crossing": {
       "by": [
         "en",
@@ -5574,6 +5592,12 @@
       ]
     },
     "mapedit.legend_hint_drag_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.map_error_collapsed": {
       "by": [
         "en",
         "ja"
@@ -5638,6 +5662,18 @@
       ]
     },
     "mapedit.tin_supplement_point": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_supplement_reason_collapsed_triangle": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.tin_supplement_reason_collapsed_triangle_no_anchor": {
       "by": [
         "en",
         "ja"
