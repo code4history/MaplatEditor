@@ -635,7 +635,7 @@ test('別ドライブで旧タイルを退避できなかった保存は、そ�
     expect(await readFile(path.join(folder, 'originals', uid + '.png'))).toEqual(second.original);
     await expect(page.getByTestId('operation-notice')).toHaveAttribute('data-diagnostic-severity', 'warning');
     await expect(page.getByTestId('operation-notice')).toContainText(
-      '地図画像は保存しましたが、以前の画像を退避できなかったため、元に戻す履歴は今回保存した段から始まります。',
+      '地図画像は保存しましたが、以前の画像を残せなかったため、今回の保存より前の状態には元に戻せません（やり直しもできません）。',
     );
   } finally {
     await chmod(draftTiles, 0o755).catch(() => undefined);
