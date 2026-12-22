@@ -224,7 +224,17 @@ Editor の DOM・登録の表・ホストの IPC には触れられません。
   origin を指定した `frame-ancestors` など）で配信し、3xx や `Location` 付きの転送応答を拒否してください。
 - **本文の作り方**: Editor は内蔵の本文を持たず、本文はプラグインごとに配信元が配ります。ホストが実装する
   `PanelHost`・`PanelRef`・`PanelAsset` の型は、`installEditorPluginRegistry` と同じ `src/plugins/install.ts` から
-  読み込めます。
+  読み込めます。本文は `src/plugins/panelBody.ts` の `startPanelBody` を呼びます（Editor と同じ値の検査が
+  組み込まれています）。最小の見本は `tests/fixtures/editor-panel/body.ts` と `pointGuide.ts` です。
+
+  ```ts
+  import { startPanelBody } from "<Editor>/src/plugins/panelBody";
+  startPanelBody({
+    parentOrigin: "https://editor.example.com", // 配信の時に埋め込む、許可した親の origin 1 つ
+    element: "sample-point-guide",              // 宣言の element と同じ名前
+    elementFactory: () => class extends HTMLElement {}, // start まで定義しない
+  });
+  ```
 - **port のやり取りと上限**: 本文側は `startPanelSdk`（`src/plugins/panelSdk.ts`）を使い、フラグメントの
   `nonce` を読んで `MessageChannel` を作り、固定の `parentOrigin` へ `{ type: "hello", v: 1, nonce }` と
   1 つの `MessagePort` を渡します。初回の `load`（2 回目の `load` は失敗扱い）と `hello` の照合

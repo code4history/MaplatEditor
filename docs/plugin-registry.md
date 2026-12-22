@@ -257,7 +257,18 @@ registration (see `src/plugins/contract.ts` for `PanelHost`, `PanelRef`, and `Pa
   to the single allowed parent origin) and must reject redirects (3xx / `Location`).
 - **Building the body**: The editor ships no built-in panel body; each plugin's body is served by the delivery origin.
   The `PanelHost`, `PanelRef` and `PanelAsset` types that a host implements can be imported from
-  `src/plugins/install.ts`, the same module as `installEditorPluginRegistry`.
+  `src/plugins/install.ts`, the same module as `installEditorPluginRegistry`. A body calls `startPanelBody`
+  from `src/plugins/panelBody.ts`, which includes the same value checks as the editor. A minimal example is
+  `tests/fixtures/editor-panel/body.ts` with `pointGuide.ts`.
+
+  ```ts
+  import { startPanelBody } from "<Editor>/src/plugins/panelBody";
+  startPanelBody({
+    parentOrigin: "https://editor.example.com", // the single allowed parent origin, embedded at delivery
+    element: "sample-point-guide",              // the same name as the declaration's element
+    elementFactory: () => class extends HTMLElement {}, // not defined until start
+  });
+  ```
 - **Port handshake and limits**: The panel body uses `startPanelSdk` (`src/plugins/panelSdk.ts`),
   which reads the fragment `nonce`, creates a `MessageChannel`, and posts
   `{ type: "hello", v: 1, nonce }` with one transferred `MessagePort` to the fixed `parentOrigin`.
