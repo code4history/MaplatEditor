@@ -706,10 +706,10 @@ const kinksCount = computed(() => {
     return tin.kinks?.bakw?.features?.length ?? 0;
 });
 
-// つぶれた三角形（片方の面で 3 点が一直線。MaplatTin#131）を、三角網の座標から探す（utils/collapsedTriangles.ts）。
-// Tin は一覧を出さない（kinks は交差の点だけ）ので、ここで探す。computed にすることで、
-// エラー文言（gcpErrorStatusMessage）と同じ更新のまとまりで計算する（描画より先に文言が古い値を出さない）。
-const collapsedTriangles = computed(() => collapsedTrianglesOfTin(tinObject.value, incrementalDisplayMesh()));
+// 残ったつぶれた三角形（片方の面で 3 点が一直線。MaplatTin#131）の一覧。判定は Tin が持ち、Editor は
+// 三角網の診断（Tin#collapsedTriangles）を読むだけ（utils/collapsedTriangles.ts）。computed にすることで、
+// エラー文言（gcpErrorStatusMessage）と同じ更新のまとまりで読む（描画より先に文言が古い値を出さない）。
+const collapsedTriangles = computed(() => collapsedTrianglesOfTin(tinObject.value));
 /** 交差が 0 件で、つぶれた三角形が見つかる strict_error（MaplatTin#132。エラー 0 件と出さない） */
 const isCollapsedStrictError = computed(() =>
     errorStatus.value === 'strict_error' && kinksCount.value === 0 && collapsedTriangles.value.length > 0);
@@ -2135,6 +2135,11 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         // edge 分割 E2E の状態検証と右クリック座標計算用
         edges,
         illstMapInfo: () => ({ map: illstMap, source: illstSource }),
+        // 描いてある、つぶれた三角形の印（両面の範囲。地図の座標）
+        collapsedTriangleMarks: () => collapsedTriangleFeatures.map(({ forw, bakw }) => ({
+            forw: forw ? [...forw.getGeometry().getExtent()] : null,
+            bakw: bakw ? [...bakw.getGeometry().getExtent()] : null,
+        })),
         mercMapInfo: () => ({ map: mercMap, source: illstSource }),
         // url_ を E2E 側で設定した後に illstSource を初期化するための再実行口
         loadMapTiles: async () => loadMapTiles(),
@@ -3920,9 +3925,13 @@ const tinResultUpdate = () => {
             }
         }
         // つぶれた三角形の表示（MaplatEditor#394）: 交差が 0 件の strict_error は、片方の面でつぶれた
-        // 三角形が残ったとき（MaplatTin#132）。Tin は一覧を出さないので、三角網の座標から探して両面に示す
-        const collapsed = collapsedTrianglesOfTin(tin, displayMesh);
+        // 三角形が残ったとき（MaplatTin#132）。Tin の診断の一覧を両面に示す。エラー文言（「地図で示して
+        // います」）を出す条件と同じときだけ描く（交差のエラー・strict・loose の網には描かない）
+        collapsedTriangleFeatures = [];
+        const collapsed = tin.strict_status === 'strict_error' && !(tin.kinks?.bakw?.features?.length)
+            ? collapsedTrianglesOfTin(tin) : [];
         for (const triangle of collapsed) {
+            const drawn: { forw?: any; bakw?: any } = {};
             const forRing = [...triangle.forw, triangle.forw[0]];
             const bakRing = [...triangle.bakw, triangle.bakw[0]];
             const forFeature = jsonReader.readFeatures({
@@ -3930,6 +3939,7 @@ const tinResultUpdate = () => {
             }, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
             forFeature.forEach((f: any) => f.setStyle(collapsedTriangleStyle));
             if (illstJsonSource) illstJsonSource.addFeatures(forFeature);
+            drawn.forw = forFeature[0];
             const mercator = compiledGeoJsonToMercator({
                 type: 'Feature', geometry: { type: 'Polygon', coordinates: [bakRing] }, properties: {},
             }, yaxisMode, crs);
@@ -3937,7 +3947,9 @@ const tinResultUpdate = () => {
                 const bakFeature = jsonReader.readFeatures(mercator, { dataProjection: 'EPSG:3857' });
                 bakFeature.forEach((f: any) => f.setStyle(collapsedTriangleStyle));
                 if (mercJsonSource) mercJsonSource.addFeatures(bakFeature);
+                drawn.bakw = bakFeature[0];
             }
+            collapsedTriangleFeatures.push(drawn);
         }
     } catch (e) {
         console.error('[tinResultUpdate] Failed to render TIN:', e);
@@ -3971,9 +3983,13 @@ const supplementMarkerStyle = new Style({
 
 // つぶれた三角形（片方の面で 3 点が一直線。MaplatEditor#394）の印。片方の面では線分になるので、
 // 輪（3 辺）を太い線で描く。対応線（赤）と見分けるため、塗りと太さで区別する
+// 描いた印（「次のエラー表示」で、両面の地図をその場所へ寄せるのに使う。tinResultUpdate が作り直す）
+let collapsedTriangleFeatures: { forw?: any; bakw?: any }[] = [];
 const collapsedTriangleStyle = new Style({
     stroke: new Stroke({ color: COLLAPSED_TRIANGLE_COLOR, width: COLLAPSED_TRIANGLE_WIDTH }),
     fill: new Fill({ color: COLLAPSED_TRIANGLE_FILL }),
+    // 三角網の辺（後から差分で描き直される）の下に隠れないようにする
+    zIndex: 10,
 });
 
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
@@ -6010,27 +6026,24 @@ const viewError = () => {
     const tin = tinObject.value;
     if (!tin || typeof tin !== 'object') return;
     const kinks = tin.kinks?.bakw?.features;
-    // 交差が 0 件の strict_error は、つぶれた三角形の残り（MaplatTin#132）。印の順送りで場所へ寄せる
+    // 交差が 0 件の strict_error は、つぶれた三角形の残り（MaplatTin#132）。印の順送りで、両面の地図を
+    // その三角形へ寄せる（つぶれた面では線分に見えるので、面積のある面も一緒に見せる）
     if (!kinks || kinks.length === 0) {
-        const collapsed = collapsedTriangles.value;
-        if (collapsed.length === 0) return;
+        const marks = collapsedTriangleFeatures;
+        if (marks.length === 0) return;
         if (errorNumber.value === null) {
             errorNumber.value = 0;
         } else {
-            errorNumber.value = (errorNumber.value + 1) % collapsed.length;
+            errorNumber.value = (errorNumber.value + 1) % marks.length;
         }
-        const points = collapsed[errorNumber.value].bakw;
-        const center = [
-            (points[0][0] + points[1][0] + points[2][0]) / 3,
-            (points[0][1] + points[1][1] + points[2][1]) / 3,
-        ];
-        const converted = compiledGeoJsonToMercator({
-            type: 'Feature', geometry: { type: 'Point', coordinates: center }, properties: {},
-        }, tin.yaxisMode, activeLayerCrs.value);
-        if (converted === false) return;
-        const view = mercMap.getView();
-        view.setCenter(converted.geometry.coordinates);
-        view.setZoom(17);
+        const mark = marks[errorNumber.value];
+        const fitOptions = { padding: [80, 80, 80, 80], duration: 0 };
+        if (mark.forw && illstMap) {
+            illstMap.getView().fit(mark.forw.getGeometry().getExtent(), fitOptions);
+        }
+        if (mark.bakw && mercMap) {
+            mercMap.getView().fit(mark.bakw.getGeometry().getExtent(), { ...fitOptions, maxZoom: 19 });
+        }
         return;
     }
     if (errorNumber.value === null) {
@@ -7410,8 +7423,8 @@ const goBack = async () => {
 
                              <!-- Column 4: Error status and its action share one flexible column. -->
                              <div class="col-md-3 gcp-error-actions">
-                                 <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                                 <button class="btn btn-sm btn-outline-danger text-nowrap" v-show="errorStatus === 'strict_error'" @click="viewError">
+                                 <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" data-testid="gcp-error-status" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
+                                 <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
                              </div>
