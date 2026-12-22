@@ -10,7 +10,6 @@ export interface ThumbnailWrite {
   target52: string;
   dataUrl52?: string | null;
   dataUrl512?: string | null;
-  copy512From?: string;
   delete52?: boolean;
   delete512?: boolean;
 }
@@ -23,7 +22,5 @@ export interface ThumbnailWriteResult {
   replaced512?: string;
   missing52?: boolean;
   missing512?: boolean;
-  /** 52px 単独置換で 512px を新たに複製した場合だけ、その複製元の 52px パス。 */
-  copied512From?: string;
   err?: string;
 }

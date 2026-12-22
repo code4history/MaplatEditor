@@ -1,7 +1,6 @@
 import type { ThumbnailInheritance, ThumbnailWrite, ThumbnailWriteResult } from '../../src/types/thumbnailWrite';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import fs from 'fs-extra';
-import { constants } from 'node:fs';
 import path from 'path';
 import { dialog, type BrowserWindow } from 'electron';
 import { Jimp } from 'jimp';
@@ -147,17 +146,11 @@ class AppAssetService {
   // サムネイル置換の確定（保存時）。pickMapThumbnailPair が用意した data URL を
   // `target52` / `thumb512PathFor(target52)` へ書き出す。書き換える前の実体（data URL）を
   // 返す（履歴の埋め戻しに使う。ファイルが無かった側・書かなかった側は返さない）。
-  //
-  // issue #192: `copy512From` は 52px 単独置換のときだけ使う。書き込み先が他者の uid 名から
-  // 自分の uid 名へ切り替わった直後（ベースマップの複製直後）は、自分の 512px がまだ無い。
-  // 52px だけ書くと、置換後の thumbnail（自分の uid 名）から導く 512px が実体を失う。
-  // ∴ 元の 52px パスを受け取り、その 512px が実在して自分の 512px が無いときだけ**複製**する
-  // （元ファイルは読むだけで書き換えない。既存の自分の 512px は上書きしない）。
   async writeMapThumbnailPair(
     args: ThumbnailWrite,
     saveDocument?: () => Promise<boolean>,
   ): Promise<ThumbnailWriteResult> {
-    const { target52, dataUrl52, dataUrl512, copy512From, delete52, delete512 } = args;
+    const { target52, dataUrl52, dataUrl512, delete52, delete512 } = args;
     // renderer から渡る相対パスを fs へ直接渡さない（入れ子・絶対パス・`..` を拒否）
     // `\` も区切りとして拒否する（Windows では `..\..\x.png` の形で保存フォルダの外を指せるため）
     const relPattern = /^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/;
@@ -225,44 +218,11 @@ class AppAssetService {
         if (item.bytes && !item.installed) await fs.remove(item.temp).catch(() => undefined);
       }
     }
-    const copied512From = copy512From && bytes52 && !large && await this.copyThumbnail512IfMissing(copy512From, target52)
-      ? copy512From : undefined;
     return {
       path: target52, path512: rel512,
-      ...(copied512From ? { copied512From, missing512: true } : {}),
       ...(small ? { replaced52: small.replaced, missing52: !small.backedUp } : {}),
       ...(large ? { replaced512: large.replaced, missing512: !large.backedUp } : {}),
     };
-  }
-
-  /**
-   * issue #192: 52px 単独置換で 512px の対を保つための複製。
-   * `fromRel52` の 512px（`thumb512PathFor`）が実在し、`toRel52` の 512px が無いときだけ複製する。
-   * 元ファイルは読むだけで、削除・移動・書き換えを一切しない。失敗しても置換自体は成立させる。
-   */
-  private async copyThumbnail512IfMissing(fromRel52: string, toRel52: string): Promise<boolean> {
-    // renderer から渡る相対パスを fs へ直接渡さない（入れ子・絶対パス・`..` を拒否）
-    // `\` も区切りとして拒否する（Windows では `..\..\x.png` の形で保存フォルダの外を指せるため）
-    const relPattern = /^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/;
-    if (!relPattern.test(fromRel52) || !relPattern.test(toRel52)) return false;
-    const fromRel512 = thumb512PathFor(fromRel52);
-    const toRel512 = thumb512PathFor(toRel52);
-    if (!fromRel512 || !toRel512) return false;
-    const from = path.join(this.saveFolder, fromRel512);
-    const to = path.join(this.saveFolder, toRel512);
-    const tmbsDir = path.join(this.saveFolder, 'tmbs');
-    if (!isUnderFolder(from, tmbsDir) || !isUnderFolder(to, tmbsDir)) return false;
-    try {
-      if (!(await fs.pathExists(from)) || (await fs.pathExists(to))) return false;
-      await fs.ensureDir(path.dirname(to));
-      // 存在確認の直後にほかの書き込みがあっても、それを今回の複製として履歴に載せない。
-      await fs.copyFile(from, to, constants.COPYFILE_EXCL);
-      return true;
-    } catch (e: any) {
-      // 52px は置換済みで参照も自分の uid 名へ移る。512px の引き継ぎだけが失敗したことを黙らせない
-      console.warn(`[AppAssetService] 512px の引き継ぎに失敗: ${fromRel512} -> ${toRel512} (${e?.message ?? e})`);
-      return false;
-    }
   }
 
   // スプラッシュ画像: サイズ自由。img/ へ複製する。

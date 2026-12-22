@@ -226,6 +226,7 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
             expectedRevision,
             copyFromUid,
             renameFromSlug,
+            keepPreviousTiles: true,
             ...(sendUid == null && newMapUid ? { create: true } : {}),
         });
         if (!result) {
@@ -244,8 +245,61 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
     applySuccess: async (result) => {
         // 送った後・答えが届く前に画面の文書へ着地した編集（待っていたタイルの URL など）は、保存版に入っていない
         const editedSinceSent = !isEqual(mapData.value, pendingSave!.sentDocument);
+        // 画像の交換は DB と一緒に確定済み。個別サムネイルの書き込みを再試行する場合にも、
+        // すでに移動した下書きではなく保存後の URL と revision から続ける。
+        // uid/revision/confirmedSlug は composable が保存結果から反映済み。以下は画面固有処理
+        mapID.value = confirmedSlug.value!;
+        if (!mapData.value.mapID) mapData.value.mapID = pendingSave!.saveValue.mapID;
+        mapData.value.uid = result.uid;
+        mapData.value.revision = result.revision;
+        mapData.value.status = 'Update';
+        if (result.url) mapData.value.url_ = result.url;
+        originalMapData.value = cloneDeep(mapData.value);
+        // 保存結果は編集ではない。undo / redo のどの段に移っても同じ版を参照する。
+        // 保存した画像の段には恒久 URL を、そこを使っていた前の画像の段には退避先を割り当てる。
+        const snapshot = historyStack.value?.snapshot();
+        if (snapshot) {
+            const { uid, revision, status } = mapData.value;
+            const sentUrl = pendingSave!.sentDocument.url_;
+            const previous = result.previousTiles;
+            // 保存した段から見た現物は新しいサムネイルなので、replaced/missing も committed 基準へ組み替える。
+            // 保存前の replaced のままだと、この段を undo/redo した後の保存で旧画像を書き戻してしまう。
+            const currentThumbnailCommit = previous?.thumbnailCommit ? {
+                ...previous.thumbnailCommit,
+                replaced52: previous.thumbnailCommit.committed52 ?? null,
+                replaced512: previous.thumbnailCommit.committed512 ?? null,
+                missing52: previous.thumbnailCommit.committed52 == null,
+                missing512: previous.thumbnailCommit.committed512 == null,
+            } : undefined;
+            if (previous) tileHistory.add(previous.historyUrl);
+            const savedUrl = (url: string | undefined) => {
+                if (result.url && sentUrl && url === sentUrl) return result.url;
+                if (previous && url === previous.url) return previous.historyUrl;
+                return url;
+            };
+            historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
+                ...snapshot,
+                history: snapshot.history.map(state => {
+                    const stateUrl = state.mapData.url_;
+                    // 保存した段は新しい現物で正規化し、ほかの段はすべて入れ替え前の現物で埋める
+                    const thumbnailCommit = result.url && sentUrl && stateUrl === sentUrl
+                        ? currentThumbnailCommit : previous?.thumbnailCommit;
+                    return {
+                        ...state,
+                        thumbEdit: thumbnailCommit
+                            ? fillThumbnailEditState(state.thumbEdit, thumbnailCommit) : state.thumbEdit,
+                        mapData: {
+                            ...state.mapData, uid, revision, status,
+                            ...(stateUrl ? { url_: savedUrl(stateUrl) } : {}),
+                        },
+                    };
+                }),
+            });
+            thumbnailReplace.restoreState(historyStack.value.current().thumbEdit ?? null);
+        }
         // サムネイル置換の確定書き込み（issue #83）。保存が成功した文書と同じ checkpoint にだけ
         // 書き出す。失敗したら保存済みにせず、置換は確定待ちのまま残す（次の保存で再試行できる）
+        cancelPendingSnapshot();
         try {
             await thumbnailReplace.commitPending();
         } catch (cause) {
@@ -253,40 +307,16 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
             saveOperationError.value = t('mapedit.error_saving');
             return;
         }
+        // 画像登録では uid を変えずに両サイズの実体が替わる。初回の空欄もここで解消する。
+        if (result.url) {
+            thumbnailReplace.thumbnailNonce.value++;
+            await refreshThumbnails();
+        }
         mapSaveSucceeded = true;
         notifyOperation({
             type: 'success',
             message: t('mapedit.success_save')
         });
-        // uid/revision/confirmedSlug は composable が保存結果から反映済み。以下は画面固有処理
-        mapID.value = confirmedSlug.value!;
-        if (!mapData.value.mapID) mapData.value.mapID = pendingSave!.saveValue.mapID;
-        mapData.value.uid = result.uid;
-        mapData.value.revision = result.revision;
-        mapData.value.status = 'Update';
-        // 新規原本アップロード直後の保存(tmpCheck)はバックエンドが恒久タイルURLを
-        // result.url として返す。originalMapData の cloneDeep(次行)・markHistorySaved(165行)
-        // より前に代入しないと、保存済みスナップショットに新しい url_ が反映されず
-        // 保存直後から恒久的に dirty になる(設計レビューの指摘。実挙動と整合確認済み)
-        if (result.url) mapData.value.url_ = result.url;
-        originalMapData.value = cloneDeep(mapData.value);
-        // 保存結果は編集ではない。undo / redo のどの段に移っても同じ版を参照する。
-        // 一時 URL が恒久化されたときは、その画像を参照する段だけを更新する。
-        const snapshot = historyStack.value?.snapshot();
-        if (snapshot) {
-            const { uid, revision, status } = mapData.value;
-            const sentUrl = pendingSave!.sentDocument.url_;
-            historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
-                ...snapshot,
-                history: snapshot.history.map(state => ({
-                    ...state,
-                    mapData: {
-                        ...state.mapData, uid, revision, status,
-                        ...(result.url && sentUrl && state.mapData.url_ === sentUrl ? { url_: result.url } : {}),
-                    },
-                })),
-            });
-        }
         markHistorySaved();
         // その編集は未保存のまま残す（保存済みと読まない）
         if (editedSinceSent) historyStack.value?.markDirty();
@@ -823,6 +853,18 @@ type MapEditHistoryState = {
 };
 
 const historyStack = ref<UndoStack<MapEditHistoryState> | null>(null);
+// 分岐編集・履歴上限・読み直しで参照が切れた退避先を回収する。保存済みのタイルは対象外。
+const tileHistory = new Set<string>();
+function releaseUnusedTiles(used: Set<string>) {
+    for (const url of tileHistory) {
+        if (used.has(url)) continue;
+        tileHistory.delete(url);
+        void window.mapedit.setTileHistoryActive(url, false).catch(cause => console.warn('[MapEdit] tile cleanup failed', cause));
+    }
+}
+watch(() => historyStack.value?.snapshot().history.map(state => state.mapData.url_), urls => {
+    if (tileHistory.size) releaseUnusedTiles(new Set(urls));
+});
 const historyReady = ref(false);
 let restoringHistoryDocuments = false;
 
@@ -2303,9 +2345,14 @@ const draftLifecycle = useAssetDraftLifecycle<MapEditHistoryState>({
     serialize: captureHistoryState,
     shouldPersist: () => isDirty.value,
     apply: restoreHistoryState,
-    onRestored: () => {
+    onRestored: async () => {
         initializeHistoryStack();
         historyStack.value?.markDirty();
+        const url = mapData.value.url_;
+        if (url) {
+            tileHistory.add(url);
+            await window.mapedit.setTileHistoryActive(url, true);
+        }
     },
 });
 
@@ -4270,6 +4317,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     isUnmounted = true;
+    releaseUnusedTiles(new Set());
     stopActiveTabWatch?.();
     stopActiveTabWatch = undefined;
     // 終端廃棄
@@ -6143,6 +6191,8 @@ const modalHide = () => {
  * 4. 結果受信後: mapData更新 → loadMapTiles() → gcpsToMarkers() → updateTin()
  */
 const applyMapImageResult = async (arg: any): Promise<void> => {
+    // 画像の登録は両サイズのサムネイルを作り直すので、前の段から引き継いだ確定待ちは持ち越さない
+    thumbnailReplace.restoreState(null);
     if (arg.delivery) {
         mapData.value.delivery = arg.delivery;
         mapData.value.width = arg.width;

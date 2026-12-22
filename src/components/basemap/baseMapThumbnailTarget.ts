@@ -16,21 +16,22 @@ export interface ThumbnailKeyParts {
   ext: string;
 }
 
-/** 置換の書き込み先。`copy512From` は 52px 単独置換のときに 512px を引き継ぐ元（任意） */
+/** 置換の書き込み先。`inherit512From` は 52px 単独置換のときに 512px を引き継ぐ元（任意） */
 export interface BaseMapThumbnailTarget extends ThumbnailKeyParts {
   /**
-   * 52px だけを置換するとき、512px の実体をこの 52px のパスから複製して
-   * 書き込み先の 512px を用意する（元ファイルは読むだけで書き換えない）。
+   * 52px だけを置換するとき、置換時にこの 52px のパスから 512px の実体を読み、
+   * 同じ履歴 1 段へ載せる。保存時に書き込み先の 512px へ書き出す
+   * （元ファイルは読むだけで書き換えない）。
    * `thumbnail` が他者のファイルを指していたときだけ設定する。
    */
-  copy512From?: string;
+  inherit512From?: string;
 }
 
 // 既存の規則 K1 の判定と同じ形。キーに `/` を含み得るため、この正規表現だけで
 // パスの封じ込めを保証しない（書き込み側の sanitize が最終防壁）。
 export const THUMBNAIL_KEY_PATTERN = /^tmbs\/(.+)\.([A-Za-z0-9]+)$/;
 
-// copy512From には main の fs へ渡す相対パスを載せるため、入れ子パスを許さない。
+// inherit512From には main の fs へ渡す相対パスを載せるため、入れ子パスを許さない。
 const FLAT_TMBS_PATTERN = /^tmbs\/[^/]+\.[A-Za-z0-9]+$/;
 
 /** `thumbnail` が `tmbs/<key>.<ext>` なら分解する。それ以外（同梱画像・URL・空）は null */
@@ -80,7 +81,7 @@ export function resolveBaseMapThumbnailWriteTarget(input: WriteTargetInput): Bas
     // 52px 単独置換でも、自分の uid 名の 512px が実体を持つように元の 512px を引き継ぐ。
     // 元ファイルは読むだけで書き換えない（置換時に読み、保存時に自分の画像だけを書く）。
     // 入れ子パスは main の fs へ渡さない（パスの封じ込めは書き込み側と二重に守る）。
-    if (FLAT_TMBS_PATTERN.test(input.thumbnail ?? "")) target.copy512From = input.thumbnail ?? undefined;
+    if (FLAT_TMBS_PATTERN.test(input.thumbnail ?? "")) target.inherit512From = input.thumbnail ?? undefined;
   }
   return target;
 }

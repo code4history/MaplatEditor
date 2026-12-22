@@ -42,7 +42,7 @@ assert.ok(handlers?.['appassets:pick-map-thumbnail-pair'], 'pick-map-thumbnail-p
   appAssets: {
     pickMapThumbnailPair: (...args: Parameters<typeof window.appAssets.pickMapThumbnailPair>) =>
       handlers['appassets:pick-map-thumbnail-pair']({ sender: {}, senderFrame: rendererFrame }, ...args),
-    writeMapThumbnailPair: (args: { target52: string; dataUrl52?: string | null; dataUrl512?: string | null; copy512From?: string; delete52?: boolean; delete512?: boolean }) =>
+    writeMapThumbnailPair: (args: Parameters<typeof window.appAssets.writeMapThumbnailPair>[0]) =>
       handlers['appassets:write-map-thumbnail-pair']({ senderFrame: rendererFrame }, args),
     fileUrl: (relPath: string) => handlers['appassets:file-url']({ senderFrame: rendererFrame }, relPath),
   },
@@ -392,6 +392,40 @@ for (const own512Exists of [false, true]) {
   assert.equal(await fs.readFile(at(source), 'utf8'), SOURCE_52);
   assert.deepEqual(await fs.readFile(at(source512)), image);
   console.log(`ok: 複製後の 52px 置換と undo / redo（既存 512px: ${own512Exists}）`);
+}
+
+// 52px だけを置換した段に戻ると、保存した 52px を残して 512px だけが元に戻る。
+{
+  const source = await seedOwnFiles(randomUUID(), 'png');
+  const source512 = thumb512PathFor(source)!;
+  await writeImageByExt(new Jimp({ width: 12, height: 6, color: 0xab1234ff }), at(source512));
+  const inherited = await fs.readFile(at(source512));
+  const uid = randomUUID();
+  const small = `tmbs/${uid}.png`;
+  const large = thumb512PathFor(small)!;
+  const session = replacerFor({ uid, slug: 'two-edits', thumbnail: source });
+  await session.replace.replaceThumbnail('52');
+  session.replace.derive52Model.value = false;
+  await session.replace.replaceThumbnail('512');
+  await session.commit();
+  session.save();
+  const saved52 = await fs.readFile(at(small));
+  assert.notDeepEqual(await fs.readFile(at(large)), inherited);
+  session.undo();
+  await session.commit();
+  session.save();
+  assert.deepEqual(await fs.readFile(at(small)), saved52);
+  assert.deepEqual(await fs.readFile(at(large)), inherited);
+  assert.deepEqual(await fs.readFile(at(source512)), inherited);
+  // 旧下書きの余分なフィールドが届いても保存時には新たに複製しない。
+  const extra = { copy512From: source };
+  const target52 = `tmbs/${randomUUID()}.png`;
+  const result = await window.appAssets.writeMapThumbnailPair({
+    ...extra, target52, dataUrl52: `data:image/png;base64,${saved52.toString('base64')}`,
+  });
+  assert.equal(result.err, undefined);
+  assert.equal(await exists(thumb512PathFor(target52)!), false, '保存時の複製経路が残っていない');
+  console.log('ok: 52px → 512px の単独置換と保存後の undo、保存時に複製しない');
 }
 
 // ---- 純関数の規約（共通実装）----

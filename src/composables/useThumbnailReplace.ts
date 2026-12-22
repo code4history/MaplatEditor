@@ -43,11 +43,11 @@ export interface ThumbnailReplaceHost {
   /**
    * 置換の**書き込み先キーと拡張子**。null = キー未確定。
    * **規則 T3 のゲートはこの 1 つだけに依存する**。
-   * `copy512From` は 52px 単独置換のとき、512px の実体を引き継ぐ元の 52px パス
+   * `inherit512From` は 52px 単独置換のとき、512px の実体を引き継ぐ元の 52px パス
    * （issue #192。書き込み先が他者のファイルから自分の uid 名へ変わる場合だけ設定される）。
    * 実体の書き出しは保存時。ここでは宛先だけを決める。
    */
-  writeTarget: () => { fileKey: string; ext: string; copy512From?: string } | null;
+  writeTarget: () => { fileKey: string; ext: string; inherit512From?: string } | null;
   /** キー未確定の理由（i18n 済み文言）。writeTarget() が null のときだけ使う */
   disabledReason: () => string;
   /**
@@ -110,8 +110,8 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
   const resolved = ref<{ rel52: string | null; url52: string | null; url512: string | null } | null>(null);
   const files = computed(() => resolved.value?.rel52 === host.rel52() ? resolved.value : null);
   const thumbnailError = ref("");
-  // ファイルの表示に付ける cache buster（?v={nonce}）。確定待ちペアの data URL には付けない。
-  const thumbnailNonce = ref(0);
+  // 画面をまたいで cache buster（?v={nonce}）が重ならないよう、時刻と乱数から始める。
+  const thumbnailNonce = ref(Date.now() + Math.random());
   // 「512px から 52px も作成する」チェックボックス（既定 ON）
   const derive52FromUpload = ref(true);
 
@@ -167,8 +167,8 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
       // data URL で受け取る。**ファイルへは書かない**（保存時に writeThumbnailPair が書く）
       const rendered = await window.appAssets.pickMapThumbnailPair(
         target.fileKey, kind, derive52, target.ext,
-        kind === "52" && target.copy512From && !pending.value?.bytes512 ? {
-          from52: target.copy512From,
+        kind === "52" && target.inherit512From && !pending.value?.bytes512 ? {
+          from52: target.inherit512From,
           missingTarget52: pending.value?.missing512 ? pending.value.target52 : undefined,
         } : undefined,
       );
@@ -212,7 +212,6 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
       target52: pair.target52,
       dataUrl52: pair.bytes52,
       dataUrl512: pair.bytes512,
-      copy512From: pair.copy512From,
       delete52: pair.missing52 === true && pair.bytes52 === null,
       delete512: pair.missing512 === true && pair.bytes512 === null,
     };
@@ -227,7 +226,6 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
         committed512: args.delete512 ? null : args.dataUrl512 ?? undefined,
         missing52: result.missing52,
         missing512: result.missing512,
-        copied512From: result.copied512From,
       });
       thumbnailNonce.value++;
       await refreshThumbnails();
