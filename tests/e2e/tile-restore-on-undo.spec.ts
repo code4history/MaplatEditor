@@ -93,6 +93,32 @@ async function mapUrl(page: Page): Promise<string | undefined> {
   return page.evaluate(() => (window as any).testDebug?.mapData?.value?.url_);
 }
 
+async function expectThumbnailColor(
+  page: Page, width: 52 | 512, channel: 'red' | 'green' | 'blue',
+): Promise<void> {
+  let latest: unknown = null;
+  try {
+    await expect.poll(async () => {
+      latest = await page.locator(`img[alt="${width}px"]`).evaluate((img: HTMLImageElement, expected) => {
+        if (!img.complete || img.naturalWidth === 0) {
+          return { match: false, src: img.src, width: img.naturalWidth };
+        }
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        const match = expected.channel === 'red' ? r > 200 && g < 80 && b < 80
+          : expected.channel === 'green' ? g > 200 && r < 80 && b < 80
+            : b > 200 && r < 80 && g < 80;
+        return { match, src: img.src, width: img.naturalWidth, r, g, b };
+      }, { width, channel });
+      return (latest as { match: boolean }).match;
+    }).toBe(true);
+  } catch (error) {
+    console.log('thumbnail color mismatch', width, channel, latest);
+    throw error;
+  }
+}
+
 async function historyDebug(page: Page): Promise<any> {
   return page.evaluate(() => (window as any).testDebug?.historyDebug?.() ?? null);
 }
@@ -421,7 +447,7 @@ test.describe('undo/redo でのタイルソース復元', () => {
 });
 
 test('画像を保存した直後に両サイズを表示し、差し替えの保存後も undo・redo で記録と実ファイルを戻す', async () => {
-  test.setTimeout(150_000);
+  test.setTimeout(300_000);
   const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-saved-tiles-'));
   let { app, page } = await launch(root);
   try {
@@ -431,8 +457,10 @@ test('画像を保存した直後に両サイズを表示し、差し替えの�
     const { Jimp } = await import('jimp');
     const a = path.join(root, 'a.png');
     const b = path.join(root, 'b.png');
+    const custom = path.join(root, 'custom.png');
     await new Jimp({ width: 400, height: 300, color: 0xff0000ff }).write(a);
     await new Jimp({ width: 600, height: 450, color: 0x00ff00ff }).write(b);
+    await new Jimp({ width: 800, height: 400, color: 0xff00ffff }).write(custom);
     await openHash(page, `#/mapedit?uid=${uid}`);
     await expect(page.getByTestId('map-title')).toBeVisible();
     const save = async (width: number, height: number) => {
@@ -455,17 +483,32 @@ test('画像を保存した直後に両サイズを表示し、差し替えの�
     await uploadImageViaUi(page, app, b);
     const second = await save(600, 450);
     expect(second.tile.equals(first.tile)).toBe(false);
+    await installDialogHarness(app, custom);
+    await page.getByTestId('thumbnail-replace-52').click();
+    const third = await save(600, 450);
+    expect(third.small.equals(second.small)).toBe(false);
+    expect(third.large.equals(second.large)).toBe(true);
+    const expectSmallPreview = async (bytes: Buffer) => {
+      await expect(page.locator('img[alt="52px"]')).toHaveAttribute(
+        'src', `data:image/jpeg;base64,${bytes.toString('base64')}`,
+      );
+    };
     await page.getByTestId('editor-undo').click();
+    await expectSmallPreview(second.small);
+    await page.getByTestId('editor-undo').click();
+    await expectSmallPreview(first.small);
     const restored = await save(400, 300);
-    expect(restored.tile.equals(first.tile)).toBe(true);
     expect(restored).toEqual(first);
     await expect(page.getByTestId('editor-redo')).toBeEnabled();
     await page.getByTestId('editor-redo').click();
+    await expectSmallPreview(second.small);
     expect(await save(600, 450)).toEqual(second);
+    await page.getByTestId('editor-redo').click();
+    await expectSmallPreview(third.small);
+    expect(await save(600, 450)).toEqual(third);
     expect(await readdir(path.join(folder, 'tiles'))).toEqual([uid]);
-    // 何度入れ替えても退避はもう片方の一式だけ。
     expect(await readdir(path.join(root, 'draft-tiles'))).toHaveLength(1);
-    // undo のまま終了した下書きは、起動時の孤児回収を経ても保存できる。
+    await page.getByTestId('editor-undo').click();
     await page.getByTestId('editor-undo').click();
     await expect.poll(() => page.evaluate(async id => {
       const draft = await window.assetDrafts.get('map', id);
@@ -479,6 +522,49 @@ test('画像を保存した直後に両サイズを表示し、差し替えの�
     expect(await save(400, 300)).toEqual(first);
     await openHash(page, '#/maplist');
     await expect.poll(() => readdir(path.join(root, 'draft-tiles'))).toEqual([]);
+  } finally {
+    await quitElectronApplication(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('画面を開き直した後の画像保存では、両サムネイルが新しい画像の色で表示される', async () => {
+  test.setTimeout(300_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-thumbnail-cache-'));
+  const { app, page } = await launch(root);
+  try {
+    await stubMessageBoxOk(app);
+    const { uid } = await seedBareMap(page);
+    const { Jimp } = await import('jimp');
+    const images = [
+      ['a.png', 0xff0000ff, 'red'],
+      ['b.png', 0x00ff00ff, 'green'],
+      ['c.png', 0x0000ffff, 'blue'],
+    ] as const;
+    const paths = [] as string[];
+    for (const [name, color] of images) {
+      const file = path.join(root, name);
+      await new Jimp({ width: 400, height: 300, color }).write(file);
+      paths.push(file);
+    }
+    const open = async () => {
+      await openHash(page, `#/mapedit?uid=${uid}`);
+      await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 20_000 });
+    };
+    const save = async (index: number, channel: 'red' | 'green' | 'blue') => {
+      await uploadImageViaUi(page, app, paths[index]);
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      await expectThumbnailColor(page, 52, channel);
+      await expectThumbnailColor(page, 512, channel);
+    };
+    await open();
+    await save(0, 'red');
+    await save(1, 'green');
+    await openHash(page, '#/maplist');
+    await open();
+    await save(2, 'blue');
+    await save(0, 'red');
   } finally {
     await quitElectronApplication(app);
     await rm(root, { recursive: true, force: true, maxRetries: 3 });

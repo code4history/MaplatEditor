@@ -5,6 +5,8 @@ import { deriveRuntimeTileUrl } from '../utils/runtimeTileUrl';
 import { draftTileRoot, resolveDraftTileDir, newTileHistoryDir, tileHistoryOwner } from './draftTilePaths';
 import { ALLOWED_EXTS } from './MapOriginalImageService';
 import { THUMB_512_TMP_BASENAME, thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
+import { imageMimeOfExt } from '../utils/thumbnail512Codec';
+import type { ThumbnailCommitRecord } from '../../src/composables/thumbnailEditState';
 
 // 保存前の一式もアップロードと同じ形にする。undo / redo はこの URL を選ぶだけで、
 // 次の保存は通常の画像登録と同じ経路を通る。呼び出し側の uid キューの中で実行する。
@@ -30,13 +32,29 @@ export async function saveMapImage(
         historyUrl: localFileUrl(backup) + previous.slice(localFileUrl(tiles).length),
     } : undefined;
     const small = thumb52PathFor(uid, 'jpg');
+    const large = thumb512PathFor(small)!;
+    const readThumbnail = async (rel: string) => {
+        const file = path.join(folder, rel);
+        if (!await fs.pathExists(file)) return null;
+        const bytes = await fs.readFile(file);
+        return `data:${imageMimeOfExt(rel)};base64,${bytes.toString('base64')}`;
+    };
+    const thumbnailCommit: ThumbnailCommitRecord | undefined = previous ? {
+        target52: small,
+        replaced52: await readThumbnail(small),
+        replaced512: await readThumbnail(large),
+    } : undefined;
+    if (thumbnailCommit) {
+        thumbnailCommit.missing52 = thumbnailCommit.replaced52 === null;
+        thumbnailCommit.missing512 = thumbnailCommit.replaced512 === null;
+    }
     const files = [
         // 形式の違う画像へ替えても、旧形式の原本を恒久領域に残さない。
         ...ALLOWED_EXTS.map(suffix => ({
             name: `original.${suffix}`, dest: path.join(folder, 'originals', `${uid}.${suffix}`),
         })),
         { name: 'thumbnail.jpg', dest: path.join(folder, small) },
-        { name: THUMB_512_TMP_BASENAME, dest: path.join(folder, thumb512PathFor(small)!) },
+        { name: THUMB_512_TMP_BASENAME, dest: path.join(folder, large) },
     ];
 
     // 別ドライブへの move はコピーの途中で失敗すると保存先が半端に残る。
@@ -56,6 +74,7 @@ export async function saveMapImage(
         moves.push({ from, to });
     };
     let revision: number;
+    let savedPreviousTiles = previousTiles;
     try {
         if (work) await fs.copy(source, incoming);
         if (hasTiles) await move(tiles, outgoing);
@@ -67,7 +86,19 @@ export async function saveMapImage(
             const file = path.join(tiles, name);
             if (await fs.pathExists(file)) await move(file, dest);
         }
-        if (work && previousTiles) await fs.copy(outgoing, backup);
+        if (thumbnailCommit) {
+            thumbnailCommit.committed52 = await readThumbnail(small);
+            thumbnailCommit.committed512 = await readThumbnail(large);
+        }
+        if (work && previousTiles) {
+            try {
+                await fs.copy(outgoing, backup);
+            } catch (cause) {
+                console.warn('[mapImageSave] previous tile backup failed', backup, cause);
+                await cleanup(backup);
+                savedPreviousTiles = undefined;
+            }
+        }
         revision = await saveDocument();
     } catch (error) {
         let restored = true;
@@ -91,5 +122,8 @@ export async function saveMapImage(
     } else if (!previousTiles) {
         await cleanup(backup);
     }
-    return { result: 'Success' as const, uid, revision, url, previousTiles };
+    return {
+        result: 'Success' as const, uid, revision, url,
+        previousTiles: savedPreviousTiles && thumbnailCommit ? { ...savedPreviousTiles, thumbnailCommit } : undefined,
+    };
 }

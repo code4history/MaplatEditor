@@ -110,8 +110,8 @@ export function useThumbnailReplace(host: ThumbnailReplaceHost): ThumbnailReplac
   const resolved = ref<{ rel52: string | null; url52: string | null; url512: string | null } | null>(null);
   const files = computed(() => resolved.value?.rel52 === host.rel52() ? resolved.value : null);
   const thumbnailError = ref("");
-  // ファイルの表示に付ける cache buster（?v={nonce}）。確定待ちペアの data URL には付けない。
-  const thumbnailNonce = ref(0);
+  // 画面をまたいで cache buster（?v={nonce}）が重ならないよう、時刻と乱数から始める。
+  const thumbnailNonce = ref(Date.now() + Math.random());
   // 「512px から 52px も作成する」チェックボックス（既定 ON）
   const derive52FromUpload = ref(true);
 

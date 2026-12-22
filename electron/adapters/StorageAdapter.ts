@@ -1,3 +1,5 @@
+import type { ThumbnailCommitRecord } from '../../src/composables/thumbnailEditState';
+
 export interface MapListRequest {
   query?: string;
   page?: number;
@@ -37,7 +39,7 @@ export interface MapSaveRequest {
 export type MapSaveResult =
   // 画像の登録・複製で恒久 URL に変わったときは url を返す。旧版を残した場合は、
   // 旧版の恒久 URL と、以後の履歴から参照する退避先との対応も返す。
-  | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string } }
+  | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord } }
   | { result: 'Exist' }
   // uid/slug/revision付きのErrorは「DBコミット済み・ファイル操作のみ失敗」。
   // レンダラはrevision等を補正してから再試行する(偽のrevision-conflict防止)。

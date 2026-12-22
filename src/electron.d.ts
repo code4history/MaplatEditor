@@ -1,4 +1,5 @@
 import type { ThumbnailInheritance, ThumbnailWrite, ThumbnailWriteResult } from './types/thumbnailWrite';
+import type { ThumbnailCommitRecord } from './composables/thumbnailEditState';
 import type { Options as TinOptions } from '@maplat/tin';
 import type { CrsObject } from '@maplat/transform';
 import type { PoiImportParseResult } from './utils/poiImportRows';
@@ -119,7 +120,7 @@ export interface SlugReservationApi {
 export type MapSaveResult =
     // 画像の登録・複製で恒久 URL に変わったときは url を返す。旧版を残した場合は、
     // 旧版の恒久 URL と、以後の履歴から参照する退避先との対応も返す。
-    | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string } }
+    | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord } }
     | { result: 'Exist' }
     // uid/slug/revision付きのErrorは「DBコミット済み・ファイル操作のみ失敗」。
     // レンダラはrevision等を補正してから再試行する(偽のrevision-conflict防止)。

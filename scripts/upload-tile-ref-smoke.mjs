@@ -36,12 +36,12 @@ const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
   );
   assert.match(
     adapterSource,
-    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string \} \}/,
+    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord \} \}/,
     'StorageAdapter.ts の MapSaveResult.Success に url?: string が追加されているはず'
   );
   assert.match(
     rendererMirrorSource,
-    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string \} \}/,
+    /\{ result: 'Success'; uid: string; slug: string; revision: number; url\?: string; previousTiles\?: \{ url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord \} \}/,
     'src/electron.d.ts (レンダラー側ミラー) の MapSaveResult.Success にも url?: string が同期追加されているはず'
   );
   console.log('ok: (Part A) MapSaveResult.Success.url?: string is defined in both StorageAdapter.ts and src/electron.d.ts');
@@ -388,9 +388,11 @@ try {
         await unchanged();
         assert.equal((await MapEditService.save({ ...request, expectedRevision: 0 })).error, 'revision-conflict');
         await unchanged();
-        // 保存先と下書きが別ドライブのとき、旧版の退避を途中で失敗させる。
+        // 別ドライブでも旧版の退避コピーに失敗した場合は警告し、新しい画像の保存を確定する。
         const { stat, copy } = fs;
+        const warn = console.warn;
         let partial;
+        let warned = false;
         fs.stat = async file => file === tmp ? { dev: -1 } : stat(file);
         fs.copy = async (from, to, ...args) => {
           if (path.basename(from) === 'outgoing') {
@@ -400,18 +402,27 @@ try {
           }
           return copy(from, to, ...args);
         };
+        console.warn = (...args) => {
+          if (args[0] === '[mapImageSave] previous tile backup failed') warned = true;
+        };
         try {
-          assert.equal((await MapEditService.save({ ...request, keepPreviousTiles: true })).result, 'Error');
+          const saved = await MapEditService.save({ ...request, keepPreviousTiles: true });
+          assert.equal(saved.result, 'Success');
+          assert.equal(saved.previousTiles, undefined);
           assert.ok(partial);
           assert.equal(await fs.pathExists(partial), false);
+          assert.ok(warned);
           assert.deepEqual(await fs.readdir(tileFolder), [uid]);
-          await unchanged();
+          const current = await SqliteDataService.findMap(uid);
+          assert.equal(current.width, 600);
+          assert.equal(current.revision, 2);
+          assert.equal(await fs.readFile(path.join(tileFolder, uid, '0/0/0.png'), 'utf8'), 'B');
+          assert.equal(await fs.pathExists(tmp), false);
         } finally {
           fs.stat = stat;
           fs.copy = copy;
+          console.warn = warn;
         }
-        assert.equal((await MapEditService.save({ ...request, expectedRevision: 1 })).result, 'Success');
-        assert.equal(await fs.readFile(path.join(tileFolder, uid, '0/0/0.png'), 'utf8'), 'B');
         console.log('ok: image save rolls back on file failure and revision conflict');
       }
 

@@ -19,8 +19,9 @@ export interface ThumbnailKeyParts {
 /** 置換の書き込み先。`inherit512From` は 52px 単独置換のときに 512px を引き継ぐ元（任意） */
 export interface BaseMapThumbnailTarget extends ThumbnailKeyParts {
   /**
-   * 52px だけを置換するとき、512px の実体をこの 52px のパスから複製して
-   * 書き込み先の 512px を用意する（元ファイルは読むだけで書き換えない）。
+   * 52px だけを置換するとき、置換時にこの 52px のパスから 512px の実体を読み、
+   * 同じ履歴 1 段へ載せる。保存時に書き込み先の 512px へ書き出す
+   * （元ファイルは読むだけで書き換えない）。
    * `thumbnail` が他者のファイルを指していたときだけ設定する。
    */
   inherit512From?: string;

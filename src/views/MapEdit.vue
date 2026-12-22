@@ -259,6 +259,13 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
             const { uid, revision, status } = mapData.value;
             const sentUrl = pendingSave!.sentDocument.url_;
             const previous = result.previousTiles;
+            const currentThumbnailCommit = previous?.thumbnailCommit ? {
+                ...previous.thumbnailCommit,
+                replaced52: previous.thumbnailCommit.committed52 ?? null,
+                replaced512: previous.thumbnailCommit.committed512 ?? null,
+                missing52: previous.thumbnailCommit.committed52 == null,
+                missing512: previous.thumbnailCommit.committed512 == null,
+            } : undefined;
             if (previous) tileHistory.add(previous.historyUrl);
             const savedUrl = (url: string | undefined) => {
                 if (result.url && sentUrl && url === sentUrl) return result.url;
@@ -267,17 +274,27 @@ const saveHandle = useRevisionedAssetSave<MapSaveResult>({
             };
             historyStack.value = UndoStack.fromSnapshot<MapEditHistoryState>({
                 ...snapshot,
-                history: snapshot.history.map(state => ({
-                    ...state,
-                    mapData: {
-                        ...state.mapData, uid, revision, status,
-                        ...(state.mapData.url_ ? { url_: savedUrl(state.mapData.url_) } : {}),
-                    },
-                })),
+                history: snapshot.history.map(state => {
+                    const stateUrl = state.mapData.url_;
+                    const thumbnailCommit = previous && stateUrl === previous.url
+                        ? previous.thumbnailCommit
+                        : result.url && sentUrl && stateUrl === sentUrl ? currentThumbnailCommit : undefined;
+                    return {
+                        ...state,
+                        thumbEdit: thumbnailCommit
+                            ? fillThumbnailEditState(state.thumbEdit, thumbnailCommit) : state.thumbEdit,
+                        mapData: {
+                            ...state.mapData, uid, revision, status,
+                            ...(stateUrl ? { url_: savedUrl(stateUrl) } : {}),
+                        },
+                    };
+                }),
             });
+            thumbnailReplace.restoreState(historyStack.value.current().thumbEdit ?? null);
         }
         // サムネイル置換の確定書き込み（issue #83）。保存が成功した文書と同じ checkpoint にだけ
         // 書き出す。失敗したら保存済みにせず、置換は確定待ちのまま残す（次の保存で再試行できる）
+        cancelPendingSnapshot();
         try {
             await thumbnailReplace.commitPending();
         } catch (cause) {
