@@ -115,6 +115,7 @@ import {
 } from '../utils/supplementPoints';
 import {
     collapsedTrianglesOfTin, COLLAPSED_TRIANGLE_COLOR, COLLAPSED_TRIANGLE_FILL, COLLAPSED_TRIANGLE_WIDTH,
+    type CollapsedTriangle,
 } from '../utils/collapsedTriangles';
 import {
     BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
@@ -3916,20 +3917,23 @@ const tinResultUpdate = () => {
         }
         // A-2: kinks（交差エラー点）の表示 - strict_errorの場合のみ
         // 旧実装 mapedit.js L.706-709 に準拠
-        if (tin.strict_status === 'strict_error' && tin.kinks?.bakw) {
-            const mercatorKinks = compiledGeoJsonToMercator(tin.kinks.bakw, yaxisMode, crs);
-            if (mercatorKinks !== false) {
-                const kinkFeatures = jsonReader.readFeatures(mercatorKinks, { dataProjection: 'EPSG:3857' });
-                kinkFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
-                if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
-            }
-        }
         // つぶれた三角形の表示（MaplatEditor#394）: 交差が 0 件の strict_error は、片方の面でつぶれた
         // 三角形が残ったとき（MaplatTin#132）。Tin の診断の一覧を両面に示す。エラー文言（「地図で示して
-        // います」）を出す条件と同じときだけ描く（交差のエラー・strict・loose の網には描かない）
+        // います」）を出す条件と同じときだけ描く（交差のエラー・strict・loose の網には描かない）。
+        // strict_error かどうかは、交差の表示と同じ 1 箇所で判定する（判定を増やさない）
         collapsedTriangleFeatures = [];
-        const collapsed = tin.strict_status === 'strict_error' && !(tin.kinks?.bakw?.features?.length)
-            ? collapsedTrianglesOfTin(tin) : [];
+        let collapsed: CollapsedTriangle[] = [];
+        if (tin.strict_status === 'strict_error') {
+            if (tin.kinks?.bakw) {
+                const mercatorKinks = compiledGeoJsonToMercator(tin.kinks.bakw, yaxisMode, crs);
+                if (mercatorKinks !== false) {
+                    const kinkFeatures = jsonReader.readFeatures(mercatorKinks, { dataProjection: 'EPSG:3857' });
+                    kinkFeatures.forEach((f: any) => f.setStyle(tinStyle(f)));
+                    if (mercJsonSource) mercJsonSource.addFeatures(kinkFeatures);
+                }
+            }
+            if (!(tin.kinks?.bakw?.features?.length)) collapsed = collapsedTrianglesOfTin(tin);
+        }
         for (const triangle of collapsed) {
             const drawn: { forw?: any; bakw?: any } = {};
             const forRing = [...triangle.forw, triangle.forw[0]];
