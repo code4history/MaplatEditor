@@ -51,10 +51,16 @@ import fs from 'fs-extra';
  * 化けている）を、警告を出しつつ灰色などで埋めて**成功**させる。jpeg-js は同じ入力の
  * 多くを例外にする（Premature end of JPEG file・unexpected marker ほか）。黙って欠けた
  * 画像を取り込まないよう、**libjpeg が警告を 1 つでも出したら、速い経路の結果を捨てて
- * jpeg-js に判定を委ねる**（警告は emscripten の printErr に届く）。∴ 壊れた原本の成否と
- * 失敗の文言は従来と変わらない。壊した JPEG 720 通り（切り詰め・途中の欠落・0x00 / 0xFF の
- * 上書き・本体とヘッダのバイト化け、ベースラインとプログレッシブ）で、従来は失敗して
- * 今回は成功する場合が 0、その逆も 0 であることを確かめた。
+ * jpeg-js に判定を委ねる**（警告は emscripten の printErr に届く）。∴ 切れた・欠けた原本
+ * （libjpeg が警告を出す壊れ方）の成否と失敗の文言は従来と変わらない。壊した JPEG 720 通り
+ * （切り詰め・途中の欠落・0x00 / 0xFF の上書き・本体とヘッダのバイト化け、ベースラインと
+ * プログレッシブ）で、従来は失敗して今回は成功する場合が 0、その逆も 0 であることを確かめた。
+ * **ただし例外がある**: 圧縮データの中身が、たまたま別の有効なハフマン符号の並びに化けた
+ * 場合は libjpeg が警告を出さず、jpeg-js だけが `invalid huffman sequence` で失敗する
+ * （追加の検証: 圧縮データへの無作為な破損 900 通りのうち 15 通り。従来は失敗・今回は成功で、
+ * 逆は 0）。このとき出力は局所的に化けた絵になる。PIL・ブラウザなど libjpeg 系の
+ * 一般の画像ソフトも同じく警告なしで開く入力であり、それらと同じ絵になる側に寄る、
+ * という扱いにしている（取り込み後の画像を人間が見て確かめる前提）。
  *
  * 【フォールバック】速い経路が例外を投げたとき・警告を出したときは Jimp へ落とす。
  * WASM の記憶域は 2 GB が上限なので、復号結果が約 5.3 億画素を超える JPEG は速い経路が
@@ -158,6 +164,10 @@ export const originalImageDecode = {
             buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer,
             true,
         );
+        // 復号に失敗すると emscripten の decode は空を返す（jsquash の decode() も同じ判定をする）
+        if (!decoded) {
+            throw new Error('JPEG decoder returned no image');
+        }
         if (warnings.length > 0) {
             throw new Error(`JPEG decoder warning: ${warnings[0]}`);
         }
