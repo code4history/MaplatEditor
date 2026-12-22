@@ -877,20 +877,25 @@ try {
 
       // 1.0.0 で廃止した属性は、結び付けに残っていても写さない。直す前は、手書きの
       // officialTitle を結び付けた地図で、その鍵の値がそのまま地図へ入り、保存時の正規化で
-      // 利用者の見ていない値が題名に置き換わっていた。是正を見分けるのは、(1) 写した値と
-      // 写した時点の控えにその鍵が無いこと、(2) 写し直しでも新しい値の控えと行にその鍵が
-      // 出ないこと（地図の結び付けにはその鍵が残っている）。
+      // 利用者の見ていない値が題名に置き換わっていた。Core は表に無い鍵を写さなくなったが
+      // （警告を返し、結び付けにはその鍵が残る）、Editor は Core へ渡す前に外すので、
+      // 地図へ保存する結び付けから古い鍵が消え、鍵ごとの警告も出ない。
+      // 結び付けは Core の提案や setIiifBinding を通さず、保存済みの地図にあるのと同じ形で直に与える
+      // （廃止した鍵が Core の表に無くても、この試験の前提が崩れないようにする）。
+      // 是正を見分けるのは、(1) 写した値と写した時点の控えにその鍵が無いこと、
+      // (2) 戻り値の結び付けからその鍵が外れ、他の鍵の結び付けは残ること、(3) その鍵の警告が出ないこと、
+      // (4) 写し直しでも新しい値の控えと行にその鍵が出ないこと（地図の結び付けにはその鍵が残っている）。
       test('copy-skips-retired-exact-name', async () => {
         const lang = 'ja';
         const canvasId = ndlCanvases.canvases[2].id;
-        const bindings = setIiifBinding(
-          proposeIiifBindings(ndl, canvasId),
-          DEPRECATED_EXACT_NAME_KEY,
-          'manifest',
-        );
+        const retiredBinding = { from: 'manifest', property: 'label' };
+        const bindings = {
+          ...proposeIiifBindings(ndl, canvasId),
+          [DEPRECATED_EXACT_NAME_KEY]: retiredBinding,
+        };
         assert.deepEqual(
           bindings[DEPRECATED_EXACT_NAME_KEY],
-          { from: 'manifest', property: 'label' },
+          retiredBinding,
           'the retired key must be bound for the test to mean anything',
         );
 
@@ -907,6 +912,21 @@ try {
           Object.prototype.hasOwnProperty.call(first.copiedValues, DEPRECATED_EXACT_NAME_KEY),
           false,
           'the retired key must not be in the copied values',
+        );
+        assert.equal(
+          Object.prototype.hasOwnProperty.call(first.bindings, DEPRECATED_EXACT_NAME_KEY),
+          false,
+          'the retired key must be dropped from the bindings that are saved',
+        );
+        assert.deepEqual(
+          first.bindings,
+          proposeIiifBindings(ndl, canvasId),
+          'the other bindings must stay as they were',
+        );
+        assert.equal(
+          first.warnings.some((warning) => warning.includes(DEPRECATED_EXACT_NAME_KEY)),
+          false,
+          'the retired key must not raise a warning',
         );
 
         const map = {
