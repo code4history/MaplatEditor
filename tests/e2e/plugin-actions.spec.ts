@@ -2043,17 +2043,28 @@ test.describe('plugin actions', () => {
         await page.waitForTimeout(800);
         await page.mouse.click(point.x, point.y, { button: 'right' });
       };
+      // 地図の移動（undo の後の再描画・ズームの調整）が遅れて届くと、開いたメニューはその場で閉じる（製品の仕様）。
+      // 負荷が高いと 1 回目の右クリックの直後に移動が届くことがあるので、メニューが出るまで右クリックをやり直す
+      const openMarkerMenu = async (xy: [number, number]) => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await rightClickMarker(xy);
+          try {
+            await expect.poll(() => illstMenuTexts(page), { timeout: 4_000 }).toContain('マーカー削除');
+            return;
+          } catch (error) {
+            if (attempt === 2) throw error;
+          }
+        }
+      };
 
       // 1 点目（(50, 250)）を消す → 並びは (350,250)・(350,50)
-      await rightClickMarker([50, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await openMarkerMenu([50, 250]);
       await clickIllstMenuItem(page, 'マーカー削除');
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[350, 250], [350, 50]]);
       await page.waitForTimeout(1500);
 
       // 今の 1 点目（(350, 250)）の上でメニューを開いたまま、「元に戻す」を押す
-      await rightClickMarker([350, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await openMarkerMenu([350, 250]);
       const undo = (await page.getByTestId('editor-undo').boundingBox())!;
       await page.mouse.click(undo.x + undo.width / 2, undo.y + undo.height / 2);
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 250], [350, 50]]);
@@ -2063,8 +2074,7 @@ test.describe('plugin actions', () => {
       expect(await illstMenuTexts(page)).toEqual([]);
 
       // 開き直したメニューは、見えている点（(350, 250)）に効く
-      await rightClickMarker([350, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await openMarkerMenu([350, 250]);
       await clickIllstMenuItem(page, 'マーカー削除');
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 50]]);
     } finally {
