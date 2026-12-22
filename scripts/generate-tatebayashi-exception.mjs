@@ -1,7 +1,7 @@
 /**
  * 館林 fixture（特例保存の結合試験の入力）を生成する。
  *   ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/generate-tatebayashi-exception.mjs \
- *     [--tin-dir PATH] [--out PATH] [--expected-tin-sha SHA]
+ *     [--tin-dir PATH] [--out PATH] [--expected-tin-sha SHA] [--expected-edits N]
  *
  * **Electron の Node で生成すること。** 三角網の補助頂点の扇形の角度（vertices_params）は
  * Math.atan2 で作り、その値は JS エンジンの V8 の版で最下位ビットが変わりうる。
@@ -12,7 +12,13 @@
  * manifest に実行エンジンと atan2 の指紋を記録する。
  *
  * - 使うのは MaplatTin の既存 fixture（tests/maps/tatebayashi_kaei_jokamachi.json）と
- *   tests/incremental/fixtures.ts の mapOptions、乱数 seed=1 の 90 編集の再生だけ。数値を作り直さない。
+ *   tests/incremental/fixtures.ts の mapOptions、乱数 seed=1 の 90 編集の再生と、その後の 1 編集だけ。数値を作り直さない。
+ * - 特例の場面は「局所更新は strict だが、清書の全部組み直しは strict_error」。清書は、アプリと同じく Tin の既定で
+ *   組む。Tin は、全部組み直しが交差の残る strict_error のときに辺の反転の探索（strictFlipSearch。既定で入）を
+ *   試すので、その探索でも strict に届かない入力でなければ、特例の場面にならない。
+ *   seed=1 の 90 編集の状態は、探索が無ければ strict_error で、探索があれば strict に届く。そこから 1 点を
+ *   少し動かして、探索でも届かなくなる最初の候補を選ぶ（下の「E0 の続き」）。
+ *   アプリの動きと食い違うので、strictFlipSearch を切って場面を作らないこと。
  * - 生成物（tatebayashi-exception.json）は tests/fixtures/incremental-mesh/ に置き、
  *   tests/e2e/incremental-mesh-*.spec.ts が MAPLAT_INCREMENTAL_FIXTURE の代わりに既定で読む。
  * - 生成は MaplatTin の checkout（tests/ を含むもの）を必要とする。--tin-dir の既定は
@@ -57,9 +63,10 @@ const outFile = outArg ? resolve(outArg) : resolve(repoRoot, 'tests/fixtures/inc
 const relOut = relative(tinDir, outFile);
 assert(relOut.startsWith('..') || isAbsolute(relOut), '--out は Tin の checkout の外に置く');
 const expectedTinSha = arg('--expected-tin-sha', '');
-// 特例の状態が現れるまでの編集の数。Tin の組み方が変わると動く（つぶれた三角形の最終判定が入る前は 40）。
+// 特例の状態が現れるまでの編集の数。Tin の組み方が変わると動く（つぶれた三角形の最終判定が入る前は 40・
+// 辺の反転の探索が入る前は 90・今は、その 90 に、探索でも届かなくする 1 編集を足した 91）。
 // 変わったら、黙って違うケースを使わずに、再生の中身を確かめてからこの値を直す
-const expectedEdits = Number(arg('--expected-edits', '90'));
+const expectedEdits = Number(arg('--expected-edits', '91'));
 const moduleFile = resolve(tinDir, arg('--tin-module', 'dist/maplat_tin.js'));
 const fixtureFile = resolve(tinDir, 'tests/maps/tatebayashi_kaei_jokamachi.json');
 const helperFile = resolve(tinDir, 'tests/incremental/fixtures.ts');
@@ -85,7 +92,7 @@ const tinOptions = { useV2Algorithm: false, outerTransform: 'extrapolate', stric
 const options = mapOptions('tatebayashi_kaei_jokamachi', 'strict', tinOptions);
 // Tin の作り方は、アプリの worker（src/workers/tinWorkerSession.ts の buildTin・restore）と同じにする:
 // 局所更新の網は incremental・incrementalBand を入れ、清書は入れない。それ以外は Tin の既定のまま。
-// `incrementalRebuild`（組み直しの繰り返しの置き換え）を、ここだけ切らないこと。Tin の既定が入になってから、
+// `incrementalRebuild`（組み直しの繰り返しの置き換え）と `strictFlipSearch`（辺の反転の探索）を、ここだけ切らないこと。Tin の既定が入になってから、
 // 切って作った清書は、アプリの清書と三角形の集合は同じでも並びが違い、compiled の全体の一致で比べる試験が
 // 落ちる（アプリは既定のまま組む）。
 const newLive = () => new Tin({ ...clone(options), incremental: true, incrementalBand: true });
@@ -147,7 +154,8 @@ function applyPhase(tin, edit) {
   return { edit: clone(edit), patch: clone(patch), rawCompiled, ...exceptionalFinalize(tin) };
 }
 
-// ---- E0: seed=1 の編集の再生で、通常清書が strict_error になる状態を作る（今の Tin では 90 編集） ----
+// ---- E0: seed=1 の編集の再生で、清書が素直には strict にならない状態を作る（今の Tin では 90 編集） ----
+// 「素直には strict にならない」= 清書が strict_error か、辺の反転の探索を使って strict に届いた
 const tin = newLive();
 tin.updateTin();
 assert.equal(tin.strict_status, 'strict');
@@ -157,8 +165,8 @@ const xs = options.points.map(([f]) => f[0]);
 const ys = options.points.map(([f]) => f[1]);
 const span = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
 const steps = [];
-let failingClean;
-for (let n = 0; n < 400 && !failingClean; n++) {
+let hardClean;
+for (let n = 0; n < 400 && !hardClean; n++) {
   const input = tin.incrementalMesh.inputs();
   const pointIndex = Math.floor(rnd() * input.points.length);
   const [before] = input.points[pointIndex];
@@ -173,12 +181,63 @@ for (let n = 0; n < 400 && !failingClean; n++) {
   steps.push({ step: n + 1, pointIndex, before: [...before], after, edit: clone(edit) });
   if (steps.length % 10 === 0) {
     const other = cleanBuild(tin);
-    if (other.strict_status !== 'strict') failingClean = other;
+    if (other.strict_status !== 'strict' || other.rebuildDiagnostics?.flipSearch) hardClean = other;
   }
 }
-assert(failingClean, '400 ステップ以内に特例の状態が現れない');
+assert(hardClean, '400 ステップ以内に、清書が素直には strict にならない状態が現れない');
+
+// ---- E0 の続き: 清書が探索で strict に届いたときは、探索でも届かなくなる 1 編集を足す ----
+// 候補は、局所更新の網と清書の網で三角形が食い違う所の対応点を、対角線の 0.05〜0.4% だけ 8 方向へ動かす編集。
+// 番号の小さい点・小さい動き・方向の順に試し、「局所更新は strict のまま・清書は strict_error・帯を最新にできて
+// 証拠に合格」の最初の候補を採る。候補の試しは、同じ編集を再生した別の網の写しで行う（本体の網を汚さない）
+if (hardClean.strict_status === 'strict') {
+  const probe = newLive();
+  probe.updateTin();
+  for (const { edit } of steps) assert.equal(probe.applyEdits([clone(edit)]).strict_status, 'strict');
+  const probeBand = probe.refreshBand();
+  assert(probeBand && probeBand.strict_status === 'strict', '候補を試す網の帯を最新にできない');
+  const probeCompiled = clone(probe.getCompiled());
+  const triangleKey = (triangle) => triangle.map(String).sort().join('_');
+  const localTriangles = probeCompiled.tins_points[0];
+  const cleanTriangles = hardClean.getCompiled().tins_points[0];
+  const localKeys = new Set(localTriangles.map(triangleKey));
+  const cleanKeys = new Set(cleanTriangles.map(triangleKey));
+  const region = new Set();
+  for (const triangle of localTriangles) if (!cleanKeys.has(triangleKey(triangle))) for (const v of triangle) if (typeof v === 'number') region.add(v);
+  for (const triangle of cleanTriangles) if (!localKeys.has(triangleKey(triangle))) for (const v of triangle) if (typeof v === 'number') region.add(v);
+  assert(region.size > 0, '局所更新の網と清書の網が食い違う所が無い');
+  let extra;
+  search: for (const pointIndex of [...region].sort((a, b) => a - b)) {
+    for (const factor of [0.0005, 0.001, 0.002, 0.004]) {
+      for (let direction = 0; direction < 8; direction++) {
+        const trial = newLive();
+        assert.deepEqual(trial.restoreMesh(clone(probeCompiled), { points: externalPoints(probeCompiled.points, probeCompiled.yaxisMode === 'follow'), edges: [] }), { ok: true });
+        const input = trial.incrementalMesh.inputs();
+        const [before] = input.points[pointIndex];
+        const after = [before[0] + span * factor * Math.cos(direction * Math.PI / 4), before[1] + span * factor * Math.sin(direction * Math.PI / 4)];
+        const edit = { type: 'movePoint', id: input.pointIds[pointIndex], forw: after };
+        try {
+          const patch = trial.applyEdits([clone(edit)], trial.revision);
+          if (patch.mode !== 'local' || patch.strict_status !== 'strict') continue;
+          exceptionalFinalize(trial);
+        } catch { continue; /* この候補は特例の場面にならない。次へ */ }
+        extra = { pointIndex, factor, direction, before: [...before], after, edit };
+        break search;
+      }
+    }
+  }
+  assert(extra, '清書が辺の反転の探索でも strict に届かなくなる 1 編集が見つからない');
+  const patch = tin.applyEdits([clone(extra.edit)]);
+  assert.equal(patch.strict_status, 'strict');
+  assert.equal(patch.mode, 'local');
+  steps.push({ step: steps.length + 1, pointIndex: extra.pointIndex, before: extra.before, after: extra.after, edit: clone(extra.edit) });
+  console.log(JSON.stringify({ hardCleanAt: steps.length - 1, flipSearch: hardClean.rebuildDiagnostics.flipSearch, region: [...region].sort((a, b) => a - b), extra: { pointIndex: extra.pointIndex, factor: extra.factor, direction: extra.direction } }));
+}
 assert.equal(steps.length, expectedEdits, '再生が変わった（依存の版を確かめる。違うケースを黙って使わない）');
+// 清書は Tin の既定（辺の反転の探索が入っている）で組んでいる。それでも strict_error であること
+const failingClean = cleanBuild(tin);
 assert.equal(failingClean.strict_status, 'strict_error');
+assert.equal(failingClean.rebuildDiagnostics?.flipSearch, undefined);
 const exception = exceptionalFinalize(tin);
 assert.deepEqual(reopen(exception.compiled).getCompiled(), exception.compiled);
 const repeated = exceptionalFinalize(reopen(exception.compiled));
