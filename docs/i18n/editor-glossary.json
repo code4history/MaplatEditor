@@ -5680,7 +5680,7 @@
           ]
         },
         "es": {
-          "preferred": "punto proporcional",
+          "preferred": "punto de división proporcional",
           "acceptedForms": [
             "punto proporcional",
             "puntos proporcionales",
@@ -5693,22 +5693,24 @@
               "literal": "punto intermedio",
               "scope": "bindings",
               "reason": "中点と取り違えやすい",
-              "alternative": "punto proporcional"
+              "alternative": "punto de división proporcional"
             },
             {
               "ruleId": "proportional-point.es.punto auxiliar",
               "literal": "punto auxiliar",
               "scope": "bindings",
               "reason": "補助頂点と紛れる",
-              "alternative": "punto proporcional"
+              "alternative": "punto de división proporcional"
             }
           ]
         },
         "fr": {
-          "preferred": "point proportionnel",
+          "preferred": "point de division proportionnelle",
           "acceptedForms": [
             "point proportionnel",
-            "points proportionnels"
+            "points proportionnels",
+            "point de division proportionnelle",
+            "points de division proportionnelle"
           ],
           "forbidden": [
             {
@@ -5716,23 +5718,24 @@
               "literal": "point d'interpolation",
               "scope": "bindings",
               "reason": "補完点・補間と紛れる",
-              "alternative": "point proportionnel"
+              "alternative": "point de division proportionnelle"
             },
             {
               "ruleId": "proportional-point.fr.point d’interpolation",
               "literal": "point d’interpolation",
               "scope": "bindings",
               "reason": "補完点・補間と紛れる",
-              "alternative": "point proportionnel"
+              "alternative": "point de division proportionnelle"
             }
           ]
         },
         "id": {
-          "preferred": "titik proporsional",
+          "preferred": "titik pembagi proporsional",
           "acceptedForms": [
             "titik proporsional",
             "titik-titik proporsional",
-            "titik pembagi proporsional"
+            "titik pembagi proporsional",
+            "titik-titik pembagi proporsional"
           ],
           "forbidden": [
             {
@@ -5740,7 +5743,7 @@
               "literal": "titik tengah",
               "scope": "bindings",
               "reason": "ちょうど中央の点（中点）の意味になり、内分点と取り違える",
-              "alternative": "titik proporsional"
+              "alternative": "titik pembagi proporsional"
             }
           ]
         },
@@ -7148,11 +7151,12 @@
       },
       "locales": {
         "de": {
-          "preferred": "Wechsel zum Fächermodus",
+          "preferred": "Wechsel zur Fächer-Extrapolation",
           "acceptedForms": [
             "Wechsel zum Fächermodus",
             "zum Fächermodus gewechselt",
-            "Fächer-Extrapolation"
+            "Fächer-Extrapolation",
+            "Wechsel zur Fächer-Extrapolation"
           ]
         },
         "en": {
@@ -7182,23 +7186,25 @@
           ]
         },
         "es": {
-          "preferred": "cambio a modo abanico",
+          "preferred": "cambio a extrapolación en abanico",
           "acceptedForms": [
             "cambio a modo abanico",
             "cambiado a modo abanico",
-            "extrapolación en abanico"
+            "extrapolación en abanico",
+            "cambio a extrapolación en abanico"
           ]
         },
         "fr": {
-          "preferred": "passage en mode éventail",
+          "preferred": "passage en extrapolation en éventail",
           "acceptedForms": [
             "passage en mode éventail",
             "passé en mode éventail",
-            "extrapolation en éventail"
+            "extrapolation en éventail",
+            "passage en extrapolation en éventail"
           ]
         },
         "id": {
-          "preferred": "beralih ke mode kipas",
+          "preferred": "beralih ke ekstrapolasi kipas",
           "acceptedForms": [
             "beralih ke mode kipas",
             "beralih ke ekstrapolasi kipas",
@@ -7232,15 +7238,16 @@
           ]
         },
         "ko": {
-          "preferred": "부채꼴로 전환",
+          "preferred": "부채꼴 외삽으로 전환",
           "acceptedForms": [
             "부채꼴로 전환",
             "부채꼴 모드로 전환",
-            "부채꼴 외삽"
+            "부채꼴 외삽",
+            "부채꼴 외삽으로 전환"
           ]
         },
         "th": {
-          "preferred": "สลับเป็นโหมดรูปพัด",
+          "preferred": "สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด",
           "acceptedForms": [
             "สลับเป็นโหมดรูปพัด",
             "สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด",
@@ -7252,7 +7259,7 @@
           ]
         },
         "vi": {
-          "preferred": "chuyển sang chế độ hình quạt",
+          "preferred": "chuyển sang ngoại suy hình quạt",
           "acceptedForms": [
             "chuyển sang chế độ hình quạt",
             "chuyển sang ngoại suy hình quạt",
@@ -7260,14 +7267,14 @@
           ]
         },
         "zh": {
-          "preferred": "切换为扇形模式",
+          "preferred": "切换为扇形外推",
           "acceptedForms": [
             "切换为扇形模式",
             "切换为扇形外推"
           ]
         },
         "zh-TW": {
-          "preferred": "切換為扇形模式",
+          "preferred": "切換為扇形外插",
           "acceptedForms": [
             "切換為扇形模式",
             "切換為扇形外推",
