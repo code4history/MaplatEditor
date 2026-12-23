@@ -845,9 +845,9 @@ GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持
 |---|---|---|---|---|---|
 | de | Teilungspunkt | Teilungspunkt、Teilungspunkte、Teilungspunkten、Teilungspunkts | — | — | — |
 | en | proportional point | proportional point、proportional points | — | — | — |
-| es | punto de división proporcional | punto proporcional、puntos proporcionales、punto de división proporcional、puntos de división proporcional | — | punto intermedio、punto auxiliar | — |
-| fr | point de division proportionnelle | point proportionnel、points proportionnels、point de division proportionnelle、points de division proportionnelle | — | point d'interpolation、point d’interpolation | — |
-| id | titik pembagi proporsional | titik proporsional、titik-titik proporsional、titik pembagi proporsional、titik-titik pembagi proporsional | — | titik tengah | — |
+| es | punto de división proporcional | punto de división proporcional、puntos de división proporcional | punto proporcional、puntos proporcionales | punto intermedio、punto auxiliar | — |
+| fr | point de division proportionnelle | point de division proportionnelle、points de division proportionnelle | point proportionnel、points proportionnels | point d'interpolation、point d’interpolation | — |
+| id | titik pembagi proporsional | titik pembagi proporsional、titik-titik pembagi proporsional | titik proporsional、titik-titik proporsional | titik tengah | — |
 | ja | 内分点 | 内分点 | — | — | — |
 | ko | 내분점 | 내분점 | — | 보간점、비례점 | — |
 | th | จุดแบ่งตามสัดส่วน | จุดแบ่งตามสัดส่วน、จุดแบ่งตามอัตราส่วน | — | จุดเสริม | — |
@@ -1003,17 +1003,17 @@ score と閾値から示す推奨。採用を強制するものではない
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
-| de | Wechsel zur Fächer-Extrapolation | Wechsel zum Fächermodus、zum Fächermodus gewechselt、Fächer-Extrapolation、Wechsel zur Fächer-Extrapolation | — | — | — |
-| en | switch to fan extrapolation | switch to fan extrapolation、switched to fan extrapolation、switch to fan mode、switched outer extrapolation to fan mode、switch outer extrapolation to fan mode | — | downgrade、fallback | — |
-| es | cambio a extrapolación en abanico | cambio a modo abanico、cambiado a modo abanico、extrapolación en abanico、cambio a extrapolación en abanico | — | — | — |
-| fr | passage en extrapolation en éventail | passage en mode éventail、passé en mode éventail、extrapolation en éventail、passage en extrapolation en éventail | — | — | — |
-| id | beralih ke ekstrapolasi kipas | beralih ke mode kipas、beralih ke ekstrapolasi kipas、ekstrapolasi kipas | — | — | — |
-| ja | 扇形外挿への切り替え | 扇形外挿への切り替え、扇形外挿に切り替え、扇形への切り替え、扇形に切り替え、扇形（従来の外挿）に切り替え | — | 降格、フォールバック | — |
-| ko | 부채꼴 외삽으로 전환 | 부채꼴로 전환、부채꼴 모드로 전환、부채꼴 외삽、부채꼴 외삽으로 전환 | — | — | — |
-| th | สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด | สลับเป็นโหมดรูปพัด、สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด、การประมาณค่านอกช่วงแบบรูปพัด | สลับเป็นการคาดคะเนแบบรูปพัด、การคาดคะเนแบบรูปพัด | — | — |
-| vi | chuyển sang ngoại suy hình quạt | chuyển sang chế độ hình quạt、chuyển sang ngoại suy hình quạt、ngoại suy hình quạt | — | — | — |
-| zh | 切换为扇形外推 | 切换为扇形模式、切换为扇形外推 | — | — | — |
-| zh-TW | 切換為扇形外插 | 切換為扇形模式、切換為扇形外推、切換為扇形外插 | — | — | — |
+| de | Wechsel zur Fächer-Extrapolation | Fächer-Extrapolation、Wechsel zur Fächer-Extrapolation | Wechsel zum Fächermodus、zum Fächermodus gewechselt | — | — |
+| en | switch to fan extrapolation | switch to fan extrapolation、switched to fan extrapolation | switch to fan mode、switched outer extrapolation to fan mode、switch outer extrapolation to fan mode | downgrade、fallback | — |
+| es | cambio a extrapolación en abanico | extrapolación en abanico、cambio a extrapolación en abanico | cambio a modo abanico、cambiado a modo abanico | — | — |
+| fr | passage en extrapolation en éventail | extrapolation en éventail、passage en extrapolation en éventail | passage en mode éventail、passé en mode éventail | — | — |
+| id | beralih ke ekstrapolasi kipas | beralih ke ekstrapolasi kipas、ekstrapolasi kipas | beralih ke mode kipas | — | — |
+| ja | 扇形外挿への切り替え | 扇形外挿への切り替え、扇形外挿に切り替え | 扇形への切り替え、扇形に切り替え、扇形（従来の外挿）に切り替え | 降格、フォールバック | — |
+| ko | 부채꼴 외삽으로 전환 | 부채꼴 외삽、부채꼴 외삽으로 전환 | 부채꼴로 전환、부채꼴 모드로 전환 | — | — |
+| th | สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด | สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด、การประมาณค่านอกช่วงแบบรูปพัด | สลับเป็นการคาดคะเนแบบรูปพัด、การคาดคะเนแบบรูปพัด、สลับเป็นโหมดรูปพัด | — | — |
+| vi | chuyển sang ngoại suy hình quạt | chuyển sang ngoại suy hình quạt、ngoại suy hình quạt | chuyển sang chế độ hình quạt | — | — |
+| zh | 切换为扇形外推 | 切换为扇形外推 | 切换为扇形模式 | — | — |
+| zh-TW | 切換為扇形外插 | 切換為扇形外推、切換為扇形外插 | 切換為扇形模式 | — | — |
 
 ## viewpoint-mode
 

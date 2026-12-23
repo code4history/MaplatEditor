@@ -5682,8 +5682,6 @@
         "es": {
           "preferred": "punto de división proporcional",
           "acceptedForms": [
-            "punto proporcional",
-            "puntos proporcionales",
             "punto de división proporcional",
             "puntos de división proporcional"
           ],
@@ -5702,13 +5700,15 @@
               "reason": "補助頂点と紛れる",
               "alternative": "punto de división proporcional"
             }
+          ],
+          "formerForms": [
+            "punto proporcional",
+            "puntos proporcionales"
           ]
         },
         "fr": {
           "preferred": "point de division proportionnelle",
           "acceptedForms": [
-            "point proportionnel",
-            "points proportionnels",
             "point de division proportionnelle",
             "points de division proportionnelle"
           ],
@@ -5727,13 +5727,15 @@
               "reason": "補完点・補間と紛れる",
               "alternative": "point de division proportionnelle"
             }
+          ],
+          "formerForms": [
+            "point proportionnel",
+            "points proportionnels"
           ]
         },
         "id": {
           "preferred": "titik pembagi proporsional",
           "acceptedForms": [
-            "titik proporsional",
-            "titik-titik proporsional",
             "titik pembagi proporsional",
             "titik-titik pembagi proporsional"
           ],
@@ -5745,6 +5747,10 @@
               "reason": "ちょうど中央の点（中点）の意味になり、内分点と取り違える",
               "alternative": "titik pembagi proporsional"
             }
+          ],
+          "formerForms": [
+            "titik proporsional",
+            "titik-titik proporsional"
           ]
         },
         "ja": {
@@ -7153,20 +7159,19 @@
         "de": {
           "preferred": "Wechsel zur Fächer-Extrapolation",
           "acceptedForms": [
-            "Wechsel zum Fächermodus",
-            "zum Fächermodus gewechselt",
             "Fächer-Extrapolation",
             "Wechsel zur Fächer-Extrapolation"
+          ],
+          "formerForms": [
+            "Wechsel zum Fächermodus",
+            "zum Fächermodus gewechselt"
           ]
         },
         "en": {
           "preferred": "switch to fan extrapolation",
           "acceptedForms": [
             "switch to fan extrapolation",
-            "switched to fan extrapolation",
-            "switch to fan mode",
-            "switched outer extrapolation to fan mode",
-            "switch outer extrapolation to fan mode"
+            "switched to fan extrapolation"
           ],
           "forbidden": [
             {
@@ -7183,42 +7188,50 @@
               "reason": "利用者向けには内部用語ではなく切り替え先を示す",
               "alternative": "switch to fan extrapolation"
             }
+          ],
+          "formerForms": [
+            "switch to fan mode",
+            "switched outer extrapolation to fan mode",
+            "switch outer extrapolation to fan mode"
           ]
         },
         "es": {
           "preferred": "cambio a extrapolación en abanico",
           "acceptedForms": [
-            "cambio a modo abanico",
-            "cambiado a modo abanico",
             "extrapolación en abanico",
             "cambio a extrapolación en abanico"
+          ],
+          "formerForms": [
+            "cambio a modo abanico",
+            "cambiado a modo abanico"
           ]
         },
         "fr": {
           "preferred": "passage en extrapolation en éventail",
           "acceptedForms": [
-            "passage en mode éventail",
-            "passé en mode éventail",
             "extrapolation en éventail",
             "passage en extrapolation en éventail"
+          ],
+          "formerForms": [
+            "passage en mode éventail",
+            "passé en mode éventail"
           ]
         },
         "id": {
           "preferred": "beralih ke ekstrapolasi kipas",
           "acceptedForms": [
-            "beralih ke mode kipas",
             "beralih ke ekstrapolasi kipas",
             "ekstrapolasi kipas"
+          ],
+          "formerForms": [
+            "beralih ke mode kipas"
           ]
         },
         "ja": {
           "preferred": "扇形外挿への切り替え",
           "acceptedForms": [
             "扇形外挿への切り替え",
-            "扇形外挿に切り替え",
-            "扇形への切り替え",
-            "扇形に切り替え",
-            "扇形（従来の外挿）に切り替え"
+            "扇形外挿に切り替え"
           ],
           "forbidden": [
             {
@@ -7235,50 +7248,63 @@
               "reason": "利用者向けには内部用語ではなく切り替え先を示す",
               "alternative": "扇形外挿への切り替え"
             }
+          ],
+          "formerForms": [
+            "扇形への切り替え",
+            "扇形に切り替え",
+            "扇形（従来の外挿）に切り替え"
           ]
         },
         "ko": {
           "preferred": "부채꼴 외삽으로 전환",
           "acceptedForms": [
-            "부채꼴로 전환",
-            "부채꼴 모드로 전환",
             "부채꼴 외삽",
             "부채꼴 외삽으로 전환"
+          ],
+          "formerForms": [
+            "부채꼴로 전환",
+            "부채꼴 모드로 전환"
           ]
         },
         "th": {
           "preferred": "สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด",
           "acceptedForms": [
-            "สลับเป็นโหมดรูปพัด",
             "สลับเป็นการประมาณค่านอกช่วงแบบรูปพัด",
             "การประมาณค่านอกช่วงแบบรูปพัด"
           ],
           "formerForms": [
             "สลับเป็นการคาดคะเนแบบรูปพัด",
-            "การคาดคะเนแบบรูปพัด"
+            "การคาดคะเนแบบรูปพัด",
+            "สลับเป็นโหมดรูปพัด"
           ]
         },
         "vi": {
           "preferred": "chuyển sang ngoại suy hình quạt",
           "acceptedForms": [
-            "chuyển sang chế độ hình quạt",
             "chuyển sang ngoại suy hình quạt",
             "ngoại suy hình quạt"
+          ],
+          "formerForms": [
+            "chuyển sang chế độ hình quạt"
           ]
         },
         "zh": {
           "preferred": "切换为扇形外推",
           "acceptedForms": [
-            "切换为扇形模式",
             "切换为扇形外推"
+          ],
+          "formerForms": [
+            "切换为扇形模式"
           ]
         },
         "zh-TW": {
           "preferred": "切換為扇形外插",
           "acceptedForms": [
-            "切換為扇形模式",
             "切換為扇形外推",
             "切換為扇形外插"
+          ],
+          "formerForms": [
+            "切換為扇形模式"
           ]
         }
       },
