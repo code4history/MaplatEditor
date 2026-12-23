@@ -291,6 +291,56 @@ async function typeTileUrlAndKeep(app: ElectronApplication, page: Page, mapUid: 
   expect((await readOperationNotice(page)).message).toBe(KEPT_NOTICE);
 }
 
+/** 対応点編集の絵地図の上で、絵の座標 xy にある点の画面の位置（点の印の中ほど） */
+async function illstMarkerPoint(page: Page, xy: [number, number]): Promise<{ x: number; y: number; synced: boolean; size: number[] | null; frame: [number, number] }> {
+  return page.evaluate((target) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    const view = info.map.getView();
+    const coord = info.source.xy2SysCoord(target);
+    // 画面の上の位置は最後に描いたときの状態から求まるので、いまの大きさで描き直してから読む
+    info.map.renderSync();
+    // 点が見える所まで引く（見えている所の中心は動かさない）
+    for (let i = 0; i < 6; i++) {
+      const pixel = info.map.getPixelFromCoordinate(coord);
+      const size = info.map.getSize();
+      if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
+      view.setZoom(view.getZoom() - 1);
+      info.map.renderSync();
+    }
+    const pixel = info.map.getPixelFromCoordinate(coord);
+    const element = document.getElementById('illstMap')!;
+    const rect = element.getBoundingClientRect();
+    // 地図が覚えている大きさが、いまの枠の大きさに追いついているか
+    const size = info.map.getSize() ?? null;
+    const frame: [number, number] = [element.clientWidth, element.clientHeight];
+    const synced = Boolean(size) && Math.abs(size[0] - frame[0]) <= 1 && Math.abs(size[1] - frame[1]) <= 1;
+    return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8, synced, size, frame };
+  }, xy);
+}
+
+/**
+ * 絵の座標 xy にある点を右クリックする。
+ * 点の数が変わると、地図の下の表示が変わって地図の枠の高さが変わり、地図はそれを遅れて受け取って描き直す。
+ * そのとき点は画面の上で動く。負荷が高いと決まった時間の待ちでは足りないので、地図の大きさが枠に追いつき、
+ * 点の画面の位置が止まってから、その位置を右クリックする。止まらなければ、その様子を書いて落とす
+ */
+async function rightClickIllstMarker(page: Page, xy: [number, number]): Promise<void> {
+  // 少なくとも従来の 800ms は待つ
+  await page.waitForTimeout(400);
+  let point = await illstMarkerPoint(page, xy);
+  let settled = false;
+  for (let i = 0; i < 25 && !settled; i++) {
+    await page.waitForTimeout(400);
+    const next = await illstMarkerPoint(page, xy);
+    settled = next.synced && Math.abs(next.x - point.x) < 1 && Math.abs(next.y - point.y) < 1;
+    point = next;
+  }
+  if (!settled) {
+    throw new Error(`点 ${JSON.stringify(xy)} の画面の位置が止まらない（地図の大きさ ${JSON.stringify(point.size)}・枠 ${JSON.stringify(point.frame)}・最後の位置 ${point.x},${point.y}）`);
+  }
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+}
+
 test.describe('plugin actions', () => {
   test.describe.configure({ timeout: 180_000 });
 
@@ -1586,25 +1636,7 @@ test.describe('plugin actions', () => {
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
       const readGcps = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)));
       // 見えている所の中心は動かさずに（読み直しは中心だけを置き直す）、点が見える所まで引いて、その点の上を右クリックする
-      const rightClickMarker = async (xy: [number, number]) => {
-        const point = await page.evaluate((target) => {
-          const info = (window as any).testDebug.illstMapInfo();
-          const view = info.map.getView();
-          const coord = info.source.xy2SysCoord(target);
-          for (let i = 0; i < 6; i++) {
-            const pixel = info.map.getPixelFromCoordinate(coord);
-            const size = info.map.getSize();
-            if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
-            view.setZoom(view.getZoom() - 1);
-            info.map.renderSync();
-          }
-          const pixel = info.map.getPixelFromCoordinate(coord);
-          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
-          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
-        }, xy);
-        await page.waitForTimeout(800);
-        await page.mouse.click(point.x, point.y, { button: 'right' });
-      };
+      const rightClickMarker = (xy: [number, number]) => rightClickIllstMarker(page, xy);
 
       // 1 点目（(50, 250)）の上でメニューを開いたままにする
       await rightClickMarker([50, 250]);
@@ -2097,25 +2129,7 @@ test.describe('plugin actions', () => {
       await page.getByTestId('map-tab-gcps').click();
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
       const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
-      const rightClickMarker = async (xy: [number, number]) => {
-        const point = await page.evaluate((target) => {
-          const info = (window as any).testDebug.illstMapInfo();
-          const view = info.map.getView();
-          const coord = info.source.xy2SysCoord(target);
-          for (let i = 0; i < 6; i++) {
-            const pixel = info.map.getPixelFromCoordinate(coord);
-            const size = info.map.getSize();
-            if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
-            view.setZoom(view.getZoom() - 1);
-            info.map.renderSync();
-          }
-          const pixel = info.map.getPixelFromCoordinate(coord);
-          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
-          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
-        }, xy);
-        await page.waitForTimeout(800);
-        await page.mouse.click(point.x, point.y, { button: 'right' });
-      };
+      const rightClickMarker = (xy: [number, number]) => rightClickIllstMarker(page, xy);
       // 地図の移動（何の移動かは特定していない）が遅れて届くと、開いたメニューはその場で閉じる（製品の仕様）。
       // 負荷が高いと 1 回目の右クリックの直後に移動が届くことがあるので、メニューが出るまで右クリックをやり直す
       const openMarkerMenu = async (xy: [number, number]) => {
