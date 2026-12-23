@@ -655,7 +655,7 @@
     "crs_preview_heading": "見た目の比較",
     "crs_compare_original": "元の状態",
     "crs_preview_opacity": "不透明度",
-    "crs_preview_fallback_notice": "大域モデルを作れないため、四辺形の外側は扇形（従来の外挿）に切り替えています。",
+    "crs_preview_fallback_notice": "大域モデルを作れないため、四辺形の外側は扇形外挿に切り替えています。",
     "crs_residuals_heading": "GCP ごとの残差",
     "crs_residuals_help": "比較中の候補の CRS で、ワールドファイル（アフィン変換のこともあります）が求める位置と GCP の地理座標との測地線距離です。三角網で変換した後の残差ではありません。",
     "crs_residual_scale": "残差の倍率",
