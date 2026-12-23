@@ -615,7 +615,7 @@
     "crs_setup_borderline_note": "Near threshold (score = {{score}}); compare both setups before adopting.",
     "crs_setup_unavailable": "No setup can be recommended from this estimation result.",
     "crs_birdeye_note": "In bird's-eye mode, setups that assume a global model are not recommended or selectable.",
-    "crs_setup_fallback_notice": "Switched outer extrapolation to fan mode because GCPs diverge significantly outside the global model. Saving keeps fan mode; re-estimate the CRS and re-adopt it to try the global model again.",
+    "crs_setup_fallback_notice": "Outer extrapolation switched to fan extrapolation because GCPs diverge significantly outside the global model. Saving keeps fan extrapolation; re-estimate the CRS and re-adopt it to try the global model again.",
     "crs_core_incompatible": "Cannot adopt: the CRS definition is not supported by the viewer runtime.",
     "crs_reproject_error": "Adoption canceled because reprojection to the selected CRS failed or exceeded the 1 m round-trip tolerance.",
     "crs_gcp_edited_after_adopt": "GCPs changed. Adopted CRS and world file are kept until you re-estimate.",

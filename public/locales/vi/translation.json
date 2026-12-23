@@ -635,7 +635,7 @@
     "crs_setup_borderline_note": "Gần ngưỡng (score = {{score}}); có thể so sánh hai dạng biến đổi rồi chọn.",
     "crs_setup_unavailable": "Kết quả ước tính này không thể đưa ra đề xuất về dạng biến đổi.",
     "crs_birdeye_note": "Ở chế độ nhìn từ trên cao, các dạng biến đổi dựa trên mô hình toàn cục không được đề xuất và không chọn được.",
-    "crs_setup_fallback_notice": "Chuyển sang chế độ hình quạt cho ngoại suy ngoài vì các GCP nằm xa mô hình toàn cục. Khi lưu vẫn giữ chế độ hình quạt; muốn thử lại mô hình toàn cục thì phải ước tính lại CRS và áp dụng lại.",
+    "crs_setup_fallback_notice": "Chuyển sang ngoại suy hình quạt cho phần ngoài vì các GCP nằm xa mô hình toàn cục. Khi lưu vẫn giữ ngoại suy hình quạt; muốn thử lại mô hình toàn cục thì phải ước tính lại CRS và áp dụng lại.",
     "crs_core_incompatible": "Không thể áp dụng: định nghĩa CRS không được trình xem hỗ trợ.",
     "crs_reproject_error": "Đã hủy áp dụng vì phép chiếu lại sang CRS đã chọn thất bại hoặc vượt quá dung sai khứ hồi 1 m.",
     "crs_gcp_edited_after_adopt": "GCP đã thay đổi. CRS đã áp dụng và World file được giữ cho đến khi ước tính lại.",
