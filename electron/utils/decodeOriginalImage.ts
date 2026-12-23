@@ -23,7 +23,7 @@ import fs from 'fs-extra';
  *   取り込み全体（復号＋タイル切り出し）では 48 MP で 175.8 s → 160.6 s（9% 減）。
  *   残りの大半はタイル切り出しで、ここでは変えていない（FUTURE_PLAN.md の 6.3）
  * - 同梱: WASM のみでネイティブバイナリを持たない。mac / Windows / Linux、x64 / arm64 の
- *   いずれでも追加のビルド無しで動く（`@jsquash/webp` と同じ扱いで、asar の中から読む）
+ *   いずれでも追加のビルド無しで動く（webp の符号化器と同じ扱いで、asar の中から読む）
  * - オフライン: wasm は node_modules から読む（実行時に外へ取りに行かない。
  *   thumbnail512Codec.ts と同じ。wasm の初期化に fetch を使わない）
  * - ライセンス: @jsquash/jpeg は Apache-2.0、同梱のコーデックは MozJPEG / libjpeg-turbo
