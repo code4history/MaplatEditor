@@ -6,7 +6,8 @@
  * case 3: t3/t4/t5 の是正が bundle に到達している
  *      (a) maplat_ui.umd.js に DOMPurify が出現する
  *      (b) maplat_ui.umd.js に heightGetter が1件も出現しない
- *      (c) maplat_ui.css に .swiper-navigation-icon が出現する
+ *      (c) 画像の送りの矢印の規則が同梱に出現する（Chuci 1.x は .swiper-navigation-icon、
+ *          Chuci 2.0 は自前の #previous / #next の矢印）
  * case 3a: 鮮度ガード — コピー元に heightGetter が残っていないこと
  *      失敗時メッセージに「workspace の symlink ではなく registry の公開版に
  *      解決されている可能性」を示唆する
@@ -124,17 +125,30 @@ assert.equal(
 console.log("✅ case 3a: コピー元に heightGetter は 0 件（stale ではない）");
 passed++;
 
-// (c) .swiper-navigation-icon の CSS の規則が同梱に出現する
-// UI 1.2 までは maplat_ui.css に入っていた。UI 1.3 からは swiper の CSS を部品の中（shadow DOM）に
-// 差し込むため、規則は maplat_ui.umd.js の文字列に入る。どちらかにあればよい
+// (c) 画像の送りの矢印の規則が同梱に出現する
+// Chuci 1.x（swiper 同梱）: .swiper-navigation-icon の規則。UI 1.2 までは maplat_ui.css に、
+//   UI 1.3 からは部品の中（shadow DOM）に差し込むので maplat_ui.umd.js の文字列に入る。
+// Chuci 2.0（swiper を同梱しない）: 部品が自前で描く前後の矢印。ボタン（#previous / #next）と、
+//   矢印の形を与える ::after の mask の規則が maplat_ui.umd.js の文字列に入る。
+// どちらかの形がそろっていればよい
 const cssContent = await readFile(path.join(dstDir, "maplat_ui.css"), "utf8");
-const inCss = /\.swiper-navigation-icon/.test(cssContent);
-const inUmd = /\.swiper-navigation-icon/.test(umdContent);
+const legacyInCss = /\.swiper-navigation-icon/.test(cssContent);
+const legacyInUmd = /\.swiper-navigation-icon/.test(umdContent);
+const ownArrows =
+  /id=\\?"previous\\?" class=\\?"nav\\?"/.test(umdContent) &&
+  /id=\\?"next\\?" class=\\?"nav\\?"/.test(umdContent) &&
+  /#previous::after\s*\{\s*mask-image:/.test(umdContent) &&
+  /#next::after\s*\{\s*mask-image:/.test(umdContent);
 assert.ok(
-  inCss || inUmd,
-  "case 3(c): maplat_ui.css か maplat_ui.umd.js に .swiper-navigation-icon の規則が出現すること（是正の到達確認）"
+  legacyInCss || legacyInUmd || ownArrows,
+  "case 3(c): 画像の送りの矢印の規則（.swiper-navigation-icon か、Chuci 2.0 の #previous / #next の矢印）が同梱に出現すること（是正の到達確認）"
 );
-console.log(`✅ case 3(c): .swiper-navigation-icon の規則が ${inCss ? "CSS" : "umd.js"} に含まれる（到達）`);
+const arrowsWhere = legacyInCss
+  ? ".swiper-navigation-icon（CSS）"
+  : legacyInUmd
+    ? ".swiper-navigation-icon（umd.js）"
+    : "Chuci 2.0 の #previous / #next（umd.js）";
+console.log(`✅ case 3(c): 画像の送りの矢印の規則が同梱に含まれる: ${arrowsWhere}（到達）`);
 passed++;
 
 // ── case 4: 冪等性 ──────────────────────────────────────

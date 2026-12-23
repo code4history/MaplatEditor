@@ -1586,8 +1586,8 @@ test.describe('plugin actions', () => {
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
       const readGcps = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)));
       // 見えている所の中心は動かさずに（読み直しは中心だけを置き直す）、点が見える所まで引いて、その点の上を右クリックする
-      const rightClickMarker = async (xy: [number, number]) => {
-        const point = await page.evaluate((target) => {
+      const markerPoint = (xy: [number, number]) =>
+        page.evaluate((target) => {
           const info = (window as any).testDebug.illstMapInfo();
           const view = info.map.getView();
           const coord = info.source.xy2SysCoord(target);
@@ -1598,11 +1598,28 @@ test.describe('plugin actions', () => {
             view.setZoom(view.getZoom() - 1);
             info.map.renderSync();
           }
+          // 画面の上の位置は最後に描いたときの状態から求まるので、いまの大きさで描き直してから読む
+          info.map.renderSync();
           const pixel = info.map.getPixelFromCoordinate(coord);
-          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
-          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+          const element = document.getElementById('illstMap')!;
+          const rect = element.getBoundingClientRect();
+          // 地図が覚えている大きさが、いまの枠の大きさに追いついているか
+          const size = info.map.getSize();
+          const synced = Boolean(size) && Math.abs(size[0] - element.clientWidth) <= 1 && Math.abs(size[1] - element.clientHeight) <= 1;
+          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8, synced };
         }, xy);
-        await page.waitForTimeout(800);
+      // 点の数が 3 点に戻ると、地図の下の表示が変わって地図の枠の高さが変わり、地図はそれを遅れて受け取って
+      // 描き直す。そのとき点は画面の上で動く。負荷が高いと 1 秒の待ちでは足りないので、地図の大きさが枠に
+      // 追いつき、点の画面の位置が止まってから、その位置を右クリックする
+      const rightClickMarker = async (xy: [number, number]) => {
+        let point = await markerPoint(xy);
+        for (let i = 0; i < 25; i++) {
+          await page.waitForTimeout(400);
+          const next = await markerPoint(xy);
+          const settled = next.synced && Math.abs(next.x - point.x) < 1 && Math.abs(next.y - point.y) < 1;
+          point = next;
+          if (settled) break;
+        }
         await page.mouse.click(point.x, point.y, { button: 'right' });
       };
 
@@ -2097,8 +2114,8 @@ test.describe('plugin actions', () => {
       await page.getByTestId('map-tab-gcps').click();
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
       const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
-      const rightClickMarker = async (xy: [number, number]) => {
-        const point = await page.evaluate((target) => {
+      const markerPoint = (xy: [number, number]) =>
+        page.evaluate((target) => {
           const info = (window as any).testDebug.illstMapInfo();
           const view = info.map.getView();
           const coord = info.source.xy2SysCoord(target);
@@ -2109,11 +2126,28 @@ test.describe('plugin actions', () => {
             view.setZoom(view.getZoom() - 1);
             info.map.renderSync();
           }
+          // 画面の上の位置は最後に描いたときの状態から求まるので、いまの大きさで描き直してから読む
+          info.map.renderSync();
           const pixel = info.map.getPixelFromCoordinate(coord);
-          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
-          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
+          const element = document.getElementById('illstMap')!;
+          const rect = element.getBoundingClientRect();
+          // 地図が覚えている大きさが、いまの枠の大きさに追いついているか
+          const size = info.map.getSize();
+          const synced = Boolean(size) && Math.abs(size[0] - element.clientWidth) <= 1 && Math.abs(size[1] - element.clientHeight) <= 1;
+          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8, synced };
         }, xy);
-        await page.waitForTimeout(800);
+      // 点の数が 3 点に戻ると、地図の下の表示が変わって地図の枠の高さが変わり、地図はそれを遅れて受け取って
+      // 描き直す。そのとき点は画面の上で動く。負荷が高いと 1 秒の待ちでは足りないので、地図の大きさが枠に
+      // 追いつき、点の画面の位置が止まってから、その位置を右クリックする
+      const rightClickMarker = async (xy: [number, number]) => {
+        let point = await markerPoint(xy);
+        for (let i = 0; i < 25; i++) {
+          await page.waitForTimeout(400);
+          const next = await markerPoint(xy);
+          const settled = next.synced && Math.abs(next.x - point.x) < 1 && Math.abs(next.y - point.y) < 1;
+          point = next;
+          if (settled) break;
+        }
         await page.mouse.click(point.x, point.y, { button: 'right' });
       };
       // 地図の移動（何の移動かは特定していない）が遅れて届くと、開いたメニューはその場で閉じる（製品の仕様）。
