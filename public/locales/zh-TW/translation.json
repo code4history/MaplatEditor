@@ -635,7 +635,7 @@
     "crs_setup_borderline_note": "接近閾值（score = {{score}}），可比較兩種轉換形式後選擇。",
     "crs_setup_unavailable": "無法從該推定結果推薦轉換形式。",
     "crs_birdeye_note": "鳥瞰模式下，以全域模型為前提的轉換形式不會被建議，也無法選擇。",
-    "crs_setup_fallback_notice": "切換為扇形模式處理外側外插，因為 GCP 明顯偏離全域模型。儲存後仍保持扇形模式；要再次嘗試全域模型，需要重新推定 CRS 並重新採用。",
+    "crs_setup_fallback_notice": "外側外插已切換為扇形外插，因為 GCP 明顯偏離全域模型。儲存後仍保持扇形外插；要再次嘗試全域模型，需要重新推定 CRS 並重新採用。",
     "crs_core_incompatible": "無法採用：檢視器不支援該 CRS 定義。",
     "crs_reproject_error": "中止採用：向所選 CRS 的座標轉換失敗，或往返誤差超過 1 m。",
     "crs_gcp_edited_after_adopt": "GCP 已變更。已採用的 CRS 與世界檔案會保留，直到重新推定為止。",

@@ -635,7 +635,7 @@
     "crs_setup_borderline_note": "경계값 부근(score = {{score}})이므로 두 가지 변환 형태를 비교해 선택할 수 있습니다.",
     "crs_setup_unavailable": "이 추정 결과에서는 변환 형태를 권장할 수 없습니다.",
     "crs_birdeye_note": "조감 모드에서는 전역 모델을 전제로 한 변환 형태는 권장되지 않으며 선택할 수도 없습니다.",
-    "crs_setup_fallback_notice": "GCP가 전역 모델에서 크게 벗어나기 때문에 바깥 외삽을 부채꼴 모드로 전환했습니다. 저장해도 부채꼴 모드가 유지되며, 전역 모델을 다시 시도하려면 CRS를 재추정하고 다시 채택해야 합니다.",
+    "crs_setup_fallback_notice": "GCP가 전역 모델에서 크게 벗어나기 때문에 바깥 외삽을 부채꼴 외삽으로 전환했습니다. 저장해도 부채꼴 외삽이 유지되며, 전역 모델을 다시 시도하려면 CRS를 재추정하고 다시 채택해야 합니다.",
     "crs_core_incompatible": "뷰어가 미지원하는 CRS 정의이므로 채택할 수 없습니다.",
     "crs_reproject_error": "선택한 CRS로의 좌표 변환이 실패하거나 왕복 오차가 1 m를 초과하여 채택을 중단했습니다.",
     "crs_gcp_edited_after_adopt": "GCP가 변경되었습니다. 채택한 CRS와 월드 파일은 재추정할 때까지 유지됩니다.",
