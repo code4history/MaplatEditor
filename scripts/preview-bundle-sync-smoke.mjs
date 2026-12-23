@@ -129,7 +129,8 @@ passed++;
 // Chuci 1.x（swiper 同梱）: .swiper-navigation-icon の規則。UI 1.2 までは maplat_ui.css に、
 //   UI 1.3 からは部品の中（shadow DOM）に差し込むので maplat_ui.umd.js の文字列に入る。
 // Chuci 2.0（swiper を同梱しない）: 部品が自前で描く前後の矢印。ボタン（#previous / #next）と、
-//   矢印の形を与える ::after の mask の規則が maplat_ui.umd.js の文字列に入る。
+//   矢印を描く .nav::after と、矢印の形を与える #previous / #next の ::after の mask の規則が
+//   maplat_ui.umd.js の文字列に入る。
 // どちらかの形がそろっていればよい
 const cssContent = await readFile(path.join(dstDir, "maplat_ui.css"), "utf8");
 const legacyInCss = /\.swiper-navigation-icon/.test(cssContent);
@@ -137,6 +138,7 @@ const legacyInUmd = /\.swiper-navigation-icon/.test(umdContent);
 const ownArrows =
   /id=\\?"previous\\?" class=\\?"nav\\?"/.test(umdContent) &&
   /id=\\?"next\\?" class=\\?"nav\\?"/.test(umdContent) &&
+  /\.nav::after\s*\{\s*content:/.test(umdContent) &&
   /#previous::after\s*\{\s*mask-image:/.test(umdContent) &&
   /#next::after\s*\{\s*mask-image:/.test(umdContent);
 assert.ok(

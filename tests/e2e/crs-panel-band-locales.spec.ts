@@ -123,7 +123,7 @@ async function waitForGcpTab(page: Page): Promise<void> {
  */
 async function hasGlyphsFor(page: Page, a: string, b: string): Promise<boolean> {
   return page.evaluate(([x, y]) => {
-    const font = `24px ${getComputedStyle(document.body).fontFamily}`;
+    const font = `24px ${getComputedStyle(document.getElementById('app') ?? document.body).fontFamily}`;
     const draw = (ch: string) => {
       const canvas = document.createElement('canvas');
       canvas.width = 48;
@@ -288,6 +288,9 @@ test('1000×640: CRS 推定パネルを開いている間、全言語で帯は 1
       // eslint-disable-next-line no-console
       console.log('NO_GLYPHS', noGlyphs.join(','));
     }
+    // GitHub Actions の計算機（macOS）には全言語の字体がある。そこで外れたら判定が黙って抜けたことになるので落とす
+    // （手元の CI=1 の走行は字体の無い計算機のこともあるので、CI ではなく GITHUB_ACTIONS で見る）
+    if (process.env.GITHUB_ACTIONS) expect(noGlyphs, 'GitHub Actions では全言語の字を描けること').toEqual([]);
     for (const r of results.filter((v) => !noGlyphs.includes(v.lang))) {
       // 窓は最小の 1000×640 前後（環境で 1〜2px 揺れる）
       expect(r.innerH, `${r.lang}: 窓の高さ`).toBeGreaterThanOrEqual(638);
