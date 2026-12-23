@@ -141,7 +141,7 @@ try {
       ssr: entryFile,
       target: 'node22',
       rollupOptions: {
-        external: ['@jsquash/webp'],
+        external: ['@jsquash/webp', '@jsquash/jpeg'],
         output: {
           entryFileNames: 'upload-512-upload-smoke.mjs',
           format: 'es',

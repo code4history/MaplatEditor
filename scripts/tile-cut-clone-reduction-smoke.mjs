@@ -4,6 +4,12 @@
 // それを使うタイル生成ループである。**出力バイトが 1 バイトも変わらないこと**が絶対条件で、
 // 性能改善はその次に来る。
 //
+// 【等価性の範囲】原寸デコードは `electron/utils/decodeOriginalImage.ts` の受け口へ
+// 移った（JPEG は @jsquash/jpeg。画素が従来の jpeg-js と少し違う。その差の番人は
+// scripts/import-decode-fast-smoke.mjs）。∴ 本 smoke のバイト一致は
+// **同じ復号結果を切り出す経路**（crop → resize → write）に限った約束であり、
+// Part 3 の参照ループも同じ受け口で復号する（復号の違いを切り出しの判定に混ぜないため）。
+//
 // 構成:
 //   Part 1  等価性（AC-N1 / AC-N2 / AC-N5）
 //           cropRegionBitmap の返す bitmap が clone().crop({x,y,w,h}) の bitmap と
@@ -15,6 +21,7 @@
 //   Part 3  実サービスの無回帰（AC-N3 / AC-N4 / AC-N6）
 //           実 imageCutter の出力タイル群と、smoke 内の参照ループ
 //           （clone().crop().resize().write()）の出力が全ファイル・全バイト一致すること。
+//           どちらも同じ受け口（decodeOriginalImage）で復号する。
 //
 // 一時ディレクトリ: `.tmp-smoke/` 配下を makeSmokeScratch で作り、プロセス終了時に消す
 // （残して調べる場合は KEEP_SMOKE_TMP=1。旧「破壊的操作禁止のため残置」方針から転換）。
@@ -300,24 +307,26 @@ await writeFile(
     // ============================================================
     // Part 4: 圧縮元バッファの解放（AC-P4）
     //
-    // 本項が保証するのは「Jimp.fromBuffer 以降に圧縮元バッファへの参照を残さないコード形状」
-    // までである（jpeg-js が入力 Buffer への参照を内部に保持しないことまでは検証していない）。
+    // 本項が保証するのは「原寸デコードの呼び出し以降に圧縮元バッファへの参照を残さない
+    // コード形状」までである（デコーダが入力 Buffer への参照を内部に保持しないことまでは
+    // 検証していない）。デコードの呼び出しは decodeOriginalImage.ts の受け口へ移ったが、
+    // ここで見るのは解放の**形**なので受け口の内側は問わない。
     // ============================================================
     {
       const servicePath = nodePath.join(projectRoot, 'electron/services/MapUploadService.ts');
       const lines = nodeFs.readFileSync(servicePath, 'utf8').split('\\n');
-      const fromBufferLine = lines.findIndex((l) => l.includes('Jimp.fromBuffer(sourceBuffer'));
+      const fromBufferLine = lines.findIndex((l) => l.includes('originalImageDecode.decode(sourceBuffer'));
       // 行コメント内の言及は「参照」ではないので落とす（コード上の参照だけを数える）
       const stripComment = (l) => l.replace(/\\/\\/.*$/, '');
       const after = lines
         .map((l, i) => ({ n: i + 1, l }))
         .filter((e) => e.n > fromBufferLine + 1 && /\\bsourceBuffer\\b/.test(stripComment(e.l)));
-      ok('AC-P4 Jimp.fromBuffer より後に現れる sourceBuffer は解放行 1 行のみ', () => {
-        assert.ok(fromBufferLine >= 0, 'Jimp.fromBuffer(sourceBuffer の行が見つかる');
+      ok('AC-P4 原寸デコードの呼び出しより後に現れる sourceBuffer は解放行 1 行のみ', () => {
+        assert.ok(fromBufferLine >= 0, 'originalImageDecode.decode(sourceBuffer の行が見つかる');
         assert.equal(after.length, 1, '後続の出現: ' + JSON.stringify(after));
         assert.match(after[0].l, /sourceBuffer = Buffer\\.alloc\\(0\\)/, '解放行である: ' + after[0].l);
       });
-      console.log('AC-P4 観測: Jimp.fromBuffer は ' + (fromBufferLine + 1) + ' 行目、'
+      console.log('AC-P4 観測: 原寸デコードの呼び出しは ' + (fromBufferLine + 1) + ' 行目、'
         + '後続の sourceBuffer 出現は ' + after.map((e) => e.n).join(',') + ' 行目のみ');
     }
 
@@ -372,7 +381,13 @@ await writeFile(
       // --- 参照ループ（旧経路。実装から消える clone().crop().resize() を smoke が保持する） ---
       const outB = nodePath.join(fixtureDir, 'reference');
       await fs.mkdir(outB, { recursive: true });
-      const refImage = await Jimp.read(srcFile);
+      // 参照ループも同じ受け口（decodeOriginalImage）で復号する。
+      // 本 smoke のバイト一致は「切り出し（crop → resize → write）」の約束であり、
+      // 復号エンジンの差（従来の jpeg-js との画素の差）は import-decode-fast-smoke の番人対象。
+      const { originalImageDecode } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/decodeOriginalImage.ts'))});
+      const refImage = await originalImageDecode.decode(await fs.readFile(srcFile), {
+        'image/jpeg': { maxMemoryUsageInMB: 8192, maxResolutionInMP: 800 },
+      });
       const refW = refImage.width, refH = refImage.height;
       const maxZoom = Math.ceil(Math.log(Math.max(refW, refH) / 256) / Math.log(2));
       // タスクリスト構築式は MapUploadService の実装と同一（旧腕の定義そのもの）
@@ -507,7 +522,7 @@ await build({
     ssr: entryFile,
     target: 'node22',
     rollupOptions: {
-      external: [],
+      external: ['@jsquash/jpeg'],
       output: {
         entryFileNames: 'tile-cut-clone-reduction-smoke.mjs',
         format: 'es',

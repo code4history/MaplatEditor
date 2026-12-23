@@ -2,18 +2,22 @@
 //
 // 旧 Electron 版（commit 0db2f94 / backend/src/mapupload.js:25-28）が jpeg-js へ明示していた
 // maxMemoryUsageInMB: 8192 / maxResolutionInMP: 800 を、Jimp 1.x の正しい伝達経路
-// （Jimp.fromBuffer の image/jpeg option）へ復元したことを、実サービス経路で検証する。
+// （Jimp.fromBuffer の image/jpeg option）へ復元したことを、実サービス経路で検証した。
+//
+// 【原寸デコードの高速化の後の位置づけ】原寸デコードは decodeOriginalImage.ts の受け口へ
+// 移り、JPEG は @jsquash/jpeg が復号する（jpeg-js はフォールバック）。∴ case 1a / 1b の
+// 「取り込める」はもはや option 伝達の証明ではなく、**事前判定（preflight）の枠を通り、
+// 大きな画像が end-to-end で取り込める**ことの検証になっている。option 伝達そのものの
+// 番人は auto-decode-limits-smoke の case 9（受け口へ）と case 9b（jpeg-js へ）である。
 //
 // 検証する受け入れ条件:
-//   case 1a  maxMemoryUsageInMB の伝達 — 48 MP（8000x6000）JPEG が取り込める。
-//         この寸法は解像度上限 100 MP 未満なので、GREEN の理由は memory 伝達以外にない。
-//   case 1b  maxResolutionInMP の伝達 — 110 MP（11000x10000）JPEG が取り込める。
-//         memory だけ 8192 にしても RED のままである実測があるため、
-//         GREEN は resolution 伝達を要する。
+//   case 1a  48 MP（8000x6000）JPEG が取り込める。
+//   case 1b  110 MP（11000x10000）JPEG が取り込める。
+//         （いずれも事前判定の枠内であることを前提に、end-to-end の生成物まで見る）
 //   case 3   生成物が揃う（タイル・original.<ext>・thumbnail.jpg・thumbnail_512.webp）。
 //   case 4   観測記録のみ（合否条件ではない）。heapUsed / external のピークを出力する。
 //         閾値 assert は置かないため、この項目でテストが失敗することはない。
-//   case 5   PNG 原本が従来どおり取り込める（JPEG options の追加が PNG 経路を壊さない）。
+//   case 5   PNG 原本が従来どおり取り込める（受け口の分岐が PNG 経路を壊さない）。
 //
 // フィクスチャは実行時に合成する（利用者の実データはリポジトリにも一時領域にも置かない）。
 // メモリ: RGBA バッファは 48 MP で約 183 MiB、110 MP で約 420 MiB を要する。いずれも
@@ -478,7 +482,7 @@ try {
       ssr: entryFile,
       target: 'node22',
       rollupOptions: {
-        external: ['@jsquash/webp'],
+        external: ['@jsquash/webp', '@jsquash/jpeg'],
         output: {
           entryFileNames: 'large-image-decode-limits-decode-smoke.mjs',
           format: 'es',
