@@ -105,8 +105,12 @@ instead of setting it to `undefined`.
 
 ## Actions
 
-An action declares one or more places: `mapEdit.header` (a button in the map editing header) and
-`assetList.row` (an item in the asset list row menu). The host follows this order:
+An action declares one or more places: `mapEdit.header` (a button in the map editing header),
+`assetList.row` (an item in the asset list row menu) and `mapList.row` (an item in the map list
+row menu). `targets` holds `{ kind, uid }`: `kind` is `"map"` for `mapEdit.header` and `mapList.row`
+and `"asset"` for `assetList.row`, and `uid` is the id of the map or asset of that header or row.
+In the map list, a row with unsaved changes (a draft) is shown but disabled, like the asset list.
+When nothing is registered for a place, the host adds nothing there. The host follows this order:
 
 1. **Ask.** For the targets on screen, call `canRun(targets)` once and show the action by the
    answers. There are three kinds of answer per target uid: `true` (runnable), `false` (hidden),

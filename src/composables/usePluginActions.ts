@@ -23,7 +23,7 @@ interface NativeDialogWindow {
 }
 
 export interface PluginActionsOptions {
-  place: "mapEdit.header" | "assetList.row";
+  place: "mapEdit.header" | "assetList.row" | "mapList.row";
   /** targets に入れる kind */
   targetKind: "map" | "asset";
   /** その対象に、保存していない変更・保存の途中・下書きが無いか */

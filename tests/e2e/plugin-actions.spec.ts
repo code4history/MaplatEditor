@@ -43,6 +43,7 @@ const headerAction: ExampleActionSpec = {
   confirm: { message: CONFIRM, destructive: true },
 };
 const rowAction: ExampleActionSpec = { ...headerAction, places: ['assetList.row'] };
+const mapRowAction: ExampleActionSpec = { ...headerAction, places: ['mapList.row'] };
 
 // 同じ大きさ（1×1）の、別の絵 2 枚。地図タイル URL として使う
 const PICTURE_A = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
@@ -553,6 +554,78 @@ test.describe('plugin actions', () => {
       await expect(progress).toHaveCount(0);
       await confirmation.restore();
       await takeScreenshot(page, testInfo.outputPath('asset-action-failure.png'));
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('map list rows: no entry without a registration, then the menu entry runs and re-reads the list', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-maplist-');
+    try {
+      await page.evaluate(() => { location.hash = '#/maplist'; });
+      const card = page.locator(`.resource-grid-card[data-resource-uid="${mapUid}"]`);
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      const menuButtons = page.locator('ul.resource-action-menu [data-testid="resource-menu-action"]');
+      const openMenu = async () => {
+        await card.locator('[data-resource-action-trigger]').click();
+        await expect(page.locator('ul.resource-action-menu')).toBeVisible();
+      };
+      // 登録が無いうちは、メニューは既存の項目だけ（見た目も DOM も変わらない）
+      await openMenu();
+      expect(await menuKeys(page)).toEqual(['duplicate', 'delete']);
+      await takeScreenshot(page, testInfo.outputPath('map-list-menu-before.png'));
+      await closeRowMenu(page);
+      await expect(page.getByTestId('operation-progress-dialog')).toHaveCount(0);
+
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [mapRowAction], canRun: { '*': true }, run: { kind: 'wait' } });
+      const entry = page.locator(`[data-resource-action="plugin:${ACTION_NAME}"]`);
+      await openMenu();
+      await expect(entry).toHaveText('外の置き場へ移す');
+      await expect(entry).toBeEnabled();
+      await expect(entry).not.toHaveClass(/text-danger/);
+      expect(await menuKeys(page)).toEqual(['duplicate', 'delete', `plugin:${ACTION_NAME}`]);
+      await takeScreenshot(page, testInfo.outputPath('map-list-menu-action.png'));
+      await closeRowMenu(page);
+      expect((await examplePluginCalls(page, PLUGIN)).canRun.at(-1)).toEqual({
+        action: 'move',
+        targets: [{ kind: 'map', uid: mapUid }],
+      });
+
+      // 押す → 確かめ → 進み具合 → 成功の知らせ → 一覧の読み直し
+      await evalMain(app, ({ ipcMain }) => {
+        const state = globalThis as any;
+        const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+        const original = handlers.get('search:maps');
+        if (!original) throw new Error('search:maps の handler がない');
+        state.__mapListReads = 0;
+        ipcMain.removeHandler('search:maps');
+        ipcMain.handle('search:maps', async (...args) => {
+          state.__mapListReads += 1;
+          return original(...args);
+        });
+      });
+      const listReads = () => evalMain(app, () => (globalThis as any).__mapListReads as number);
+      const readsBefore = await listReads();
+      const confirmation = await captureNativeConfirmation(app);
+      await openMenu();
+      await entry.click();
+      expect((await confirmation.wait()).message).toBe(CONFIRM.ja);
+      await confirmation.answer(0);
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      await takeScreenshot(page, testInfo.outputPath('map-list-action-progress.png'));
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」が済みました。');
+      await expect.poll(listReads).toBeGreaterThan(readsBefore);
+      expect((await examplePluginCalls(page, PLUGIN)).run.at(-1)?.args.targets).toEqual([{ kind: 'map', uid: mapUid }]);
+      await confirmation.restore();
+
+      // 解除すると、項目が消える
+      await unregisterExamplePlugin(page, PLUGIN);
+      await openMenu();
+      await expect(menuButtons).toHaveCount(2);
+      await closeRowMenu(page);
     } finally {
       await quitElectronApplication(app);
     }
