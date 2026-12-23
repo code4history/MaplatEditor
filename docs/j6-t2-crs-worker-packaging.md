@@ -33,3 +33,18 @@ Electron 43 は macOS と Windows の両方で ASAR 整合性検証をサポー�
 同じ Electron とビルダーで Editor の macOS arm64 `.app` を包装し、アドホック署名・署名検証・5 つの fuse の読戻しを済ませてから起動した。rc 公開前の 4 依存は検証用の包装設定でローカルビルドを差し込んだ。ASAR の目録でワーカー入口と 4 依存が格納され、PROJ 資産が展開されていることを確認した。
 
 検証用入口から Editor の main と preload を起動し、非表示のウィンドウの `window.crs` を呼んだ。推定前に子プロセスは 0 件。4 GCP の初回推定は `ok_with_warnings` で 6 候補を返し、最良は `EPSG:3857`。単体再推定は `EPSG:3094` を返した。正式配布用の依存解決、署名と公証、Windows 実機は別途確認が必要。
+
+## 展開する範囲の見直し（データと WASM だけ）
+
+上の記録の時点では `proj-wasm/dist/**` を丸ごと展開していた。`dist/` には実行される JS（`proj.mjs`・`proj-worker.mjs`・`fetch-worker.mjs`・`proj-emscripten.js`）も入っていて、ASAR の完全性の検査は ASAR の中のファイルにしか届かない。そこで展開するのを `proj.db`・`proj.ini`・`proj-emscripten.wasm` の 3 つに絞り、JS は ASAR の中に残した（`electron-builder.config.cjs` の `asarUnpack`。パターンの検査は `scripts/electron-fuses-smoke.mjs`）。
+
+Linux arm64、Electron 45.8.2、electron-builder 26.18.0、proj-wasm 0.1.0-alpha8 で、Editor を `--linux dir --arm64` で包装して確かめた。
+
+| 見たもの | 結果 |
+| --- | --- |
+| `resources/app.asar.unpacked` の中 | `node_modules/proj-wasm/dist/` の `proj.db`・`proj.ini`・`proj-emscripten.wasm` の 3 ファイルだけ |
+| `app.asar` の目録 | `dist-electron/crsEstimationProcess.js`・`@c4h/atlas/dist/atlas.js`・`proj-wasm/dist/` の JS 4 本が ASAR の中 |
+| 包装物を起動し、renderer の `window.crs.estimate` に 4 GCP を渡す | `ok_with_warnings`。初回は子プロセスの起動と PROJ の初期化を含めて約 5 秒 |
+| 続けて `window.crs.estimateCandidate`（候補 1 つの再推定） | `ok_with_warnings` |
+
+`proj.mjs` の本体、`worker_threads` で起こす `proj-worker.mjs`・`fetch-worker.mjs`、動的 import する `proj-emscripten.js` は、どれも ASAR の中のパスから読めた。データと WASM は `fs` の読みを Electron が展開先へ振り分ける。公開前の上流の依存は、検証用にローカルの build を差し込んだ。macOS・Windows の包装物での実行は、この見直しでは未確認。
