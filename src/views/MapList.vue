@@ -53,6 +53,7 @@
           :to="`/mapedit?uid=${vm.uid}`"
           :fallback-image="noImage"
           :draft-label="t('editor_ui.draft_badge')"
+          :extra-actions="pluginRowActions[vm.uid] ?? NO_ROW_ACTIONS"
           @action="onAction"
         />
         <ResourceDraftCard
@@ -68,6 +69,17 @@
     </ResourceListShell>
     <EnvelopeEditorModal v-if="modalOpen" :model-value="envelopeForModal" title-key="range_filter.modal_title" help-key="range_filter.modal_help" range-label-key="range_filter.filter_area" @update:model-value="apply" @close="modalOpen = false" />
 
+    <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->
+    <ProgressModal
+      :visible="mapActions.running.value"
+      :text="mapActions.unresponsive.value ? 'plugin_action.unresponsive' : 'plugin_action.progress'"
+      :percent="mapActions.progress.value.percent ?? 100"
+      progress-text=""
+      :message="mapActions.progress.value.message"
+      :enable-close="mapActions.unresponsive.value"
+      :close-label="t('common.close')"
+      @close="mapActions.closeUnresponsive()"
+    />
     <IiifImportDialog v-if="iiifDialogOpen" @close="iiifDialogOpen = false" />
     <DeleteConfirmDialog
       :visible="deletion.dialog.visible" :title="deletion.dialog.title"
@@ -86,11 +98,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useTranslation } from "i18next-vue";
 import noImage from "../assets/img/no_image.png";
+import ProgressModal from "../components/ProgressModal.vue";
+import { usePluginActions } from "../composables/usePluginActions";
 import { useAssetDraftBadges } from "../composables/useAssetDraftBadges";
 import { useInfiniteResourceList } from "../composables/useInfiniteResourceList";
 import { useResourceDelete } from "../composables/useResourceDelete";
 import { duplicateEditorPath, reserveCopySlug } from "../composables/useResourceDuplicate";
 import { useResourceListBackCache } from "../composables/useResourceListBackCache";
+import { revealInScroller } from "../utils/revealInScroller";
 import { consumeScreenReturn } from "../utils/screenNavigation";
 import { useRecentSearches } from "../composables/useRecentSearches";
 import ResourceListShell from "../components/resource-list/ResourceListShell.vue";
@@ -103,7 +118,7 @@ import EnvelopeEditorModal from "../components/EnvelopeEditorModal.vue";
 import IiifImportDialog from "../components/mapedit/IiifImportDialog.vue";
 import { useBboxRangeFilter } from "../composables/useBboxRangeFilter";
 import { createMapListAdapter, type MapListRow } from "./resource-adapters/mapListAdapter";
-import type { ResourceListItemViewModel } from "../components/resource-list/resourceListTypes";
+import type { ResourceListAction, ResourceListItemViewModel } from "../components/resource-list/resourceListTypes";
 
 const { t } = useTranslation();
 const route = useRoute();
@@ -188,6 +203,67 @@ async function restoreOrLoad(): Promise<void> {
 }
 const viewModels = computed<ResourceListItemViewModel[]>(() => items.value.map((item) => adapter.toViewModel(item, "")));
 
+// プラグインが登録の表に載せた、行のメニューの操作（登録があるときだけ出る。登録の出入りは表の知らせで届く）
+let isUnmounted = false;
+const mapActions = usePluginActions({
+  place: "mapList.row",
+  targetKind: "map",
+  // 下書きがある行は、実行で失わせない（確かめの間に下書きができたときも止まる）
+  isClean: (uid) => !hasDraft(uid),
+  isSameTarget: () => true,
+  refresh: async (uid) => {
+    // 実行の間に画面を離れたら、離れた先で読み直さない
+    if (isUnmounted) return "reloaded";
+    // 読み込み済みの範囲と送り量を覚えておき、読み直した後に戻す
+    const root = shellRef.value?.contentRef ?? null;
+    const top = root?.scrollTop ?? 0;
+    await restore(Math.max(1, batchesLoaded.value));
+    if (state.value === "error") throw new Error("reload after the action failed");
+    await refreshDrafts();
+    await nextTick();
+    if (isUnmounted || !root) return "reloaded";
+    root.scrollTop = top;
+    // 押した行が見える範囲に無ければ（並びが変わった・行が増減した）、見える所へ送る
+    const row = [...root.querySelectorAll<HTMLElement>("[data-resource-uid]")].find((el) => el.dataset.resourceUid === uid);
+    if (row) revealInScroller(row);
+    return "reloaded";
+  },
+  // 行の題を、確かめと知らせの 2 行目に出す（「削除」の確かめと同じ作り方）
+  targetLabel: (uid) => {
+    const vm = viewModels.value.find((item) => item.uid === uid);
+    return vm ? vm.title || vm.slug : undefined;
+  },
+});
+// 表示中の行の uid を告げる（増えた分だけ聞き、消えた分の答えを捨てる）
+watch(() => items.value.map((item) => item.uid), (uids) => mapActions.setVisible(uids), { immediate: true });
+// プラグインの操作が無い行に渡す、空の並び（行ごとに新しい配列を作らない）
+const NO_ROW_ACTIONS: ResourceListAction[] = [];
+// 行ごとの、メニューに足す操作。1 件を実行している間（確かめの答えを待つ間も）は、どの行にも出さない
+// （二重に走らせない）。プラグインの操作は破壊的な色にしない（確かめは危険の確かめで出す）
+const pluginRowActions = computed(() => {
+  const byRow: Record<string, ResourceListAction[]> = {};
+  if (mapActions.busy.value) return byRow;
+  const actions = mapActions.actions.value;
+  if (actions.length === 0) return byRow;
+  for (const item of items.value) {
+    const list: ResourceListAction[] = [];
+    for (const action of actions) {
+      const answer = mapActions.stateOf(action.name, item.uid);
+      if (!answer.shown) continue;
+      list.push({
+        key: `plugin:${action.name}`,
+        labelKey: "",
+        label: action.title,
+        destructive: false,
+        enabled: answer.enabled,
+        reason: answer.enabled ? undefined : answer.reason,
+      });
+    }
+    if (list.length > 0) byRow[item.uid] = list;
+  }
+  return byRow;
+});
+
 function updateQuery(value: string): void {
   // 入力のたびに呼ぶ（記録は 800 ms 停止後。変換中は予約しない）
   recordRecent(value);
@@ -211,6 +287,8 @@ function createNewMap(): void {
 function onImportMap(): void { void router.push("/mapedit?new=1&import=1"); }
 
 async function onAction(key: string, vm: ResourceListItemViewModel): Promise<void> {
+  // プラグインの操作は、key の「plugin:」の後ろが操作の名前
+  if (key.startsWith("plugin:")) { await mapActions.run(key.slice("plugin:".length), vm.uid); return; }
   if (key === "duplicate") { await duplicateByVm(vm); return; }
   if (key !== "delete") return;
   await deletion.request(vm);
@@ -241,7 +319,7 @@ onMounted(() => {
     await refreshDrafts();
   })();
 });
-onBeforeUnmount(() => unsubscribe?.());
+onBeforeUnmount(() => { isUnmounted = true; unsubscribe?.(); });
 // route.q 変更で再取得（filter generation）
 watch([query, bbox], () => { void loadFirst(); });
 </script>
