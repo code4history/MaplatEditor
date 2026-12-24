@@ -222,6 +222,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # 実際の版は action の同梱の版（v6.1.1 は 12.17.0）で、action の SHA で決まる。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
           version: 12
 
@@ -365,6 +366,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # 実際の版は action の同梱の版（v6.1.1 は 12.17.0）で、action の SHA で決まる。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
           version: 12
 
@@ -373,10 +375,10 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # pwsh が npm の pnpm.ps1 を選ぶ。その shim が拡張子なしの ../pnpm/pnpm を指すと（pnpm/action-setup v6.1.0 の
-      # pnpm 12.3.4）、pwsh はそれを文書として開くだけで、pnpm は走らず、終了コードも残らない。∴ 後ろの pnpm の段が
-      # 何もせずに緑になる（2026-12 の build-win で、install と dist:win が 1 秒で終わっていた）。
-      # pnpm が pwsh から実際に動き、版を返すことを、install の前に確かめる
+      # pwsh は npm の shim の pnpm.ps1 を pnpm.cmd より先に選ぶ。その shim が拡張子なしの ../pnpm/pnpm を指すと
+      #（pnpm/action-setup v6.1.0 の pnpm 12.3.4）、pnpm は実行ファイルとして起動されず、出力も終了コードも残らない。
+      # ∴ 後ろの pnpm の段が何もせずに緑になる（build-win の install と dist:win が 1 秒で終わっていた）。
+      # pnpm が pwsh から実際に動き、版を返すことを、install の前に確かめる（smoke: signing-pipeline-smoke の [4]）
       - name: Check that pnpm runs from pwsh
         shell: pwsh
         run: |
@@ -706,10 +708,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # pwsh が npm の pnpm.ps1 を選ぶ。その shim が拡張子なしの ../pnpm/pnpm を指すと（pnpm/action-setup v6.1.0 の
-      # pnpm 12.3.4）、pwsh はそれを文書として開くだけで、pnpm は走らず、終了コードも残らない。∴ 後ろの pnpm の段が
-      # 何もせずに緑になる（2026-12 の build-win で、install と dist:win が 1 秒で終わっていた）。
-      # pnpm が pwsh から実際に動き、版を返すことを、install の前に確かめる
+      # build-win の同名の段と同じ（pnpm が pwsh から動くことを install の前に確かめる）
       - name: Check that pnpm runs from pwsh
         shell: pwsh
         run: |
@@ -994,10 +993,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # pwsh が npm の pnpm.ps1 を選ぶ。その shim が拡張子なしの ../pnpm/pnpm を指すと（pnpm/action-setup v6.1.0 の
-      # pnpm 12.3.4）、pwsh はそれを文書として開くだけで、pnpm は走らず、終了コードも残らない。∴ 後ろの pnpm の段が
-      # 何もせずに緑になる（2026-12 の build-win で、install と dist:win が 1 秒で終わっていた）。
-      # pnpm が pwsh から実際に動き、版を返すことを、install の前に確かめる
+      # build-win の同名の段と同じ（pnpm が pwsh から動くことを install の前に確かめる）
       - name: Check that pnpm runs from pwsh
         shell: pwsh
         run: |
@@ -1292,10 +1288,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # pwsh が npm の pnpm.ps1 を選ぶ。その shim が拡張子なしの ../pnpm/pnpm を指すと（pnpm/action-setup v6.1.0 の
-      # pnpm 12.3.4）、pwsh はそれを文書として開くだけで、pnpm は走らず、終了コードも残らない。∴ 後ろの pnpm の段が
-      # 何もせずに緑になる（2026-12 の build-win で、install と dist:win が 1 秒で終わっていた）。
-      # pnpm が pwsh から実際に動き、版を返すことを、install の前に確かめる
+      # build-win の同名の段と同じ（pnpm が pwsh から動くことを install の前に確かめる）
       - name: Check that pnpm runs from pwsh
         shell: pwsh
         run: |
@@ -1485,6 +1478,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # 実際の版は action の同梱の版（v6.1.1 は 12.17.0）で、action の SHA で決まる。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
           version: 12
 

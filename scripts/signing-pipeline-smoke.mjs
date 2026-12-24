@@ -808,6 +808,23 @@ const wf = yaml.load(wfText);
     assert.ok(checkPnpmPin(wfText.replace(pinLine, `pnpm/action-setup@${'0'.repeat(40)}`)).length > 0,
       '[4] 自己検査: pnpm/action-setup を別の SHA にしても違反が出ない');
   }
+  // Windows で pnpm を使う job は、install の前に「pnpm が pwsh から動く」確認の段を持つ。npm の shim の pnpm.ps1 が
+  // 拡張子なしのファイルを指すと、pwsh では pnpm が起動されず、出力も終了コードも残らずに後の段が緑になる
+  {
+    const winPnpmJobs = Object.entries(wf.jobs)
+      .filter(([, j]) => String(j['runs-on']).startsWith('windows') && j.steps.some((st) => st.uses?.startsWith('pnpm/action-setup@')));
+    assert.deepEqual(winPnpmJobs.map(([n]) => n).sort(), ['build-win', 'finalize-win', 'pack-win-1', 'pack-win-2'],
+      '[4] Windows で pnpm を使う job の一覧');
+    for (const [name, j] of winPnpmJobs) {
+      const guard = j.steps.findIndex((st) => st.name === 'Check that pnpm runs from pwsh');
+      const install = j.steps.findIndex((st) => st.name === 'Install dependencies');
+      assert.ok(guard >= 0 && install > guard, `[4] ${name}: install の前に「Check that pnpm runs from pwsh」がある`);
+      const st = j.steps[guard];
+      assert.equal(st.shell, 'pwsh', `[4] ${name}: 確認の段は shell: pwsh`);
+      assert.ok(/pnpm --version/.test(st.run) && /exit 1/.test(st.run) && !('continue-on-error' in st) && !('if' in st),
+        `[4] ${name}: 確認の段は pnpm --version を見て落ちる（continue-on-error・if を持たない）`);
+    }
+  }
   console.log('  [4/6] build.yml の静的検査: PASS');
 }
 
