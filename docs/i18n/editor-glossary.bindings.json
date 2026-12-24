@@ -812,6 +812,42 @@
         "ja"
       ]
     },
+    "mbtiles.attribution_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.source_label": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.success_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiedit.directgo_preview_note": {
       "by": [
         "en",
@@ -2019,6 +2055,30 @@
         "ja"
       ]
     },
+    "mbtiles.format_mbtiles_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.format_zip": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.no_tiles": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.modal_attr_help": {
       "by": [
         "en",
@@ -2476,6 +2536,12 @@
       ]
     },
     "mapedit.no_selected_base_maps": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.attribution_missing": {
       "by": [
         "en",
         "ja"
@@ -3602,6 +3668,18 @@
         "ja"
       ]
     },
+    "mbtiles.attribution_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.format_mbtiles_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.modal_attr_help": {
       "by": [
         "en",
@@ -4217,6 +4295,72 @@
       ]
     },
     "mapupload.dividing_tile": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.attribution_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.checking": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.format_mbtiles": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.format_mbtiles_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.format_zip": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.go_make_tiles": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.no_tiles": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.source_label": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.success_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.writing_tiles": {
       "by": [
         "en",
         "ja"
@@ -5194,6 +5338,12 @@
       ]
     },
     "basemap.style_gl_check_reason_http-status": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.format_mbtiles_help": {
       "by": [
         "en",
         "ja"

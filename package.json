@@ -13,6 +13,8 @@
     "smoke:basemap-metadata": "node scripts/basemap-metadata-smoke.mjs",
     "test:e2e:basemap-metadata": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/basemap-metadata.spec.ts",
     "smoke:export-options": "node scripts/export-options-smoke.mjs",
+    "smoke:mbtiles": "node scripts/mbtiles-smoke.mjs",
+    "test:e2e:mbtiles": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mbtiles.spec.ts",
     "test:e2e:export-options": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/export-options.spec.ts",
     "test:e2e:editor-appexport-dialog": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/editor-appexport-dialog.spec.ts",
     "postinstall": "node scripts/ensure-electron.mjs",

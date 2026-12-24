@@ -1623,5 +1623,22 @@
     "reason_lnglat_swapped": "kinh độ và vĩ độ có vẻ bị đảo ({{x}}, {{y}}); hãy kiểm tra việc gán cột",
     "reason_lat_mercator": "vĩ độ nằm ngoài phạm vi Mercator cầu (khoảng ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "dấu ngoặc kép (\") chưa được đóng"
+  },
+  "mbtiles": {
+    "format_label": "Định dạng tệp",
+    "format_zip": "ZIP (dữ liệu bản đồ và tile)",
+    "format_mbtiles": "MBTiles (tile Mercator trong một tệp)",
+    "format_mbtiles_help": "Gộp các tile đã chuyển sang Web Mercator và siêu dữ liệu như tên, phạm vi, mức thu phóng và ghi công vào một tệp MBTiles duy nhất. Chỉ cần tệp này là có thể phân phối bản đồ từ máy chủ bản đồ. Tile của ảnh gốc bản đồ cổ không được đưa vào.",
+    "checking": "Đang kiểm tra tile Mercator…",
+    "source_label": "Tile sẽ xuất",
+    "no_tiles": "Bản đồ này chưa có tile Mercator. Hãy tạo tile trong \"Bộ tile Mercator\" trước.",
+    "go_make_tiles": "Tạo tile Mercator",
+    "attribution_missing": "Bản đồ nền của tile Mercator này chưa có ghi công. Hãy nhập ghi công trong phần chỉnh sửa bản đồ nền rồi xuất.",
+    "tiles_stale": "Tile Mercator chưa được tạo lại kể từ khi bản đồ thay đổi. Các tile đã tạo trước đó sẽ được xuất.",
+    "writing_tiles": "Đang ghi tile vào MBTiles.",
+    "finishing": "Đang hoàn tất tệp MBTiles.",
+    "success_other": "Đã xuất sang MBTiles ({{count}} tile).",
+    "interrupted": "Việc xuất sang MBTiles đã bị dừng. Chưa có tệp nào được tạo.",
+    "error": "Đã xảy ra lỗi khi xuất sang MBTiles."
   }
 }

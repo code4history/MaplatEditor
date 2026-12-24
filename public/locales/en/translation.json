@@ -1640,5 +1640,23 @@
     "reason_lnglat_swapped": "longitude and latitude look swapped ({{x}}, {{y}}); check the column mapping",
     "reason_lat_mercator": "the latitude is outside the spherical Mercator range (about ±85.05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "a quotation mark (\") is not closed"
+  },
+  "mbtiles": {
+    "format_label": "File format",
+    "format_zip": "ZIP (map data and tiles)",
+    "format_mbtiles": "MBTiles (Mercator tiles in one file)",
+    "format_mbtiles_help": "Packs the tiles converted to Web Mercator and metadata such as the name, extent, zoom range and attribution into a single MBTiles file. That file alone is enough to serve the map from a map server. Tiles of the original old-map image are not included.",
+    "checking": "Checking the Mercator tiles…",
+    "source_label": "Tiles to export",
+    "no_tiles": "This map has no Mercator tiles yet. Generate the tiles in \"Mercator Tiles\" first.",
+    "go_make_tiles": "Generate Mercator tiles",
+    "attribution_missing": "The base map of these Mercator tiles has no attribution. Add one in the base map editor, then export.",
+    "tiles_stale": "The Mercator tiles have not been regenerated since you changed the map. The tiles generated earlier will be exported.",
+    "writing_tiles": "Writing tiles to MBTiles.",
+    "finishing": "Finishing the MBTiles file.",
+    "success_one": "Exported to MBTiles ({{count}} tile).",
+    "success_other": "Exported to MBTiles ({{count}} tiles).",
+    "interrupted": "Exporting to MBTiles was stopped. No file was created.",
+    "error": "An error occurred while exporting to MBTiles."
   }
 }

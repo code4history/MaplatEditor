@@ -224,6 +224,7 @@ import { registerMapEditHandlers } from './ipc/mapedit'
 import { registerMapUploadHandlers } from './ipc/mapupload'
 import { registerDataUploadHandlers } from './ipc/dataupload'
 import { registerWmtsHandlers } from './ipc/wmts'
+import { registerMbtilesHandlers } from './ipc/mbtiles'
 import { disposeCrsEstimation, registerCrsHandlers } from './ipc/crs'
 import { registerAssetDraftHandlers } from './ipc/assetDrafts'
 import { registerAppHandlers } from './ipc/apps'
@@ -342,6 +343,7 @@ app.whenReady().then(async () => {
   registerMapUploadHandlers()
   registerDataUploadHandlers()
   registerWmtsHandlers()
+  registerMbtilesHandlers()
   registerCrsHandlers()
   registerAssetDraftHandlers()
   registerAppHandlers()

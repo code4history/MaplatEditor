@@ -418,6 +418,32 @@ Documents otherwise.
   leaves the map definition as an external file, referenced through a
   layer-ref wrapper; importing such a ZIP restores those layers as managed
   POI sources
+- A map's Web Mercator tiles also export as one **MBTiles** file (MBTiles
+  1.3): in the map's **Export** dialog, choose the file format **MBTiles**.
+  The file holds the tiles converted to Web Mercator (the ones made in the
+  **Mercator Tiles** tab, kept as PNG) together with the metadata, so that
+  file alone is enough to serve the map from a tile server. It does not hold
+  the tiles of the original old-map image, which are in image coordinates and
+  are not a Web Mercator tile set. One map's tile set becomes one file
+  (`{slug}.mbtiles`); if a map has several tile sets, the dialog lets you pick
+  one. If the map has no Mercator tiles yet, the dialog says so and offers a
+  button to the **Mercator Tiles** tab to make them first — nothing is
+  generated behind your back, and the export button stays off until the tiles
+  exist. A tile set without an attribution cannot be exported: the
+  attribution is built from the tile set's attribution and license (image
+  and data) and is never left out
+  - Contents: the `metadata` table has `name`, `format` (the real tile
+    format), `bounds` (west,south,east,north), `center`, `minzoom`/`maxzoom`
+    (the zoom levels that really have tiles), `attribution`, `description`,
+    `type` (`overlay`) and `version`; the `tiles` table has
+    `zoom_level`/`tile_column`/`tile_row` with `tile_row` in TMS order (Y
+    flipped: `tile_row = 2^z - 1 - y`), a unique index on those three
+    columns, and the file carries `application_id` `MPBX`. Tile bytes are the
+    same as the PNG files in the Mercator tile set
+  - The file is written under a working name next to the destination and
+    replaces it only when it is complete, in transactions of a few hundred
+    tiles. **Stop** in the progress dialog leaves nothing behind (an existing
+    file of the same name is not touched)
 - If an imported map's ID collides with an existing one, the import no longer
   fails: the map is assigned the next free ID (`{ID}-2`, `{ID}-3`, ...). The
   existing map is never overwritten — the import adds a separate map. IDs are

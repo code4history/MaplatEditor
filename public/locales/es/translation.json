@@ -1657,5 +1657,24 @@
     "reason_lnglat_swapped": "la longitud y la latitud parecen invertidas ({{x}}, {{y}}); revise la asignación de columnas",
     "reason_lat_mercator": "la latitud está fuera del rango de Mercator esférico (aprox. ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "una comilla (\") no está cerrada"
+  },
+  "mbtiles": {
+    "format_label": "Formato del archivo",
+    "format_zip": "ZIP (datos del mapa y teselas)",
+    "format_mbtiles": "MBTiles (teselas de Mercator en un archivo)",
+    "format_mbtiles_help": "Reúne las teselas convertidas a Web Mercator y metadatos como el nombre, la extensión, el rango de zoom y la atribución en un único archivo MBTiles. Ese archivo basta por sí solo para servir el mapa desde un servidor de mapas. No se incluyen las teselas de la imagen original del mapa antiguo.",
+    "checking": "Comprobando las teselas de Mercator…",
+    "source_label": "Teselas para exportar",
+    "no_tiles": "Este mapa aún no tiene teselas de Mercator. Genere primero las teselas en «Teselas de Mercator».",
+    "go_make_tiles": "Generar teselas de Mercator",
+    "attribution_missing": "El mapa base de estas teselas de Mercator no tiene atribución. Introdúzcala en la edición del mapa base y vuelva a exportar.",
+    "tiles_stale": "Las teselas de Mercator no se han vuelto a generar desde que cambió el mapa. Para exportar se usan las teselas generadas antes.",
+    "writing_tiles": "Escribiendo las teselas en MBTiles.",
+    "finishing": "Terminando el archivo MBTiles.",
+    "success_one": "Exportado a MBTiles ({{count}} tesela).",
+    "success_many": "Exportado a MBTiles ({{count}} de teselas).",
+    "success_other": "Exportado a MBTiles ({{count}} teselas).",
+    "interrupted": "Se detuvo la exportación a MBTiles. No se creó ningún archivo.",
+    "error": "Se ha producido un error al exportar a MBTiles."
   }
 }

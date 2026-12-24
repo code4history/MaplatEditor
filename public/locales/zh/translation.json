@@ -1623,5 +1623,22 @@
     "reason_lnglat_swapped": "经度与纬度似乎颠倒了（{{x}}, {{y}}）；请检查列的对应",
     "reason_lat_mercator": "纬度超出球面墨卡托的范围（约 ±85.05 度）（{{x}}, {{y}}）",
     "reason_unclosed_quote": "引号（\"）未闭合"
+  },
+  "mbtiles": {
+    "format_label": "文件格式",
+    "format_zip": "ZIP（地图数据和瓦片）",
+    "format_mbtiles": "MBTiles（墨卡托瓦片合为 1 个文件）",
+    "format_mbtiles_help": "将转换为 Web 墨卡托的瓦片，以及名称、范围、缩放级别、署名等元数据，合并为一个 MBTiles 文件。只需这一个文件，就能从地图服务器等发布。不包含古地图原始图像的瓦片。",
+    "checking": "正在检查墨卡托瓦片…",
+    "source_label": "要导出的瓦片",
+    "no_tiles": "此地图尚未生成墨卡托瓦片。请先在“墨卡托瓦片”中生成瓦片。",
+    "go_make_tiles": "生成墨卡托瓦片",
+    "attribution_missing": "此墨卡托瓦片的底图没有署名。请在底图编辑中填写后再导出。",
+    "tiles_stale": "更改地图后尚未重新生成墨卡托瓦片。将导出之前生成的瓦片。",
+    "writing_tiles": "正在将瓦片写入 MBTiles。",
+    "finishing": "正在完成 MBTiles 文件。",
+    "success_other": "已导出为 MBTiles（{{count}} 个瓦片）。",
+    "interrupted": "已停止导出为 MBTiles。未创建文件。",
+    "error": "导出为 MBTiles 时发生错误。"
   }
 }

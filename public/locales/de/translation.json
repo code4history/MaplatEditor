@@ -1640,5 +1640,23 @@
     "reason_lnglat_swapped": "Länge und Breite scheinen vertauscht ({{x}}, {{y}}); prüfen Sie die Spaltenzuordnung",
     "reason_lat_mercator": "die Breite liegt außerhalb des Bereichs der sphärischen Mercator-Projektion (etwa ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "ein Anführungszeichen (\") ist nicht geschlossen"
+  },
+  "mbtiles": {
+    "format_label": "Dateiformat",
+    "format_zip": "ZIP (Kartendaten und Kacheln)",
+    "format_mbtiles": "MBTiles (Mercator-Kacheln in einer Datei)",
+    "format_mbtiles_help": "Fasst die in Web Mercator umgerechneten Kacheln und Metadaten wie Name, Ausdehnung, Zoomstufen und Quellenangabe in einer einzigen MBTiles-Datei zusammen. Diese Datei allein genügt, um die Karte über einen Kartenserver bereitzustellen. Kacheln des ursprünglichen Bilds der alten Karte sind nicht enthalten.",
+    "checking": "Mercator-Kacheln werden geprüft…",
+    "source_label": "Zu exportierende Kacheln",
+    "no_tiles": "Für diese Karte gibt es noch keine Mercator-Kacheln. Erzeugen Sie die Kacheln zuerst unter „Mercator-Kacheln“.",
+    "go_make_tiles": "Mercator-Kacheln erzeugen",
+    "attribution_missing": "Die Basiskarte dieser Mercator-Kacheln hat keine Quellenangabe. Tragen Sie sie in der Bearbeitung der Basiskarte ein und exportieren Sie dann.",
+    "tiles_stale": "Die Mercator-Kacheln wurden seit der Änderung der Karte nicht neu erzeugt. Exportiert werden die zuvor erzeugten Kacheln.",
+    "writing_tiles": "Kacheln werden in MBTiles geschrieben.",
+    "finishing": "Die MBTiles-Datei wird abgeschlossen.",
+    "success_one": "Nach MBTiles exportiert ({{count}} Kachel).",
+    "success_other": "Nach MBTiles exportiert ({{count}} Kacheln).",
+    "interrupted": "Der Export nach MBTiles wurde abgebrochen. Es wurde keine Datei erstellt.",
+    "error": "Beim Export nach MBTiles ist ein Fehler aufgetreten."
   }
 }

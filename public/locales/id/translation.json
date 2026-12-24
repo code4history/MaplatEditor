@@ -1623,5 +1623,22 @@
     "reason_lnglat_swapped": "bujur dan lintang tampak tertukar ({{x}}, {{y}}); periksa pemetaan kolom",
     "reason_lat_mercator": "lintang berada di luar rentang Mercator bola (sekitar ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "tanda kutip (\") tidak ditutup"
+  },
+  "mbtiles": {
+    "format_label": "Format berkas",
+    "format_zip": "ZIP (data peta dan tile)",
+    "format_mbtiles": "MBTiles (tile Mercator dalam satu berkas)",
+    "format_mbtiles_help": "Menggabungkan tile yang dikonversi ke Web Mercator dan metadata seperti nama, cakupan, rentang zoom, dan atribusi ke dalam satu berkas MBTiles. Berkas ini saja sudah cukup untuk menyajikan peta dari server peta. Tile dari citra asli peta lama tidak disertakan.",
+    "checking": "Memeriksa tile Mercator…",
+    "source_label": "Tile yang diekspor",
+    "no_tiles": "Peta ini belum memiliki tile Mercator. Buat tile terlebih dahulu di \"Set Tile Mercator\".",
+    "go_make_tiles": "Buat tile Mercator",
+    "attribution_missing": "Peta dasar dari tile Mercator ini belum memiliki atribusi. Isi atribusi di pengeditan peta dasar, lalu ekspor.",
+    "tiles_stale": "Tile Mercator belum dibuat ulang sejak peta diubah. Tile yang dibuat sebelumnya akan diekspor.",
+    "writing_tiles": "Menulis tile ke MBTiles.",
+    "finishing": "Menyelesaikan berkas MBTiles.",
+    "success_other": "Berhasil diekspor ke MBTiles ({{count}} tile).",
+    "interrupted": "Ekspor ke MBTiles dihentikan. Tidak ada berkas yang dibuat.",
+    "error": "Terjadi kesalahan saat mengekspor ke MBTiles."
   }
 }

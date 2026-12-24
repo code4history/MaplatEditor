@@ -1657,5 +1657,24 @@
     "reason_lnglat_swapped": "la longitude et la latitude semblent inversées ({{x}}, {{y}}) ; vérifiez l'association des colonnes",
     "reason_lat_mercator": "la latitude est hors de la plage de Mercator sphérique (environ ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "un guillemet (\") n'est pas refermé"
+  },
+  "mbtiles": {
+    "format_label": "Format du fichier",
+    "format_zip": "ZIP (données de la carte et tuiles)",
+    "format_mbtiles": "MBTiles (tuiles Mercator dans un fichier)",
+    "format_mbtiles_help": "Regroupe les tuiles converties en Web Mercator et des métadonnées (nom, étendue, niveaux de zoom, attribution, etc.) dans un seul fichier MBTiles. Ce fichier suffit à lui seul pour diffuser la carte depuis un serveur de cartes. Les tuiles de l'image d'origine de la carte ancienne n'y figurent pas.",
+    "checking": "Vérification des tuiles Mercator…",
+    "source_label": "Tuiles à exporter",
+    "no_tiles": "Cette carte n'a pas encore de tuiles Mercator. Générez d'abord les tuiles dans « Tuiles Mercator ».",
+    "go_make_tiles": "Générer les tuiles Mercator",
+    "attribution_missing": "Le fond de carte de ces tuiles Mercator n'a pas d'attribution. Saisissez-en une dans l'édition du fond de carte, puis exportez.",
+    "tiles_stale": "Les tuiles Mercator n'ont pas été régénérées depuis la modification de la carte. Les tuiles générées précédemment seront exportées.",
+    "writing_tiles": "Écriture des tuiles dans le MBTiles.",
+    "finishing": "Finalisation du fichier MBTiles.",
+    "success_one": "Export vers MBTiles réussi ({{count}} tuile).",
+    "success_many": "Export vers MBTiles réussi ({{count}} de tuiles).",
+    "success_other": "Export vers MBTiles réussi ({{count}} tuiles).",
+    "interrupted": "L'export vers MBTiles a été interrompu. Aucun fichier n'a été créé.",
+    "error": "Une erreur s'est produite pendant l'export vers MBTiles."
   }
 }

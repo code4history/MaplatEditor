@@ -466,6 +466,29 @@ export interface WmtsGenAPI {
     }>;
 }
 
+// メルカトルタイルの MBTiles 書き出し（Editor#95）
+export interface MbtilesSourceInfo {
+    uid: string;
+    slug: string;
+    title: string;
+    /** 変換したタイルの実体がある */
+    hasTiles: boolean;
+    /** 帰属表記（出典）が無く、書き出せない */
+    attributionMissing: boolean;
+}
+export type MbtilesExportResult =
+    | { result: 'Success'; tileCount: number; filePath: string }
+    | { result: 'Canceled' }
+    | { result: 'Interrupted' }
+    | { result: 'NoTiles' }
+    | { result: 'NoAttribution' }
+    | { result: 'Error'; message?: string };
+export interface MbtilesAPI {
+    listSources(mapRef: string): Promise<MbtilesSourceInfo[]>;
+    exportFile(mapRef: string, baseMapUid: string): Promise<MbtilesExportResult>;
+    cancel(): Promise<{ ok: boolean; reason?: string }>;
+}
+
 // IIIF の取り込み: main は取得の事実と検査を通した JSON だけを返す（判定は renderer）。
 export type IiifImportInspectArgs = { manifestUrl: string } | { serviceUrl: string };
 
@@ -532,6 +555,7 @@ declare global {
     slugReservations: SlugReservationApi;
     search: SearchAPI;
     wmtsGen: WmtsGenAPI;
+    mbtiles: MbtilesAPI;
     iiifImport: IiifImportAPI;
     mapupload?: MapUploadAPI;
     isE2E: boolean;
