@@ -12,7 +12,7 @@
 //   2. 破棄を押し、asset-drafts:remove を止める（envelope の削除の途中）
 //   3. slug の確認を通して「使用できます」まで進める（ここで flush が走る）
 //   4. remove を通し、一覧へ戻った後に envelope が無いことを確かめる
-// 2 本目は 3 の代わりに文書を変える（watcher → schedule(true)。以前の下書きの e2e の失敗で実測した
+// 2 本目は 3 の代わりに文書を変える（編集の入口 documentEdited() → schedule(true)。以前の下書きの e2e の失敗で実測した
 // 書き戻しの経路。画像の取込み後の非同期の変化で起きていた）。新規の破棄は endSession で守る。
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtemp } from 'node:fs/promises';
@@ -148,8 +148,8 @@ test('新規地図の下書きを破棄した後、編集画面を離れる前�
   test.setTimeout(180_000);
   const { app, page, draftUid } = await launchWithRestoredDraft();
   try {
-    // 3. 破棄の途中に文書が変わる（watcher → draftLifecycle.schedule(isDirty=true)）
-    await page.evaluate(() => { (window as any).testDebug.mapData.value.label = 'changed after discard'; });
+    // 3. 破棄の途中に文書が変わる（documentEdited() → draftLifecycle.schedule(isDirty=true)）
+    await page.evaluate(() => { (window as any).testDebug.mapData.value.label = 'changed after discard'; (window as any).testDebug.documentEdited(); });
     await finishAndAssertNoRewrite(app, page, draftUid);
   } finally {
     await quitElectronApplication(app);

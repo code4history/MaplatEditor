@@ -198,7 +198,7 @@ test('帰属表記の無い地図・ベースマップは一覧と編集画面�
     await expect(page.getByTestId('map-attr')).not.toHaveClass(/is-invalid/);
     await expect(page.getByTestId('editor-save')).toBeDisabled();
     await expect(page.getByTestId('map-attr').locator('xpath=..').locator('[data-diagnostic-severity="warning"]')).toBeVisible();
-    await page.evaluate(() => { (window as any).testDebug.mapData.value.title = { ja: '旧データを編集' }; });
+    await page.getByTestId('map-title').fill('旧データを編集');
     await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 30_000 });
     await page.getByTestId('editor-save').click();
     await expect(page.getByTestId('editor-save-state')).toHaveText(/保存済み/, { timeout: 30_000 });

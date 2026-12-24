@@ -1016,14 +1016,15 @@ const resetHistoryBase = () => {
  * すべての early return もジャーナルへ記録する（origin は take 済みで残留しえないため、
  * 記録しないと「どこへ消えたか」が追えなくなる）。
  */
-const recordHistorySnapshot = (origin: string[]) => {
-    if (!historyReady.value) { journal('skip-not-ready', origin); return; }
-    if (historyRestoring.value) { journal('skip-suppressed', origin); return; }
-    if (!historyStack.value) { journal('skip-no-stack', origin); return; }
+const recordHistorySnapshot = (origin: string[]): boolean => {
+    if (!historyReady.value) { journal('skip-not-ready', origin); return false; }
+    if (historyRestoring.value) { journal('skip-suppressed', origin); return false; }
+    if (!historyStack.value) { journal('skip-no-stack', origin); return false; }
     const nextState = captureHistoryState();
-    if (isEqual(historyStack.value.current(), nextState)) { journal('skip-equal', origin); return; }
+    if (isEqual(historyStack.value.current(), nextState)) { journal('skip-equal', origin); return false; }
     historyStack.value.push(nextState);
     journal('push', origin);
+    return true;
 };
 
 /**
@@ -1032,8 +1033,10 @@ const recordHistorySnapshot = (origin: string[]) => {
  */
 const commitHistorySnapshot = () => {
     const pending = cancelPendingSnapshot();   // clear と take を同時に行う
-    recordHistorySnapshot(mergeOrigin(pending, ['(direct)', ...snapshotScope()]));
+    // 文書が実際に変わった（履歴に 1 段積んだ）ときだけ、保存時の診断を解消する
+    if (recordHistorySnapshot(mergeOrigin(pending, ['(direct)', ...snapshotScope()]))) clearSaveOperationError();
     journal('commit', mergeOrigin(pending, ['(direct)']));
+    scheduleDraftSync();
 };
 
 // ---- 三角網の差分更新（設定 incrementalEdits。MaplatTin#100）----
@@ -1525,7 +1528,10 @@ function selectTinBuildOption<K extends 'strictMode' | 'vertexMode'>(
 const selectEditingLayer = computed({
     get: () => currentEditingLayer.value,
     set: (index: number) => {
-        if (!documentEditsBlocked.value && layerIds.value[index]) currentEditingLayer.value = index;
+        if (documentEditsBlocked.value || !layerIds.value[index]) return;
+        const changed = currentEditingLayer.value !== index;
+        currentEditingLayer.value = index;
+        if (changed) documentEdited();
     },
 });
 
@@ -1716,6 +1722,7 @@ const draftLifecycle = useAssetDraftLifecycle<MapEditHistoryState>({
     onRestored: () => {
         initializeHistoryStack();
         historyStack.value?.markDirty();
+        scheduleDraftSync();
     },
 });
 
@@ -1758,14 +1765,32 @@ useInitialDraftPersist({
     flushDraft: () => draftLifecycle.flush(),
 });
 
-const scheduleHistorySnapshot = () => {
-    // F4 同型: 文書の変更で保存時 operation 診断を解消する
-    // 抑止中は scheduleWithOrigin が終端廃棄として処理し fn を呼ばない
+/** F4 同型: 文書の変更で保存時 operation 診断を解消する。復元（履歴の抑止中）の書き込みでは解消しない。 */
+function clearSaveOperationError(): void {
     if (!historyRestoring.value && saveOperationError.value) saveOperationError.value = null;
+}
+
+const scheduleHistorySnapshot = () => {
+    clearSaveOperationError();
+    // 抑止中は scheduleWithOrigin が終端廃棄として処理し fn を呼ばない
     // 抑止中の終端廃棄と、非抑止時の再スケジュール（origin 合成）は
     // composable 側が担う。発火時に take-and-clear 済みの origin が届く
     historySuppression.scheduleWithOrigin((origin) => recordHistorySnapshot(origin));
 };
+
+/** 下書きの保存の予約。履歴の記録より先に isDirty を評価する点は、従来の watch と同じ。 */
+function scheduleDraftSync(): void {
+    void nextTick(() => draftLifecycle.schedule(isDirty.value));
+}
+
+/**
+ * 文書を編集した操作の終端で呼ぶ。履歴 1 段の記録（同じ操作の書き込みは 1 段に畳む）と下書きの保存を予約する。
+ * 読み込み・復元・再同期の書き込みでは呼ばない（抑止中に呼ばれたものは scheduleHistorySnapshot が捨てる）。
+ */
+function documentEdited(): void {
+    scheduleHistorySnapshot();
+    scheduleDraftSync();
+}
 
 const canUndo = computed(() => historyStack.value?.canUndo() ?? false);
 const canRedo = computed(() => historyStack.value?.canRedo() ?? false);
@@ -1959,13 +1984,27 @@ const localedSet = (key: string, value: string) => {
         typeof current === 'object' && current !== null
             ? current
             : current ? { [lang]: current } : {};
+    // 値が変わらない呼び出し（同じ値の再入力）は編集ではない。形の正規化（旧プレーン文字列）は変更に数える
+    const changed = val !== current || (value === '' ? locale in val : val[locale] !== value);
     if (value === '') {
         delete val[locale];
     } else {
         val[locale] = value;
     }
     mapData.value[key] = val;
+    if (changed) documentEdited();
 };
+
+/** 言語別でない欄（ライセンス・出典）の書き込み口。 */
+function onMapFieldInput(key: 'license' | 'dataLicense' | 'reference', value: unknown): void {
+    if (mapData.value[key] === value) return;
+    mapData.value[key] = value;
+    documentEdited();
+}
+const referenceEntry = computed<string>({
+    get: () => mapData.value.reference,
+    set: (value) => onMapFieldInput('reference', value),
+});
 
 const createLangComputed = (key: string) => computed({
     get: () => localedGet(key),
@@ -1994,12 +2033,14 @@ const description = createLangComputed('description');
  */
 const patchMapDataFrom = (next: Record<string, any>): void => {
     const current = mapData.value as Record<string, any>;
+    let changed = false;
     for (const key of Object.keys(current)) {
-        if (!(key in next)) delete current[key];
+        if (!(key in next)) { delete current[key]; changed = true; }
     }
     for (const [key, value] of Object.entries(next)) {
-        if (current[key] !== value) current[key] = value;
+        if (current[key] !== value) { current[key] = value; changed = true; }
     }
+    if (changed) documentEdited();
 };
 
 const iiifCopyError = ref<string | null>(null);
@@ -2007,6 +2048,7 @@ const iiifCopyError = ref<string | null>(null);
 /** 結び付けの変更は地図のデータを変えるだけ（保存は利用者の「保存」で行う）。 */
 const onIiifBindingsChange = (bindings: IiifBindings) => {
     mapData.value.iiif.bindings = bindings;
+    documentEdited();
 };
 
 /** 写し・写し直しで理由として出せる語（これ以外は共通の文にする）。 */
@@ -2112,6 +2154,7 @@ const setDocumentLanguage = (newLang: LangCode) => {
         }
     }
     mapData.value.lang = newLang;
+    documentEdited();
 };
 const isDirty = computed(() => {
     if (historyStack.value) return historyStack.value.isDirty();
@@ -2165,6 +2208,8 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         estimateHomeFromGcps,
         // タイルソース診断（a）
         tileSourceDebug: () => ({ exchangeCount: illstSourceExchangeCount, key: illstSourceKey }),
+        // 試験が testDebug の参照へ直接書いて「利用者の編集」を作るときの履歴の入口（実際の編集操作が呼ぶ documentEdited と同じ）
+        documentEdited: () => documentEdited(),
         // --- 履歴診断 ---
         // UndoStack の pointer/history は private のため、公開 API snapshot() から導出する
         historySnapshot: () => historyStack.value?.snapshot() ?? null,
@@ -2232,28 +2277,22 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
     };
 }
 
-watch(
-    [mapData, sub_maps, gcps, edges, homePosition, mercZoom, strictMode, vertexMode, currentEditingLayer, layerIds, layerTransformIntents, layerBuildOptions],
-    scheduleHistorySnapshot,
-    { deep: true }
-);
-watch(
-    [mapData, sub_maps, gcps, edges, homePosition, mercZoom, strictMode, vertexMode, currentEditingLayer, layerIds, layerTransformIntents, layerBuildOptions],
-    () => nextTick(() => draftLifecycle.schedule(isDirty.value)),
-    { deep: true, flush: 'post' }
-);
+// 履歴・下書きは、文書の状態の deep watch から導出しない。編集した操作が documentEdited() を呼んで積む
+// （参照実装 AppEdit の recordHistory と同じ向き）。対応点・対応線・層の編集は層モデルの commit が積む。
 
 // slug(mapID欄) の live 入力。可用性確認・予約 lifecycle は SlugField 内蔵
 // (excludeUid=自 uid で自分の現 slug は「空き」判定 = 資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まりの継承)。履歴・draft は
-// mapData の deep watch が拾う(既存の文法どおり)。
+// documentEdited が積む。
 function onMapIDLiveInput(value: string): void {
+    if (mapData.value.mapID === value) return;
     mapData.value.mapID = value;
+    documentEdited();
 }
 
 // --- POIデータタブ配線  ---
 // 器は mapData.pois 配列 (無ければ undefined)。順番変更/上書き/解除/追加は
-// PoiReferenceEditor が配列ごと差し替えの update:pois で返す。書き込みは mapData の
-// deep-watch (scheduleHistorySnapshot) が履歴を拾うため明示 recordHistory は不要。
+// PoiReferenceEditor が配列ごと差し替えの update:pois で返す。書き込みは onPoisChange が
+// documentEdited で履歴を積む。
 // undo/redo/reload による mapData 差し替えは :pois prop 経由で表示へそのまま反映される
 const poiRefEditor = ref<InstanceType<typeof PoiReferenceEditor> | null>(null);
 // mapCanonicalBbox / refreshMapCanonicalBbox は dead code として削除
@@ -2266,6 +2305,7 @@ const poiRefEditor = ref<InstanceType<typeof PoiReferenceEditor> | null>(null);
 function onPoisChange(next: unknown[]) {
     if (documentEditsBlocked.value || !poisGuard.acceptsWrite()) return;
     writeDocumentPois(mapData.value, next, mapData.value.pois);
+    documentEdited();
 }
 
 // 保留中の編集は「ポインタを動かす前」に確定させる。
@@ -2293,6 +2333,8 @@ const restoreHistoryNavigation = async (direction: 'undo' | 'redo') => {
     } finally {
         restoringHistoryDocuments = false;
     }
+    // 履歴の位置が動いたので、下書きの保存の要否を取り直す（undo で振出しに戻れば下書きを外す）
+    if (restored) scheduleDraftSync();
     if (restored) await syncRestoredTiles();
 };
 
@@ -2923,6 +2965,7 @@ const removeHomePosition = () => {
     mercZoom.value = undefined;
     mapData.value.homePosition = undefined;
     mapData.value.mercZoom = undefined;
+    documentEdited();
     gcpsToMarkers();
 };
 
@@ -2947,6 +2990,7 @@ const setHomeIllst = async () => {
     mapData.value.homePosition = cloneDeep(longlat);
     mercZoom.value = home.zoom;
     mapData.value.mercZoom = home.zoom;
+    documentEdited();
     gcpsToMarkers();
 };
 
@@ -2962,7 +3006,7 @@ const setHomeMerc = () => {
     // mapData に反映して isDirty を確実に発火させる
     mapData.value.homePosition = cloneDeep(longlat);
     mapData.value.mercZoom = zoom;
-    
+    documentEdited();
     gcpsToMarkers();
 };
 
@@ -2986,6 +3030,7 @@ function estimateHomeFromGcps() {
     mercZoom.value = zoom;
     mapData.value.homePosition = cloneDeep(centroid);
     mapData.value.mercZoom = zoom;
+    documentEdited();
     gcpsToMarkers();
 }
 
@@ -4251,7 +4296,7 @@ watch([() => layerTransformState.value.layers.value[currentEditingLayer.value]?.
 
 /**
  * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
- * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
+ * 層の変換の状態（LayerTransformIntent）には入れない。selectViewpointMode が documentEdited() で Undo/Redo・isDirty・下書きに乗せる。
  */
 const viewpointModeSelected = computed(() => effectiveViewpointMode(mapData.value.viewpointMode));
 
@@ -4263,6 +4308,7 @@ function selectViewpointMode(event: Event) {
         return;
     }
     writeViewpointModeSelection(mapData.value, originalMapData.value, select.value);
+    documentEdited();
 }
 
 // 対象の層 ID はモデルが固定し、成功・失敗の両方で世代と現存性を照合する。
@@ -4799,7 +4845,10 @@ const refreshRuntimeTileUrl = async (
         lastDerivedUrl = requested;
     }
 
-    if (applyUrl) mapData.value.url = requested;
+    if (applyUrl) {
+        mapData.value.url = requested;
+        documentEdited();
+    }
     // 寸法未確定（＝タイルがまだ無い）なら url_ は触らない。
     // 入力値そのものは捨てずに保持する（利用者の編集を失わせない）
     if (!whReady) return applyUrl;
@@ -6983,7 +7032,7 @@ const goBack = async () => {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_image_license") }} <ContextHelp :text="t('field_help.image_license')" :ariaLabel="t('field_help.image_license')" /></label>
-                            <LicenseSelect variant="image" test-id="mapedit-image-license" :model-value="mapData.license" :disabled="translationMode" @update:model-value="mapData.license = $event" />
+                            <LicenseSelect variant="image" test-id="mapedit-image-license" :model-value="mapData.license" :disabled="translationMode" @update:model-value="onMapFieldInput('license', $event)" />
                         </div>
                         <div class="col-md-4">
                             <div data-testid="mapedit-map-image-license-note-div" class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_image_license_note") }} <LangValueChips :model-value="mapData.licenseNote" :active-lang="currentLang" :default-lang="mapData.lang || 'ja'" :language-options="SUPPORTED_LANGUAGES" @select-language="selectEditorLanguage" /> <ContextHelp :text="t('field_help.image_license_note')" :ariaLabel="t('field_help.image_license_note')" /></div>
@@ -6999,7 +7048,7 @@ const goBack = async () => {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_gcp_license") }} <ContextHelp :text="t('field_help.data_license')" :ariaLabel="t('field_help.data_license')" /></label>
-                            <LicenseSelect variant="data" test-id="mapedit-data-license" :model-value="mapData.dataLicense" :disabled="translationMode" @update:model-value="mapData.dataLicense = $event" />
+                            <LicenseSelect variant="data" test-id="mapedit-data-license" :model-value="mapData.dataLicense" :disabled="translationMode" @update:model-value="onMapFieldInput('dataLicense', $event)" />
                         </div>
                         <div class="col-md-4">
                             <div data-testid="mapedit-map-gcp-license-note-div" class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_gcp_license_note") }} <LangValueChips :model-value="mapData.dataLicenseNote" :active-lang="currentLang" :default-lang="mapData.lang || 'ja'" :language-options="SUPPORTED_LANGUAGES" @select-language="selectEditorLanguage" /> <ContextHelp :text="t('field_help.data_license_note')" :ariaLabel="t('field_help.data_license_note')" /></div>
@@ -7011,7 +7060,7 @@ const goBack = async () => {
                     <div class="row g-1 mb-2">
                         <div class="col-md-4">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_source") }} <ContextHelp :text="t('mapedit.map_source_desc')" :ariaLabel="t('mapedit.map_source_desc')" /></label>
-                             <input type="text" class="form-control form-control-sm" v-model="mapData.reference" :disabled="translationMode" :placeholder="t('mapedit.map_source_pf')">
+                             <input type="text" class="form-control form-control-sm" data-testid="map-reference" v-model="referenceEntry" :disabled="translationMode" :placeholder="t('mapedit.map_source_pf')">
                         </div>
                          <!-- IIIF のまま配る地図のタイルは IIIF の配信先から取る。配信先を入力できない形で見せ、
                               使えない理由を i に出す（ui-grammar §2.1。値は状態の表示 §2.3） -->
@@ -7767,8 +7816,8 @@ const goBack = async () => {
             </div>
             </div>
 
-            <!-- Tab: POIデータ。器は mapData.pois 配列、履歴は mapData の
-                 deep-watch (scheduleHistorySnapshot) が拾う (MapEdit の既存方式) -->
+            <!-- Tab: POIデータ。器は mapData.pois 配列、履歴は onPoisChange が
+                 documentEdited で積む -->
             <div v-show="activeTab === 'pois'" class="h-100 p-4 overflow-hidden" data-testid="map-pois-tab-pane">
                 <!-- 未対応形式の警告。機構 (DiagnosticFeedback + read-only) は AppEdit と
                      共通で、文言キーだけ画面別 — App は preview/export へ反映されないが Map は

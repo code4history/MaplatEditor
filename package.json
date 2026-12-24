@@ -22,6 +22,7 @@
     "preview": "vite preview",
     "build": "vue-tsc && vite build",
     "lint": "eslint src electron",
+    "test:e2e:mapedit-history-ops": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-history-ops.spec.ts",
     "smoke:storage-adapter": "node scripts/storage-adapter-smoke.mjs",
     "smoke:registered-map-catalog": "node scripts/registered-map-catalog-smoke.mjs",
     "smoke:desktop-selector-host": "node scripts/desktop-selector-host-smoke.mjs",
