@@ -149,7 +149,7 @@ test('新規地図の下書きを破棄した後、編集画面を離れる前�
   const { app, page, draftUid } = await launchWithRestoredDraft();
   try {
     // 3. 破棄の途中に文書が変わる（watcher → draftLifecycle.schedule(isDirty=true)）
-    await page.evaluate(() => { (window as any).testDebug.mapData.value.label = 'changed after discard'; });
+    await page.evaluate(() => { (window as any).testDebug.mapData.value.label = 'changed after discard'; (window as any).testDebug.documentEdited(); });
     await finishAndAssertNoRewrite(app, page, draftUid);
   } finally {
     await quitElectronApplication(app);

@@ -343,7 +343,7 @@ test.describe('編集済みタイルURLのランタイムタイル源再構築',
       await page.keyboard.type(EXT_URL);
 
       // 別の項目の編集を着地させて、画面の描き直しを起こす
-      await page.evaluate(() => { (window as any).testDebug.mapData.value.reference = 'x'; });
+      await page.evaluate(() => { (window as any).testDebug.mapData.value.reference = 'x'; (window as any).testDebug.documentEdited(); });
       await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
 
       // 欄は打った字のまま、焦点も欄のまま、地図の文書にはまだ入らない

@@ -34,6 +34,30 @@ try {
   assert.match(mapEdit, /performUndo\s*=/, 'MapEdit.vue must implement performUndo');
   assert.match(mapEdit, /performRedo\s*=/, 'MapEdit.vue must implement performRedo');
   assert.match(mapEdit, /recordHistorySnapshot/, 'MapEdit.vue must record history snapshots');
+  // 履歴は文書の状態の deep watch から導出しない。編集した操作が documentEdited() を呼んで積む（参照実装 AppEdit.recordHistory と同じ向き）
+  assert.doesNotMatch(
+    mapEdit,
+    /watch\(\s*\[\s*mapData,[^\]]*\],[\s\S]{0,120}?deep:\s*true/,
+    'MapEdit.vue must not derive history or draft from a deep watch of the document state',
+  );
+  assert.match(mapEdit, /function documentEdited\(\)/, 'MapEdit.vue must expose the operation-origin entry documentEdited()');
+  for (const [name, re] of [
+    ['localedSet (言語別欄)', /const localedSet = [\s\S]{0,900}?documentEdited\(\)/],
+    ['onMapFieldInput (ライセンス・出典)', /function onMapFieldInput[\s\S]{0,300}?documentEdited\(\)/],
+    ['setDocumentLanguage', /const setDocumentLanguage = [\s\S]{0,700}?documentEdited\(\)/],
+    ['onMapIDLiveInput', /function onMapIDLiveInput[\s\S]{0,200}?documentEdited\(\)/],
+    ['onPoisChange', /function onPoisChange[\s\S]{0,400}?documentEdited\(\)/],
+    ['onIiifBindingsChange', /const onIiifBindingsChange = [\s\S]{0,200}?documentEdited\(\)/],
+    ['patchMapDataFrom', /const patchMapDataFrom = [\s\S]{0,600}?documentEdited\(\)/],
+    ['removeHomePosition', /const removeHomePosition = [\s\S]{0,400}?documentEdited\(\)/],
+    ['setHomeIllst', /const setHomeIllst = [\s\S]{0,1600}?documentEdited\(\)/],
+    ['setHomeMerc', /const setHomeMerc = [\s\S]{0,600}?documentEdited\(\)/],
+    ['estimateHomeFromGcps', /function estimateHomeFromGcps\(\)[\s\S]{0,1200}?documentEdited\(\)/],
+    ['selectEditingLayer', /const selectEditingLayer = [\s\S]{0,400}?documentEdited\(\)/],
+    ['refreshRuntimeTileUrl', /const refreshRuntimeTileUrl = [\s\S]{0,2500}?documentEdited\(\)/],
+  ]) {
+    assert.match(mapEdit, re, `${name} must record its edit via documentEdited()`);
+  }
   // 履歴記録契約は「文書の編集だけを記録し、読み込み・再同期は記録しない」
   // 抑止は useHistorySuppression のスコープが担い、MapEdit は履歴タイマーを直接操作しない。
   assert.match(mapEdit, /useHistorySuppression\(/, 'MapEdit.vue must own suppression scopes via useHistorySuppression');
@@ -171,8 +195,8 @@ try {
 
   // MapEdit の POIデータタブ (settings タブの POI カードから移設)。
   // 器は mapData.pois 配列で、順番変更/上書き/解除/追加は共通部品 PoiReferenceEditor が
-  // update:pois (配列ごと差し替え) で返す。書き込みは mapData の deep-watch が履歴を拾う
-  // (明示 recordHistory 不要 = undo/redo 対象)
+  // update:pois (配列ごと差し替え) で返す。書き込みは onPoisChange が documentEdited で履歴を積む
+  // (undo/redo 対象)
   assert.match(
     mapEdit,
     /import PoiReferenceEditor from '\.\.\/components\/PoiReferenceEditor\.vue'/,

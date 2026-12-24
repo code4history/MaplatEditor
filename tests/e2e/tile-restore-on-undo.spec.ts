@@ -217,6 +217,8 @@ async function forceGcpsTabReady(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as any).testDebug.mapData.value.url_ =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+    // 試験が直接書いた url_ を 1 つの編集として履歴に積む（以降の undo はこの状態へ戻る）。参照の直接書き込みは履歴を導出しない
+    (window as any).testDebug.documentEdited();
   });
   await page.evaluate(() => {
     const state: { promise: Promise<unknown>; done: boolean; error: string | null } = {
