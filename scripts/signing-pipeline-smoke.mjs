@@ -801,7 +801,7 @@ const wf = yaml.load(wfText);
   assert.deepEqual(checkPnpmPin(wfText), [], '[4] pnpm/action-setup は固定した版の PIN');
   // 自己検査: PIN を壊した本文で checkPnpmPin が違反を出す（規則の空振りの検出）
   {
-    const pinLine = 'pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413';
+    const pinLine = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115';
     assert.ok(wfText.includes(pinLine), '[4] 自己検査の前提: build.yml に pnpm/action-setup の PIN の行が無い');
     assert.ok(checkPnpmPin(wfText.replace(pinLine, 'pnpm/action-setup@v4')).length > 0,
       '[4] 自己検査: pnpm/action-setup をタグにしても違反が出ない');

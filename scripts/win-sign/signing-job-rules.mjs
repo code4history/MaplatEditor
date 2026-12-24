@@ -35,7 +35,7 @@
 export const ENDPOINT = 'https://jpe.codesigning.azure.net';
 export const ACCOUNT = 'nayutasigning';
 export const TSA = 'http://timestamp.acs.microsoft.com';
-export const PNPM_PIN = 'pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413';
+export const PNPM_PIN = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115';
 
 /** azure/login の step が参照してよい secrets */
 export const ALLOWED_SECRETS = ['AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID'];
