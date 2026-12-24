@@ -155,16 +155,18 @@ test('MapEdit の採用中拒否・世代照合・保存と CSV/ホーム経路�
   const source = await readFile(new URL('../src/views/MapEdit.vue', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /StoredOuterTin/);
   for (const field of ['layerIds', 'layerTransformIntents', 'layerBuildOptions']) assert.match(source, new RegExp(field));
-  for (const fn of ['restoreHistoryNavigation', 'onMainProcessMessage', 'saveMap', 'saveMapAfterConfirm', 'uploadCsv', 'addSubMap', 'removeSubMap', 'mapUpload', 'applyExternalPick', 'runLocalUpload']) {
+  for (const fn of ['restoreHistoryNavigation', 'onMainProcessMessage', 'saveMap', 'saveMapAfterConfirm', 'pickGcpCsv', 'onGcpCsvImport', 'addSubMap', 'removeSubMap', 'mapUpload', 'applyExternalPick', 'runLocalUpload']) {
     const body = source.match(new RegExp(`(?:const|async function) ${fn}\\b[\\s\\S]*?\\n\\};`))?.[0] ?? '';
     assert.match(body, /\{\s*if\s*\([^)]*documentEditsBlocked/, `${fn} の入口に採用中の拒否が必要`);
   }
   assert.match(source, /const documentEditsBlocked = computed\(\(\) => adoptionInProgress\.value \|\| saveWriting\.value \|\| historyRestoring\.value\)/);
   assert.match(source, /withoutHistoryAsync:\s*\(apply\)\s*=>\s*withoutHistoryAsync\('adopt-crs', \(\) => \{\s*apply\(\)/);
-  // CSV の変換先 CRS は設定オブジェクトへ混ぜず、別の引数で main まで運ぶ
-  assert.match(source, /uploadCsv\(\s*t\('dataio\.csv_file'\),\s*JSON\.parse\(JSON\.stringify\(csvUploadUiValue\.value\)\),\s*(?:\/\/[^\n]*\n\s*)?cloneDeep\(activeLayerCrs\.value\),?\s*\)/);
+  // CSV の変換先 CRS は、確認の画面（取り込み前の見本と件数）へ層の CRS として渡し、画面の側で変換する
+  assert.match(source, /<GcpCsvImportDialog[\s\S]*?:crs="activeLayerCrs"/);
+  const csvImport = await readFile(new URL('../src/utils/gcpCsvImport.ts', import.meta.url), 'utf8');
+  assert.match(csvImport, /csvGeoCoordToTarget\(raw, target\.crs, projectToLonLat\)/);
   const preload = await readFile(new URL('../electron/preload.ts', import.meta.url), 'utf8');
-  assert.match(preload, /uploadCsv: \(csvRepl: string, csvUpSettings: any, targetCrs\?: unknown\) =>\s*ipcRenderer\.invoke\('mapedit:uploadCsv', csvRepl, csvUpSettings, targetCrs\)/);
+  assert.match(preload, /pickGcpCsv: \(filterName: string\) => ipcRenderer\.invoke\('mapedit:pickGcpCsv', filterName\)/);
   assert.doesNotMatch(preload, /csvUpSettings\.targetCrs/);
   assert.match(source, /const enableSetHomeIllst[\s\S]*?worldFileSurfaceAt\(0\)/);
   assert.match(source, /const tinResultUpdate[\s\S]*?compiledGeoJsonToMercator/);

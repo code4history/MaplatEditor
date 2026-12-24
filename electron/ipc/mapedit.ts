@@ -7,10 +7,6 @@ import path from 'path';
 import { localFileUrl, normalizeLegacyTileUrl } from '../utils/appScheme';
 // staging パスの解決・検証は共通バリデータのみを使う
 import { draftTileRoot, isDraftTileUrl, resolveStagingDirFromUrl, resolveDraftTileDir } from '../services/draftTilePaths';
-// @ts-ignore
-import csvParser from 'csv-parser';
-// @ts-ignore
-import proj from 'proj4';
 import MapDataService from '../services/MapDataService';
 import SqliteDataService from '../services/SqliteDataService';
 import SettingsService from '../services/SettingsService';
@@ -28,7 +24,8 @@ import Tin from '@maplat/tin';
 import type { Options as TinOptions, BoundaryDiagnostics } from '@maplat/tin';
 import { applyTinGeometry, resolveTinBuildOptions } from '../../src/utils/tinOptions';
 import { validateTinInputs } from '../../src/utils/tinInputValidation';
-import { csvGeoCoordToTarget } from '../../src/utils/crsProjection';
+import { decodePoiCsvBytes } from '../../src/utils/poiTableCodec';
+import { GCP_CSV_MAX_BYTES, type GcpCsvPickResult } from '../../src/utils/gcpCsvImport';
 
 // composeDownloadMapJson は mapDownloadZip.ts へ移設した。
 // scripts/mapedit-pois-save-smoke.mjs が electron/ipc/mapedit.ts からの named import で
@@ -233,66 +230,34 @@ export const registerMapEditHandlers = () => {
             () => MapPurposeService.downloadSavedMap(win, mapRef, options));
     });
 
-    // 旧実装: mapedit_uploadCsv 相当（CSV インポート）
-    // 休眠パネル専用（削除禁止・あとで再編予定）
-    ipc.handle('mapedit:uploadCsv', async (event, csvRepl: string, csvUpSettings: any, targetCrs?: any) => {
-        const win = BrowserWindow.fromWebContents(event.sender)!;
-
+    // 対応点の CSV の読み込み（Editor#78）。ここでは、ファイルを選ばせて文字コードを判定し、本文を返すだけ。
+    // 列の対応付け・行ごとの検査・座標の変換は、画面（src/utils/gcpCsvImport.ts）が見本を出しながら行う
+    ipc.handle('mapedit:pickGcpCsv', async (event, filterName: unknown): Promise<GcpCsvPickResult> => {
+        const win = BrowserWindow.fromWebContents(event.sender);
+        if (!win) return { result: 'Error', code: 'read-failed' };
         const ret = await dialog.showOpenDialog(win, {
             defaultPath: dialogDefaultPath('import'),
             properties: ['openFile'],
-            filters: [{ name: csvRepl, extensions: [] }],
+            filters: [
+                { name: typeof filterName === 'string' ? filterName.slice(0, 80) : 'CSV', extensions: ['csv', 'tsv', 'txt'] },
+                { name: '*', extensions: ['*'] },
+            ],
         });
-
-        if (ret.canceled || ret.filePaths.length === 0) {
-            return { err: 'Canceled' };
-        }
-
+        if (ret.canceled || ret.filePaths.length === 0) return { result: 'Canceled' };
         const file = ret.filePaths[0];
         rememberDialogPath('import', file, 'file');
-        const results: any[] = [];
-        const options = {
-            strict: true,
-            headers: false,
-            skipLines: csvUpSettings.ignoreHeader ? 1 : 0,
-        };
-
-        return await runGuarded('mapedit:uploadCsv', () => new Promise((resolve) => {
-            fs.createReadStream(file)
-                .pipe(csvParser(options))
-                .on('data', (data: any) => results.push(data))
-                .on('end', () => {
-                    let error: string | null = null;
-                    const gcps: any[] = [];
-                    if (results.length === 0) {
-                        error = 'csv_format_error';
-                    }
-                    results.forEach((line: any) => {
-                        if (error) return;
-                        try {
-                            const illstCoord: number[] = [];
-                            const rawGeoCoord: number[] = [];
-                            illstCoord[0] = parseFloat(line[csvUpSettings.pixXColumn - 1]);
-                            illstCoord[1] = parseFloat(line[csvUpSettings.pixYColumn - 1]);
-                            if (csvUpSettings.reverseMapY) illstCoord[1] = -1 * illstCoord[1];
-                            rawGeoCoord[0] = parseFloat(line[csvUpSettings.lngColumn - 1]);
-                            rawGeoCoord[1] = parseFloat(line[csvUpSettings.latColumn - 1]);
-                            if (![...illstCoord, ...rawGeoCoord].every(Number.isFinite)) throw new Error('invalid coordinate');
-                            const geoCoord = csvGeoCoordToTarget(rawGeoCoord, targetCrs,
-                                (raw) => proj(csvUpSettings.projText, 'EPSG:4326', [raw[0], raw[1]]) as number[]);
-                            gcps.push([illstCoord, geoCoord]);
-                        } catch (_e) {
-                            error = 'csv_format_error';
-                        }
-                    });
-                    if (error) {
-                        resolve({ err: error });
-                    } else {
-                        resolve({ gcps });
-                    }
-                })
-                .on('error', (e: any) => resolve({ err: String(e) }));
-        }));
+        return await runGuarded('mapedit:pickGcpCsv', async (): Promise<GcpCsvPickResult> => {
+            try {
+                if ((await fs.stat(file)).size > GCP_CSV_MAX_BYTES) return { result: 'Error', code: 'file-too-large' };
+                const bytes = new Uint8Array(await fs.readFile(file));
+                if (bytes.length > GCP_CSV_MAX_BYTES) return { result: 'Error', code: 'file-too-large' };
+                const decoded = decodePoiCsvBytes(bytes);
+                if (!decoded.ok) return { result: 'Error', code: decoded.code };
+                return { result: 'Loaded', fileName: path.basename(file), text: decoded.text, encoding: decoded.encoding };
+            } catch {
+                return { result: 'Error', code: 'read-failed' };
+            }
+        });
     });
 
     // 旧実装 mapedit.js L.50-52 に準拠:

@@ -234,30 +234,6 @@
         "ja"
       ]
     },
-    "dataio.csv_override_confirm": {
-      "by": [
-        "en",
-        "ja"
-      ]
-    },
-    "dataio.import_csv": {
-      "by": [
-        "en",
-        "ja"
-      ]
-    },
-    "dataio.import_csv_status": {
-      "by": [
-        "en",
-        "ja"
-      ]
-    },
-    "dataio.import_csv_submit": {
-      "by": [
-        "en",
-        "ja"
-      ]
-    },
     "dataio.import_map_data": {
       "by": [
         "en",
@@ -324,6 +300,60 @@
         "ja"
       ]
     },
+    "gcpcsv.done_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.err_too_many_rows": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.skipped_notice_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.skipped_title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.submit_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.summary_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.summary_ok_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.summary_skipped_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "iiif_import.canvas_heading": {
       "by": [
         "en",
@@ -361,6 +391,12 @@
       ]
     },
     "mapedit.data_io": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.edit_gcp_csv": {
       "by": [
         "en",
         "ja"
@@ -871,20 +907,6 @@
       "role": "screen"
     },
     "common.settings": {
-      "by": [
-        "en",
-        "ja"
-      ],
-      "role": "screen"
-    },
-    "dataio.import_csv_status": {
-      "by": [
-        "en",
-        "ja"
-      ],
-      "role": "item"
-    },
-    "dataio.settings_title": {
       "by": [
         "en",
         "ja"
@@ -3600,13 +3622,61 @@
         "ja"
       ]
     },
-    "dataio.csv_override_confirm": {
+    "editor_ui.tabs.gcps": {
       "by": [
         "en",
         "ja"
       ]
     },
-    "editor_ui.tabs.gcps": {
+    "gcpcsv.current_count_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.done_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.done_replace_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.err_too_many_columns": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.mode_label": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.mode_replace_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.submit_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.summary_ok_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.title": {
       "by": [
         "en",
         "ja"
@@ -4433,6 +4503,12 @@
         "ja"
       ]
     },
+    "gcpcsv.err_encoding": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "iiif_import.error.thumbnail_failed": {
       "by": [
         "en",
@@ -4843,6 +4919,12 @@
   },
   "layer": {
     "appedit.poi_format_unsupported": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.current_count_other": {
       "by": [
         "en",
         "ja"
@@ -5649,6 +5731,12 @@
     }
   },
   "corresponding-line": {
+    "gcpcsv.mode_replace_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.context_correspond_line_cancel": {
       "by": [
         "en",

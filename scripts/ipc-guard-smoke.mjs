@@ -13,7 +13,7 @@ const readSrc = (rel) => readFile(path.join(projectRoot, rel), "utf8");
 
 // 全数調査表（#21〜#27）。是正済みの wrap 対象定義に一致させる。
 const TARGETS = [
-  ["electron/ipc/mapedit.ts", ["mapedit:updateTin", "mapedit:download", "mapedit:download-saved", "mapedit:uploadCsv"]],
+  ["electron/ipc/mapedit.ts", ["mapedit:updateTin", "mapedit:download", "mapedit:download-saved", "mapedit:pickGcpCsv"]],
   ["electron/ipc/poisource.ts", ["poisource:exportFile", "poisource:exportTable", "poisource:pickAndParseMerge", "poisource:importFile", "poisource:refreshRemote", "poisource:cloneToLocal"]],
   ["electron/ipc/dataupload.ts", ["dataupload:showDataSelectDialog"]],
   ["electron/ipc/mapupload.ts", ["mapupload:showMapSelectDialog"]],

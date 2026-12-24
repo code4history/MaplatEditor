@@ -126,6 +126,75 @@ binaries are distributed via GitHub Releases.
   showing it, may differ from earlier versions. A saved home position does not
   change unless you set it again
 
+### Importing GCPs from CSV
+
+On the GCP editing tab, choose **CSV import** in the function selector and
+press **Choose a CSV file…**. A confirmation screen opens before anything is
+changed: it shows the detected encoding and delimiter, the column mapping, a
+sample of the first rows, how many rows can be imported, and the rows that
+cannot (with row numbers and reasons). Press **Import N GCPs** to import them.
+
+- **Encoding**: UTF-8 (with or without BOM) and Shift_JIS (Windows-31J, the
+  default of Excel's CSV) are detected automatically. UTF-16 and binary files
+  are refused.
+- **Delimiter**: comma or tab, detected from the first lines (changeable on the
+  screen). Cells may be quoted with `"` (RFC 4180). A row with an unclosed
+  quotation mark is skipped on its own, with the reason and its row number; the
+  other rows are still read (in that case each line is read separately, so a
+  quoted cell that spans lines cannot be read).
+- **Header**: optional. The first row is treated as a header when it contains
+  no number (changeable on the screen). Lines starting with `#` (for example
+  QGIS's `#CRS: …`) are ignored.
+- **Columns**: four are used, in any position; all other columns (name,
+  enable, residual, …) are ignored.
+
+  | Meaning | Recognised header names (case, spaces, `_`, `-` ignored) |
+  |---|---|
+  | image X | `pixel_x`, `x_pixel`, `pixelX`, `sourceX`, `src_x`, `image_x`, `px`, `col`, `column`, `pixel` (with `line`), `画像X`, `紙X`, `ピクセルX` |
+  | image Y | the same with Y (`pixel_y`, `y_pixel`, `sourceY`, `py`, `row`, `line` next to `pixel`, `画像Y`, …) |
+  | geographic X | `lng`, `lon`, `longitude`, `mapX`, `x_map`, `geoX`, `easting`, `経度` |
+  | geographic Y | `lat`, `latitude`, `mapY`, `y_map`, `geoY`, `northing`, `緯度` |
+
+  A bare `x`/`y` pair (also `X座標`/`Y座標`) is assigned to the image when the
+  geographic columns are named, and to the geographic side when the image
+  columns are named. When neither side has a name — for example just `x,y` and
+  other columns — `x`/`y` go to the image, and the geographic columns are
+  assigned from the left among the remaining columns (the screen says so). Columns
+  that the header cannot decide — and every column when there is no header —
+  are assigned from the left in the order image X, image Y, geographic X,
+  geographic Y; the screen says so, and you can change each assignment. The
+  same column cannot be used twice.
+- **Geographic coordinates**: WGS84 longitude/latitude (default), spherical
+  Mercator (EPSG:3857), or a PROJ string (`+proj=…`). They are converted to the
+  CRS of the layer being edited. `EPSG:xxxx` (any case) can be typed as a name
+  only for the numbers the Editor defines: 4326, 4269, 3857 (also 900913 and
+  3785), 4612, 6668, and the Japanese plane rectangular systems I–XIX
+  (EPSG:2443–2461 for JGD2000, 6669–6687 for JGD2011). Any other number is
+  refused with "this number is not supported — write a PROJ string". A system
+  that needs an external grid (`+nadgrids=` other than `@null`, `+geoidgrids=`)
+  is refused too. For a longitude/latitude system (`+proj=longlat`, WGS84) the
+  range is checked (±180° / ±90°); when longitude and latitude look swapped,
+  the row says so.
+- **Image Y sign**: QGIS's GCP file stores image Y as a negative number. When
+  every image Y is 0 or below, the screen turns on "Flip the sign of image Y".
+- **Bad rows never fail the import**: a row is skipped, with its row number and
+  the reason, when it has too few columns, a used cell is not a number
+  (`NaN`/`Infinity` included), the longitude/latitude is out of range (or looks
+  swapped), the latitude is outside the spherical Mercator range (about
+  ±85.05°), the coordinates cannot be converted, a quotation mark is not
+  closed, or the image position is outside the image.
+  The number imported and the skipped rows are shown before and after the
+  import.
+- **Existing GCPs**: add after them (default) or replace them (the layer's
+  correspondence lines are removed too). The import is one Undo/Redo step.
+- **Limits**: file size 5 MiB, 10,000 data rows and 64 columns (a GCP CSV has no
+  use for more). A file over a limit is refused as a whole, never partly
+  imported. The sample table shows the first 8 columns (plus any column you
+  assigned) and says "and N more columns".
+
+There is no CSV export for GCPs; to move GCPs between maps, use Copy/Paste on
+the GCP editing tab.
+
 ### Importing from IIIF
 
 - **Import from IIIF** on the map list takes the URL of an IIIF Manifest or
