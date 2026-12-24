@@ -467,7 +467,8 @@ Documents otherwise.
     coverage return to their defaults, and the site URL and viewer settings
     are replaced by the values in the ZIP's `index.html`. After the commit,
     the old POI sources that were no longer referenced (those still referenced
-    by another app or map are kept) and the old splash image are deleted. When
+    by another app or map are kept) are deleted; the old splash image stays,
+    because a duplicated app may share it. When
     the import fails part-way, everything that was moved aside is put back and
     nothing is deleted
   - **Missing references** (in neither the ZIP nor this computer) — maps,
