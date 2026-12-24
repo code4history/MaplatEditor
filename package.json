@@ -28,6 +28,7 @@
     "smoke:electron-storage-adapter": "node scripts/electron-storage-adapter-smoke.mjs",
     "smoke:save-reload": "node scripts/save-reload-smoke.mjs",
     "smoke:main-message": "node scripts/main-message-smoke.mjs",
+    "smoke:single-instance-guard": "node scripts/single-instance-guard-smoke.mjs",
     "smoke:task-progress": "node scripts/task-progress-smoke.mjs",
     "smoke:prohibit-raw-ipc": "node scripts/prohibit-raw-ipc-smoke.mjs",
     "smoke:poi-source-contract": "node scripts/poi-source-contract-smoke.mjs",
