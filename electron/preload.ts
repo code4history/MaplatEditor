@@ -152,10 +152,8 @@ contextBridge.exposeInMainWorld('appedit', {
     ipcRenderer.invoke('appedit:export', document, overrideKeys, options),
 })
 
-// 編集メニュー（切り取り・コピー・貼り付け・すべてを選択）。地図の編集の対象が受けなかった命令は、
-// 今までのメニューの役割（role）と同じネイティブの編集へ戻す。クリップボードは OS のもの（文字列）。
+// 対応点の運搬に使う OS のクリップボード（文字列）。編集メニューの 4 項目は Electron の role のまま。
 contextBridge.exposeInMainWorld('editCommands', {
-  native: (command: 'cut' | 'copy' | 'paste' | 'selectAll'): Promise<void> => ipcRenderer.invoke('edit:native', command),
   readClipboardText: (): Promise<string> => ipcRenderer.invoke('edit:clipboard-read-text'),
   writeClipboardText: (text: string): Promise<void> => ipcRenderer.invoke('edit:clipboard-write-text', text),
 })

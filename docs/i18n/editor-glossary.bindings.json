@@ -1627,13 +1627,13 @@
         "ja"
       ]
     },
-    "mapedit.gcp_paste_skipped": {
+    "mapedit.gcp_paste_skipped_all_other": {
       "by": [
         "en",
         "ja"
       ]
     },
-    "mapedit.gcp_paste_skipped_all": {
+    "mapedit.gcp_paste_skipped_other": {
       "by": [
         "en",
         "ja"
@@ -3606,6 +3606,30 @@
         "ja"
       ]
     },
+    "mapedit.context_gcp_copy": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_gcp_cut": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_gcp_paste": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_gcp_select_all": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_estimate_disabled_help": {
       "by": [
         "en",
@@ -3696,13 +3720,13 @@
         "ja"
       ]
     },
-    "mapedit.gcp_copy_done": {
+    "mapedit.gcp_copy_done_other": {
       "by": [
         "en",
         "ja"
       ]
     },
-    "mapedit.gcp_cut_done": {
+    "mapedit.gcp_cut_done_other": {
       "by": [
         "en",
         "ja"
@@ -3714,7 +3738,7 @@
         "ja"
       ]
     },
-    "mapedit.gcp_paste_done": {
+    "mapedit.gcp_paste_done_other": {
       "by": [
         "en",
         "ja"
@@ -3726,13 +3750,31 @@
         "ja"
       ]
     },
-    "mapedit.gcp_paste_skipped_all": {
+    "mapedit.gcp_paste_shifted": {
       "by": [
         "en",
         "ja"
       ]
     },
-    "mapedit.gcp_select_all_done": {
+    "mapedit.gcp_paste_skipped_all_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_skipped_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_select_all_done_other": {
       "by": [
         "en",
         "ja"
@@ -3744,7 +3786,7 @@
         "ja"
       ]
     },
-    "mapedit.gcp_selection_label": {
+    "mapedit.gcp_selection_label_other": {
       "by": [
         "en",
         "ja"

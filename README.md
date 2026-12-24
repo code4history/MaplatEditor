@@ -41,20 +41,27 @@ binaries are distributed via GitHub Releases.
   of home position/zoom from GCPs or app sources
 - Right-click a correspondence line to insert a midpoint GCP and split the
   line, restoring a workflow from the original editor
-- On the GCP editing tab, the Edit menu's Cut / Copy / Paste / Select All
-  (Cmd/Ctrl+X / C / V / A) work on GCPs. Click a GCP to select it (it turns
-  amber, and the selected numbers are shown at the top of the paper map);
-  Select All selects every GCP of the layer being edited. Copy and Cut also
-  carry the correspondence lines (with their bend points) whose both ends
-  are selected. Paste adds the GCPs to the end of the layer being edited,
-  in the same map, another layer, or another map (another window too).
-  If a GCP is already at the same place, the pasted ones are shifted
-  diagonally on screen so they do not overlap; right after Cut they return to
-  the original place. When the CRS of the target layer differs, coordinates
-  are converted through longitude/latitude; GCPs that fall outside the target
-  map's image or cannot be converted are not pasted (the notice says how
-  many). Cut and Paste are one Undo step each. While a text field has focus,
-  these keys still edit its text
+- On the GCP editing tab, Cut / Copy / Paste / Select All
+  (Cmd/Ctrl+X / C / V / A) work on GCPs. Right-clicking a GCP marker offers
+  "Cut GCP" and "Copy GCP"; right-clicking empty map area offers "Paste GCP" and
+  "Select All GCPs" (the Edit menu's four items keep editing text, as before).
+  Click a GCP to select it (it turns amber, and the selected numbers are shown
+  at the top of the paper map); Select All selects every GCP of the layer being
+  edited. Copy and Cut also carry the correspondence lines (with their bend
+  points) whose both ends are selected; a line with only one end selected is
+  not carried. Paste adds the GCPs to the end of the layer being edited, in the
+  same map, another layer, or another map (another window too). If a GCP is
+  already at the same place (on the paper or on the ground), the pasted ones
+  are shifted diagonally on the paper map's screen so they do not overlap, and
+  the geographic side is shifted by the same amount through the layer's
+  current transform, so the paper shift and the geographic shift correspond
+  (the notice says they were shifted; right after Cut they return to the
+  original place). When the CRS of the target layer differs, coordinates are
+  converted through longitude/latitude; GCPs that fall outside the target
+  map's image, have out-of-range values, or cannot be converted are not pasted
+  (the notice says how many). At most 500 GCPs can be pasted at once. Cut and
+  Paste are one Undo step each. While a text field has focus, and while text
+  on the screen is selected, Copy and Cut still act on text
 - The dialogs for drawing a rectangular extent (usage extent, coverage, and
   so on) also accept the west, south, east, and north longitude/latitude
   typed directly; the rectangle follows the values, an invalid value shows

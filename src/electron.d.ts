@@ -81,8 +81,6 @@ interface McpAPI {
 }
 
 export interface EditCommandsAPI {
-    /** 地図の編集の対象が受けなかった編集メニューの命令を、ネイティブの編集（フォーカス中の要素）へ戻す */
-    native(command: 'cut' | 'copy' | 'paste' | 'selectAll'): Promise<void>;
     readClipboardText(): Promise<string>;
     writeClipboardText(text: string): Promise<void>;
 }

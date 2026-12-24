@@ -143,31 +143,118 @@ export function removeGcpsAt(gcps: any[], edges: any[], indices: readonly number
 export const GCP_PASTE_STEP_PX = 14;
 /** ずらしても空かないときにあきらめる段数 */
 export const GCP_PASTE_MAX_STEPS = 60;
+/** 1 回に貼れる対応点の数の上限。超えたら貼らずに知らせる（貼り付けは点の数だけ地図を作り直すので、実測 300 点で 2.5 秒・2000 点で 61 秒かかった） */
+export const GCP_PASTE_MAX_POINTS = 500;
+
+/** 対応点 1 つの位置。紙の座標と、地理の座標（地図の面の平面＝ウェブメルカトル。分からなければ null） */
+export interface GcpSpot {
+  pixel: Pair;
+  geo: Pair | null;
+}
+
+/** 重なりの許容。紙の座標と地理の座標で単位が違うので別々に持つ */
+export interface GcpOverlapTolerance {
+  pixel: number;
+  geo: number;
+}
+
+const isNear = (a: Pair, b: Pair, tolerance: number) => Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance;
+
+/** 2 つの対応点が同じ位置か。紙の座標が重なる、または地理の座標が重なる（どちらかでも重なれば同じ位置に見える） */
+export function spotsOverlap(a: GcpSpot, b: GcpSpot, tolerance: GcpOverlapTolerance): boolean {
+  if (isNear(a.pixel, b.pixel, tolerance.pixel)) return true;
+  return a.geo !== null && b.geo !== null && isNear(a.geo, b.geo, tolerance.geo);
+}
 
 /**
  * 貼り付け先で「同じ位置に重ならず、画像の中に収まる」ずらしの段数を決める。
- * 紙の座標が `tolerance` 以内で重なる点が 1 つでもあれば、その段は塞がっている。
+ * `pastedAt(step)` は、その段にずらしたときの貼る点の位置（紙と地理を対応させて求めたもの）。求められない段は null（その段は使わない）。
+ * 紙か地理のどちらかが既存の点と重なる点が 1 つでもあれば、その段は塞がっている。
  * 候補は 0（元の位置）、+1、-1、+2、-2、… の順（+ は右下、- は左上）。
  * 切り取りのあとの貼り付け（元の点が無い）は 0 段＝元の位置、コピーのあとは +1 段（右下）から。
  * 右下が画像の外に出るときは左上へ逃げる。どの段も空かなければ 0（元の位置）を返す。
  */
 export function findPasteStep(
-  existing: readonly Pair[],
-  pasted: readonly Pair[],
-  offsetAt: (point: Pair, step: number) => Pair,
-  tolerance: number,
-  isInside: (point: Pair) => boolean = () => true,
+  existing: readonly GcpSpot[],
+  pastedAt: (step: number) => readonly GcpSpot[] | null,
+  tolerance: GcpOverlapTolerance,
+  isInside: (pixel: Pair) => boolean = () => true,
 ): number {
-  const free = (step: number) => pasted.every((point) => {
-    const moved = offsetAt(point, step);
-    return isInside(moved)
-      && !existing.some((other) => Math.abs(other[0] - moved[0]) <= tolerance && Math.abs(other[1] - moved[1]) <= tolerance);
-  });
+  const free = (step: number) => {
+    const moved = pastedAt(step);
+    return moved !== null && moved.every((spot) =>
+      isInside(spot.pixel) && !existing.some((other) => spotsOverlap(spot, other, tolerance)));
+  };
   for (let n = 0; n <= GCP_PASTE_MAX_STEPS; n++) {
     if (free(n)) return n;
     if (n > 0 && free(-n)) return -n;
   }
   return 0;
+}
+
+/**
+ * 紙の座標 2 点と、その地理の座標（メルカトル）から、「紙の上のずれ → 地理のずれ」の写しを作る（回転・拡縮・紙の上下の向きを含む）。
+ * 紙は y が下向き・地理は y が上向きなので、紙の y を反転して複素数の割り算で求める。2 点が同じ位置なら null。
+ * 層に変換（三角網）がまだ無いときの、貼り付けのずらしの地理側を求めるのに使う。
+ */
+export function similarityDelta(pixelA: Pair, pixelB: Pair, geoA: Pair, geoB: Pair): ((delta: Pair) => Pair) | null {
+  const px = pixelB[0] - pixelA[0];
+  const py = -(pixelB[1] - pixelA[1]);
+  const gx = geoB[0] - geoA[0];
+  const gy = geoB[1] - geoA[1];
+  const d = px * px + py * py;
+  if (!(d > 0) || !Number.isFinite(d)) return null;
+  const zr = (gx * px + gy * py) / d;
+  const zi = (gy * px - gx * py) / d;
+  if (!Number.isFinite(zr) || !Number.isFinite(zi)) return null;
+  return ([dx, dy]) => {
+    const qy = -dy;
+    return [zr * dx - zi * qy, zr * qy + zi * dx];
+  };
+}
+
+/** 紙の座標と地理の座標（メルカトル）の対。層の変換を局所の縮尺で近似するための手がかり */
+export interface GcpRefPair {
+  pixel: Pair;
+  geo: Pair;
+}
+
+const dist2 = (a: Pair, b: Pair) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+
+/**
+ * 紙の座標 `at` のまわりでの「紙の上のずれ → 地理のずれ」の写しを、いちばん近い参照の対から作る。
+ * 近い順に、離れた 3 点（ほぼ一直線ではない）があれば、その 3 点を通る 1 次の写像（拡縮・回転・せん断・紙の上下の向きを含む）。
+ * 3 点が揃わなければ、近い 2 点から相似の写し。2 点も無ければ null。
+ * 層の三角網そのものを使わないのは、三角網の外へずらした先では写像が局所の縮尺ではなく外側の補間になるため
+ * （ずれの大きさが紙と地理で対応しなくなる）。紙と地理のずれは、元の点のまわりの局所の縮尺で決める。
+ */
+export function localDelta(refs: readonly GcpRefPair[], at: Pair): ((delta: Pair) => Pair) | null {
+  const byDistance = [...refs].sort((a, b) => dist2(a.pixel, at) - dist2(b.pixel, at));
+  const first = byDistance[0];
+  if (!first) return null;
+  const second = byDistance.find((ref) => dist2(ref.pixel, first.pixel) > 0);
+  if (!second) return null;
+  const v1: Pair = [second.pixel[0] - first.pixel[0], second.pixel[1] - first.pixel[1]];
+  const g1: Pair = [second.geo[0] - first.geo[0], second.geo[1] - first.geo[1]];
+  for (const ref of byDistance) {
+    const v2: Pair = [ref.pixel[0] - first.pixel[0], ref.pixel[1] - first.pixel[1]];
+    const det = v1[0] * v2[1] - v1[1] * v2[0];
+    if (Math.abs(det) <= 0.05 * Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1])) continue;
+    const g2: Pair = [ref.geo[0] - first.geo[0], ref.geo[1] - first.geo[1]];
+    const a00 = (g1[0] * v2[1] - g2[0] * v1[1]) / det;
+    const a01 = (-g1[0] * v2[0] + g2[0] * v1[0]) / det;
+    const a10 = (g1[1] * v2[1] - g2[1] * v1[1]) / det;
+    const a11 = (-g1[1] * v2[0] + g2[1] * v1[0]) / det;
+    if (![a00, a01, a10, a11].every(Number.isFinite)) continue;
+    return ([dx, dy]) => [a00 * dx + a01 * dy, a10 * dx + a11 * dy];
+  }
+  return similarityDelta(first.pixel, second.pixel, first.geo, second.geo);
+}
+
+/** 経緯度として妥当か（ウェブメルカトルで表せる緯度まで）。1e300 のような桁違いの値・NaN を貼り付けから外す */
+export function isUsableLonLat(lonLat: readonly number[] | false): lonLat is readonly [number, number] {
+  return Array.isArray(lonLat) && Number.isFinite(lonLat[0]) && Number.isFinite(lonLat[1])
+    && Math.abs(lonLat[0]) <= 180 && Math.abs(lonLat[1]) <= 85.0511288;
 }
 
 /** 番号の並びを「1–3, 5」の形にする（選択中の対応点・貼り付けた結果の表示用）。昇順・重複なしの番号を渡す */

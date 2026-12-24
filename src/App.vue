@@ -7,7 +7,6 @@ import OperationNotice from "./components/editor-ui/OperationNotice.vue";
 import Header from "./components/Header.vue";
 import ProgressModal from "./components/ProgressModal.vue";
 import { handleMenuTextUndoRedo } from "./utils/nativeTextUndo";
-import { dispatchEditCommand, editCommandOfMessage } from "./utils/editCommands";
 import { useOperationNotice } from "./composables/useOperationNotice";
 import { useHashRouteSync } from "./composables/useHashRouteSync";
 
@@ -53,10 +52,6 @@ onMounted(() => {
   // (全画面共通。各ビューのセッション undo 側は編集フィールド内では発動しない)
   removeMenuTextUndoListener = window.appEvents.onMainProcessMessage((message) => {
     handleMenuTextUndoRedo(message);
-    // 編集メニューの切り取り・コピー・貼り付け・すべてを選択: テキスト欄は文字の操作、地図の編集の対象は
-    // 登録した画面が受け、どちらでもなければ今までどおりネイティブの編集（#86）
-    const editCommand = editCommandOfMessage(message);
-    if (editCommand) void dispatchEditCommand(editCommand);
   });
   removeTaskProgressListener = window.appEvents.onTaskProgress((progress) => {
     modalText.value = progress.text;
