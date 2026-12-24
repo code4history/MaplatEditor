@@ -137,6 +137,18 @@ contextBridge.exposeInMainWorld('applist', {
   request: (query: string, page: number, pageSize?: number) => ipcRenderer.invoke('applist:request', query, page, pageSize),
   // 削除はuid正準 (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり)
   delete: (uid: string, condition: string, page: number) => ipcRenderer.invoke('applist:delete', uid, condition, page),
+  // アプリの ZIP のインポート（調べる → 取り込む。取り込みは止められる）
+  importZipInspect: () => ipcRenderer.invoke('applist:import-zip-inspect'),
+  importZipRun: (sessionId: string, decisions: unknown) => ipcRenderer.invoke('applist:import-zip-run', sessionId, decisions),
+  importZipCancel: () => ipcRenderer.invoke('applist:import-zip-cancel'),
+  importZipDiscard: (sessionId: string) => ipcRenderer.invoke('applist:import-zip-discard', sessionId),
+  onImportZipProgress(listener: (arg: { text: string; percent: number; progress: string }) => void): () => void {
+    const wrapper = (_event: unknown, arg: { text: string; percent: number; progress: string }) => listener(arg);
+    ipcRenderer.on('appimport:progress', wrapper);
+    return () => {
+      ipcRenderer.removeListener('appimport:progress', wrapper);
+    };
+  },
   onRefresh(listener: () => void): () => void {
     const wrapper = () => listener();
     ipcRenderer.on('applist:refresh', wrapper);

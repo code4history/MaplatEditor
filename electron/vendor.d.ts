@@ -2,6 +2,8 @@ declare module 'adm-zip' {
     class AdmZip {
         constructor(fileNameOrRawData?: string | Buffer);
         extractAllTo(targetPath: string, overwrite?: boolean): void;
+        // 1 entry だけを targetPath へ展開する（アプリ ZIP の取り込みが、必要な entry だけを止められる形で展開する）
+        extractEntryTo(entry: string | AdmZip.IZipEntry, targetPath: string, maintainEntryPath?: boolean, overwrite?: boolean): boolean;
         addLocalFolder(localPath: string, zipPath?: string): void;
         addLocalFile(localPath: string, zipPath?: string, newName?: string): void;
         addFile(entryName: string, content: Buffer, comment?: string, attr?: number): void;

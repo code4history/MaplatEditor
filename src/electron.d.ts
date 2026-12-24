@@ -29,6 +29,12 @@ export interface AppListAPI {
     request(query?: string, page?: number, pageSize?: number): Promise<any>;
     delete(uid: string, condition: string, page: number): Promise<any>;
     onRefresh(listener: () => void): () => void;
+    // アプリの ZIP のインポート: 調べる（ZIP を選ぶ。何も書かない）→ 取り込む（止められる）
+    importZipInspect(): Promise<import('./types/appImport').AppImportInspectResult>;
+    importZipRun(sessionId: string, decisions: import('./types/appImport').AppImportDecisions): Promise<import('./types/appImport').AppImportRunResult>;
+    importZipCancel(): Promise<{ ok: boolean; reason: 'accepted' | 'already_finished' | 'idle' }>;
+    importZipDiscard(sessionId: string): Promise<void>;
+    onImportZipProgress(listener: (arg: { text: string; percent: number; progress: string }) => void): () => void;
 }
 
 // uid正準のアプリ保存要求/結果 (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり)。uid無指定は新規作成

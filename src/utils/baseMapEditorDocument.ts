@@ -420,7 +420,7 @@ export function validateBaseMapDocument(document: BaseMapEditDocument): BaseMapV
   // url 必須は kind === "tms" のみ（merc はメルカトルタイルの生成が導出、provider は不要。現行の tms 挙動と完全一致）
   if (kind === "tms") {
     if (!document.url.trim()) errors.push("url-required");
-    else if (!(document.url.includes("{z}") && document.url.includes("{x}") && (document.url.includes("{y}") || document.url.includes("{-y}")))) {
+    else if (!hasTileUrlPlaceholders(document.url)) {
       errors.push("url-invalid");
     }
   }
@@ -434,6 +434,11 @@ export function validateBaseMapDocument(document: BaseMapEditDocument): BaseMapV
     errors.push("zoom-range");
   }
   return { valid: errors.length === 0, errors };
+}
+
+// tms の URL テンプレートが持つべき置き換え（{z}・{x}・{y} か {-y}）。保存の検査と、アプリの ZIP の取り込みが同じ基準を使う
+export function hasTileUrlPlaceholders(url: string): boolean {
+  return url.includes("{z}") && url.includes("{x}") && (url.includes("{y}") || url.includes("{-y}"));
 }
 
 export function toBaseMapSavePayload(
