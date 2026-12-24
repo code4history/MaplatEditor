@@ -3,6 +3,7 @@ import { ipc } from './registry';
 import AppDataService from '../services/AppDataService';
 import AppPreviewService from '../services/AppPreviewService';
 import AppExportService from '../services/AppExportService';
+import AppImportService, { type AppImportDecisions } from '../services/AppImportService';
 import { runGuarded } from '../utils/inflightGuard';
 
 export function registerAppHandlers() {
@@ -50,6 +51,22 @@ export function registerAppHandlers() {
       console.error('Failed to handle appedit:export', e);
       return { result: 'Error', warnings: [], message: e?.message || String(e) };
     }
+  });
+
+  // アプリの ZIP のインポート。調べる（何も書かない）→ 取り込む（止められる）の 2 段
+  ipc.handle('applist:import-zip-inspect', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)!;
+    return await runGuarded('applist:import-zip-inspect', () => AppImportService.inspectWithDialog(win));
+  });
+  ipc.handle('applist:import-zip-run', async (event, sessionId: string, decisions: AppImportDecisions) => {
+    const win = BrowserWindow.fromWebContents(event.sender)!;
+    return await runGuarded('applist:import-zip-run',
+      () => AppImportService.run(win, event.sender.id, String(sessionId), decisions ?? {}));
+  });
+  // 戻り値は受理の可否だけ。受理されたら、走っている import-zip-run の応答が { result: 'Canceled' } になる
+  ipc.handle('applist:import-zip-cancel', (event) => AppImportService.cancel(event.sender.id));
+  ipc.handle('applist:import-zip-discard', (_event, sessionId: string) => {
+    AppImportService.discard(String(sessionId));
   });
 
   ipc.handle('appedit:prepare-preview', async (_event, document: any) => {

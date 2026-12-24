@@ -54,15 +54,22 @@ assert.match(
 );
 console.log('ok: call-in-save-body');
 
+// 地図 1 枚の読み込みと検査は prepareExtractedMap に 1 本化した（地図 ZIP の extractZip とアプリ ZIP の
+// AppImportService が同じ関数を通る）。検査はその関数の中にあり、extractZip はそれを呼ぶ。
 const zipMatch = dataUploadSource.match(
-  /    async extractZip\(zipFile: string(?:, deps\?: [^\n]*)?\): Promise<any> \{[\s\S]*?\n    \}/u,
+  /    async prepareExtractedMap\([\s\S]*?\n    \}/u,
 );
-assert.ok(zipMatch, 'ZIP の取り込みの関数 extractZip の定義が見つからない');
+assert.ok(zipMatch, 'ZIP の取り込みの関数 prepareExtractedMap の定義が見つからない');
 assert.match(
   zipMatch[0],
   /isAllowedDeliveryUrl\(/u,
   'ZIP の取り込みの関数は isAllowedDeliveryUrl( を掛けること',
 );
+const extractMatch = dataUploadSource.match(
+  /    async extractZip\(zipFile: string(?:, deps\?: [^\n]*)?\): Promise<any> \{[\s\S]*?\n    \}/u,
+);
+assert.ok(extractMatch, 'ZIP の取り込みの関数 extractZip の定義が見つからない');
+assert.match(extractMatch[0], /this\.prepareExtractedMap\(/u, 'extractZip は prepareExtractedMap を通ること');
 console.log('ok: call-in-zip-import-body');
 
 const reopenMatch = mapEditSource.match(

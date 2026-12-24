@@ -24,6 +24,9 @@
       @retry="retry"
       @load-more="loadMore"
     >
+      <template #secondary>
+        <ImportSlot kind="app" :disabled="importBusy" @import="onImportApp" />
+      </template>
       <template #range>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-testid="app-range-filter" @click="modalOpen = true">
           <i class="bi bi-bounding-box me-1" aria-hidden="true"></i>{{ t("range_filter.button") }}
@@ -48,6 +51,20 @@
     </ResourceListShell>
     <EnvelopeEditorModal v-if="modalOpen" :model-value="envelopeForModal" title-key="range_filter.modal_title" help-key="range_filter.modal_help" range-label-key="range_filter.filter_area" @update:model-value="apply" @close="modalOpen = false" />
 
+    <!-- アプリの ZIP のインポート: 調べた結果の確認 → 進み具合（止められる）→ 結果は画面上部の通知 -->
+    <AppImportDialog :visible="importDialog.visible" :plan="importDialog.plan" :file-name="importDialog.fileName" @submit="submitImport" @cancel="cancelImportDialog" />
+    <ProgressModal
+      :visible="importRun.visible"
+      :text="importRun.committed ? 'appimport.progress_committed' : importRun.cancelPending ? 'mapedit.import_interrupting' : 'appimport.progress'"
+      :percent="importRun.percent"
+      :progress-text="importRun.progressText"
+      :enable-close="false"
+      :cancelable="true"
+      :cancel-label="t('mapedit.import_cancel_button')"
+      :cancel-enabled="!importRun.cancelPending && !importRun.committed"
+      @cancel="cancelImportRun"
+    />
+
     <DeleteConfirmDialog
       :visible="deletion.dialog.visible" :title="deletion.dialog.title"
       :deleting="deletion.deleting.value" @confirm="deletion.confirm" @cancel="deletion.cancel"
@@ -61,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useTranslation } from "i18next-vue";
 import noImage from "../assets/img/no_image.png";
@@ -75,14 +92,19 @@ import { useRecentSearches } from "../composables/useRecentSearches";
 import ResourceListShell from "../components/resource-list/ResourceListShell.vue";
 import ResourceGridCard from "../components/resource-list/ResourceGridCard.vue";
 import ResourceDraftCard from "../components/resource-list/ResourceDraftCard.vue";
+import ImportSlot from "../components/resource-list/ImportSlot.vue";
 import DeleteConfirmDialog from "../components/resource-list/DeleteConfirmDialog.vue";
+import AppImportDialog from "../components/AppImportDialog.vue";
+import ProgressModal from "../components/ProgressModal.vue";
+import { useOperationNotice } from "../composables/useOperationNotice";
+import type { AppImportDecisions, AppImportPlan, AppImportRunResult } from "../types/appImport";
 import DiagnosticFeedback from "../components/editor-ui/DiagnosticFeedback.vue";
 import EnvelopeEditorModal from "../components/EnvelopeEditorModal.vue";
 import { useBboxRangeFilter } from "../composables/useBboxRangeFilter";
 import { createAppListAdapter, type AppListRow } from "./resource-adapters/appListAdapter";
 import type { ResourceListItemViewModel } from "../components/resource-list/resourceListTypes";
 
-const { t } = useTranslation();
+const { t, i18next } = useTranslation();
 const route = useRoute();
 const router = useRouter();
 const { hasDraft, newDrafts, latestNewDraft, refreshDrafts, removeNewDraft } = useAssetDraftBadges("app");
@@ -153,6 +175,111 @@ async function duplicateByVm(vm: ResourceListItemViewModel) {
   const reserved = await reserveCopySlug(vm.slug, "app", "app");
   if (!reserved) { deletion.error.value = t("resource_list.duplicate_failed"); return; }
   void router.push(duplicateEditorPath("/appedit", vm.uid, reserved));
+}
+
+// ---- アプリの ZIP のインポート ----
+// ZIP を選ぶ → 調べた結果を確認して扱いを選ぶ（AppImportDialog）→ 取り込む（進み具合と中断）→ 結果を通知に出す
+const { notifyOperation, clearOperationNotice } = useOperationNotice();
+const importBusy = ref(false);
+const importDialog = reactive<{ visible: boolean; sessionId: string; plan: AppImportPlan | null; fileName: string }>({ visible: false, sessionId: "", plan: null, fileName: "" });
+const importRun = reactive({ visible: false, percent: 0, progressText: "", cancelPending: false, committed: false });
+function importErrorMessage(code: string, entry?: string): string {
+  const key = `appimport.error.${code}`;
+  return i18next.exists(key) ? t(key, { entry: entry ?? "" }) : t("appimport.error.Unknown");
+}
+async function onImportApp(): Promise<void> {
+  if (importBusy.value) return;
+  clearOperationNotice();
+  importBusy.value = true;
+  try {
+    const inspected = await window.applist.importZipInspect();
+    if (inspected.result === "Canceled") return;
+    if (inspected.result === "Error") {
+      notifyOperation({ type: "error", message: importErrorMessage(inspected.err, inspected.errEntry) });
+      return;
+    }
+    importDialog.sessionId = inspected.sessionId;
+    importDialog.plan = inspected.plan;
+    importDialog.fileName = inspected.fileName;
+    importDialog.visible = true;
+  } finally {
+    importBusy.value = false;
+  }
+}
+function cancelImportDialog(): void {
+  importDialog.visible = false;
+  void window.applist.importZipDiscard(importDialog.sessionId);
+}
+function importResultNotice(result: AppImportRunResult): void {
+  if (result.result === "Canceled") {
+    notifyOperation({ type: result.residue?.length ? "warning" : "info", message: t("appimport.result_canceled"), detail: result.residue?.length ? t("appimport.result_residue") : undefined });
+    return;
+  }
+  if (result.result === "Error") {
+    notifyOperation({ type: "error", message: importErrorMessage(result.err, result.errEntry), detail: result.residue?.length ? t("appimport.result_residue") : undefined });
+    return;
+  }
+  // 変わった値そのものを書く（登録した ID・別名になったもの・上書きしたもの・手元のものを使ったもの）
+  const plan = importDialog.plan;
+  const lines: string[] = [];
+  const count = (kind: "map" | "basemap") => result.items.filter((item) => item.kind === kind && item.action !== "existing").length;
+  // 何も登録していない（すべて手元のものを使った）ときは、0 件の行を出さない
+  if (count("map") + count("basemap") + result.poiSources > 0) {
+    lines.push(t("appimport.result_counts", { maps: count("map"), baseMaps: count("basemap"), pois: result.poiSources }));
+  }
+  const kindOf = (kind: "map" | "basemap") => t(kind === "map" ? "appimport.kind_map" : "appimport.kind_basemap");
+  if (result.app.action === "overwritten") lines.push(t("appimport.result_overwritten", { kind: t("appimport.kind_app"), slug: result.app.slug }));
+  else if (result.app.slug !== result.app.requestedSlug) lines.push(t("appimport.result_renamed", { kind: t("appimport.kind_app"), from: result.app.requestedSlug, to: result.app.slug }));
+  for (const item of result.items) {
+    if (item.action === "overwritten") lines.push(t("appimport.result_overwritten", { kind: kindOf(item.kind), slug: item.savedSlug }));
+    else if (item.action === "existing") { if (!item.builtin) lines.push(t("appimport.result_existing", { kind: kindOf(item.kind), slug: item.savedSlug })); }
+    else if (item.savedSlug !== item.slug) lines.push(t("appimport.result_renamed", { kind: kindOf(item.kind), from: item.slug, to: item.savedSlug }));
+  }
+  // 欠けたまま取り込んだもの（名前）と、POI の文書は外して取り込んだこと
+  if (result.missing.length > 0) {
+    lines.push(t("appimport.missing_summary", { count: result.missing.length }));
+    lines.push(t("appimport.result_missing_names", { names: result.missing.map((entry) => `${missingKindLabel(entry.kind)}: ${entry.name}`).join(t("appimport.list_separator")) }));
+    const dropped = result.missing.filter((entry) => entry.kind === "poi").length;
+    if (dropped > 0) lines.push(t("appimport.result_poi_dropped", { count: dropped }));
+  }
+  if (result.viewerSettings === "defaulted") lines.push(t("appimport.result_viewer_defaulted"));
+  notifyOperation({
+    type: result.missing.length > 0 || result.viewerSettings === "defaulted" ? "warning" : "success",
+    message: t("appimport.result_success", { title: plan?.app.title ?? result.app.slug, slug: result.app.slug }),
+    detail: lines.join("\n"),
+  });
+}
+function missingKindLabel(kind: "map" | "basemap" | "poi" | "image"): string {
+  if (kind === "map") return t("appimport.kind_map");
+  if (kind === "basemap") return t("appimport.kind_basemap");
+  if (kind === "poi") return t("appimport.missing_kind_poi");
+  return t("appimport.missing_kind_image");
+}
+async function submitImport(decisions: AppImportDecisions): Promise<void> {
+  const sessionId = importDialog.sessionId;
+  importDialog.visible = false;
+  clearOperationNotice();
+  Object.assign(importRun, { visible: true, percent: 0, progressText: "", cancelPending: false, committed: false });
+  const off = window.applist.onImportZipProgress((arg) => { importRun.percent = arg.percent; importRun.progressText = arg.progress; });
+  try {
+    importResultNotice(await window.applist.importZipRun(sessionId, decisions));
+  } catch (error) {
+    console.error("App import failed", error);
+    notifyOperation({ type: "error", message: t("appimport.error.Unknown") });
+  } finally {
+    off();
+    importRun.visible = false;
+    importDialog.plan = null;
+    void loadFirst();
+  }
+}
+async function cancelImportRun(): Promise<void> {
+  importRun.cancelPending = true;
+  const answer = await window.applist.importZipCancel();
+  if (answer.ok) return; // 受理された。結果（中断した）が届くまで「中断しています…」
+  // 確定した後で届いた中断は受理されない（取り込んだ結果が残る）。中断できないことを示し、結果が届くまで押せないままにする
+  importRun.cancelPending = false;
+  if (answer.reason === "already_finished") importRun.committed = true;
 }
 
 let unsubscribe: (() => void) | null = null;

@@ -2677,6 +2677,17 @@ class SqliteDataService {
     return { uid, revision, thumbnail: typeof data.thumbnail === 'string' ? data.thumbnail : undefined };
   }
 
+  // 取り込みの取り消し用: ユーザーのベースマップの定義を、保存の検査（帰属表記・サムネイルの付け替えなど）を通さずに書き戻す。
+  // 上書きの前に読んだ定義をそのまま戻すだけの経路で、利用者の入力の保存には使わない。revision は進める（更新毎に進める不変条件）
+  async restoreUserBaseMapData(uid: string, data: unknown): Promise<void> {
+    const db = await this.getDb();
+    this.withTransaction(db, () => {
+      db.prepare(
+        `UPDATE base_maps SET data_json = ?, revision = revision + 1, updated_at = datetime('now') WHERE uid = ? AND scope = 'user'`
+      ).run(JSON.stringify(data), uid);
+    });
+  }
+
   // (a′)・更新経路で、渡された thumbnail が旧名（tmbs/{uid でないキー}.{ext}）のとき、
   // 次のすべてを満たせば uid 名（thumb52PathFor(uid, 同じ拡張子)）へ付け替える。ファイルの複製・移動はしない。
   //   1. uid 名の 52px が実在する
@@ -2753,6 +2764,8 @@ class SqliteDataService {
   // 52px 実体が無ければ null(呼出元は payload の thumbnail をそのまま使う)。512px は任意(無くても52pxのみ複製する)
   private async inheritMercThumbnail(uid: string, sourceMapUid: string): Promise<string | null> {
     const { saveFolder } = this.folders;
+    // sourceMapUid は ZIP の取り込みなど外から来る値になり得る。uid の形（英数・-・_）でなければ、保存フォルダの外を読まないよう何もしない
+    if (!/^[A-Za-z0-9_-]+$/.test(sourceMapUid)) return null;
     const src52 = path.join(saveFolder, 'tmbs', `${sourceMapUid}.jpg`);
     if (!(await fs.pathExists(src52))) return null;
     try {
