@@ -725,7 +725,8 @@
     "gcp_paste_shifted": "A GCP was already at the same position, so the pasted ones were shifted.",
     "gcp_paste_shifted_view": "This layer has too few GCPs to derive a local scale, so the pasted ones were shifted in the map view by the current display scale.",
     "gcp_paste_bends_dropped": "Corresponding lines whose bend points would fall outside the image or could not be shifted were pasted as straight lines.",
-    "gcp_paste_too_many": "{{total}} GCPs were copied, which is more than the limit of {{max}} per paste, so none were pasted. Copy fewer GCPs"
+    "gcp_paste_too_many": "{{total}} GCPs were copied, which is more than the limit of {{max}} per paste, so none were pasted. Copy fewer GCPs",
+    "previous_tile_backup_failed": "The map image was saved, but the previous image could not be backed up. Undo history now starts from this saved version."
   },
   "mapupload": {
     "map_image": "Map Image",
@@ -1440,7 +1441,7 @@
     "data_license_note": "Enter additional details about the data license."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Replaced images are written to file immediately (not covered by Save or Undo). To revert, replace the image again.",
+    "thumbnail_pending_note": "Save to apply the replacement image. You can use Undo to restore the previous image even after saving.",
     "slug_format_help": "Use only letters, numbers, hyphen, and underscore.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Default language",
@@ -1640,5 +1641,15 @@
     "reason_lnglat_swapped": "longitude and latitude look swapped ({{x}}, {{y}}); check the column mapping",
     "reason_lat_mercator": "the latitude is outside the spherical Mercator range (about ±85.05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "a quotation mark (\") is not closed"
+  },
+  "plugin_panel": {
+    "choose": "Choose a plugin panel",
+    "provider": "Provider: {{name}}",
+    "preparing": "Preparing…",
+    "timeout": "Preparation did not finish in time.",
+    "failed": "Preparation failed.",
+    "protocol_error": "The received content was not valid.",
+    "invalid_asset": "The panel document does not match the host registry.",
+    "point_count_denied": "Point count is not allowed."
   }
 }

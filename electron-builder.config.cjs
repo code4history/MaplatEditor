@@ -40,8 +40,10 @@ const config = {
     appId: 'jp.maplat.editor',
     productName: 'MaplatEditor',
     asar: true,
-    // 入口とパッケージ解決は ASAR 内。Electron が PROJ の資産だけ展開先へ振り分ける。
-    asarUnpack: ['**/proj-wasm/dist/**'],
+    // 入口・パッケージ解決・実行される JS（proj-wasm の本体と worker を含む）は ASAR 内。
+    // 展開先へ出すのは PROJ のデータと WASM だけ（fs の読みを Electron が展開先へ振り分ける）。
+    // ASAR の完全性の検査が届くのは ASAR の中だけなので、JS を当てるパターン（dist/** など）に広げないこと。
+    asarUnpack: ['**/proj-wasm/dist/{proj.db,proj.ini,proj-emscripten.wasm}'],
     directories: {
         output: 'release/${version}',
         buildResources: 'build',

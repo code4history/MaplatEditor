@@ -1,24 +1,32 @@
-# Maplat Editor のホストのためのプラグインの操作と選び元
+# Maplat Editor のホストのためのプラグインの操作・選び元・パネル
 
 [English](plugin-registry.md)
 
 このページは、Maplat Editor の画面を自分の製品に載せるホストの作り手のためのものです。
-**操作**（地図の編集のヘッダーのボタンと、アセットの一覧の行のメニューの項目）と
-**選び元**（アセットを選ぶ画面・IIIF から取り込む画面・地図画像登録の画面に出す選び元）を、
-ホストが自分のプラグインとして足すための口を説明します。プラグインは、ホストが信じたコードを
-実行時に登録するもので、画面と同じ所で動きます。正確な型は `src/plugins/contract.ts` に在ります。
-ここから写さず、そのファイルを見てください。
+**操作**（地図の編集のヘッダーのボタンと、アセットの一覧の行のメニューの項目）・
+**選び元**（アセットを選ぶ画面・IIIF から取り込む画面・地図画像登録の画面に出す選び元）・
+**パネル**（地図の編集画面に別オリジンの iframe で描く独自のパネル）を、
+ホストが自分のプラグインとして足すための口を説明します。v1 のプラグイン（操作と選び元）は、
+ホストが信じたコードを実行時に登録するもので、画面と同じ所で動き、既存の v1 プラグインはそのまま動きます。
+v2 のパネルは、ホストが管理する専用の配信元から、sandbox 付きの iframe 内に本文を読み込んで動かします。
+
+製品でパネルの配信を使うのは SaaS の内蔵ホストだけで、デスクトップ版にはプラグインの配信機能がありません。
+プラグインを登録しないときは何も出ず、画面の見た目も動きも変わりません。
+
+正確な型は `src/plugins/contract.ts` に在ります。ここから写さず、そのファイルを見てください。
 
 ## 入口
 
-登録の表は `window.maplatEditor.plugins` に在ります。ホストは `installEditorPluginRegistry()` を、
-画面（`window` の在る所）の起動で、最初の登録より前に、同期で呼んで置きます。何度呼んでも表は 1 つで、
-同じ物が返ります。`window` の無い所で呼ぶと `ReferenceError` が出ます。
+登録の表は `window.maplatEditor.plugins` に在ります。ホストは `installEditorPluginRegistry(options?)` を、
+画面（`window` の在る所）の起動で、最初の登録より前に、同期で呼んで置きます。パネルを提供するホストは、
+最初の成功した呼出しで `{ panels: PanelHost }` を渡します（その窓では一度固定されます）。
+既に設置済みのあとで引数なし、または同じ `PanelHost` オブジェクトを渡して呼ぶと、同じ表が返ります。
+別の `PanelHost` に差し替えようとすると例外を投げます。`window` の無い所で呼ぶと `ReferenceError` が出ます。
 `window.maplatEditor.plugins` にほかのコードが置いた値が既に在る時と、`window.maplatEditor` が
-表を持てない値の時は、上書きせずに例外を投げます。入口を置かないホストでは、
-画面は表が空の時と同じに動きます（何も出ず、何も呼ばれない）。入口を置く関数は
-`src/plugins/install.ts` から読みます。Editor 自身の起動（`src/main.ts`）を載せている時は、
-すでに最初に呼ばれているので、足すものはありません。
+表を持てない値の時は、上書きせずに例外を投げます（このときパネル配信の設定も残りません）。
+入口を置かないホストでは、画面は表が空の時と同じに動きます（何も出ず、何も呼ばれない）。
+入口を置く関数は `src/plugins/install.ts` から読みます。Editor 自身の起動（`src/main.ts`）では
+最初に引数なしで呼ばれているため、デスクトップ版にはパネルの配信機能がありません。
 
 ## 4 つの関数
 
@@ -36,9 +44,23 @@
 ## 登録の時の検査と状態
 
 登録のときに、manifest を検査します。形（JSON Schema の部分集合）・manifest の版・`kind`・
-`license` の文・ホストの版（`requires.host`）と、宣言した操作・選び元ごとに実装の関数が在ることです。
+`license` の文・ホストの版（`requires.host`）と、宣言した操作・選び元ごとに実装の関数が在ることです
+（パネルだけのプラグインは `impl` に `{}` を渡せます）。
 id は同時に 1 つの登録しか持てません。同じ id の 2 つ目の登録は、最初の物が外れるまで止まったままです。
 ホストの知らない置き場の宣言は、拒まずに読み飛ばします。`entry` も `contributes` も無い宣言は拒みます。
+
+`contributes.editor` のパネル宣言は `panelVersion` で読み方を切り替えます。
+
+- `panelVersion` が省かれている時は `panels` を読みません（v1 と同じ扱い）。
+- `panelVersion` が `1` 以外の正の整数である時は、`panels` を読み飛ばし、manifest 自体は拒みません
+  （`list()` には残り、パネル非対応として扱われます）。
+- `panelVersion` が `1` の時は、`panels` が空でない `EditorPanelDeclaration` の配列であることを検査します
+  （`panels` 内で重複しない `id`、`title`、`place`、`/^[a-z][a-z0-9]*(-[a-z0-9]+)+$/` に合い
+  `maplat-app`・`maplat-ui`・`annotation-xml`・`color-profile`・`font-face`・`font-face-src`・
+  `font-face-uri`・`font-face-format`・`font-face-name`・`missing-glyph` などの予約名でない `element`、
+  省略可能な `context` は `"none"` または `"point-count"`）。検証を通った空でない `panels` は宣言に数えます。
+- `panelVersion` が正の整数でない時、または `panelVersion` が `1` で `panels` が不正な時は
+  `invalid-manifest` で拒みます。
 
 `kind` は `"editor"` でなければ拒みます。ホストの版は、`requires.host["maplat-editor"]`（semver の範囲）と
 照らします。`requires.host` に `maplat-editor` の鍵が無ければ、条件なしです。ホストの版の先行版の印は
@@ -68,8 +90,12 @@ id は同時に 1 つの登録しか持てません。同じ id の 2 つ目の�
 
 ## 操作
 
-操作は、置き場を 1 つ以上宣言します。`mapEdit.header`（地図の編集のヘッダーのボタン）と
-`assetList.row`（アセットの一覧の行のメニューの項目）です。ホストは次の順で動かします。
+操作は、置き場を 1 つ以上宣言します。`mapEdit.header`（地図の編集のヘッダーのボタン）・
+`assetList.row`（アセットの一覧の行のメニューの項目）・`mapList.row`（地図の一覧の行のメニューの項目）です。
+`targets` は `{ kind, uid }` で、`kind` は `mapEdit.header` と `mapList.row` では `"map"`、`assetList.row` では
+`"asset"`、`uid` はそのヘッダー・行の地図またはアセットの id です。地図の一覧では、下書き（保存していない変更）の
+ある行は、アセットの一覧と同じく、出しても押せません。その置き場に登録が無いときは、ホストは何も足しません。
+ホストは次の順で動かします。
 
 1. **聞く。** 画面に出ている対象をまとめて 1 回 `canRun(targets)` に聞き、答えで操作の見え方を決めます。
    対象の uid ごとの答えは 3 通りです。`true`（実行できる）・`false`（出さない）・
@@ -171,11 +197,91 @@ SVG の `data:` URL・デスクトップ版のページでの相対パス（基�
 全部の登録に効きます）。置くのは、ホストの起動のコードの 1 か所にしてください。検証器が決めるのは
 エディターが何を出すかだけで、データの読み書きの認可は、ホストのサービスの側でも行います。
 
+## パネル（v2）
+
+パネルは、ホストが管理する枠の中で地図の編集画面に開く独自の表示領域です。
+本文は Editor 自身とは別のオリジンから sandbox 付きの `<iframe>` に読み込んで動かし、
+Editor の DOM・登録の表・ホストの IPC には触れられません。
+
+### ホストの初期設置と台帳（`PanelHost`）
+
+パネルを提供するホストは、最初の登録より前に `installEditorPluginRegistry({ panels })` を呼びます
+（`PanelHost`・`PanelRef`・`PanelAsset` の型は `src/plugins/contract.ts` に在ります）。
+
+- `lookup(ref)`: `ref`（`{ pluginId, version, panelId }`。`pluginId` は `foldPluginId` で小文字化した値）に
+  対し、凍結した `PanelAsset`（`{ origin, buildId, element, allowPointCount }`）を同期で返します。
+  台帳に無ければ `null` を返します。
+- `issue(ref, buildId)`: 検証済みの固定ビルドに対する一回用の URL と `lease` を発行します。
+- `revoke(lease)`: パネルを閉じる時や、発行された URL が検査に通らなかった時に `lease` を失効させます。
+- `subscribe(onChange)`: 台帳や接続が変わった時に同期で知らせます。接続を切り替える時は、
+  一度空の台帳として通知して開いているパネルを閉じてから再設定します。
+
+### 専用オリジン・隔離・通信
+
+- **オリジンの規則**: 配信元 `origin` は、正規化した値が Editor のページと異なっている必要があります。
+  `https:` の Editor ページ（SaaS）では `https:` の配信元だけを許します。`issue` が返した URL は
+  台帳の正規化済み `origin` と一致する絶対 URL で、資格情報も `#` フラグメントも含まないことが求められます。
+  不適合な URL は読み込まず、`revoke(lease)` を呼びます。
+- **iframe の隔離**: Editor は `sandbox="allow-scripts"` と `referrerPolicy="no-referrer"` で iframe を作り、
+  `src` を設定する直前に 128 bit の使い捨て乱数 `nonce`（小文字 16 進 32 桁）を `#` フラグメントとして
+  付けます。本文 HTML は厳しい CSP（`default-src 'none'`、ハッシュ指定の script/style、許可した単一の親
+  origin を指定した `frame-ancestors` など）で配信し、3xx や `Location` 付きの転送応答を拒否してください。
+- **本文の作り方**: Editor は内蔵の本文を持たず、本文はプラグインごとに配信元が配ります。ホストが実装する
+  `PanelHost`・`PanelRef`・`PanelAsset` の型は、`installEditorPluginRegistry` と同じ `src/plugins/install.ts` から
+  読み込めます。本文は `src/plugins/panelBody.ts` の `startPanelBody` を呼びます（Editor と同じ値の検査が
+  組み込まれています）。最小の見本は `tests/fixtures/editor-panel/body.ts` と `pointGuide.ts` です。
+
+  ```ts
+  import { startPanelBody } from "<Editor>/src/plugins/panelBody";
+  startPanelBody({
+    parentOrigin: "https://editor.example.com", // 配信の時に埋め込む、許可した親の origin 1 つ
+    element: "sample-point-guide",              // 宣言の element と同じ名前
+    elementFactory: () => class extends HTMLElement {}, // start まで定義しない
+  });
+  ```
+- **port のやり取りと上限**: 本文側は `startPanelSdk`（`src/plugins/panelSdk.ts`）を使い、フラグメントの
+  `nonce` を読んで `MessageChannel` を作り、固定の `parentOrigin` へ `{ type: "hello", v: 1, nonce }` と
+  1 つの `MessagePort` を渡します。初回の `load`（2 回目の `load` は失敗扱い）と `hello` の照合
+  （`event.source`・sandbox の `"null"` origin・`nonce` 一致・port 1 つ）が揃うと、以降は `MessagePort` 上で
+  UTF-16 で **4096** 文字以下かつ UTF-8 で **4096** バイト以下の JSON 文字列だけを送受信します。
+  - Editor → 本文: `start { element }`、`init { locale, theme, revision, context }`、
+    `update { locale, theme, revision, context }`
+  - 本文 → Editor: `ready`、`mounted`、`close`（`Escape` など）、
+    `error { code: "definition" | "render" | "protocol" }`
+- **表示値**: `theme` は `"light"` 固定です（SDK が `--panel-background`・`--panel-foreground`・
+  `--panel-accent`・`--panel-muted` をカスタム要素へ設定します）。`revision` は世代内で単調増加し、
+  古い値は無視されます。`context` は通常 `null` で、宣言が `context: "point-count"` かつ台帳が
+  `allowPointCount: true` の時だけ `{ pointCount }`（編集中の層で確定済みの対応点の組の数）になります。
+  要素は `applyPanelDisplay({ lang, pointCount })` を実装します。
+
+### 選択欄・配置・寿命
+
+- **入口の表示**: `MapEdit.vue` は、表示可能な行が 1 件以上ある時だけ地図編集ヘッダーの末尾に
+  選択ボタンを出します（台帳が空の時は入口自体を出しません）。`state === "checking"`、
+  `state === "blocked"`（権利不許可を含む）、未知の `panelVersion` や未知の `place`、`PanelHost` なし、
+  `lookup` が `null` の行は非表示です。
+- **無効な行と理由**: 台帳にある `active` の行でも、`element` や `origin` が不適合な場合は `invalid_asset`、
+  `context: "point-count"` に対して `allowPointCount` が `false` の場合は `point_count_denied` の理由を
+  `ContextHelp` に添えて無効な行として出します。
+- **配置**: `.mapedit-body` の `clientWidth` が **808px 以上**なら右側に幅 320px で配置します
+  （地図側の列に 480px 以上と 8px の余白を残します）。808px 未満なら下に配置し、高さは容器高の
+  **45%** 以下（最小 160px）とし、対応点タブでは各地図に 160px 以上を残します。
+- **寿命と失敗の写し**: 選択から `mounted` までの制限時間は **30 秒**です。同じ宣言の同期的な登録し直しでは
+  開いたパネルを保ち、地図文書の読み直しや下書きの復元では閉じます。CRS 推定パネルを開くと独自パネルは閉じ、
+  CRS 表示中は入口を隠します。失敗の符号は固定の枠文言に写します（例外の自由文は出しません）。
+
+| 失敗の符号 | 枠の文言キー（`plugin_panel.*`） |
+|---|---|
+| `timeout` | `timeout` |
+| `protocol`、`definition` | `protocol_error` |
+| `issue`、`delivery`、`random`、`document`、`hello`、`render` | `failed` |
+
 ## この版に無い物
 
 - 書き出しの口（`exportHooks`）は型だけで、この版のホストは呼びません。
-- 保存の口・自由に描くパネルはありません。
-- 別のプロセスの中継はありません。プラグインは画面と同じ所で動きます。**信じたコードだけを登録してください。**
+- 保存の口はありません。
+- v1 の操作と選び元には別のプロセスの中継はありません。画面と同じ所で動きます。**信じたコードだけを登録してください。**
+- デスクトップ版にはパネルの配信機能がありません。パネルは SaaS の内蔵ホスト向けです。
 
 ## 最小の例
 

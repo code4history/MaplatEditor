@@ -14,6 +14,8 @@ export type { Localized } from "@maplat/core/common";
 export type {
   EditorActionDeclaration,
   EditorContributions,
+  EditorPanelContributions,
+  EditorPanelDeclaration,
   EditorSourceDeclaration,
   PluginManifest,
 } from "@maplat/core/common";
@@ -197,3 +199,71 @@ export interface EntitlementVerifier {
   /** 権利が変わったら知らせる。表が確かめ直す */
   subscribe?(listener: () => void): () => void;
 }
+
+// ---------------------------------------------------------------------------
+// パネル（v2）。枠は Editor、本文は別オリジンの Custom Element。
+// ここは型だけ。値の検査は Editor の実装に置く。
+// ---------------------------------------------------------------------------
+
+/** パネルの置き場の名前の一覧。宣言の place は string で、未知の名前は読み飛ばす */
+export type EditorPanelPlace = "mapEdit.header";
+
+/** 台帳と照らすパネルの一意な参照。pluginId は畳み込み後の plugin id */
+export type PanelRef = {
+  pluginId: string;
+  version: string;
+  panelId: string;
+};
+
+/** 台帳が保証する、本文の固定ビルド */
+export type PanelAsset = {
+  /** 正規化した専用配信元 */
+  origin: string;
+  /** 本文の内容を一意に識別する。同じ値で中身を差し替えない */
+  buildId: string;
+  element: string;
+  allowPointCount: boolean;
+};
+
+/** ホスト内限定の配信機能。各関数を本文や IPC に渡さない */
+export interface PanelHost {
+  /** 凍結した値か、該当なしの null を同期で返す */
+  lookup(ref: PanelRef): Readonly<PanelAsset> | null;
+  issue(ref: PanelRef, buildId: string): Promise<{ url: string; lease: string }>;
+  revoke(lease: string): Promise<void>;
+  /** 台帳・接続が変わったら同期で知らせる */
+  subscribe(onChange: () => void): () => void;
+}
+
+/** 本文の初回の hello（窓間の送信。port の移譲と一緒に届き、port 上では無い） */
+export interface PanelHello {
+  type: "hello";
+  v: 1;
+  /** Editor が URL の fragment に設定した使い捨ての値 */
+  nonce: string;
+}
+
+/** init・update で送る全量。差分を蓄積せず、毎回すべてを置き換える */
+export interface PanelStateValue {
+  /** UI の言語 */
+  locale: string;
+  /** Editor が選ぶ。dark は予約 */
+  theme: "light";
+  /** 世代内で単調増加。本文は古い値を無視する */
+  revision: number;
+  /** 宣言の context が省略・none なら常に null。pointCount は非負の安全な整数 */
+  context: null | { pointCount: number };
+}
+
+/** 本文 → Editor（port 上の JSON 文字列。type と規定欄のみ） */
+export type PanelToEditor =
+  | { type: "ready" }
+  | { type: "mounted" }
+  | { type: "close" }
+  | { type: "error"; code: "definition" | "render" | "protocol" };
+
+/** Editor → 本文（port 上の JSON 文字列。type と規定欄のみ） */
+export type EditorToPanel =
+  | { type: "start"; element: string }
+  | ({ type: "init" } & PanelStateValue)
+  | ({ type: "update" } & PanelStateValue);

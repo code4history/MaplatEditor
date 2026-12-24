@@ -61,6 +61,8 @@ export default class ContextMenu extends Control {
 
     protected opened: boolean
 
+    protected clampingApplied = false
+
     protected items: Item[] = []
 
     protected menuEntries: Map<string, MenuEntry> = new Map()
@@ -414,6 +416,53 @@ export default class ContextMenu extends Control {
         }
     }
 
+    protected computeVisibleBounds(): {
+        vis: { left: number, top: number, right: number, bottom: number }
+        minLeft: number
+        maxRight: number
+        minTop: number
+        maxBottom: number
+    } | null {
+        const mapEl = this.map.getTargetElement() as HTMLElement | null
+        if (!mapEl) return null
+        const mapRect = mapEl.getBoundingClientRect()
+        if (mapRect.width <= 0 || mapRect.height <= 0) return null
+
+        const vw = document.documentElement.clientWidth || window.innerWidth
+        const vh = document.documentElement.clientHeight || window.innerHeight
+        const vis = {
+            left: Math.max(mapRect.left, 0),
+            top: Math.max(mapRect.top, 0),
+            right: Math.min(mapRect.right, vw),
+            bottom: Math.min(mapRect.bottom, vh),
+        }
+        for (let anc = mapEl.parentElement; anc; anc = anc.parentElement) {
+            const st = getComputedStyle(anc)
+            const ar = anc.getBoundingClientRect()
+            if (st.overflowX !== 'visible') {
+                const clipLeft = ar.left + anc.clientLeft
+                vis.left = Math.max(vis.left, clipLeft)
+                vis.right = Math.min(vis.right, clipLeft + anc.clientWidth)
+            }
+            if (st.overflowY !== 'visible') {
+                const clipTop = ar.top + anc.clientTop
+                vis.top = Math.max(vis.top, clipTop)
+                vis.bottom = Math.min(vis.bottom, clipTop + anc.clientHeight)
+            }
+        }
+        const parentEl = (this.container.offsetParent as HTMLElement | null) ?? mapEl
+        const parentRect = parentEl.getBoundingClientRect()
+        const originLeft = parentRect.left + parentEl.clientLeft
+        const originTop = parentRect.top + parentEl.clientTop
+        return {
+            vis,
+            minLeft: vis.left - originLeft + MENU_POSITION_BUFFER,
+            maxRight: vis.right - originLeft - MENU_POSITION_BUFFER,
+            minTop: vis.top - originTop + MENU_POSITION_BUFFER,
+            maxBottom: vis.bottom - originTop - MENU_POSITION_BUFFER,
+        }
+    }
+
     protected positionContainer() {
         const mapSizeRaw = this.map.getSize() || [0, 0]
         const mapSize: [number, number] = [mapSizeRaw[0] || 0, mapSizeRaw[1] || 0]
@@ -421,18 +470,83 @@ export default class ContextMenu extends Control {
             h: mapSize[1] - this.pixel[1],
             w: mapSize[0] - this.pixel[0],
         }
+        const clampBounds = this.options.clampWithinVisibleBounds?.() ? this.computeVisibleBounds() : null
+        if (clampBounds) {
+            const availW = Math.max(0, Math.floor(clampBounds.maxRight - clampBounds.minLeft))
+            const availH = Math.max(0, Math.floor(clampBounds.maxBottom - clampBounds.minTop))
+            this.clampingApplied = true
+            this.container.style.minWidth = '0px'
+            this.container.style.maxWidth = `${availW > 0 ? Math.min(this.options.width, availW) : this.options.width}px`
+            this.container.style.maxHeight = availH > 0 ? `${availH}px` : ''
+            this.container.style.overflowY = availH > 0 ? 'auto' : ''
+        }
+        else if (this.clampingApplied) {
+            this.clampingApplied = false
+            this.container.style.minWidth = ''
+            this.container.style.maxWidth = `${this.options.width}px`
+            this.container.style.maxHeight = ''
+            this.container.style.overflowY = ''
+        }
+
         const menuSize = this.calculateMenuSize()
-        const left = spaceLeft.w >= menuSize.w ? this.pixel[0] + 5 : this.pixel[0] - menuSize.w
+        let left: number
+        let top: number
+        if (clampBounds) {
+            const menuW = this.container.offsetWidth || menuSize.w
+            const menuH = this.container.offsetHeight || menuSize.h
+            const { minLeft, maxRight, minTop, maxBottom, vis } = clampBounds
+            const rightCandidate = this.pixel[0] + 5
+            const leftCandidate = this.pixel[0] - menuW
+            if (rightCandidate >= minLeft && rightCandidate + menuW <= maxRight) {
+                left = rightCandidate
+            }
+            else if (leftCandidate >= minLeft && leftCandidate + menuW <= maxRight) {
+                left = leftCandidate
+            }
+            else {
+                left = Math.max(minLeft, Math.min(rightCandidate, maxRight - menuW))
+            }
+            const rawTop = spaceLeft.h >= menuH ? this.pixel[1] - MENU_POSITION_OFFSET : this.pixel[1] - menuH
+            top = Math.max(minTop, Math.min(rawTop, maxBottom - menuH))
 
-        this.container.style.left = `${left}px`
+            this.container.style.left = `${Math.round(left)}px`
+            this.container.style.top = `${Math.round(top)}px`
+            this.container.style.right = 'auto'
+            this.container.style.bottom = 'auto'
 
-        const top = this.calculateVerticalPosition(mapSize, spaceLeft, menuSize)
+            if (!this.container.classList.contains(CSS_CLASSES.hidden)) {
+                const rendered = this.container.getBoundingClientRect()
+                let nextLeft = Math.round(left)
+                let nextTop = Math.round(top)
+                if (rendered.right > vis.right - MENU_POSITION_BUFFER) {
+                    nextLeft -= Math.ceil(rendered.right - (vis.right - MENU_POSITION_BUFFER))
+                }
+                if (rendered.left < vis.left + MENU_POSITION_BUFFER) {
+                    nextLeft += Math.ceil(vis.left + MENU_POSITION_BUFFER - rendered.left)
+                }
+                if (rendered.bottom > vis.bottom - MENU_POSITION_BUFFER) {
+                    nextTop -= Math.ceil(rendered.bottom - (vis.bottom - MENU_POSITION_BUFFER))
+                }
+                if (rendered.top < vis.top + MENU_POSITION_BUFFER) {
+                    nextTop += Math.ceil(vis.top + MENU_POSITION_BUFFER - rendered.top)
+                }
+                nextLeft = Math.max(Math.round(minLeft), nextLeft)
+                nextTop = Math.max(Math.round(minTop), nextTop)
+                this.container.style.left = `${nextLeft}px`
+                this.container.style.top = `${nextTop}px`
+            }
+        }
+        else {
+            left = spaceLeft.w >= menuSize.w ? this.pixel[0] + 5 : this.pixel[0] - menuSize.w
+            this.container.style.left = `${left}px`
 
-        this.container.style.top = `${top}px`
-        this.container.style.right = 'auto'
-        this.container.style.bottom = 'auto'
+            top = this.calculateVerticalPosition(mapSize, spaceLeft, menuSize)
+            this.container.style.top = `${top}px`
+            this.container.style.right = 'auto'
+            this.container.style.bottom = 'auto'
 
-        this.adjustPositionAfterRender(mapSize, menuSize)
+            this.adjustPositionAfterRender(mapSize, menuSize)
+        }
         spaceLeft.w -= menuSize.w
 
         const containerSubmenuChildren = (container: HTMLUListElement): HTMLLIElement[] =>

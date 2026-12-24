@@ -1,3 +1,4 @@
+import type { ThumbnailInheritance, ThumbnailWrite } from '../../src/types/thumbnailWrite';
 import { BrowserWindow } from 'electron';
 import { ipc } from './registry';
 import AppAssetService from '../services/AppAssetService';
@@ -15,15 +16,23 @@ export function registerAppAssetHandlers() {
     return await runGuarded('appassets:upload-pwa-icon', () => AppAssetService.uploadPwaIcon(win, appID));
   });
 
-  // Maplat地図サムネイルの置換アップロード（512px/52px 独立 + 512px→52px 流用）
-  // ext を透過（省略時は 'jpg' = 地図の既定）。チャネル名は変えない
-  // issue #192: copy512From を透過（52px 単独置換で 512px を引き継ぐ元。省略時は従来どおり）
+  // Maplat地図サムネイルの置換（512px/52px 独立 + 512px→52px 流用）。
+  // issue #83: 描画（確定待ちペア）と保存時の確定（ファイルへ書く）に分かれる。
+  // ext を透過（省略時は 'jpg' = 地図の既定）。
   ipc.handle(
-    'appassets:replace-map-thumbnail',
-    async (event, mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, copy512From?: string) => {
+    'appassets:pick-map-thumbnail-pair',
+    async (event, mapUid: string, kind: '512' | '52', derive52: boolean, ext?: string, inherit512?: ThumbnailInheritance) => {
       const win = BrowserWindow.fromWebContents(event.sender)!;
-      return await runGuarded('appassets:replace-map-thumbnail', () =>
-        AppAssetService.replaceMapThumbnail(win, mapUid, kind, derive52, ext, copy512From));
+      return await runGuarded('appassets:pick-map-thumbnail-pair', () =>
+        AppAssetService.pickMapThumbnailPair(win, mapUid, kind, derive52, ext, inherit512));
+    },
+  );
+
+  ipc.handle(
+    'appassets:write-map-thumbnail-pair',
+    async (_event, args: ThumbnailWrite) => {
+      return await runGuarded('appassets:write-map-thumbnail-pair', () =>
+        AppAssetService.writeMapThumbnailPair(args));
     },
   );
 

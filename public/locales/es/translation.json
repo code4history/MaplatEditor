@@ -752,7 +752,8 @@
     "gcp_paste_shifted": "Ya había un GCP en la misma posición, así que los pegados se desplazaron.",
     "gcp_paste_shifted_view": "Esta capa tiene muy pocos GCP para obtener una escala local, así que los pegados se desplazaron en la vista del mapa según la escala de visualización actual.",
     "gcp_paste_bends_dropped": "Las líneas de correspondencia cuyos puntos de quiebre quedarían fuera de la imagen o no se pudieron desplazar se pegaron como líneas rectas.",
-    "gcp_paste_too_many": "Se copiaron {{total}} GCP, más del límite de {{max}} por pegado; no se pegó ninguno. Copie menos GCP"
+    "gcp_paste_too_many": "Se copiaron {{total}} GCP, más del límite de {{max}} por pegado; no se pegó ninguno. Copie menos GCP",
+    "previous_tile_backup_failed": "La imagen del mapa se ha guardado, pero no se pudo guardar una copia de seguridad de la imagen anterior. El historial de deshacer comienza en esta versión guardada."
   },
   "mapupload": {
     "map_image": "Imagen del mapa",
@@ -1447,7 +1448,7 @@
     "data_license_note": "Introduzca detalles adicionales sobre la licencia de los datos."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Las imágenes reemplazadas se escriben en el archivo de inmediato (no se incluyen en Guardar ni Deshacer). Para revertir, vuelve a reemplazar la imagen.",
+    "thumbnail_pending_note": "La nueva imagen se aplica al guardar. Incluso después de guardar, puede usar «Deshacer» para recuperar la imagen anterior.",
     "slug_format_help": "Use solo letras, números, guion y guion bajo.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Idioma predeterminado",
@@ -1657,5 +1658,15 @@
     "reason_lnglat_swapped": "la longitud y la latitud parecen invertidas ({{x}}, {{y}}); revise la asignación de columnas",
     "reason_lat_mercator": "la latitud está fuera del rango de Mercator esférico (aprox. ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "una comilla (\") no está cerrada"
+  },
+  "plugin_panel": {
+    "choose": "Elegir un panel del plugin",
+    "provider": "Proveedor: {{name}}",
+    "preparing": "Preparando…",
+    "timeout": "La preparación no terminó a tiempo.",
+    "failed": "La preparación falló.",
+    "protocol_error": "El contenido recibido no era válido.",
+    "invalid_asset": "El documento no coincide con el registro del host.",
+    "point_count_denied": "El número de puntos no está permitido."
   }
 }

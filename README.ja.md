@@ -399,8 +399,9 @@ MaplatEditor は Apache License 2.0（バージョン 0.7.0 以降）のオー�
   512px の置換1回で両方が更新される。ベースマップでは **存在範囲から
   生成** が同じ切り出しから512pxサムネイルと52pxアイコンを同時に生成
   する。ビルトインベースマップはサムネイルの置換・生成ができない
-- サムネイルの置換は保存や「元に戻す」の対象外である — 置換した画像は
-  すぐにファイルへ反映される。元に戻すには、もう一度置換する
+- 地図・ベースマップのサムネイルの置換は「元に戻す」「やり直す」の
+  対象で、保存するとファイルに反映される。保存後も置換を元に戻せる。
+  戻した画像をファイルに反映するには、もう一度保存する
 - UI は11言語に対応: 英語・日本語・ドイツ語・韓国語・ベトナム語・
   簡体字中国語・繁体字中国語・フランス語・スペイン語・タイ語・
   インドネシア語。英語・日本語以外の9言語は機械翻訳であり、人間による
@@ -422,11 +423,23 @@ MaplatEditor は Apache License 2.0（バージョン 0.7.0 以降）のオー�
   （`Copyright 2019-2026 Kohei Otsuka, Code for History / Nayuta, Inc.`）で、
   バージョン表記はハードコードではなく実行中のアプリから動的に取得される
 
+### ホストプラグイン
+
+- MaplatEditor を組み込むホスト（SaaS ホストなど）は、
+  `window.maplatEditor.plugins` を通じて v1 の操作・選び元に加え、
+  v2 の独自パネル（地図の編集画面で別オリジンの sandbox 付き
+  `<iframe>` 内に描画）を登録できる。詳細は
+  [Maplat Editor のホストのためのプラグインの操作・選び元・パネル](docs/plugin-registry.ja.md)
+  を参照
+- 既存の v1 プラグインはそのまま動作する
+- デスクトップ版にはプラグインの配信機能がない。プラグインを登録しない
+  場合、画面の見た目や動きは変わらない
+
 <!-- SECTION 5: Quick Start -->
 ## クイックスタート
 
 <!-- release-pinned:start -->
-> **現在のリリース: `v1.3.0`**。このブロックは本リポジトリで唯一
+> **現在のリリース: `v1.4.0-rc.1`**。このブロックは本リポジトリで唯一
 > リリース版数を持つ場所です。ブロックの外はすべて 1.0 正式版を前提に
 > 書かれています。
 
@@ -437,15 +450,15 @@ MaplatEditor はデスクトップインストーラーとして GitHub Releases
 
 | プラットフォーム | インストーラー |
 |---|---|
-| Windows (x64) | [MaplatEditor-Windows-1.3.0-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Windows-1.3.0-x64-Setup.exe) |
-| Windows (arm64) | [MaplatEditor-Windows-1.3.0-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Windows-1.3.0-arm64-Setup.exe) |
-| macOS (Apple Silicon) | [MaplatEditor-Mac-1.3.0-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Mac-1.3.0-arm64.dmg) |
-| macOS (Intel) | [MaplatEditor-Mac-1.3.0-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Mac-1.3.0-x64.dmg) |
-| Linux (x86_64) | [MaplatEditor-Linux-1.3.0-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Linux-1.3.0-x86_64.AppImage) |
-| Linux (arm64) | [MaplatEditor-Linux-1.3.0-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Linux-1.3.0-arm64.AppImage) |
+| Windows (x64) | [MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe) |
+| Windows (arm64) | [MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe) |
+| macOS (Apple Silicon) | [MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg) |
+| macOS (Intel) | [MaplatEditor-Mac-1.4.0-rc.1-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-x64.dmg) |
+| Linux (x86_64) | [MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage) |
+| Linux (arm64) | [MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage) |
 
 > リリースノートとチェックサムは
-> [v1.3.0 リリースページ](https://github.com/code4history/MaplatEditor/releases/tag/v1.3.0)
+> [v1.4.0-rc.1 リリースページ](https://github.com/code4history/MaplatEditor/releases/tag/v1.4.0-rc.1)
 > にあります。
 <!-- release-pinned:end -->
 
@@ -454,6 +467,8 @@ MaplatEditor はデスクトップインストーラーとして GitHub Releases
 > MapList・MapEdit 画面の現行版スクリーンショットは、旧 Wiki チュートリアルの
 > 画像とともに [Wiki ギャラリー](https://github.com/code4history/MaplatEditor/wiki/Gallery)
 > に掲載しています。
+> スクリーンショットは、ホストプラグインを登録していない標準のデスクトップ版
+> の画面です。
 
 ### 開発
 

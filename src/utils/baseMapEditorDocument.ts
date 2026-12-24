@@ -9,6 +9,8 @@ import {
 // 帰属表記の必須判定は MapEdit.vue・バックエンド・一覧バッジと共通の attributionRequirement に揃える
 // （usesGoogleAttribution を貸す側だが関数本体の中だけで使うので循環参照は安全）
 import { lacksRequiredAttribution } from "./attributionRequirement";
+// サムネイル置換の確定待ち状態の形（type のみ。実装は composables/thumbnailEditState.ts）
+import type { ThumbnailEditPair } from "../composables/thumbnailEditState";
 
 export interface BaseMapCatalogItemLike {
   uid: string;
@@ -53,6 +55,10 @@ export interface BaseMapEditDocument extends Partial<Record<BaseMapMetaLangKey, 
   minZoom: number | null;
   maxZoom: number | null;
   thumbnail: string;
+  // サムネイル置換の確定待ち状態（issue #83）。**編集セッション専用**で、保存 payload
+  // （toBaseMapSavePayload）には載せない。履歴 1 段と下書きが運び、保存でのみ tmbs/ へ書き出す。
+  // null / 欠落 = 置換なし（サムネイルは thumbnail の指すファイルの現物）。
+  thumbEdit?: ThumbnailEditPair | null;
   coverageLngLats: [number, number][] | null;
   // TileJSON URL からの取り込みで埋まった場合の出自 URL。null = 未取り込み（手動作成/tiles編集）。
   // EDITOR_ONLY_KEYS 経由で viewer 出力からは除去される（appSourceModel.ts）。再取得機能は では作らない。

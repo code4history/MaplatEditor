@@ -752,7 +752,8 @@
     "gcp_paste_shifted": "Un GCP se trouvait déjà à la même position ; les GCP collés ont donc été décalés.",
     "gcp_paste_shifted_view": "Cette couche a trop peu de GCP pour déterminer une échelle locale ; les GCP collés ont été décalés dans la vue de la carte selon l'échelle d'affichage actuelle.",
     "gcp_paste_bends_dropped": "Les lignes de correspondance dont les points de brisure sortiraient de l'image ou n'ont pu être décalés ont été collées en lignes droites.",
-    "gcp_paste_too_many": "{{total}} GCP ont été copiés, ce qui dépasse la limite de {{max}} par collage ; aucun n'a été collé. Copiez moins de GCP"
+    "gcp_paste_too_many": "{{total}} GCP ont été copiés, ce qui dépasse la limite de {{max}} par collage ; aucun n'a été collé. Copiez moins de GCP",
+    "previous_tile_backup_failed": "L'image de la carte a été enregistrée, mais la sauvegarde de l'image précédente a échoué. L'historique d'annulation commence à cette version enregistrée."
   },
   "mapupload": {
     "map_image": "Image de la carte",
@@ -1447,7 +1448,7 @@
     "data_license_note": "Saisissez des précisions sur la licence des données."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Les images remplacées sont écrites immédiatement dans le fichier (hors « Enregistrer » et « Annuler »). Pour revenir en arrière, remplacez à nouveau l’image.",
+    "thumbnail_pending_note": "La nouvelle image est appliquée à l’enregistrement. Même après avoir enregistré, vous pouvez utiliser « Annuler » pour restaurer l’image précédente.",
     "slug_format_help": "Utilisez uniquement lettres, chiffres, tiret et underscore.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Langue par défaut",
@@ -1657,5 +1658,15 @@
     "reason_lnglat_swapped": "la longitude et la latitude semblent inversées ({{x}}, {{y}}) ; vérifiez l'association des colonnes",
     "reason_lat_mercator": "la latitude est hors de la plage de Mercator sphérique (environ ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "un guillemet (\") n'est pas refermé"
+  },
+  "plugin_panel": {
+    "choose": "Choisir un panneau du plugin",
+    "provider": "Fournisseur : {{name}}",
+    "preparing": "Préparation…",
+    "timeout": "La préparation ne s’est pas terminée à temps.",
+    "failed": "La préparation a échoué.",
+    "protocol_error": "Le contenu reçu n’était pas valide.",
+    "invalid_asset": "Le document ne correspond pas au registre de l’hôte.",
+    "point_count_denied": "Le nombre de points n’est pas autorisé."
   }
 }

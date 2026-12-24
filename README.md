@@ -462,8 +462,9 @@ Documents otherwise.
   both. For base maps, **Generate from coverage** produces the 512px
   thumbnail and the 52px icon together from the same crop. Built-in base
   maps cannot have their thumbnails replaced or generated
-- Thumbnail replacement bypasses Save and Undo — a replaced image is
-  written to file immediately; to revert, replace the image again
+- Map and base map thumbnail replacements support Undo and Redo. Save
+  writes the changes to disk. You can undo a replacement after saving
+  and save again to restore the previous image on disk
 - UI available in 11 languages: English, Japanese, German, Korean,
   Vietnamese, Chinese (Simplified), Chinese (Traditional), French, Spanish,
   Thai, and Indonesian. The 9 languages beyond English/Japanese are machine
@@ -486,11 +487,22 @@ Documents otherwise.
   repositories (`Copyright 2019-2026 Kohei Otsuka, Code for History / Nayuta, Inc.`) and
   its version line is read from the running app rather than hard-coded
 
+### Host Plugins
+
+- Hosts that embed MaplatEditor (such as SaaS hosts) can register v1
+  actions and sources, as well as v2 custom-element panels rendered in a
+  separate-origin sandboxed `<iframe>` on the map editing screen, via
+  `window.maplatEditor.plugins`. See
+  [Plugin actions, sources and panels for Maplat Editor hosts](docs/plugin-registry.md)
+- Existing v1 plugins continue to work as before
+- The desktop edition has no plugin distribution feature. When no plugin is
+  registered, the editor's appearance and behaviour are unchanged
+
 <!-- SECTION 5: Quick Start -->
 ## Quick Start
 
 <!-- release-pinned:start -->
-> **Current release: `v1.3.0`** — This block is the only place in
+> **Current release: `v1.4.0-rc.1`** — This block is the only place in
 > this repository that carries a release version; everything outside it is
 > written against the 1.0 release.
 
@@ -500,15 +512,15 @@ MaplatEditor is distributed as a desktop installer via GitHub Releases.
 
 | Platform | Installer |
 |---|---|
-| Windows (x64) | [MaplatEditor-Windows-1.3.0-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Windows-1.3.0-x64-Setup.exe) |
-| Windows (arm64) | [MaplatEditor-Windows-1.3.0-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Windows-1.3.0-arm64-Setup.exe) |
-| macOS (Apple Silicon) | [MaplatEditor-Mac-1.3.0-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Mac-1.3.0-arm64.dmg) |
-| macOS (Intel) | [MaplatEditor-Mac-1.3.0-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Mac-1.3.0-x64.dmg) |
-| Linux (x86_64) | [MaplatEditor-Linux-1.3.0-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Linux-1.3.0-x86_64.AppImage) |
-| Linux (arm64) | [MaplatEditor-Linux-1.3.0-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.3.0/MaplatEditor-Linux-1.3.0-arm64.AppImage) |
+| Windows (x64) | [MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe) |
+| Windows (arm64) | [MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe) |
+| macOS (Apple Silicon) | [MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg) |
+| macOS (Intel) | [MaplatEditor-Mac-1.4.0-rc.1-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-x64.dmg) |
+| Linux (x86_64) | [MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage) |
+| Linux (arm64) | [MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage) |
 
 > Release notes and checksums are on the
-> [v1.3.0 release page](https://github.com/code4history/MaplatEditor/releases/tag/v1.3.0).
+> [v1.4.0-rc.1 release page](https://github.com/code4history/MaplatEditor/releases/tag/v1.4.0-rc.1).
 <!-- release-pinned:end -->
 
 ### Screenshots
@@ -516,6 +528,8 @@ MaplatEditor is distributed as a desktop installer via GitHub Releases.
 > Current-version screenshots of the MapList and MapEdit screens are in the
 > [Wiki Gallery](https://github.com/code4history/MaplatEditor/wiki/Gallery),
 > alongside the legacy Wiki tutorial images.
+> The screenshots show the standard desktop edition with no host plugins
+> registered.
 
 ### Development
 

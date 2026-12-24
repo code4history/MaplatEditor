@@ -19,7 +19,7 @@ const TARGETS = [
   ["electron/ipc/mapupload.ts", ["mapupload:showMapSelectDialog"]],
   ["electron/ipc/wmts.ts", ["wmtsGen:generate"]],
   // TMS サムネイルのアップロードの IPC は撤去した（呼び出し 0 件・名前を決められる口を残さない）
-  ["electron/ipc/appassets.ts", ["appassets:upload-splash", "appassets:upload-pwa-icon", "appassets:replace-map-thumbnail", "appassets:generate-tms-thumbnail"]],
+  ["electron/ipc/appassets.ts", ["appassets:upload-splash", "appassets:upload-pwa-icon", "appassets:pick-map-thumbnail-pair", "appassets:write-map-thumbnail-pair", "appassets:generate-tms-thumbnail"]],
   // picked-image-preview: ユーザーが選んだ画像を読む新 IPC（token 方式）も対象表へ足す
   ["electron/ipc/assets-images.ts", ["imageassets:add", "imageassets:update-metadata", "imageassets:readPickedSource"]],
 ];

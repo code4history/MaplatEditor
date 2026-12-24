@@ -3,12 +3,13 @@
 //     → kind → このホストの版 → contributes.editor の宣言 → 宣言した id ごとの実装の関数。
 // 重複と権利は表の側（registry.ts）が見る。
 import { parse, satisfies, validRange } from "semver";
-import type { PluginManifest } from "./contract";
+import type { EditorPanelDeclaration, PluginManifest } from "./contract";
 import { EDITOR_HOST_NAME } from "./hostVersion";
 import { validateJsonSchemaSubset } from "./jsonSchemaSubset";
 import type { PluginLimits } from "./limits";
 import { isLocalizedValue } from "./localize";
 import { pluginManifestSchema } from "./manifestSchema";
+import { EDITOR_DECLARATION_ID, readPanelDeclarations } from "./panelDeclaration";
 
 export type RegistrationCheckResult =
   | { ok: true; id: string; manifest: PluginManifest }
@@ -19,7 +20,7 @@ export interface RegistrationCheckOptions {
   limits: Pick<PluginLimits, "manifestMaxBytes" | "manifestMaxDepth">;
 }
 
-const DECLARATION_ID = /^[a-z][a-z0-9-]*$/;
+const DECLARATION_ID = EDITOR_DECLARATION_ID;
 
 /** JSON の値でないもの・深すぎるものに当たったときに投げる印 */
 class NotJsonValue extends Error {}
@@ -139,14 +140,16 @@ interface DeclaredIds {
   actions: string[];
   sources: string[];
   exportHooks: boolean;
+  /** 検証済みのパネルの宣言（印が 1 のときだけ非空） */
+  panels: EditorPanelDeclaration[];
 }
 
 /**
  * contributes.editor の宣言を見る。合っていれば宣言された id を返し、誤りがあれば null を返す。
- * 予約の storage・panels は読まない。
+ * 予約の storage は読まない。panels は印（panelVersion）を見てから読む。
  */
 function readEditorDeclarations(editor: unknown): DeclaredIds | null {
-  const declared: DeclaredIds = { actions: [], sources: [], exportHooks: false };
+  const declared: DeclaredIds = { actions: [], sources: [], exportHooks: false, panels: [] };
   if (editor === undefined) return declared;
   if (!isRecord(editor)) return null;
   if (editor.actions !== undefined) {
@@ -165,6 +168,9 @@ function readEditorDeclarations(editor: unknown): DeclaredIds | null {
     if (!targets.every((target) => target === "map" || target === "app")) return null;
     declared.exportHooks = true;
   }
+  const panels = readPanelDeclarations(editor);
+  if (panels === null) return null;
+  declared.panels = panels;
   return declared;
 }
 
@@ -224,8 +230,13 @@ export function checkPluginRegistration(
 
     const declared = readEditorDeclarations(copy.contributes?.editor);
     if (declared === null) return failed("invalid-manifest");
-    // 読む口が 1 つも無い contributes.editor は宣言に数えない。ほかの宣言も entry も無ければ拒む
-    const declaresEditor = declared.actions.length > 0 || declared.sources.length > 0 || declared.exportHooks;
+    // 読む口が 1 つも無い contributes.editor は宣言に数えない（検証済みの panels は数える）。
+    // ほかの宣言も entry も無ければ拒む
+    const declaresEditor =
+      declared.actions.length > 0 ||
+      declared.sources.length > 0 ||
+      declared.exportHooks ||
+      declared.panels.length > 0;
     const contributes = copy.contributes ?? {};
     const declaresOther =
       contributes.iconSets !== undefined || contributes.baseMaps !== undefined || contributes.importers !== undefined;

@@ -115,6 +115,35 @@ async function waitForGcpTab(page: Page): Promise<void> {
   }), { timeout: 60_000 }).toBe(true);
 }
 
+/**
+ * その言語の字を描けるフォントが、この計算機にあるか。
+ * 字の形が描けないときは、どの字も同じ「豆腐」（字の無い印）になり、その幅は代わりのフォントの選び方
+ * （LANG など）で変わる。そうした環境では、帯の幅を測っても、その言語の利用者の画面を表さない。
+ * 違う 2 字を画面の文字の指定で描き、画素が同じなら、描けるフォントが無いとみなす。
+ */
+async function hasGlyphsFor(page: Page, a: string, b: string): Promise<boolean> {
+  return page.evaluate(([x, y]) => {
+    const font = `24px ${getComputedStyle(document.getElementById('app') ?? document.body).fontFamily}`;
+    const draw = (ch: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 48;
+      canvas.height = 48;
+      const ctx = canvas.getContext('2d')!;
+      ctx.font = font;
+      ctx.fillStyle = '#000';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, 8, 24);
+      return Array.from(ctx.getImageData(0, 0, 48, 48).data).join(',');
+    };
+    return draw(x) !== draw(y);
+  }, [a, b] as const);
+}
+
+/** 字を描けるかを確かめる 2 字（同じ文字体系の違う字） */
+const GLYPH_PROBES: Partial<Record<(typeof LANGS)[number], [string, string]>> = {
+  th: ['ก', 'ฮ'],
+};
+
 /** 要素の矩形（見えていなければ null） */
 interface Rect { name: string; x: number; y: number; w: number; h: number }
 
@@ -223,6 +252,7 @@ test('1000×640: CRS 推定パネルを開いている間、全言語で帯は 1
   test.setTimeout(1_800_000);
   const { app, page, root } = await startApp('crs-band-');
   const results: BandView[] = [];
+  const noGlyphs: string[] = [];
   try {
     await seedAndOpen(page);
     for (const lang of LANGS) {
@@ -239,6 +269,8 @@ test('1000×640: CRS 推定パネルを開いている間、全言語で帯は 1
       await page.waitForTimeout(300);
       const view = await measureBand(page, lang);
       results.push(view);
+      const probe = GLYPH_PROBES[lang];
+      if (probe && !(await hasGlyphsFor(page, probe[0], probe[1]))) noGlyphs.push(lang);
       await shot(page, `band-${lang}`);
       await page.getByTestId('crs-panel-close').click();
       await expect(page.getByTestId('crs-estimation-panel')).toHaveCount(0);
@@ -250,7 +282,16 @@ test('1000×640: CRS 推定パネルを開いている間、全言語で帯は 1
     test.info().annotations.push({ type: 'band-by-language', description: JSON.stringify(results, null, 1) });
     // eslint-disable-next-line no-console
     console.log('BAND_BY_LANGUAGE', JSON.stringify(results, null, 1));
-    for (const r of results) {
+    if (noGlyphs.length > 0) {
+      // 字を描けるフォントが無い言語は、幅を測っても意味がないので、行数と幅の判定から外す（記録は残す）
+      test.info().annotations.push({ type: 'no-glyphs', description: `この計算機には ${noGlyphs.join(', ')} の字を描けるフォントが無いので、その言語の帯の判定を省いた` });
+      // eslint-disable-next-line no-console
+      console.log('NO_GLYPHS', noGlyphs.join(','));
+    }
+    // GitHub Actions の計算機（macOS）には全言語の字体がある。そこで外れたら判定が黙って抜けたことになるので落とす
+    // （手元の CI=1 の走行は字体の無い計算機のこともあるので、CI ではなく GITHUB_ACTIONS で見る）
+    if (process.env.GITHUB_ACTIONS) expect(noGlyphs, 'GitHub Actions では全言語の字を描けること').toEqual([]);
+    for (const r of results.filter((v) => !noGlyphs.includes(v.lang))) {
       // 窓は最小の 1000×640 前後（環境で 1〜2px 揺れる）
       expect(r.innerH, `${r.lang}: 窓の高さ`).toBeGreaterThanOrEqual(638);
       expect(r.innerH, `${r.lang}: 窓の高さ`).toBeLessThanOrEqual(644);

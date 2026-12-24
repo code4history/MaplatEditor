@@ -14,6 +14,7 @@
  * 呼び出し側は catch を書かなくてよい。
  */
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { app } from 'electron';
 // #105: タイル URL は file:// から app://local へ移行する（build/parse とも appScheme に一本化）
 import { localFileUrl, appUrlToLocalPath, normalizeLegacyTileUrl } from '../utils/appScheme';
@@ -111,4 +112,14 @@ export function resolveStagingDirFromUrl(stagingRoot: string, rawUrl: string): s
   } catch {
     return null;
   }
+}
+
+// 画像の履歴は通常の下書きとは別の一意な名前にする。保存・再アップロードで
+// <assetUid> を片付けても履歴から参照している段は残る。
+export function newTileHistoryDir(uid: string): string | null {
+  return resolveDraftTileDir(draftTileRoot, `undo-${randomUUID()}-${uid}`);
+}
+
+export function tileHistoryOwner(dir: string): string | undefined {
+  return /^undo-[0-9a-f-]{36}-(.+)$/.exec(path.basename(dir))?.[1];
 }

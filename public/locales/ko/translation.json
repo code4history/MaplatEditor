@@ -738,7 +738,8 @@
     "gcp_paste_shifted": "같은 위치에 GCP가 이미 있어서 붙여넣은 GCP를 옮겨 붙였습니다.",
     "gcp_paste_shifted_view": "이 레이어는 GCP가 너무 적어 국소 축척을 구할 수 없어, 붙여넣은 GCP를 지도 화면의 현재 표시 축척으로 이동했습니다.",
     "gcp_paste_bends_dropped": "꺾임점이 이미지 밖으로 나가거나 이동할 수 없는 대응선은 직선으로 붙여넣었습니다.",
-    "gcp_paste_too_many": "복사한 GCP가 {{total}}개로, 한 번에 붙여넣을 수 있는 {{max}}개를 넘어 붙여넣지 않았습니다. GCP를 줄여서 복사하세요"
+    "gcp_paste_too_many": "복사한 GCP가 {{total}}개로, 한 번에 붙여넣을 수 있는 {{max}}개를 넘어 붙여넣지 않았습니다. GCP를 줄여서 복사하세요",
+    "previous_tile_backup_failed": "지도 이미지는 저장했지만 이전 이미지를 백업하지 못했습니다. 실행 취소 이력은 이번에 저장한 단계부터 시작됩니다."
   },
   "mapupload": {
     "map_image": "지도 이미지",
@@ -1433,7 +1434,7 @@
     "data_license_note": "데이터 라이선스의 추가 설명을 입력합니다."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "교체한 이미지는 즉시 파일에 반영됩니다(저장 및 실행 취소 대상이 아닙니다). 되돌리려면 이미지를 다시 교체하세요.",
+    "thumbnail_pending_note": "교체한 이미지는 저장할 때 반영됩니다. 저장한 후에도 ‘실행 취소’로 이전 이미지로 되돌릴 수 있습니다.",
     "slug_format_help": "영숫자, 하이픈, 밑줄만 사용할 수 있습니다.",
     "slug_label": "슬러그 (ID)",
     "default_lang_label": "기본 언어",
@@ -1623,5 +1624,15 @@
     "reason_lnglat_swapped": "경도와 위도가 바뀐 것 같습니다({{x}}, {{y}}). 열 대응을 확인하세요",
     "reason_lat_mercator": "위도가 구면 메르카토르 범위(약 ±85.05도)를 벗어났습니다({{x}}, {{y}})",
     "reason_unclosed_quote": "따옴표(\")가 닫히지 않았습니다"
+  },
+  "plugin_panel": {
+    "choose": "플러그인 패널 선택",
+    "provider": "제공자: {{name}}",
+    "preparing": "준비 중…",
+    "timeout": "준비가 시간 안에 끝나지 않았습니다.",
+    "failed": "준비하지 못했습니다.",
+    "protocol_error": "받은 내용이 올바르지 않습니다.",
+    "invalid_asset": "문서가 호스트 등록 정보와 일치하지 않습니다.",
+    "point_count_denied": "점 개수는 허용되지 않습니다."
   }
 }

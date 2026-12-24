@@ -2,6 +2,7 @@
 
 説明・エラー・空状態・ダイアログ・ボタンを、どの部品でどう出すかの決まりです。新しい画面や部品を作る前に読んでください。タスクの設計書を書くときも、この文書に合わせます。この文書に反する設計書を書く場合は、先にこの文書を変えます。
 
+- 2026-12-21 §6.4（非モーダルの枠【提案・未決】）を足し、§6.2 の使用例にパネル（v2）の入口・枠の「閉じる」「再試行」を追記し、前からある §9.3 にパネル（v2）の項目を 2 つ足した。出典はパネル v2 の作業の文書（人間の個別確認なし。§10 の規則により【提案・未決】として扱う）。
 - 2026-12-05 説明のアイコンの形を `?`（`bi-question-circle`）から `i`（`bi-info-circle`）に替えた（§1・§2.1・§3.1・§5.2・§6.1）。`i` の形は `ContextHelp` にだけ使い、severity が info の知らせには印を付けず、info は field で出さない（§3.1）。§8 を日付ごとの 8.1・8.2 に分け、決定を §8.2 に、検査を §9.2 に、機械で見ない点を §9.3 に足した。2026-07-14 と 2026-10-21 の人間決定は、アイコンの形の部分だけを読み替える（code4history/MaplatEditor#340）。
 - 2026-11-13 §6.2 の地図の行を「地図の上の部品は ui-map-overlay-proposal.md §4.2」に書き換え、§9.2 に `map.tool-button` の検査を足した（地図の上の UI の実装に伴う）。
 - 2026-11-13 §6.3 の推定ボタンの注記の出典を【AI 設計】から人間決定（白背景の上と地図の上は形が違ってよい）に改めた。地図の上の UI の棚卸しと決まりは [ui-map-overlay-proposal.md](ui-map-overlay-proposal.md)（案 A。人間決定）。
@@ -203,9 +204,9 @@
 |---|---|---|
 | ダイアログ・画面の主な操作（実行・保存・エクスポート・適用） | `btn btn-primary` | エクスポートの小窓 3 つ、`PoiMergeImportDialog`、`ExportKeyPromptModal` |
 | 破壊的な操作の確定（削除・値が消える切り替え） | `btn btn-danger` | `DeleteConfirmDialog`、`PoiContentModeEditor` |
-| 取り消し・戻る・副次の操作 | `btn btn-outline-secondary` | 多くのダイアログの「キャンセル」 |
+| 取り消し・戻る・副次の操作 | `btn btn-outline-secondary` | 多くのダイアログの「キャンセル」、パネル（v2）の枠の「閉じる」と「再試行」（§6.4【提案・未決】） |
 | 値を消す（範囲・ホーム位置のクリア、行の削除） | `btn btn-outline-danger`（ダイアログでは左端 `me-auto`） | `EnvelopeEditorModal`、`HomePositionEditorModal` |
-| 入口の操作（新規追加・追加・選択） | `btn btn-outline-primary` | `＋ 新規追加`（人間決定）ほか |
+| 入口の操作（新規追加・追加・選択） | `btn btn-outline-primary` | `＋ 新規追加`（人間決定）ほか、パネル（v2）の入口「プラグインのパネルを選ぶ」（§6.4【提案・未決】） |
 | 地図の上に重ねる道具（ボタン・表示の切り替え・情報） | [ui-map-overlay-proposal.md](ui-map-overlay-proposal.md) §4.2 の白い札（`map-tool`）。地図の上の部品はこの文書の他の行ではなく §4.2 に従う | MapEdit の推定・ホーム位置のボタン |
 | ダイアログのボタンの並び | 左から「（値のクリア）」「キャンセル」「主な操作」 | ほぼ全部のダイアログ |
 
@@ -216,6 +217,19 @@
 - 同じ操作に違う見た目を使うこと（例: 同じ「キャンセル」が、あるダイアログでは `btn-outline-secondary`、別のダイアログでは `btn-secondary`）。
   - 名前が似ていても別の操作なら、形は置き場所の役割（§6.2）で決まる。MapEdit の「推定」（GCP からホーム位置を推定する、地図の上に重ねる道具）は地図の道具の形、AppEdit の「推定」（地図の範囲からホーム位置を推定する、入力欄の横のボタン）は隣の「地図で指定」と同じ副次の操作の形（`btn btn-sm btn-outline-secondary`）にする。【人間決定（2026-11-13）】白背景の上と地図の上は形が違ってよい。地図の上の UI 同士の決まりは [ui-map-overlay-proposal.md](ui-map-overlay-proposal.md) の案 A（【人間決定（2026-11-13）】）
 - ダイアログの「キャンセル」に `btn-secondary`（塗り）を使うこと。
+
+### 6.4 非モーダルの枠（プラグインのパネル）【提案・未決】
+
+プラグイン（v2）のパネルの枠（地図の編集の画面で独自のパネルを開く `PluginPanelFrame` と、その入口・候補の `PluginPanelChooser`）は、この節の規則に従う。§10 のとおり、人間の個別の確認はまだ無く、決定として扱わない。
+
+- **枠はモーダルにしない。** ダイアログの規則（§5）に当てはめず、焦点を閉じ込めない。Esc や Tab で地図の操作へ戻れる。
+- **焦点の移り方。** 開くと枠の閉じるボタンへ焦点を移す。閉じると入口（起動ボタン）へ戻す。同じ候補を選び直したら既存の枠へ戻す。入口が消えたとき（台帳が空になる・権利の拒否・解除）だけ、画面の見出し（`EditorActionHeader` の題）が一時的に `tabindex="-1"` を受け持って焦点を受け取り、blur で外す。通常のときと、ほかの画面の見出しには付けない。焦点がほかへあれば奪わない。
+- **Escape。** 本文の中の Escape は本文 SDK が close として知らせ、Editor は同じ道で閉じる。枠の中（本文の外）の Escape も閉じる。候補の窓が開いているときの Escape は候補だけ閉じて入口へ戻す。
+- **IME。** 変換中の Enter は開き直しも選びもしない（`event.isComposing` か `keyCode === 229`）。
+- **通信の失敗。** `DiagnosticFeedback scope="operation"` を枠の中に出し、「再試行」（`resource_list.retry`）を残す。自動の再試行はしない。失敗の理由は既定の文言（`plugin_panel.*`）だけを使い、自由文は表示も記録もしない。
+- **押せない行。** §2.1 のとおり、理由は右の ContextHelp で読めるようにする。行が 1 つも無いときは入口自体を置かない。
+- **iframe の飾り。** 本文の iframe には表示名を `title` に付け、準備が整うまで（mounted まで）寸法を保ったまま `visibility: hidden` にする（焦点も当たらない）。
+- **配置。** ヘッダーの下の残りで、地図側の列と枠を並べる。容器の内幅が 808px 以上なら枠は右 320px と外側の余白 8px（地図側の列に 480px を残す）、未満なら縦に並べて下に容器の高さの 45% を割り当てる。開閉・幅の変更で枠の幅を決め直すが、タブも iframe も作り直さない。切り替えの後に両側の地図を再計測する（`updateSize()`）。
 
 ## 7. 違反の棚卸し（2026-11-11、origin/master 7893dc4）
 
@@ -252,7 +266,7 @@
 | # | 場所 | 中身 | 適用する決定 |
 |---|---|---|---|
 | 5 | `src/views/MapEdit.vue:4885` | ダイアログの `form-text`。説明とファイルサイズ・写真の付帯情報の注意が 1 文に入っている（`mapedit.export_option_originals_note`。`_help` と `_warning` に分けた） | U1 |
-| 16 | `src/components/basemap/BaseMapEdit.vue:411` | 置換した画像は保存・元に戻すの対象外という注意（`editor_ui.thumbnail_immediate_note`） | U1 |
+| 16 | `src/components/basemap/BaseMapEdit.vue:411` | サムネイル置換が保存で確定することの注意（`editor_ui.thumbnail_pending_note`） | U1 |
 | 17 | `src/views/MapEdit.vue:5195` | 同上（同じキー） | U1 |
 | 18 | `src/views/MapEdit.vue:5153` | 写せなかったときの代わりの手の案内（エラーの直後。`iiif_metadata.recopy_failed_help`） | U1 |
 | 19 | `src/views/Settings.vue:440` | 接続の手順の URL（`settings.mcp_docs_link`） | U1 |
@@ -405,6 +419,8 @@
 - 新しい部品が共通部品の見た目を scoped CSS でまねているか（一覧行の統一）
 - 同じ操作に同じ見た目を使っているか（操作の同一性は機械には分からない）
 - severity が info の知らせを `scope="field"` で出していないか（§3.1。`EditorField` の `diagnostics` へ渡る値は実行時に決まる）
+- パネル（v2）の枠の開閉と焦点の移り方（開くと閉じるボタン・閉じると入口・入口が消えたら見出しへの `tabindex` の付け外し・IME 中の Enter の無視）は実行時の挙動なので template の検査に出ない（§6.4【提案・未決】。`PluginPanelChooser` と `PluginPanelFrame` と `MapEdit.vue` の受け渡しをレビューで見る）
+- パネル（v2）の配置（容器の内幅による縦横の切り替え・両側の地図の再計測・iframe を作り直さない事）も実行時の挙動なのでレビューで見る（§6.4【提案・未決】）
 
 ### 9.4 置き場所
 

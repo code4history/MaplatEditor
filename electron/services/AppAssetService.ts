@@ -1,3 +1,4 @@
+import type { ThumbnailInheritance, ThumbnailWrite, ThumbnailWriteResult } from '../../src/types/thumbnailWrite';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import fs from 'fs-extra';
 import path from 'path';
@@ -6,13 +7,14 @@ import { Jimp } from 'jimp';
 import SettingsService from './SettingsService';
 import { resourceAssetFileUrl, resourceRoots, isUnderFolder } from '../utils/resourceAssets';
 // #105: saveFolder 配下の表示用 URL は file:// から app://local へ移行する
-import { localFileUrl } from '../utils/appScheme';
+import { localFileUrl, resolveLocalReal } from '../utils/appScheme';
 // 512px パスの派生規約は単一関数へ集約する（マイルストーン）。
 // electron/ から src/utils/ を import する前例は多数実在する（mapDownloadZip.ts / AppPreviewService.ts ほか）。
 import { isBundledThumbnailPath, thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 // 符号化は宛先の拡張子だけで決まる唯一の実装へ委譲する（規則 C）。
 // 52px 経路も同じ関数を通るが、拡張子が変わらないため挙動は不変である。
-import { writeImageByExt } from '../utils/thumbnail512Codec';
+// 確定待ち（data URL）経路は encodeImageByExt / imageDataUrlByExt が同じ分岐を通る。
+import { writeImageByExt, imageDataUrlByExt, imageMimeOfExt, readImageMeta, validateImageDataUrl } from '../utils/thumbnail512Codec';
 // 画像の内部名の命名規則（UUID）は assetImageRefs が唯一の定義
 import { lowerExtOf, newIconSourceRel, newSplashName } from './assetImageRefs';
 // editor-splash-svg (#462): スプラッシュだけ SVG も選べる（他の経路は Jimp で読む ∴ 従来の集合）
@@ -73,36 +75,31 @@ class AppAssetService {
   // 非ビルトインTMSのサムネイルのアップロード: アセットの UUID 名への移行でメソッドを IPC ごと撤去した。
   // （この行は smoke が writeThumbnail の切り出しの終端に使う。行頭の文言を変えないこと）
   // src からの呼び出しが 0 件で、名前（mapID）を呼び出し元が決められる口だけが残っていたため
-  // （画像の内部名は UUID／uid に統一する）。置換は replaceMapThumbnail が担う。
+  // （画像の内部名は UUID／uid に統一する）。置換は pickMapThumbnailPair（描画）と
+  // writeMapThumbnailPair（保存時の確定）が担う。
 
-  // Maplat地図サムネイルの置換アップロード（リソース管理）。
-  // 512px/52px を独立して置き換えられる。512px アップロード時に「52px も作成する」で 52px を流用生成できる。
-  // 画像は任意サイズを受け付け、長辺 512/52px へ縮小して保存する。
+  // Maplat地図サムネイルの置換（リソース管理）は issue #83 の方針で**確定待ち（下書き）編集**になった。
+  // 置換のこの段階では画像を選んで描画（長辺 512px / 52px へ縮小し、宛先拡張子の形式で符号化）まで
+  // 行い、data URL で返すだけである。**ファイルへは書かない**（書くのは保存時の writeMapThumbnailPair）。
   //
   // 拡張子非依存へ一般化し、地図（.jpg 規約）とベースマップ（実 thumbnail の拡張子）で共有する。
-  // `ext` は末尾の省略可能引数であり、既定 'jpg' により地図側の呼び出し（MapEdit.vue）は無改修で従前どおり。
+  // `ext` は省略時 'jpg'（地図側の既定）。
   //
-  // issue #192: `copy512From` は 52px 単独置換のときだけ使う。書き込み先が他者の uid 名から
-  // 自分の uid 名へ切り替わった直後（ベースマップの複製直後）は、自分の 512px がまだ無い。
-  // そのまま 52px だけ書くと、置換後の thumbnail（自分の uid 名）から導く 512px が実体を失う。
-  // ∴ 元の 52px パスを受け取り、その 512px が実在して自分の 512px が無いときだけ**複製**する
-  // （元ファイルは読むだけで書き換えない。既存の自分の 512px は上書きしない）。
-  //
-  // 【返値セマンティクス】（が唯一の定義。既存の fileUrl / fileUrl52 と同型）
-  //   kind='52'                : path = 52px  / path52 = undefined      （derive52 は無視される）
-  //   kind='512', derive52=true: path = 512px / path52 = 52px
-  //   kind='512', derive52=false: path = 512px / path52 = undefined
-  //   失敗(err)                : すべて undefined
-  // ∴ `path` は「kind が指す側の所在」であって「52px の所在」ではない。
-  //    呼び出し元が 52px を得るときに `path52 ?? path` と書いてはならない（512px を掴む。規則 U）。
-  async replaceMapThumbnail(
+  // 【返値】
+  //   target52   : 保存時の 52px 書き込み先（saveFolder 相対。thumb52PathFor(sanitizeId(key), ext)）
+  //   dataUrl52  : kind='52'、または kind='512' かつ derive52 のときだけ
+  //   dataUrl512 : kind='512'、または複製元の 512px を引き継ぐとき
+  //   err        : 'Canceled' / 'InvalidImage' / 'InvalidPath'
+  // ∴ 52px の実体を用意しない呼び出し（kind='512' かつ derive52=false）で dataUrl52 は無い。
+  //    呼び出し元が 52px を得るのに 512px 側で代用してはならない（規則 U）。
+  async pickMapThumbnailPair(
     win: BrowserWindow,
     mapUid: string,
     kind: '512' | '52',
     derive52: boolean,
     ext: string = 'jpg',
-    copy512From?: string,
-  ): Promise<{ fileUrl?: string; fileUrl52?: string; path?: string; path52?: string; err?: string }> {
+    inherit512?: ThumbnailInheritance,
+  ): Promise<{ target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string }> {
     const file = await this.pickImage(win);
     if (!file) return { err: 'Canceled' };
     let image;
@@ -113,55 +110,119 @@ class AppAssetService {
     }
     const rel52 = thumb52PathFor(sanitizeId(mapUid), ext);
     const rel512 = thumb512PathFor(rel52);
-    const result: { fileUrl?: string; fileUrl52?: string; path?: string; path52?: string; err?: string } = {};
+    // key が空・拡張子が不正で派生規約の定義域から外れる場合（呼び出し元のガード漏れ）
+    if (!rel512) return { err: 'InvalidPath' };
+    const result: { target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string } = {
+      target52: rel52,
+    };
     if (kind === '512') {
-      // key が空・拡張子が不正で派生規約の定義域から外れる場合（呼び出し元のガード漏れ）
-      if (!rel512) return { err: 'InvalidPath' };
-      const written512 = await this.writeThumbnail(image, 512, rel512);
-      result.path = written512.path;
-      result.fileUrl = written512.fileUrl;
+      result.dataUrl512 = await imageDataUrlByExt(resizeClone(image, 512), rel512);
       // 「52px も作成する」チェック時: 512px 元画像から 52px を流用生成
-      if (derive52) {
-        const written52 = await this.writeThumbnail(image, ICON_LONG_SIDE, rel52);
-        result.path52 = written52.path;
-        result.fileUrl52 = written52.fileUrl;
-      }
+      if (derive52) result.dataUrl52 = await imageDataUrlByExt(resizeClone(image, ICON_LONG_SIDE), rel52);
     } else {
-      const written52 = await this.writeThumbnail(image, ICON_LONG_SIDE, rel52);
-      // issue #192: 52px だけを置換するとき、元の 512px を自分の uid 名へ引き継ぐ。
-      // 生成した 52px を書いた後に行う（52px の書き込みに失敗したら 512px だけ増やさない）。
-      if (copy512From) await this.copyThumbnail512IfMissing(copy512From, rel52);
-      result.path = written52.path;
-      result.fileUrl = written52.fileUrl;
+      result.dataUrl52 = await imageDataUrlByExt(resizeClone(image, ICON_LONG_SIDE), rel52);
+      // 置換時点の実体を履歴とプレビューで共有する。既存の自分の 512px は優先するが、
+      // undo で欠損に戻った段では、ディスクに残っている次の段の画像を使わない。
+      if (inherit512 && (inherit512.missingTarget52 === rel52 || !this.fileUrlFor(rel512))) {
+        result.dataUrl512 = await this.readInheritedThumbnail512(inherit512.from52);
+      }
     }
     return result;
   }
 
-  /**
-   * issue #192: 52px 単独置換で 512px の対を保つための複製。
-   * `fromRel52` の 512px（`thumb512PathFor`）が実在し、`toRel52` の 512px が無いときだけ複製する。
-   * 元ファイルは読むだけで、削除・移動・書き換えを一切しない。失敗しても置換自体は成立させる。
-   */
-  private async copyThumbnail512IfMissing(fromRel52: string, toRel52: string): Promise<void> {
+  private async readInheritedThumbnail512(from52: string): Promise<string | undefined> {
+    if (typeof from52 !== 'string' || !/^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/.test(from52)) return;
+    const rel = thumb512PathFor(from52);
+    if (!rel) return;
+    const folder = this.saveFolder;
+    const source = await resolveLocalReal(path.join(folder, rel), [folder]);
+    if (!source.ok) return;
+    const stat = await fs.stat(source.realPath);
+    if (!stat.isFile() || stat.size > PREVIEW_MAX_BYTES || !await readImageMeta(source.realPath)) return;
+    const bytes = await fs.readFile(source.realPath);
+    return `data:${imageMimeOfExt(rel)};base64,${bytes.toString('base64')}`;
+  }
+
+  // サムネイル置換の確定（保存時）。pickMapThumbnailPair が用意した data URL を
+  // `target52` / `thumb512PathFor(target52)` へ書き出す。書き換える前の実体（data URL）を
+  // 返す（履歴の埋め戻しに使う。ファイルが無かった側・書かなかった側は返さない）。
+  async writeMapThumbnailPair(
+    args: ThumbnailWrite,
+    saveDocument?: () => Promise<boolean>,
+  ): Promise<ThumbnailWriteResult> {
+    const { target52, dataUrl52, dataUrl512, delete52, delete512 } = args;
     // renderer から渡る相対パスを fs へ直接渡さない（入れ子・絶対パス・`..` を拒否）
     // `\` も区切りとして拒否する（Windows では `..\..\x.png` の形で保存フォルダの外を指せるため）
     const relPattern = /^tmbs\/[^/\\]+\.[A-Za-z0-9]+$/;
-    if (!relPattern.test(fromRel52) || !relPattern.test(toRel52)) return;
-    const fromRel512 = thumb512PathFor(fromRel52);
-    const toRel512 = thumb512PathFor(toRel52);
-    if (!fromRel512 || !toRel512) return;
-    const from = path.join(this.saveFolder, fromRel512);
-    const to = path.join(this.saveFolder, toRel512);
-    const tmbsDir = path.join(this.saveFolder, 'tmbs');
-    if (!isUnderFolder(from, tmbsDir) || !isUnderFolder(to, tmbsDir)) return;
+    if (!relPattern.test(target52)) return { err: 'InvalidPath' };
+    const rel512 = thumb512PathFor(target52);
+    if (!rel512) return { err: 'InvalidPath' };
+    if ((dataUrl52 && delete52) || (dataUrl512 && delete512)) return { err: 'InvalidImage' };
+    const bytes52 = dataUrl52 ? await validateImageDataUrl(dataUrl52, target52) : null;
+    const bytes512 = dataUrl512 ? await validateImageDataUrl(dataUrl512, rel512) : null;
+    if (dataUrl52 && !bytes52) return { err: 'InvalidImage' };
+    if (dataUrl512 && !bytes512) return { err: 'InvalidImage' };
+    const folder = this.saveFolder;
+    const stage = (rel: string, bytes: Buffer | null) => {
+      const dest = path.join(folder, rel);
+      const prefix = `${dest}.thumbnail-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      return {
+        rel, dest, bytes, temp: `${prefix}.tmp`, backup: `${prefix}.bak`,
+        backedUp: false, installed: false, replaced: undefined as string | undefined,
+      };
+    };
+    // 削除も同じ手順で退避する。退避した実体は redo と DB 保存失敗時の復元に使う。
+    const large = bytes512 || delete512 ? stage(rel512, bytes512) : null;
+    const small = bytes52 || delete52 ? stage(target52, bytes52) : null;
+    const staged = [large, small].filter(item => item !== null);
+    let committed = false;
     try {
-      if (!(await fs.pathExists(from)) || (await fs.pathExists(to))) return;
-      await fs.ensureDir(path.dirname(to));
-      await fs.copy(from, to, { overwrite: false, errorOnExist: false });
-    } catch (e: any) {
-      // 52px は置換済みで参照も自分の uid 名へ移る。512px の引き継ぎだけが失敗したことを黙らせない
-      console.warn(`[AppAssetService] 512px の引き継ぎに失敗: ${fromRel512} -> ${toRel512} (${e?.message ?? e})`);
+      for (const item of staged) {
+        if (!item.bytes) continue;
+        await fs.ensureDir(path.dirname(item.dest));
+        await fs.writeFile(item.temp, item.bytes, { flag: 'wx' });
+      }
+      for (const item of staged) {
+        if (!(await fs.pathExists(item.dest))) continue;
+        await fs.rename(item.dest, item.backup);
+        item.backedUp = true;
+        const bytes = await fs.readFile(item.backup);
+        item.replaced = `data:${imageMimeOfExt(item.rel)};base64,${bytes.toString('base64')}`;
+      }
+      for (const item of staged) {
+        if (!item.bytes) continue;
+        await fs.rename(item.temp, item.dest);
+        item.installed = true;
+      }
+      // 競合・重複などで文書を保存できなければ、finally で置換前に戻してから応答する。
+      if (saveDocument && !await saveDocument()) return { err: 'SaveRejected' };
+      committed = true;
+    } catch (cause) {
+      console.error('[AppAssetService] failed to write thumbnail pair', cause);
+      return { err: 'WriteFailed' };
+    } finally {
+      for (const item of staged.reverse()) {
+        if (committed) {
+          if (item.backedUp) await fs.remove(item.backup).catch((cause) => {
+            console.warn('[AppAssetService] failed to remove thumbnail backup', item.backup, cause);
+          });
+          continue;
+        }
+        // 一時ファイル作成中・退避前の失敗では、まだ触っていない原本を消さない。
+        try {
+          if (item.backedUp) await fs.rename(item.backup, item.dest);
+          else if (item.installed) await fs.remove(item.dest);
+        } catch (cause) {
+          console.error('[AppAssetService] failed to restore thumbnail', cause);
+        }
+        if (item.bytes && !item.installed) await fs.remove(item.temp).catch(() => undefined);
+      }
     }
+    return {
+      path: target52, path512: rel512,
+      ...(small ? { replaced52: small.replaced, missing52: !small.backedUp } : {}),
+      ...(large ? { replaced512: large.replaced, missing512: !large.backedUp } : {}),
+    };
   }
 
   // スプラッシュ画像: サイズ自由。img/ へ複製する。
@@ -443,6 +504,13 @@ function resizeToLongSide(image: { width: number; height: number; resize: (size:
     w: Math.max(1, Math.round(image.width * scale)),
     h: Math.max(1, Math.round(image.height * scale)),
   });
+}
+
+// 元画像を壊さず、長辺 px へ縮小したクローンを作る（確定待ちの描画が使う）
+function resizeClone(image: { clone: () => any }, px: number): any {
+  const resized = image.clone();
+  resizeToLongSide(resized, px);
+  return resized;
 }
 
 function lngLatToMerc(lng: number, lat: number): [number, number] {
