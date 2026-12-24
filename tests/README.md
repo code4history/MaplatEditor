@@ -9,16 +9,16 @@
 
 - **方角** = 地理の向き − 紙の向き（度）。紙の上が真北なら 0、東を向くなら +90。紙の向きは紙の上を 0 として時計回り、地理の向きは北を 0 として時計回り。
 - **縮尺**は 2 つ。紙の 1 px あたりの地上距離（`groundPerPaperPx`、メートル）と、画面の 1 px あたりの地上距離（`mercGroundPerScreenPx`、メートル）。Web メルカトルの長さは cos(緯度) を掛けて地上の長さにしてある。
-- **画面の北**（`mercScreenNorthDeg`）= 画面の上から時計回りに測った北の向き。OpenLayers の view の回転と符号が逆。
+- **画面の上の方位**（`mercScreenUpBearingDeg`）= 地理の面の画面の上が、北から時計回りに何度の向きか。方角と同じ向きの量で、OpenLayers の view の回転と符号が逆。
 
 ### 取り出す口
 
 | 関数 | 取り出すもの |
 | --- | --- |
 | `measurePaperToGeo(page, 紙の点 A, 紙の点 B)` | 2 点を主図の三角網（`testDebug.tinObjects[0]`）に通した方角（`rotationDeg`）と紙 1 px の地上距離（`groundPerPaperPx`）。変換が一様でない地図では 2 点間の平均。世界ファイルの層は未対応 |
-| `readDisplay(page)` | いま画面に出ている地理の面・紙の面の、画面の北、画面 1 px の地上距離、紙の面の画面 1 px あたりの紙の px 数 |
+| `readDisplay(page)` | いま画面に出ている地理の面・紙の面の、画面の上の方位、画面 1 px の地上距離、紙の面の画面 1 px あたりの紙の px 数 |
 
-画面から読む口は `window.testDebug`（`window.isE2E` のときだけ本番に出る口）の `mercMapInfo`・`illstMapInfo`・`tinObjects` だけで、本体のコードには何も足していない。
+画面から読む口は `window.testDebug`（e2e のときだけ置かれる口。製品では出ない）の `mercMapInfo`・`illstMapInfo`・`tinObjects` だけで、本体のコードには何も足していない。
 
 ### 比べる
 

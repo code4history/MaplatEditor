@@ -7,11 +7,12 @@
 //                                紙の上が真北なら 0 度、紙の上が東を向くなら +90 度。
 //  - 縮尺（groundPerPaperPx）  : 紙の 1 px あたりの地上距離（メートル）。Web メルカトルの長さは cos(緯度) を掛けて地上の長さにする。
 //  - 画面の縮尺（groundPerScreenPx）: 画面の 1 px あたりの地上距離（メートル）。
-//  - 画面の北（screenNorthDeg） : 画面の上から時計回りに測った、北の向き（度）。北が上なら 0、画面を時計回りに回すと負になる。
+//  - 画面の上の方位（mercScreenUpBearingDeg）: 地理の面の画面の上が、北から時計回りに何度の向きか（度）。北が上なら 0。
+//                                方角（rotation）と同じ向きの量で、OpenLayers の view の回転とは符号が逆。
 //
 // 前半は純粋な計算（playwright も画面も要らない。scripts/bearing-scale-smoke.mjs が単体で確かめる）。
-// 後半は、起動した Electron の編集画面から値を読む口。読むのは window.testDebug（window.isE2E のときだけ本番に出ない口）の
-// mercMapInfo / illstMapInfo だけで、本体のコードには何も足していない。
+// 後半は、起動した Electron の編集画面から値を読む口。読むのは window.testDebug（e2e のときだけ置かれる口。製品では出ない）の
+// tinObjects / mercMapInfo / illstMapInfo だけで、本体のコードには何も足していない。
 import type { Page } from '@playwright/test';
 
 export type Point = readonly [number, number];
@@ -50,7 +51,7 @@ export function groundPerMercUnit(mercY: number): number {
   return Math.cos(mercYToLatDeg(mercY) * RAD);
 }
 
-/** Web メルカトル上の 2 点の地上距離（メートル）。2 点の中間の緯度で補正する */
+/** Web メルカトル上の 2 点の地上距離（メートル）。2 点の中間の緯度で補正する近似なので、近い 2 点（数 km まで）向け */
 export function groundDistance(a: Point, b: Point): number {
   return Math.hypot(b[0] - a[0], b[1] - a[1]) * groundPerMercUnit((a[1] + b[1]) / 2);
 }
@@ -86,7 +87,7 @@ export function assertAngle(label: string, actualDeg: number, expectedDeg: numbe
 /** 縮尺が許しの外なら、実測・期待・許し（比）を書いた Error を投げる */
 export function assertScale(label: string, actual: number, expected: number, ratioTolerance: number): void {
   if (!scaleWithin(actual, expected, ratioTolerance)) {
-    throw new Error(`${label}: 縮尺 ${actual} が期待 ${expected} の ±${ratioTolerance * 100}% の外（比 ${(actual / expected).toFixed(5)}）`);
+    throw new Error(`${label}: 縮尺 ${actual} が期待 ${expected} の ±${+(ratioTolerance * 100).toFixed(6)}% の外（比 ${(actual / expected).toFixed(5)}）`);
   }
 }
 
@@ -124,11 +125,11 @@ export async function measurePaperToGeo(page: Page, a: Point, b: Point): Promise
 
 /** いまの画面の表示 */
 export interface DisplayMeasure {
-  /** 地理の面（mercMap）。北が画面の上から時計回りに何度か */
-  mercScreenNorthDeg: number;
+  /** 地理の面（mercMap）。画面の上が、北から時計回りに何度の向きか（画面の上の方位） */
+  mercScreenUpBearingDeg: number;
   /** 地理の面の、画面 1 px あたりの地上距離（メートル） */
   mercGroundPerScreenPx: number;
-  /** 紙の面（illstMap）。紙の上が画面の上から時計回りに何度か */
+  /** 紙の面（illstMap）。画面の上が、紙の上から時計回りに何度の向きか */
   illstScreenUpDeg: number;
   /** 紙の面の、画面 1 px あたりの紙の画像の px 数 */
   illstPaperPxPerScreenPx: number;
@@ -136,7 +137,8 @@ export interface DisplayMeasure {
 
 /**
  * 画面に出ている両方の地図の、方角と縮尺。OpenLayers の view の回転と解像度から求める。
- * 回転は「地図を時計回りに回した角」なので、画面の北（上）の向きは符号が逆になる。
+ * OpenLayers の回転は正が時計回りで、回転 r のとき北は画面の上から時計回りに r の向きに出る。
+ * ここで返すのは「画面の上の方位」（北から見た画面の上の向き）なので、回転と符号が逆になる。
  */
 export async function readDisplay(page: Page): Promise<DisplayMeasure> {
   return page.evaluate(() => {
@@ -148,7 +150,7 @@ export async function readDisplay(page: Page): Promise<DisplayMeasure> {
     const center: number[] = mercView.getCenter();
     const lat = (2 * Math.atan(Math.exp(center[1] / 6378137)) - Math.PI / 2);
     const out: any = {
-      mercScreenNorthDeg: (-mercView.getRotation() * 180) / Math.PI,
+      mercScreenUpBearingDeg: (-mercView.getRotation() * 180) / Math.PI,
       mercGroundPerScreenPx: mercView.getResolution() * Math.cos(lat),
     };
     if (illst?.map && illst?.source) {
