@@ -12,5 +12,10 @@ assert.match(
   /if\s*\(\s*!gotSingleInstanceLock\s*\)\s*return[\s\S]*ensureTmpFolderOwned/,
   'whenReady の先頭でロック未取得を打ち切っていない',
 );
-assert.match(src, /requestSingleInstanceLock\(\)/);
+assert.match(
+  src,
+  /const gotSingleInstanceLock = app\.requestSingleInstanceLock\(\)\s*if \(!gotSingleInstanceLock\) \{\s*app\.quit\(\)/,
+  'ロック未取得のときに quit していない',
+);
+assert.match(src, /app\.on\('second-instance'/, 'second-instance を受けていない');
 console.log('single-instance-guard smoke: ok');

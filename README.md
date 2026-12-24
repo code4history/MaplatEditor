@@ -498,12 +498,10 @@ The Map/App/POI editors and the POI-on-map editing pane share this set.
 - Only one MaplatEditor runs per user data folder (the default for every
   normal launch). Starting it a second time does nothing except bring the
   already-running window to the front; files or URLs passed on the command
-  line are not forwarded. A development run (`electron .`) and an installed
+  line are not forwarded. A development run (`pnpm dev`) and an installed
   release use different user data folders, so they can run side by side.
-  Instances started with different user data folders are independent, and
-  the lock does not protect a save folder shared by several computers
-  through cloud sync; only opening the same local data from several
-  instances on one computer is covered.
+  The lock does not protect a data folder shared by several computers
+  through cloud sync.
 - A map with unresolved ground-control-point errors cannot be previewed
   (exporting the map itself still works); an app that includes such a map,
   or that references a map missing from the database (e.g. deleted), cannot

@@ -87,15 +87,13 @@ let forceQuit = false
 // 同一 userData profile からの複数 Electron process による
 // DB/filesystem mutation を防ぐ。ロックを取得できなければ即座に quit する。
 // 適用範囲: 同じ userData path を使う起動だけが対象（通常の起動はすべて同じ path）。
-// 2 つ目の起動は何もせず終了し、1 つ目のウィンドウを前面に出すだけ（引数のファイルや URL は
-// 受け取らない。ディープリンクのプロトコルも登録していない）。開発版（electron .）と製品版は
-// userData のフォルダ名が違うので同居できる。--user-data-dir を分けた起動は互いに独立
-// （試験の並列実行はこれに頼る）。ロックは OS ごとの仕組み（macOS/Linux はソケット、
-// Windows は名前付きミューテックス）で取るが、挙動は共通。
+// 2 つ目の起動はウィンドウを作らず tmp の確認もせずに終了し、1 つ目のウィンドウを前面に出す
+// だけ（引数のファイルや URL は受け取らない。ディープリンクのプロトコルも登録していない）。
+// 開発版と製品版は userData のフォルダ名が違うので同居できる。--user-data-dir を分けた起動は
+// 互いに独立（試験の並列実行はこれに頼る）。
 // 【既知の限界】 app.requestSingleInstanceLock() は userData path 単位の
 // ロックであり、--user-data-dir を分離した複数プロセス(= 複数マシンから OneDrive 等で
-// クラウド同期された同一 saveFolder に同時アクセスする運用)は防げない。saveFolder 内
-// ロックファイル方式等の追加対策要否は人間判断待ち(マイルストーン再レビュー要の scope 超過)
+// クラウド同期された同一 saveFolder に同時アクセスする運用)は防げない。
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 if (!gotSingleInstanceLock) {
   app.quit()
