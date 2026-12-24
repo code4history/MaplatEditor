@@ -30,6 +30,8 @@
     "smoke:save-reload": "node scripts/save-reload-smoke.mjs",
     "smoke:main-message": "node scripts/main-message-smoke.mjs",
     "smoke:gcp-clipboard": "node scripts/gcp-clipboard-smoke.mjs",
+    "smoke:bearing-scale": "node scripts/bearing-scale-smoke.mjs",
+    "test:e2e:mapedit-bearing-scale": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-bearing-scale.spec.ts",
     "test:e2e:mapedit-gcp-clipboard": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-clipboard.spec.ts",
     "smoke:single-instance-guard": "node scripts/single-instance-guard-smoke.mjs",
     "smoke:task-progress": "node scripts/task-progress-smoke.mjs",
