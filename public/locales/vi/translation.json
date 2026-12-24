@@ -727,6 +727,7 @@
     "legend_group_user": "Tạo thủ công",
     "legend_group_system": "Tạo tự động",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "GCP đang chọn",
     "legend_bend_point": "Điểm gấp khúc",
     "legend_corresponding_line": "Đường tương ứng",
     "legend_home_position": "Vị trí ban đầu",
@@ -741,7 +742,18 @@
     "legend_map_outline": "Đường bao của bản đồ",
     "crs_verdict_basis_improves": "score nhỏ hơn EPSG:3857 {{percent}}%",
     "crs_verdict_basis_below_threshold": "chênh lệch với ứng viên tốt nhất {{best}} {{percent}}% · dưới ngưỡng",
-    "crs_detail_best_vs_3857": "Ứng viên tốt nhất {{best}} có score nhỏ hơn EPSG:3857 {{percent}}%"
+    "crs_detail_best_vs_3857": "Ứng viên tốt nhất {{best}} có score nhỏ hơn EPSG:3857 {{percent}}%",
+    "gcp_selection_label": "GCP đang chọn: {{numbers}} ({{count}} điểm)",
+    "gcp_select_all_done": "Đã chọn tất cả {{count}} GCP",
+    "gcp_select_none": "Lớp này không có GCP để chọn",
+    "gcp_nothing_selected": "Chưa chọn GCP nào. Hãy chọn GCP trên bản đồ hoặc dùng Chọn tất cả",
+    "gcp_copy_done": "Đã sao chép {{count}} GCP ({{numbers}})",
+    "gcp_cut_done": "Đã cắt {{count}} GCP ({{numbers}}). Dán để đặt lại",
+    "gcp_paste_done": "Đã dán {{count}} GCP (số {{numbers}})",
+    "gcp_paste_skipped": "{{count}} điểm không được dán vì nằm ngoài ảnh của bản đồ này hoặc không thể chuyển đổi tọa độ.",
+    "gcp_paste_skipped_all": "Không dán được GCP nào trong {{count}} GCP: chúng nằm ngoài ảnh của bản đồ này hoặc không thể chuyển đổi tọa độ",
+    "gcp_paste_empty": "Không có GCP để dán. Hãy sao chép hoặc cắt GCP trước",
+    "gcp_clipboard_busy": "Không thể dùng Cắt, Sao chép, Dán và Chọn tất cả khi đang căn chỉnh, đặt GCP hoặc vẽ đường tương ứng. Hãy hoàn tất hoặc hủy trước"
   },
   "mapupload": {
     "map_image": "Ảnh bản đồ",

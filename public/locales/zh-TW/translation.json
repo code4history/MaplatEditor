@@ -727,6 +727,7 @@
     "legend_group_user": "手動產生",
     "legend_group_system": "自動產生",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "已選取的 GCP",
     "legend_bend_point": "折點",
     "legend_corresponding_line": "對應線",
     "legend_home_position": "初始位置",
@@ -741,7 +742,18 @@
     "legend_map_outline": "地圖的外形",
     "crs_verdict_basis_improves": "score 比 EPSG:3857 小 {{percent}}%",
     "crs_verdict_basis_below_threshold": "與最佳候選 {{best}} 相差 {{percent}}%・低於閾值",
-    "crs_detail_best_vs_3857": "最佳候選 {{best}} 的 score 比 EPSG:3857 小 {{percent}}%"
+    "crs_detail_best_vs_3857": "最佳候選 {{best}} 的 score 比 EPSG:3857 小 {{percent}}%",
+    "gcp_selection_label": "已選取的 GCP：{{numbers}}（{{count}} 個）",
+    "gcp_select_all_done": "已選取全部 {{count}} 個 GCP",
+    "gcp_select_none": "此圖層沒有可選取的 GCP",
+    "gcp_nothing_selected": "尚未選取 GCP。請在地圖上選取 GCP，或使用「全選」",
+    "gcp_copy_done": "已複製 {{count}} 個 GCP（{{numbers}}）",
+    "gcp_cut_done": "已剪下 {{count}} 個 GCP（{{numbers}}）。貼上即可還原",
+    "gcp_paste_done": "已貼上 {{count}} 個 GCP（編號 {{numbers}}）",
+    "gcp_paste_skipped": "有 {{count}} 個因位於此地圖影像之外或無法轉換座標而未貼上。",
+    "gcp_paste_skipped_all": "{{count}} 個 GCP 全部因位於此地圖影像之外或無法轉換座標而未貼上",
+    "gcp_paste_empty": "沒有可貼上的 GCP。請先複製或剪下 GCP",
+    "gcp_clipboard_busy": "對位、放置 GCP 或繪製對應線的過程中，無法使用剪下、複製、貼上與全選。請先完成或取消"
   },
   "mapupload": {
     "map_image": "地圖圖像",

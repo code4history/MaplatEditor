@@ -727,6 +727,7 @@
     "legend_group_user": "Manuel",
     "legend_group_system": "Automatique",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "GCP sélectionné",
     "legend_bend_point": "Point de brisure",
     "legend_corresponding_line": "Ligne de correspondance",
     "legend_home_position": "Position d’accueil",
@@ -741,7 +742,18 @@
     "legend_map_outline": "Contour de la carte",
     "crs_verdict_basis_improves": "score inférieur de {{percent}}% à EPSG:3857",
     "crs_verdict_basis_below_threshold": "écart avec le meilleur candidat {{best}} : {{percent}}% · sous le seuil",
-    "crs_detail_best_vs_3857": "Le meilleur candidat {{best}} a un score inférieur de {{percent}}% à EPSG:3857"
+    "crs_detail_best_vs_3857": "Le meilleur candidat {{best}} a un score inférieur de {{percent}}% à EPSG:3857",
+    "gcp_selection_label": "GCP sélectionnés : {{numbers}} ({{count}})",
+    "gcp_select_all_done": "Les {{count}} GCP ont été sélectionnés",
+    "gcp_select_none": "Cette couche n'a aucun GCP à sélectionner",
+    "gcp_nothing_selected": "Aucun GCP n'est sélectionné. Sélectionnez un GCP sur la carte ou utilisez Tout sélectionner",
+    "gcp_copy_done": "{{count}} GCP ({{numbers}}) copiés",
+    "gcp_cut_done": "{{count}} GCP ({{numbers}}) coupés. Collez pour les remettre",
+    "gcp_paste_done": "{{count}} GCP collés (numéros {{numbers}})",
+    "gcp_paste_skipped": "{{count}} n'ont pas été collés car ils sont hors de l'image de cette carte ou leurs coordonnées ne peuvent pas être converties.",
+    "gcp_paste_skipped_all": "Aucun des {{count}} GCP n'a été collé : ils sont hors de l'image de cette carte ou leurs coordonnées ne peuvent pas être converties",
+    "gcp_paste_empty": "Aucun GCP à coller. Copiez ou coupez d'abord des GCP",
+    "gcp_clipboard_busy": "Couper, Copier, Coller et Tout sélectionner sont indisponibles pendant l'alignement, le placement d'un GCP ou le tracé d'une ligne de correspondance. Terminez ou annulez d'abord"
   },
   "mapupload": {
     "map_image": "Image de la carte",

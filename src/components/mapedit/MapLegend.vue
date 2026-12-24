@@ -9,6 +9,10 @@
           <span class="map-legend__swatch"><img :src="gcpSwatch" alt="" /></span>
           <span>{{ t('mapedit.legend_gcp') }}<span class="map-legend__hint" data-legend-hint="drag">{{ t('mapedit.legend_hint_drag') }}</span></span>
         </div>
+        <div class="map-legend__item" data-legend-item="gcp-selected">
+          <span class="map-legend__swatch"><img :src="gcpSelectedSwatch" alt="" /></span>
+          <span>{{ t('mapedit.legend_gcp_selected') }}</span>
+        </div>
         <div class="map-legend__item" data-legend-item="bend-point">
           <span class="map-legend__swatch">
             <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -107,7 +111,7 @@
 import { ref } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import {
-  BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_LABEL_FONT,
+  BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_LABEL_FONT, GCP_SELECTED_FILL,
   HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS, PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR,
   SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS, TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH,
   TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH, TRANSFORM_TEST_PIN_SVG,
@@ -135,6 +139,7 @@ function measure(text: string): number {
   return context.measureText(text).width;
 }
 const gcpSwatch = svgDataUrl(gcpMarkerSvg('1', gcpMarkerWidth('1', measure)));
+const gcpSelectedSwatch = svgDataUrl(gcpMarkerSvg('1', gcpMarkerWidth('1', measure), GCP_SELECTED_FILL));
 const homeSwatch = svgDataUrl(HOME_MARKER_SVG);
 const testPinSwatch = svgDataUrl(TRANSFORM_TEST_PIN_SVG);
 const correspondingLine = haloLineLayers(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);

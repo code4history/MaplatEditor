@@ -51,6 +51,11 @@ import { isProviderBaseMapData, isGoogleEditorBasemap, baseMapProviderKindOf, go
 import { computeMercatorShift, applyShiftOverwrite, effectiveShiftOf, isZeroShift, type MercatorShift } from '../utils/basemapAlign';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
+import { registerEditCommandHandler, type EditCommand } from '../utils/editCommands';
+import {
+    GCP_PASTE_STEP_PX, buildGcpPayload, findPasteStep, formatGcpNumbers, normalizeIndices, parseGcpPayload,
+    removeGcpsAt, serializeGcpPayload,
+} from '../utils/gcpClipboard';
 // Source 生成時に MaplatCore へ渡す thumbnail の単一解決実装（契約表）。
 // 未指定だと mixin が相対仮置き fetch を行い file:// 配布物で必ず死ぬため
 import { resolveSourceThumbnail } from '../utils/sourceThumbnail';
@@ -119,7 +124,7 @@ import {
 } from '../utils/collapsedTriangles';
 import {
     BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
-    GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
+    GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, GCP_SELECTED_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
     MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH,
     TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH,
@@ -158,6 +163,7 @@ import { Tile, Group } from 'ol/layer';
 import { Vector as VectorLayer } from 'ol/layer';
 import { Vector as VectorSource } from 'ol/source';
 import { Style, Icon, Stroke, Fill, Text, RegularShape } from 'ol/style';
+import { containsCoordinate } from 'ol/extent';
 import { LineString, Point, Polygon } from 'ol/geom';
 import OlFeature from 'ol/Feature';
 import { transform } from 'ol/proj';
@@ -402,6 +408,10 @@ const alignReferencePoint = ref<number[] | null>(null);           // EPSG:3857
 const alignGroundTruth = ref<number[] | null>(null);              // EPSG:3857
 const currentEditingLayer = ref(0);
 const editingID = ref('');
+// 対応点の選択（Editor#86）。ふつうは編集中の 1 点（editingID）だけ。「すべてを選択」と貼り付けの直後だけ、
+// 複数の番号（0 起点）をここに持つ。別の点をつかむ・層や文書が替わる・editingID が変わると 1 点の選択に戻る
+const multiSelectedGcps = ref<number[] | null>(null);
+watch(editingID, () => { multiSelectedGcps.value = null; }, { flush: 'sync' });
 const createCoordinateComputed = (isX: boolean, isIllst: boolean) => computed({
     get: () => {
         if (!editingID.value) return '';
@@ -641,6 +651,15 @@ const poiRangeState = computed<"none" | "auto" | "manual">(() => {
 const activeTab = ref('metadata');
 
 const gcps = ref<any[]>([]);
+/** 選ばれている対応点の番号（0 起点・昇順）。切り取り・コピーの対象 */
+const selectedGcpIndices = computed<number[]>(() => {
+    const length = gcps.value.length;
+    if (multiSelectedGcps.value) return normalizeIndices(multiSelectedGcps.value, length);
+    const index = Number(editingID.value) - 1;
+    return editingID.value && Number.isInteger(index) && index >= 0 && index < length ? [index] : [];
+});
+const selectedGcpSet = computed(() => new Set(selectedGcpIndices.value));
+const selectedGcpNumbers = computed(() => formatGcpNumbers(selectedGcpIndices.value.map((index) => index + 1)));
 const activeLayerCrs = computed<CrsObject | undefined>(() =>
     currentEditingLayer.value === 0 ? mapData.value.crs : sub_maps.value[currentEditingLayer.value - 1]?.crs);
 /** 編集中の層の今の CRS の名前（CRS の推定の行に出す）。識別子が無く proj4・WKT の定義だけの CRS は「独自の定義」と出す */
@@ -748,6 +767,7 @@ watch(currentEditingLayer, () => {
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
+    multiSelectedGcps.value = null;
     void nextTick(() => {
         if (historyRestoring.value || !illstSource) return;
         gcpsToMarkers();
@@ -958,6 +978,7 @@ function restoreHistoryDocuments(state: MapEditHistoryState): void {
     editingID.value = '';
     newGcp.value = undefined;
     newlyAddEdge.value = undefined;
+    multiSelectedGcps.value = null;
     // 履歴・下書きから文書を戻した時も、戻す前の文書の上で始まった地図の入力（開いたままの右クリックの
     // メニュー・掴んだままの操作）を無効にする（項目は、戻す前の点の番号を持っている）
     invalidateMapInput('both');
@@ -1866,6 +1887,8 @@ class Drag extends Pointer {
                 if (gcpIndex !== 'new') {
                     // リアクティブな状態更新を直接行う（旧実装の vueMap プロパティ経由ではなく）
                     editingID.value = String(Number(gcpIndex) + 1);
+                    // 同じ点をもう一度つかんだときも、複数の選択を 1 点の選択に戻す
+                    multiSelectedGcps.value = null;
                 }
             }
         }
@@ -2210,6 +2233,11 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
         tileSourceDebug: () => ({ exchangeCount: illstSourceExchangeCount, key: illstSourceKey }),
         // 試験が testDebug の参照へ直接書いて「利用者の編集」を作るときの履歴の入口（実際の編集操作が呼ぶ documentEdited と同じ）
         documentEdited: () => documentEdited(),
+        // 対応点の選択（Editor#86）。選択は画面の状態そのもの。命令は、メニュー・ショートカットが呼ぶ受け手そのもの
+        selectedGcpIndices,
+        multiSelectedGcps,
+        editingID,
+        handleGcpEditCommand: (command: EditCommand) => handleGcpEditCommand(command),
         // --- 履歴診断 ---
         // UndoStack の pointer/history は private のため、公開 API snapshot() から導出する
         historySnapshot: () => historyStack.value?.snapshot() ?? null,
@@ -2355,6 +2383,16 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
         return;
     }
     if (isEditableElement(event.target as Element | null)) return;
+    // 切り取り・コピー・貼り付け・すべてを選択: 地図の画面では対応点に効かせる（メニューと同じ受け手）。
+    // 受けないとき（地図の画面以外など）は何もせず、メニューのアクセラレータ経由でネイティブの編集へ回る
+    const editCommand: EditCommand | undefined = !event.shiftKey && !event.altKey
+        ? ({ x: 'cut', c: 'copy', v: 'paste', a: 'selectAll' } as const)[key as 'x' | 'c' | 'v' | 'a']
+        : undefined;
+    if (editCommand && gcpCommandsClaimed()) {
+        event.preventDefault();
+        void handleGcpEditCommand(editCommand);
+        return;
+    }
     if (saving.value || exporting.value) return;
     if (key === 'z' && event.shiftKey) {
         event.preventDefault();
@@ -2808,7 +2846,8 @@ const gcpsToMarkers = () => {
         } else {
              // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ SVG）
              const isEdgeStart = index === newlyAddEdge.value;
-             const fillColor = isEdgeStart ? GCP_EDGE_START_FILL : GCP_MARKER_FILL;
+             const fillColor = isEdgeStart ? GCP_EDGE_START_FILL
+                 : (typeof index === 'number' && selectedGcpSet.value.has(index)) ? GCP_SELECTED_FILL : GCP_MARKER_FILL;
              const label = String(typeof index === 'number' ? index + 1 : (newGcp.value ? newGcp.value[2] : 'New'));
              const labelWidth = getTextWidth(label, labelFontStyle) + 10;
              iconSrc = svgDataUrl(gcpMarkerSvg(label, labelWidth, fillColor));
@@ -3155,6 +3194,229 @@ const removeMarker = (arg: any) => {
   newlyAddEdge.value = undefined;
 };
 
+// --- 対応点の選択・切り取り・コピー・貼り付け（Editor#86） ---
+// 編集メニューの 4 命令（とそのショートカット）が、地図の編集の画面では対応点に効く。
+//  - 運ぶもの: 選んだ対応点と、選んだ点どうしを結ぶ対応線（折れ点つき）。入れ物は OS のクリップボードの文字列（JSON）。
+//  - 貼り付け先: 同じ地図の同じ層・別の層・別の地図（別の窓）。編集中の層の末尾に足す。層の CRS が違えば経緯度を経由して変換し、
+//    貼り先の画像の外に出る点・変換できない点は貼らない（件数を知らせる）。
+//  - 位置: 貼り先に同じ位置（紙の座標）の対応点がある間は、画面で右下へ GCP_PASTE_STEP_PX ずつずらす（同じ位置に重ねない）。
+//    切り取りのあとは元の点が無いので、元の位置に戻る。
+//  - 切り取り・貼り付けは層の編集 1 回（syncLayerData）＝ Undo/Redo 1 段。保存済みの判定・下書きは層の編集に乗る。
+const GCP_CLIPBOARD_ORIGIN = 'gcp-clipboard';
+const gcpNotice = (type: 'info' | 'success' | 'warning', message: string) =>
+    notifyOperation({ origin: GCP_CLIPBOARD_ORIGIN, type, message });
+
+/** 選択を表す吹き出しの色を、地図の上の既存の印へ今の選択どおりに付け替える（印は作り直さない。つかんでいる最中の印を壊さない） */
+const restyleGcpMarkers = () => {
+    for (const map of [illstMap, mercMap]) {
+        const source = map?.getSource('marker') as VectorSource | undefined;
+        if (!source) continue;
+        for (const feature of source.getFeatures()) {
+            const index = feature.get('gcpIndex');
+            if (typeof index !== 'number') continue;
+            const label = String(index + 1);
+            const fill = index === newlyAddEdge.value ? GCP_EDGE_START_FILL
+                : selectedGcpSet.value.has(index) ? GCP_SELECTED_FILL : GCP_MARKER_FILL;
+            const svg = gcpMarkerSvg(label, getTextWidth(label, labelFontStyle) + 10, fill);
+            feature.setStyle(new Style({ image: new Icon({ src: svgDataUrl(svg), anchor: [0.5, 1] }) }));
+        }
+    }
+};
+watch(selectedGcpIndices, restyleGcpMarkers);
+
+/** この画面が編集メニューの命令を受けられるか。地図の画面で、位置合わせ・対応点の置きかけ・対応線の作図の途中ではないとき */
+const gcpCommandsClaimed = () =>
+    !isUnmounted && activeTab.value === 'gcps' && !crsPanelVisible.value && !saving.value && !exporting.value
+    && !(poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value);
+const gcpCommandBusyReason = (): boolean =>
+    alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
+
+const selectAllGcps = (): void => {
+    if (gcps.value.length === 0) {
+        gcpNotice('info', t('mapedit.gcp_select_none'));
+        return;
+    }
+    editingID.value = '';
+    multiSelectedGcps.value = gcps.value.map((_, index) => index);
+    gcpNotice('success', t('mapedit.gcp_select_all_done', { count: gcps.value.length }));
+};
+
+/** 選んだ対応点を OS のクリップボードへ入れる。入れた点の番号（0 起点）を返す。選んでいなければ知らせて null */
+const copySelectedGcps = async (): Promise<number[] | null> => {
+    const indices = selectedGcpIndices.value;
+    if (indices.length === 0) {
+        gcpNotice('info', t('mapedit.gcp_nothing_selected'));
+        return null;
+    }
+    const crs = activeLayerCrs.value;
+    const payload = buildGcpPayload(gcps.value, edges.value, indices, crs, (native) => crsToLonLat(native, crs));
+    if (payload.gcps.length === 0) {
+        gcpNotice('info', t('mapedit.gcp_nothing_selected'));
+        return null;
+    }
+    await window.editCommands.writeClipboardText(serializeGcpPayload(payload));
+    return indices;
+};
+
+const copyGcps = async (): Promise<void> => {
+    const indices = await copySelectedGcps();
+    if (indices) gcpNotice('success', t('mapedit.gcp_copy_done', { count: indices.length, numbers: formatGcpNumbers(indices.map((i) => i + 1)) }));
+};
+
+const cutGcps = async (): Promise<void> => {
+    if (documentEditsBlocked.value) return;
+    const indices = await copySelectedGcps();
+    if (!indices) return;
+    const numbers = formatGcpNumbers(indices.map((i) => i + 1));
+    removeGcpsAt(gcps.value, edges.value, indices);
+    editingID.value = '';
+    multiSelectedGcps.value = null;
+    newlyAddEdge.value = undefined;
+    gcpsToMarkers();
+    syncLayerData();
+    gcpNotice('success', t('mapedit.gcp_cut_done', { count: indices.length, numbers }));
+};
+
+/** 紙の面・地図の面の座標を、画面で px 右下へずらす（地図が無い・変換できないときはそのまま） */
+const shiftIllstXy = (xy: number[], px: number): [number, number] => {
+    const view = illstMap?.getView();
+    if (!view || !illstSource || px === 0) return [xy[0], xy[1]];
+    const res = view.getResolution() || 1;
+    const sys = illstSource.xy2SysCoord(xy);
+    const moved = illstSource.sysCoord2Xy([sys[0] + px * res, sys[1] - px * res]);
+    return Number.isFinite(moved[0]) && Number.isFinite(moved[1]) ? arrayRoundTo(moved, 2) as [number, number] : [xy[0], xy[1]];
+};
+const shiftNative = (native: number[], px: number): [number, number] => {
+    const view = mercMap?.getView();
+    const crs = activeLayerCrs.value;
+    if (!view || px === 0) return [native[0], native[1]];
+    const res = view.getResolution() || 1;
+    const merc = crsToMercator(native, crs);
+    if (merc === false) return [native[0], native[1]];
+    const moved = mercatorToCrs([merc[0] + px * res, merc[1] - px * res], crs);
+    return moved === false ? [native[0], native[1]] : moved;
+};
+
+/** 貼った点が今の表示範囲に 1 つも入らないとき、両方の地図を貼った点の真ん中へ動かして見えるようにする（文書は変えない） */
+const revealPastedGcps = (indices: number[]) => {
+    if (!illstMap || !mercMap || !illstSource || indices.length === 0) return;
+    const sums = { illst: [0, 0], merc: [0, 0] };
+    let mercCount = 0;
+    const inView = { illst: false, merc: false };
+    for (const index of indices) {
+        const gcp = gcps.value[index];
+        const sys = illstSource.xy2SysCoord(gcp[0]);
+        sums.illst[0] += sys[0]; sums.illst[1] += sys[1];
+        const size = illstMap.getSize();
+        if (size && containsCoordinate(illstMap.getView().calculateExtent(size), sys)) inView.illst = true;
+        const merc = crsToMercator(gcp[1], activeLayerCrs.value);
+        if (merc === false) continue;
+        sums.merc[0] += merc[0]; sums.merc[1] += merc[1]; mercCount++;
+        const mercSize = mercMap.getSize();
+        if (mercSize && containsCoordinate(mercMap.getView().calculateExtent(mercSize), merc)) inView.merc = true;
+    }
+    if (!inView.illst) illstMap.getView().setCenter([sums.illst[0] / indices.length, sums.illst[1] / indices.length]);
+    if (!inView.merc && mercCount > 0) mercMap.getView().setCenter([sums.merc[0] / mercCount, sums.merc[1] / mercCount]);
+};
+
+const pasteGcps = async (): Promise<void> => {
+    if (documentEditsBlocked.value) return;
+    const text = await window.editCommands.readClipboardText().catch(() => '');
+    const payload = parseGcpPayload(text);
+    if (!payload) {
+        gcpNotice('info', t('mapedit.gcp_paste_empty'));
+        return;
+    }
+    // クリップボードを読む間に、画面が替わった・編集できなくなった場合は貼らない
+    if (documentEditsBlocked.value || !gcpCommandsClaimed() || gcpCommandBusyReason()) return;
+    const crs = activeLayerCrs.value;
+    const sameCrs = isEqual(payload.crs, crs);
+    const nativeOf = (native: [number, number], lonLat: [number, number] | null): [number, number] | false => {
+        if (sameCrs) return native;
+        return lonLat ? lonLatToCrs(lonLat, crs) : false;
+    };
+    const width = Number(mapData.value.width);
+    const height = Number(mapData.value.height);
+    const insideImage = (xy: [number, number]) =>
+        !(Number.isFinite(width) && width > 0 && (xy[0] < 0 || xy[0] > width))
+        && !(Number.isFinite(height) && height > 0 && (xy[1] < 0 || xy[1] > height));
+
+    // 貼り先の層へ変換した座標（ずらす前）。貼れない点は null
+    const base = payload.gcps.map((item) => {
+        const native = nativeOf(item.native, item.lonLat);
+        return native === false || !insideImage(item.pixel) ? null : { pixel: item.pixel, native };
+    });
+    const pastable = base.filter((item): item is { pixel: [number, number]; native: [number, number] } => item !== null);
+    const skipped = base.length - pastable.length;
+    if (pastable.length === 0) {
+        gcpNotice('warning', t('mapedit.gcp_paste_skipped_all', { count: skipped }));
+        return;
+    }
+
+    // 同じ位置に重ならない段を決める。重なりの許容は画面で 2px 分
+    const probe = shiftIllstXy(pastable[0].pixel, 2);
+    const tolerance = Math.max(0.5, Math.abs(probe[0] - pastable[0].pixel[0]), Math.abs(probe[1] - pastable[0].pixel[1]));
+    const step = findPasteStep(
+        gcps.value.map((gcp) => gcp[0] as [number, number]),
+        pastable.map((item) => item.pixel),
+        (point, n) => shiftIllstXy(point, n * GCP_PASTE_STEP_PX),
+        tolerance,
+        insideImage,
+    );
+    const shift = step * GCP_PASTE_STEP_PX;
+
+    const newIndexOf = new Map<number, number>();
+    payload.gcps.forEach((_, sourceIndex) => {
+        const item = base[sourceIndex];
+        if (!item) return;
+        newIndexOf.set(sourceIndex, gcps.value.length);
+        const pixel = shiftIllstXy(item.pixel, shift);
+        const native = shiftNative(item.native, shift);
+        gcps.value.push([pixel, native, currentEditingLayer.value]);
+    });
+    for (const edge of payload.edges) {
+        const from = newIndexOf.get(edge.from);
+        const to = newIndexOf.get(edge.to);
+        if (from === undefined || to === undefined) continue;
+        const [a, b] = from < to ? [from, to] : [to, from];
+        if (edges.value.some((existing) => existing[2][0] === a && existing[2][1] === b)) continue;
+        const nativeBends = edge.nativeBends.map((bend) => nativeOf(bend.native, bend.lonLat));
+        // 折れ点を変換できない対応線は、折れ点なしの直線として貼る
+        const keepBends = nativeBends.every((bend) => bend !== false);
+        const flip = from > to;
+        const pixelBends = keepBends ? edge.pixelBends.map((bend) => shiftIllstXy(bend, shift)) : [];
+        const geoBends = keepBends ? (nativeBends as [number, number][]).map((bend) => shiftNative(bend, shift)) : [];
+        edges.value.push([flip ? pixelBends.reverse() : pixelBends, flip ? geoBends.reverse() : geoBends, [a, b]]);
+    }
+
+    const pastedIndices = [...newIndexOf.values()];
+    editingID.value = '';
+    multiSelectedGcps.value = pastedIndices.length === 1 ? null : pastedIndices;
+    if (pastedIndices.length === 1) editingID.value = String(pastedIndices[0] + 1);
+    gcpsToMarkers();
+    syncLayerData();
+    revealPastedGcps(pastedIndices);
+    const numbers = formatGcpNumbers(pastedIndices.map((index) => index + 1));
+    gcpNotice(skipped > 0 ? 'warning' : 'success', skipped > 0
+        ? `${t('mapedit.gcp_paste_done', { count: pastedIndices.length, numbers })} ${t('mapedit.gcp_paste_skipped', { count: skipped })}`
+        : t('mapedit.gcp_paste_done', { count: pastedIndices.length, numbers }));
+};
+
+/** 編集メニュー・ショートカットの命令を受ける。受けられない画面（地図の画面以外・選択画面の表示中など）は false を返してネイティブの編集へ戻す */
+const handleGcpEditCommand = async (command: EditCommand): Promise<boolean> => {
+    if (!gcpCommandsClaimed()) return false;
+    if (gcpCommandBusyReason()) {
+        gcpNotice('warning', t('mapedit.gcp_clipboard_busy'));
+        return true;
+    }
+    if (command === 'selectAll') selectAllGcps();
+    else if (command === 'copy') await copyGcps();
+    else if (command === 'cut') await cutGcps();
+    else await pasteGcps();
+    return true;
+};
+let removeEditCommandHandler: (() => void) | undefined;
+
 const edgeStartMarker = (arg: any) => {
     if (documentEditsBlocked.value) return;
     const marker = arg.data.marker;
@@ -3330,7 +3592,10 @@ const createContextMenu = (map: any) => {
 
        // 編集中 ID の設定は相に依らず行う（改修前の挙動をそのまま維持する）。
        // 右クリックでこれを設定する経路はここだけである（Drag.handleDownEvent は button === 2 を弾く）。
-       if (isFixedMarker) editingID.value = String(Number(gcpIndex) + 1);
+       if (isFixedMarker) {
+         editingID.value = String(Number(gcpIndex) + 1);
+         multiSelectedGcps.value = null;
+       }
 
        if (newlyAddEdge.value !== undefined) {
           // F1: 対応線作図中
@@ -3688,6 +3953,7 @@ onMounted(async () => {
     window.addEventListener('keydown', onHistoryKeydown);
     stopWatchingFieldEntries = watchFieldEntries(document);
     removeMainProcessListener = window.appEvents.onMainProcessMessage(onMainProcessMessage);
+    removeEditCommandHandler = registerEditCommandHandler(handleGcpEditCommand);
 
     initMaps();
     if (mapData.value.url_ || deliveryForSource(mapData.value)) {
@@ -3731,6 +3997,8 @@ onBeforeUnmount(() => {
     stopWatchingFieldEntries = undefined;
     removeMainProcessListener?.();
     removeMainProcessListener = undefined;
+    removeEditCommandHandler?.();
+    removeEditCommandHandler = undefined;
     // Map/OpenLayers runtime is module-scoped. Clear it before a subsequent
     // MapEdit mount applies a draft, otherwise restoreHistoryState() can draw
     // through a detached source left by the previous screen.
@@ -6036,6 +6304,7 @@ const reloadFromStore = async (canInsert?: () => boolean): Promise<'reloaded' | 
         editingID.value = '';
         newGcp.value = undefined;
         newlyAddEdge.value = undefined;
+        multiSelectedGcps.value = null;
         // 先に作った源は、文書と同じ同期の区間で入れる（入れられなければ、今までどおり後で作り直す）
         if (prepared) {
             try {
@@ -7341,6 +7610,10 @@ const goBack = async () => {
                             </div>
                             <!-- 地図の凡例（MaplatEditor#321 の三角網の印に、人が置く印を足した。普段は畳み、押すと開く） -->
                             <MapLegend side="illst" v-model:open="legendOpen" :show-tin="tinLegendVisible" />
+                            <!-- 選んでいる対応点（切り取り・コピーの対象）。選択の色は凡例にある -->
+                            <div v-if="selectedGcpIndices.length" class="map-gcp-selection" role="status" data-testid="map-gcp-selection">
+                                {{ t('mapedit.gcp_selection_label', { count: selectedGcpIndices.length, numbers: selectedGcpNumbers }) }}
+                            </div>
                             <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                             <div v-if="supplementTip?.side === 'illst'" class="map-overlay-tip" data-testid="map-supplement-tip-illst"
                                  :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>

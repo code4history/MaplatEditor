@@ -41,6 +41,20 @@ binaries are distributed via GitHub Releases.
   of home position/zoom from GCPs or app sources
 - Right-click a correspondence line to insert a midpoint GCP and split the
   line, restoring a workflow from the original editor
+- On the GCP editing tab, the Edit menu's Cut / Copy / Paste / Select All
+  (Cmd/Ctrl+X / C / V / A) work on GCPs. Click a GCP to select it (it turns
+  amber, and the selected numbers are shown at the top of the paper map);
+  Select All selects every GCP of the layer being edited. Copy and Cut also
+  carry the correspondence lines (with their bend points) whose both ends
+  are selected. Paste adds the GCPs to the end of the layer being edited,
+  in the same map, another layer, or another map (another window too).
+  If a GCP is already at the same place, the pasted ones are shifted
+  diagonally on screen so they do not overlap; right after Cut they return to
+  the original place. When the CRS of the target layer differs, coordinates
+  are converted through longitude/latitude; GCPs that fall outside the target
+  map's image or cannot be converted are not pasted (the notice says how
+  many). Cut and Paste are one Undo step each. While a text field has focus,
+  these keys still edit its text
 - The dialogs for drawing a rectangular extent (usage extent, coverage, and
   so on) also accept the west, south, east, and north longitude/latitude
   typed directly; the rectangle follows the values, an invalid value shows
@@ -472,6 +486,8 @@ on exceptions, on `process.exit()`, and on SIGINT/SIGTERM.
 | Cmd/Ctrl+S | Save |
 | Cmd/Ctrl+Z | Undo |
 | Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y | Redo |
+| Cmd/Ctrl+X / C / V | Cut / Copy / Paste (GCPs on the map editor's GCP tab; text elsewhere) |
+| Cmd/Ctrl+A | Select All (all GCPs of the layer on the GCP tab; text elsewhere) |
 
 The Map/App/POI editors and the POI-on-map editing pane share this set.
 

@@ -727,6 +727,7 @@
     "legend_group_user": "Manual",
     "legend_group_system": "Otomatis",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "GCP terpilih",
     "legend_bend_point": "Titik tekuk",
     "legend_corresponding_line": "Garis korespondensi",
     "legend_home_position": "Posisi awal",
@@ -741,7 +742,18 @@
     "legend_map_outline": "Garis luar peta",
     "crs_verdict_basis_improves": "skor {{percent}}% lebih kecil daripada EPSG:3857",
     "crs_verdict_basis_below_threshold": "selisih dengan kandidat terbaik {{best}} {{percent}}% · di bawah ambang",
-    "crs_detail_best_vs_3857": "Kandidat terbaik {{best}} memiliki skor {{percent}}% lebih kecil daripada EPSG:3857"
+    "crs_detail_best_vs_3857": "Kandidat terbaik {{best}} memiliki skor {{percent}}% lebih kecil daripada EPSG:3857",
+    "gcp_selection_label": "GCP terpilih: {{numbers}} ({{count}})",
+    "gcp_select_all_done": "Semua {{count}} GCP dipilih",
+    "gcp_select_none": "Lapisan ini tidak memiliki GCP untuk dipilih",
+    "gcp_nothing_selected": "Tidak ada GCP yang dipilih. Pilih GCP di peta atau gunakan Pilih Semua",
+    "gcp_copy_done": "{{count}} GCP ({{numbers}}) disalin",
+    "gcp_cut_done": "{{count}} GCP ({{numbers}}) dipotong. Tempel untuk mengembalikannya",
+    "gcp_paste_done": "{{count}} GCP ditempel (nomor {{numbers}})",
+    "gcp_paste_skipped": "{{count}} tidak ditempel karena berada di luar gambar peta ini atau koordinatnya tidak dapat dikonversi.",
+    "gcp_paste_skipped_all": "Tidak ada dari {{count}} GCP yang ditempel: berada di luar gambar peta ini atau koordinatnya tidak dapat dikonversi",
+    "gcp_paste_empty": "Tidak ada GCP untuk ditempel. Salin atau potong GCP terlebih dahulu",
+    "gcp_clipboard_busy": "Potong, Salin, Tempel, dan Pilih Semua tidak tersedia saat penyelarasan, penempatan GCP, atau penggambaran garis korespondensi. Selesaikan atau batalkan terlebih dahulu"
   },
   "mapupload": {
     "map_image": "Gambar peta",

@@ -80,6 +80,13 @@ interface McpAPI {
   onStatus(listener: (status: McpStatus) => void): () => void;
 }
 
+export interface EditCommandsAPI {
+    /** 地図の編集の対象が受けなかった編集メニューの命令を、ネイティブの編集（フォーカス中の要素）へ戻す */
+    native(command: 'cut' | 'copy' | 'paste' | 'selectAll'): Promise<void>;
+    readClipboardText(): Promise<string>;
+    writeClipboardText(text: string): Promise<void>;
+}
+
 export interface AppEventsAPI {
     onMainProcessMessage(listener: (message: string) => void): () => void;
     onTaskProgress(listener: (progress: any) => void): () => void;
@@ -517,6 +524,7 @@ declare global {
     applist: AppListAPI;
     appedit: AppEditAPI;
     appEvents: AppEventsAPI;
+    editCommands: EditCommandsAPI;
     mcp: McpAPI;
     poiSources: PoiSourcesAPI;
     baseMaps: BaseMapsAPI;

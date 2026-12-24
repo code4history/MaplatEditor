@@ -727,6 +727,7 @@
     "legend_group_user": "Manual",
     "legend_group_system": "Automático",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "GCP seleccionado",
     "legend_bend_point": "Punto de quiebre",
     "legend_corresponding_line": "Línea de correspondencia",
     "legend_home_position": "Posición de inicio",
@@ -741,7 +742,18 @@
     "legend_map_outline": "Contorno del mapa",
     "crs_verdict_basis_improves": "score {{percent}}% menor que EPSG:3857",
     "crs_verdict_basis_below_threshold": "diferencia con el mejor candidato {{best}}: {{percent}}% · por debajo del umbral",
-    "crs_detail_best_vs_3857": "El mejor candidato {{best}} tiene un score {{percent}}% menor que EPSG:3857"
+    "crs_detail_best_vs_3857": "El mejor candidato {{best}} tiene un score {{percent}}% menor que EPSG:3857",
+    "gcp_selection_label": "GCP seleccionados: {{numbers}} ({{count}})",
+    "gcp_select_all_done": "Se seleccionaron los {{count}} GCP",
+    "gcp_select_none": "Esta capa no tiene GCP que seleccionar",
+    "gcp_nothing_selected": "No hay ningún GCP seleccionado. Seleccione un GCP en el mapa o use Seleccionar todo",
+    "gcp_copy_done": "Se copiaron {{count}} GCP ({{numbers}})",
+    "gcp_cut_done": "Se cortaron {{count}} GCP ({{numbers}}). Pegue para recuperarlos",
+    "gcp_paste_done": "Se pegaron {{count}} GCP (números {{numbers}})",
+    "gcp_paste_skipped": "{{count}} no se pegaron porque quedan fuera de la imagen de este mapa o no se pueden convertir sus coordenadas.",
+    "gcp_paste_skipped_all": "No se pegó ninguno de los {{count}} GCP: quedan fuera de la imagen de este mapa o no se pueden convertir sus coordenadas",
+    "gcp_paste_empty": "No hay GCP que pegar. Copie o corte GCP primero",
+    "gcp_clipboard_busy": "Cortar, Copiar, Pegar y Seleccionar todo no están disponibles durante la alineación, al colocar un GCP o al dibujar una línea de correspondencia. Termínelo o cancélelo primero"
   },
   "mapupload": {
     "map_image": "Imagen del mapa",

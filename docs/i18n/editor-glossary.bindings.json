@@ -1621,6 +1621,24 @@
         "ja"
       ]
     },
+    "mapedit.gcp_nothing_selected": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_skipped": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_skipped_all": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.iiif_image_size_help": {
       "by": [
         "en",
@@ -3672,7 +3690,73 @@
         "ja"
       ]
     },
+    "mapedit.gcp_clipboard_busy": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_copy_done": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_cut_done": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_nothing_selected": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_done": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_empty": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_paste_skipped_all": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_select_all_done": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_select_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_selection_label": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.legend_gcp": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legend_gcp_selected": {
       "by": [
         "en",
         "ja"
@@ -4728,6 +4812,12 @@
         "ja"
       ]
     },
+    "mapedit.gcp_select_none": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.legend_hint_drag_sublayer": {
       "by": [
         "en",
@@ -5536,6 +5626,12 @@
       ]
     },
     "mapedit.edge_error_zero_length": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.gcp_clipboard_busy": {
       "by": [
         "en",
         "ja"

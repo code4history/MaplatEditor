@@ -727,6 +727,7 @@
     "legend_group_user": "สร้างด้วยตนเอง",
     "legend_group_system": "สร้างอัตโนมัติ",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "GCP ที่เลือก",
     "legend_bend_point": "จุดหักมุม",
     "legend_corresponding_line": "เส้นที่สอดคล้อง",
     "legend_home_position": "ตำแหน่งเริ่มต้น",
@@ -741,7 +742,18 @@
     "legend_map_outline": "รูปร่างภายนอกของแผนที่",
     "crs_verdict_basis_improves": "score น้อยกว่า EPSG:3857 อยู่ {{percent}}%",
     "crs_verdict_basis_below_threshold": "ต่างจากตัวเลือกที่ดีที่สุด {{best}} {{percent}}% · ต่ำกว่าเกณฑ์",
-    "crs_detail_best_vs_3857": "ตัวเลือกที่ดีที่สุด {{best}} มี score น้อยกว่า EPSG:3857 อยู่ {{percent}}%"
+    "crs_detail_best_vs_3857": "ตัวเลือกที่ดีที่สุด {{best}} มี score น้อยกว่า EPSG:3857 อยู่ {{percent}}%",
+    "gcp_selection_label": "GCP ที่เลือก: {{numbers}} ({{count}} จุด)",
+    "gcp_select_all_done": "เลือก GCP ทั้งหมด {{count}} จุดแล้ว",
+    "gcp_select_none": "เลเยอร์นี้ไม่มี GCP ให้เลือก",
+    "gcp_nothing_selected": "ยังไม่ได้เลือก GCP เลือก GCP บนแผนที่ หรือใช้ เลือกทั้งหมด",
+    "gcp_copy_done": "คัดลอก GCP {{count}} จุด ({{numbers}}) แล้ว",
+    "gcp_cut_done": "ตัด GCP {{count}} จุด ({{numbers}}) แล้ว วางเพื่อนำกลับมา",
+    "gcp_paste_done": "วาง GCP {{count}} จุดแล้ว (หมายเลข {{numbers}})",
+    "gcp_paste_skipped": "ไม่ได้วาง {{count}} จุด เพราะอยู่นอกภาพของแผนที่นี้หรือแปลงพิกัดไม่ได้",
+    "gcp_paste_skipped_all": "ไม่ได้วาง GCP ทั้ง {{count}} จุด เพราะอยู่นอกภาพของแผนที่นี้หรือแปลงพิกัดไม่ได้",
+    "gcp_paste_empty": "ไม่มี GCP ให้วาง โปรดคัดลอกหรือตัด GCP ก่อน",
+    "gcp_clipboard_busy": "ไม่สามารถใช้ ตัด คัดลอก วาง และเลือกทั้งหมด ระหว่างการจัดแนว การวาง GCP หรือการลากเส้นสอดคล้อง โปรดทำให้เสร็จหรือยกเลิกก่อน"
   },
   "mapupload": {
     "map_image": "ภาพแผนที่",

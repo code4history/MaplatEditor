@@ -727,6 +727,7 @@
     "legend_group_user": "Manuell",
     "legend_group_system": "Automatisch",
     "legend_gcp": "GCP",
+    "legend_gcp_selected": "Ausgewählter GCP",
     "legend_bend_point": "Knickpunkt",
     "legend_corresponding_line": "Verbindungslinie",
     "legend_home_position": "Startposition",
@@ -741,7 +742,18 @@
     "legend_map_outline": "Umriss der Karte",
     "crs_verdict_basis_improves": "Score {{percent}}% kleiner als bei EPSG:3857",
     "crs_verdict_basis_below_threshold": "Abstand zum besten Kandidaten {{best}} {{percent}}% · unter dem Schwellenwert",
-    "crs_detail_best_vs_3857": "Der beste Kandidat {{best}} hat einen um {{percent}}% kleineren Score als EPSG:3857"
+    "crs_detail_best_vs_3857": "Der beste Kandidat {{best}} hat einen um {{percent}}% kleineren Score als EPSG:3857",
+    "gcp_selection_label": "Ausgewählte GCPs: {{numbers}} ({{count}})",
+    "gcp_select_all_done": "Alle {{count}} GCPs ausgewählt",
+    "gcp_select_none": "Diese Ebene hat keine GCPs zum Auswählen",
+    "gcp_nothing_selected": "Kein GCP ausgewählt. Wählen Sie einen GCP auf der Karte oder verwenden Sie „Alles auswählen“",
+    "gcp_copy_done": "{{count}} GCPs ({{numbers}}) kopiert",
+    "gcp_cut_done": "{{count}} GCPs ({{numbers}}) ausgeschnitten. Mit Einfügen setzen Sie sie wieder ein",
+    "gcp_paste_done": "{{count}} GCPs eingefügt (Nummern {{numbers}})",
+    "gcp_paste_skipped": "{{count}} wurden nicht eingefügt, weil sie außerhalb des Bildes dieser Karte liegen oder ihre Koordinaten nicht umgerechnet werden können.",
+    "gcp_paste_skipped_all": "Keiner der {{count}} GCPs wurde eingefügt: Sie liegen außerhalb des Bildes dieser Karte oder ihre Koordinaten können nicht umgerechnet werden",
+    "gcp_paste_empty": "Es gibt keine GCPs zum Einfügen. Kopieren oder schneiden Sie zuerst GCPs aus",
+    "gcp_clipboard_busy": "Ausschneiden, Kopieren, Einfügen und Alles auswählen sind während der Ausrichtung, beim Setzen eines GCP oder beim Zeichnen einer Verbindungslinie nicht verfügbar. Beenden oder brechen Sie dies zuerst ab"
   },
   "mapupload": {
     "map_image": "Kartenbild",

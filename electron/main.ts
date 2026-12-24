@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, protocol, net, autoUpdater, session } from 'electron'
+import { app, BrowserWindow, Menu, clipboard, dialog, protocol, net, autoUpdater, session, webContents } from 'electron'
 import AppPreviewService from './services/AppPreviewService'
 // import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -329,6 +329,19 @@ app.whenReady().then(async () => {
     return await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender)!, options)
   })
 
+  // 編集メニュー（切り取り・コピー・貼り付け・すべてを選択）。地図の編集の対象が受けなかった命令は、
+  // 以前のメニューの役割（role）と同じ、フォーカス中の要素へのネイティブの編集に戻す。
+  // クリップボードは対応点の運搬に使う OS のクリップボード（文字列）
+  ipc.handle('edit:native', (event, command: unknown) => {
+    if (typeof command === 'string' && (EDIT_COMMANDS as readonly string[]).includes(command)) {
+      event.sender[command as EditCommand]()
+    }
+  })
+  ipc.handle('edit:clipboard-read-text', () => clipboard.readText())
+  ipc.handle('edit:clipboard-write-text', (_event, text: unknown) => {
+    if (typeof text === 'string') clipboard.writeText(text)
+  })
+
   registerSettingsHandlers()
   registerMapHandlers()
   registerMapEditHandlers()
@@ -583,6 +596,23 @@ function createAboutWindow() {
   aboutWin.on('closed', () => { aboutWin = null; });
 }
 
+const EDIT_COMMANDS = ['cut', 'copy', 'paste', 'selectAll'] as const
+type EditCommand = typeof EDIT_COMMANDS[number]
+
+/**
+ * 編集メニュー・ショートカットの命令を、フォーカス中の画面へ渡す。
+ * 本体の画面（地図の編集など）へは renderer に判断させる（テキスト欄ならネイティブの編集・地図の編集の対象なら
+ * 対応点の操作・どちらでもなければネイティブの編集へ戻す）。About など別の画面は、今までの role と同じくネイティブの編集。
+ */
+function sendEditCommand(command: EditCommand) {
+  const focused = webContents.getFocusedWebContents()
+  if (!focused || focused === win?.webContents) {
+    win?.webContents.send('main-process-message', `menu:${command}`)
+    return
+  }
+  focused[command]()
+}
+
 function setupMenu() {
   const lang = SettingsService.get('lang') || 'en';
   const t = (key: string) => messages[lang]?.[key] || messages['en'][key] || key;
@@ -623,10 +653,11 @@ function setupMenu() {
           click: () => win?.webContents.send('main-process-message', 'menu:redo')
         },
         { type: 'separator' },
-        { role: 'cut', label: t('menu.cut') },
-        { role: 'copy', label: t('menu.copy') },
-        { role: 'paste', label: t('menu.paste') },
-        { role: 'selectAll', label: t('menu.selectAll') }
+        // 役割（role）ではなく自前の命令にして、地図の編集の対象（対応点）にも効かせる。ショートカットは今までと同じ
+        { label: t('menu.cut'), accelerator: 'CmdOrCtrl+X', click: () => sendEditCommand('cut') },
+        { label: t('menu.copy'), accelerator: 'CmdOrCtrl+C', click: () => sendEditCommand('copy') },
+        { label: t('menu.paste'), accelerator: 'CmdOrCtrl+V', click: () => sendEditCommand('paste') },
+        { label: t('menu.selectAll'), accelerator: 'CmdOrCtrl+A', click: () => sendEditCommand('selectAll') }
       ]
     }
   ]

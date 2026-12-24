@@ -198,6 +198,7 @@ test('凡例は畳んで出し、折れ点と内分点を見分けられる。CR
     expect(groups.map((group) => group.title)).toEqual(['手動生成', '自動生成']);
     expect(groups[0].items).toEqual([
       { id: 'gcp', hint: 'ドラッグで動かせる' },
+      { id: 'gcp-selected', hint: null },
       { id: 'bend-point', hint: 'ドラッグで動かせる' },
       { id: 'corresponding-line', hint: 'ドラッグで折れ点を作れる' },
       { id: 'map-outline', hint: 'サブレイヤはドラッグで形を変えられる' },
