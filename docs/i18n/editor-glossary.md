@@ -18,11 +18,11 @@
 | [export](#export) | 配布・交換用データを出す操作 | `editor_ui.export_button` | 41 |
 | [configure](#configure) | 振る舞いを指定する画面・項目。データ主体の名詞にはしない（2026-10-21）。役割 screen（strict）と item（weak）に分ける | `navbar.settings` | 35 |
 | [settings-file](#settings-file) | 地図・アプリ等の定義データを保持する主体（設定ファイル） | `appedit.source_advanced` | 7 |
-| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 183 |
+| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 184 |
 | [basemap](#basemap) | 古地図の下に敷く地図（ベースマップ） | `navbar.add_basemap` | 72 |
 | [app](#app) | 地図と POI をまとめて公開するアプリ | `navbar.edit_app` | 71 |
-| [poi](#poi) | 地図上の地点情報 | `navbar.edit_poi` | 71 |
-| [source](#source) | POI ソース | `resource_list.kind_poi_source` | 37 |
+| [poi](#poi) | 地図上の地点情報 | `navbar.edit_poi` | 72 |
+| [source](#source) | POI ソース | `resource_list.kind_poi_source` | 38 |
 | [citation](#citation) | 地図・ベースマップの出所（書誌的な典拠） | `mapedit.map_source` | 4 |
 | [attribution](#attribution) | 地図画像・データの帰属（著作権表示） | `mapedit.map_copyright_pf` | 20 |
 | [gcp](#gcp) | 地図画像と地理座標の対応点 | `editor_ui.tabs.gcps` | 69 |

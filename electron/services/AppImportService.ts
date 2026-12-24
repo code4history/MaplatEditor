@@ -66,7 +66,7 @@ import { readAppDocumentPois } from '../../src/utils/appPoisFormat';
 import { BASE_MAP_LANG_ATTRS, BASE_MAP_META_LANG_ATTRS } from '../../src/utils/langResource';
 import { thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 import { hasTileUrlPlaceholders, isAllowedStyleUrl } from '../../src/utils/baseMapEditorDocument';
-import { collectAppImageRefs, isUuidForm, lowerExtOf, newSplashName, sourceRelOf } from './assetImageRefs';
+import { lowerExtOf, newSplashName } from './assetImageRefs';
 import { readViewerSettingsFromIndexHtml, type ViewerSettingsReadback } from './exportedViewerOption';
 import { summarizeAppImportPlan } from '../../src/utils/appImportPlanView';
 import { ZipImportError } from '../utils/zipImportGuard';
@@ -99,8 +99,6 @@ const INDEX_HTML_MAX_BYTES = 8 * 1024 * 1024;
 interface PostCommit {
   /** 上書きで参照が外れた古い POI ソースの uid の候補（まだ参照されているものは消さない） */
   oldPoiUids: Set<string>;
-  /** 上書きで要らなくなった古い画像（置き場からの相対パス。スプラッシュ・PWA のアイコン） */
-  oldImageRels: Set<string>;
 }
 
 const BASE_MAP_LANG_KEYS: readonly string[] = [...BASE_MAP_LANG_ATTRS, ...BASE_MAP_META_LANG_ATTRS, 'label'];
@@ -374,7 +372,7 @@ class AppImportService {
     const token = new ImportCancelToken();
     this.running.set(senderId, token);
     const undo: UndoStack = { steps: [], retired: [] };
-    const post: PostCommit = { oldPoiUids: new Set(), oldImageRels: new Set() };
+    const post: PostCommit = { oldPoiUids: new Set() };
     const workFolder = dataUploadService.newImportWorkFolder();
     let poiRestored: { createdPoiUids: string[]; cleanupAssets: Awaited<ReturnType<typeof dataUploadService.restorePoiDocuments>>['cleanupAssets'] } | null = null;
     try {
@@ -649,9 +647,8 @@ class AppImportService {
       parsed, slug: appSlug, resolved, pois: appPois, splashName, pwaManifest: analysis.pwaManifest, viewer: analysis.viewer,
     });
     if (existingApp) {
-      // 上書きで置き換わる古いアプリが持っていた POI ソースと画像。確定した後に片付ける
+      // 上書きで置き換わる古いアプリが持っていた POI ソース。画像（スプラッシュ・PWA のアイコン）は消さない（複製したアプリが同じ名前の画像を共有しており、通常のアプリの削除も画像を消さない）。確定した後に片付ける
       for (const uid of poiUidsOf(existingApp.pois)) post.oldPoiUids.add(uid);
-      for (const ref of collectAppImageRefs(existingApp)) if (isUuidForm(ref)) post.oldImageRels.add(sourceRelOf(ref));
     }
     // 確定の直前。ここまでに中断が受理されていたら確定せず戻す。確定したら、以後の中断は受理しない（済んだ作業を捨てない）
     if (!token.tryCommit()) throw INTERRUPTED;
@@ -683,7 +680,7 @@ class AppImportService {
   }
 
   /**
-   * 成功の後の片付け。上書きで要らなくなった古い物（アプリが使っていた POI ソースと画像）を消す。
+   * 成功の後の片付け。上書きで要らなくなった古い物（アプリが使っていた POI ソース）を消す。画像は消さない。
    * POI ソースは、ほかのアプリ・地図がまだ参照しているものは消さない。消せなくても取り込みは成功している
    */
   private async cleanupAfterOverwrite(post: PostCommit): Promise<void> {
@@ -693,9 +690,6 @@ class AppImportService {
       } catch (e) {
         console.warn('[AppImportService] could not remove an old POI source', uid, e);
       }
-    }
-    for (const rel of post.oldImageRels) {
-      await fs.remove(path.join(this.saveFolder, rel)).catch((e: unknown) => console.warn('[AppImportService] could not remove an old image', rel, e));
     }
   }
 

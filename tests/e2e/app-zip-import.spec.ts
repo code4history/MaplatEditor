@@ -792,6 +792,47 @@ test.describe('アプリの ZIP のインポート', () => {
     }
   });
 
+  test('case 11: アプリを上書きしても、複製したアプリが使う画像と、ほかのアプリ・地図が参照する POI ソースは残る', async () => {
+    test.setTimeout(420_000);
+    const rootA = await mkdtemp(path.join(os.tmpdir(), 'maplat-azi-shared-'));
+    const { app, page } = await launch(rootA);
+    try {
+      const seeded = await seedAndExport(app, page, rootA, { rich: true });
+      const saveFolder = await saveFolderOf(page);
+      const splashPath = path.join(saveFolder, 'img', seeded.splashName!);
+      expect(await exists(splashPath)).toBe(true);
+      // アプリを複製する（スプラッシュ画像と POI ソースは、元のアプリと同じ物を指す）
+      const dupSlug = `${seeded.appSlug}-dup`;
+      const original = await loadApp(page, seeded.appUid);
+      const dupSaved = await page.evaluate(async ({ slug, doc }) => window.appedit.save({ slug, document: { ...doc, appID: slug } }), { slug: dupSlug, doc: original });
+      expect(dupSaved?.result).toBe('Success');
+      const dupUid = dupSaved.uid as string;
+      expect((await loadApp(page, dupUid)).appSettings.splash).toBe(seeded.splashName);
+
+      // 元のアプリだけを上書きする（地図・ベースマップは手元のものを使う）
+      await startImport(app, page, seeded.zipPath);
+      await expect(dialogOf(page)).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('app-import-app-choice').selectOption('overwrite');
+      await page.getByTestId(`app-import-choice-map:${seeded.mapSlug}`).selectOption('existing');
+      await page.getByTestId(`app-import-choice-basemap:${seeded.baseSlug}`).selectOption('existing');
+      await page.getByTestId(`app-import-choice-basemap:${seeded.mercSlug}`).selectOption('existing');
+      const notice = await chooseAndImport(page);
+      expect(notice.detail).toContain('上書きしました');
+      const overwritten = await loadApp(page, seeded.appUid);
+      expect(overwritten.appSettings.splash).not.toBe(seeded.splashName);
+
+      // 複製したアプリが参照する画像は、元のアプリが上書きされても消えない
+      const dupAfter = await loadApp(page, dupUid);
+      expect(dupAfter.appSettings.splash).toBe(seeded.splashName);
+      expect(await exists(splashPath)).toBe(true);
+      // 複製したアプリと地図が参照する POI ソースは、残る
+      const pois = await page.evaluate(() => window.poiSources.list({ query: '', page: 1, pageSize: 50 }));
+      expect(pois.items.map((item) => item.uid)).toContain(seeded.poiUid);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
   // 操作の UI 点検（docs/ui-operation-review.md）の写真と計測。APP_ZIP_IMPORT_SCREENSHOT_DIR を指定したときだけ走る
   test('case 7: 操作の UI 点検の写真と計測（1280×800・390×844）', async () => {
     test.skip(!SHOT_DIR, 'APP_ZIP_IMPORT_SCREENSHOT_DIR を指定したときだけ');

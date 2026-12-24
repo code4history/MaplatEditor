@@ -83,9 +83,9 @@ function isFiniteNumber(value: unknown): value is number {
  * 出さない鍵（sourceMapUid・coverageLngLats・builtinId・tileJsonSourceUrl など）は含まない。mapID は slug から入れ直す
  */
 export const BASE_MAP_SETTING_FILE_KEYS: readonly string[] = [
-  'lang', 'title', 'label', 'attr', 'dataAttr', 'licenseNote', 'dataLicenseNote',
+  'lang', 'defaultLang', 'title', 'label', 'attr', 'dataAttr', 'licenseNote', 'dataLicenseNote',
   'createdAt', 'era', 'contributor', 'mapper', 'reference', 'description',
-  'license', 'dataLicense', 'url', 'urls', 'minZoom', 'maxZoom', 'thumbnail', 'maptype', 'style',
+  'license', 'dataLicense', 'url', 'minZoom', 'maxZoom', 'thumbnail', 'maptype', 'style',
 ];
 
 const BASE_MAP_OWNED_KEYS = ['envelopeLngLats', 'mercatorXShift', 'mercatorYShift'] as const;

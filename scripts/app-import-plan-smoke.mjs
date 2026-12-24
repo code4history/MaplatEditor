@@ -9,6 +9,7 @@
 //   (f) ベースマップの設定ファイルの鍵は、書き出しが出す鍵だけを写す（sourceMapUid・coverageLngLats・builtinId などは落とす）
 //   (g) index.html の Viewer の設定: 書き出しの形（composeViewerOptionFlags・renderViewerOptionAssignment・renderSiteUrlHeadLines・
 //       renderProviderGlCdnTags）を、readViewerSettingsFromIndexHtml が読み戻す（対の試験）。読めなければ null
+//   (i) 書き出し（composeBaseMapSettingFile）が出す鍵は、許す鍵の一覧（BASE_MAP_SETTING_FILE_KEYS）にすべて入っている（対の試験）
 //   (h) 計画の数え方: 「既存のものを使う」を選んだ地図の POI は数えず、欠けにもしない
 //   (e) ソース: AppImportService は ZIP を自分で開かず（new AdmZip を持たない）、DataUploadService の入口の検査を通り、
 //       確定の直前に中断の札の tryCommit を呼ぶ。失敗の補償は DataUploadService.compensate を使う
@@ -41,9 +42,11 @@ console.log('ok (e): AppImportService は共通の入口・補償・中断の札
 
 await writeFile(entryFile, `
   import assert from 'node:assert/strict';
-  import { parseAppZipJson, composeImportedAppDocument, baseMapDataFromSettingFile, appIdOfEntry } from ${JSON.stringify(path.join(projectRoot, 'electron/services/appImportPlan.ts'))};
+  import { parseAppZipJson, composeImportedAppDocument, baseMapDataFromSettingFile, appIdOfEntry, BASE_MAP_SETTING_FILE_KEYS } from ${JSON.stringify(path.join(projectRoot, 'electron/services/appImportPlan.ts'))};
   import { composeViewerOptionFlags, renderViewerOptionAssignment, renderSiteUrlHeadLines, readViewerSettingsFromIndexHtml } from ${JSON.stringify(path.join(projectRoot, 'electron/services/exportedViewerOption.ts'))};
   import { renderProviderGlCdnTags } from ${JSON.stringify(path.join(projectRoot, 'electron/services/providerGlCdn.ts'))};
+  import { composeBaseMapSettingFile } from ${JSON.stringify(path.join(projectRoot, 'src/utils/appSourceModel.ts'))};
+  import { BASE_MAP_LANG_ATTRS, BASE_MAP_META_LANG_ATTRS } from ${JSON.stringify(path.join(projectRoot, 'src/utils/langResource.ts'))};
   import { summarizeAppImportPlan } from ${JSON.stringify(path.join(projectRoot, 'src/utils/appImportPlanView.ts'))};
   const kindOf = (fn: () => unknown) => { try { fn(); return null; } catch (e: any) { return e?.kind ?? e?.message; } };
 
@@ -140,6 +143,26 @@ await writeFile(entryFile, `
   assert.equal(crafted.data.kind, 'merc');
   assert.equal(crafted.data.mapID, 'b');
   console.log('ok (f): ベースマップの設定ファイルの鍵は書き出しが出すものだけを写す');
+
+  // (i) 書き出し（composeBaseMapSettingFile）が出す鍵は、すべて許す鍵の一覧に入っている（対の試験）。
+  //     マスタに鍵を足して書き出しが出すようになったら、一覧に足すまでこの試験が落ちる
+  const everyKey: Record<string, unknown> = {
+    kind: 'tms', maptype: 'base', url: 'https://example.test/{z}/{x}/{y}.png', style: 'https://example.test/style.json',
+    minZoom: 1, maxZoom: 18, thumbnail: 'tmbs/u.png', defaultLang: 'ja', lang: 'ja', createdAt: '2020',
+    era: '2020', contributor: 'c', mapper: 'm', reference: 'r', description: 'd', license: 'l', dataLicense: 'dl',
+    coverageLngLats: [[0, 0]], sourceMapUid: 'x', builtinId: 'osm', tileJsonSourceUrl: 'https://x', scope: 'user', sortOrder: 1,
+    envelopeLngLats: [[0, 0]], mercatorXShift: 1, mercatorYShift: 1, mapID: 'zz',
+  };
+  for (const key of [...BASE_MAP_LANG_ATTRS, ...BASE_MAP_META_LANG_ATTRS, 'label']) everyKey[key] = { ja: 'v' };
+  for (const key of BASE_MAP_SETTING_FILE_KEYS) if (!(key in everyKey)) everyKey[key] = 'v';
+  for (const kind of ['tms', 'merc']) {
+    const written = composeBaseMapSettingFile({ mapID: 'zz', data: { ...everyKey, kind } } as any, 'base');
+    for (const key of Object.keys(written)) {
+      assert.ok(['mapID', 'envelopeLngLats', 'mercatorXShift', 'mercatorYShift'].includes(key) || BASE_MAP_SETTING_FILE_KEYS.includes(key), '(i) 書き出しが出す鍵が許す鍵の一覧に無い: ' + key + ' (' + kind + ')');
+    }
+  }
+  assert.equal(BASE_MAP_SETTING_FILE_KEYS.includes('urls'), false, '(i) urls は Editor の保存が出さないので許さない（マスタに持たせない）');
+  console.log('ok (i): 書き出しが出す鍵は許す鍵の一覧に入っている');
 
   // (g) 書き出しの形を読み戻す（既定と違う値で）
   const settings = { pwaManifest: true, overlay: true, enableHideMarker: false, enableMarkerList: true, enableBorder: false, enableCache: false, stateUrl: false, enableShare: true };

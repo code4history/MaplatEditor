@@ -1471,6 +1471,12 @@
         "ja"
       ]
     },
+    "appimport.warn_overwrite_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "applist.maplat_map": {
       "by": [
         "en",
@@ -3273,6 +3279,12 @@
         "ja"
       ]
     },
+    "appimport.warn_overwrite_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "applist.no_poi_sources": {
       "by": [
         "en",
@@ -3671,6 +3683,13 @@
       "sharedForm": "en:source"
     },
     "appimport.warn_overwrite_app": {
+      "by": [
+        "ja",
+        "shared:en:source"
+      ],
+      "sharedForm": "en:source"
+    },
+    "appimport.warn_overwrite_map": {
       "by": [
         "ja",
         "shared:en:source"
