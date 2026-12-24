@@ -473,9 +473,9 @@
     "tin_input_edge_bend_count": "Corresponding line {{index}} of {{layer}} has too many bend points ({{count}}; limit {{limit}}).",
     "map_error_input": "The values of GCPs or corresponding lines are not valid. Please correct them.",
     "context_add_marker": "Add Marker",
-    "context_gcp_cut": "Cut GCP",
-    "context_gcp_copy": "Copy GCP",
-    "context_gcp_paste": "Paste GCP",
+    "context_gcp_cut": "Cut GCP(s)",
+    "context_gcp_copy": "Copy GCP(s)",
+    "context_gcp_paste": "Paste GCP(s)",
     "context_gcp_select_all": "Select All GCPs",
     "context_remove_marker": "Remove Marker",
     "context_correspond_marker": "Show Corresponding Marker",
@@ -746,6 +746,8 @@
     "gcp_paste_empty": "There are no GCPs to paste. Copy or cut GCPs first, then paste",
     "gcp_clipboard_busy": "Cut, Copy, Paste and Select All are unavailable while aligning, placing a GCP, or drawing a corresponding line. Finish or cancel it first",
     "gcp_paste_shifted": "A GCP was already at the same position, so the pasted ones were shifted.",
+    "gcp_paste_shifted_view": "This layer has too few GCPs to derive a local scale, so the pasted ones were shifted in the map view by the current display scale.",
+    "gcp_paste_bends_dropped": "Corresponding lines whose bend points would fall outside the image or could not be shifted were pasted as straight lines.",
     "gcp_paste_too_many": "{{total}} GCPs were copied, which is more than the limit of {{max}} per paste, so none were pasted. Copy fewer GCPs"
   },
   "mapupload": {

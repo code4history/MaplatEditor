@@ -43,7 +43,7 @@ binaries are distributed via GitHub Releases.
   line, restoring a workflow from the original editor
 - On the GCP editing tab, Cut / Copy / Paste / Select All
   (Cmd/Ctrl+X / C / V / A) work on GCPs. Right-clicking a GCP marker offers
-  "Cut GCP" and "Copy GCP"; right-clicking empty map area offers "Paste GCP" and
+  "Cut GCP(s)" and "Copy GCP(s)"; right-clicking empty map area offers "Paste GCP(s)" and
   "Select All GCPs" (the Edit menu's four items keep editing text, as before).
   Click a GCP to select it (it turns amber, and the selected numbers are shown
   at the top of the paper map); Select All selects every GCP of the layer being
@@ -53,10 +53,14 @@ binaries are distributed via GitHub Releases.
   same map, another layer, or another map (another window too). If a GCP is
   already at the same place (on the paper or on the ground), the pasted ones
   are shifted diagonally on the paper map's screen so they do not overlap, and
-  the geographic side is shifted by the same amount through the layer's
-  current transform, so the paper shift and the geographic shift correspond
-  (the notice says they were shifted; right after Cut they return to the
-  original place). When the CRS of the target layer differs, coordinates are
+  the geographic side is shifted by the same amount through the local scale
+  around the original point (made from the nearest GCPs: affine from three
+  non-collinear points, otherwise a similarity from two; if the GCPs lie on one
+  line the map's differing horizontal and vertical scales are not captured, so
+  the paper and geographic shifts may not match exactly). On a layer with 0 or
+  1 GCP no local scale can be made, so the geographic side is shifted by the
+  map view's current display scale (the notice says so). The notice says they
+  were shifted; right after Cut they return to the original place. When the CRS of the target layer differs, coordinates are
   converted through longitude/latitude; GCPs that fall outside the target
   map's image, have out-of-range values, or cannot be converted are not pasted
   (the notice says how many). At most 500 GCPs can be pasted at once. Cut and

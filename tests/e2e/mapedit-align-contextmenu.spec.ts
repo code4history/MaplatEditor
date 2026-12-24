@@ -288,7 +288,7 @@ test.describe('右クリックメニューの相別契約と折り返し', () =>
       expect(gcp2).not.toBeNull();
       await centerOn(page, 'illst', gcp2);
       await rightClickCoord(page, 'illst', gcp2, -8);
-      await expectMenu(page, 'illst', ['対応マーカー表示', '対応線開始マーカー指定', 'マーカー削除']);
+      await expectMenu(page, 'illst', ['対応マーカー表示', '対応線開始マーカー指定', '対応点を切り取る', '対応点をコピーする', 'マーカー削除']);
 
       // --- case 7: 対応マーカー表示で両面がその GCP を中心に表示される ---
       // まず両面のビューを対象からずらしてから実行する（何もしなくても通る形にしない）
@@ -315,7 +315,7 @@ test.describe('右クリックメニューの相別契約と折り返し', () =>
       const gcp2Again = (await markerCoord(page, 'illst', '2'))!;
       await centerOn(page, 'illst', gcp2Again);
       await rightClickCoord(page, 'illst', gcp2Again, -8);
-      await expectMenu(page, 'illst', ['対応マーカー表示', '対応線開始マーカー指定', 'マーカー削除']);
+      await expectMenu(page, 'illst', ['対応マーカー表示', '対応線開始マーカー指定', '対応点を切り取る', '対応点をコピーする', 'マーカー削除']);
       await clickMenuItem(page, 'illst', '対応マーカー表示');
       await expect.poll(async () => page.evaluate((want) => {
         const debug = (window as any).testDebug;
@@ -353,7 +353,7 @@ test.describe('右クリックメニューの相別契約と折り返し', () =>
       const gcp0 = (await markerCoord(page, 'illst', '0'))!;
       await centerOn(page, 'illst', gcp0);
       await rightClickCoord(page, 'illst', gcp0, -8);
-      await expectMenu(page, 'illst', ['対応マーカー表示', '対応線開始マーカー指定', 'マーカー削除']);
+      await expectMenu(page, 'illst', ['対応マーカー表示', '対応線開始マーカー指定', '対応点を切り取る', '対応点をコピーする', 'マーカー削除']);
       await clickMenuItem(page, 'illst', '対応線開始マーカー指定');
 
       // F1 × 確定済みマーカー（起点以外）→ 対応線終了 1 項目
@@ -421,7 +421,7 @@ test.describe('右クリックメニューの相別契約と折り返し', () =>
       });
       await centerOn(page, 'illst', empty);
       await rightClickCoord(page, 'illst', empty);
-      await expectMenu(page, 'illst', ['マーカー追加']);
+      await expectMenu(page, 'illst', ['マーカー追加', '対応点を貼り付ける', 'すべての対応点を選ぶ']);
       await clickMenuItem(page, 'illst', 'マーカー追加');
       await expect.poll(async () => pendingNewMarkerCount(page), { timeout: 10000 }).toBe(1);
 
@@ -468,7 +468,7 @@ test.describe('右クリックメニューの相別契約と折り返し', () =>
       // --- case 5: マーカーが在る側の面（illst）の空き部分からもキャンセルできる ---
       await centerOn(page, 'illst', empty);
       await rightClickCoord(page, 'illst', empty);
-      await expectMenu(page, 'illst', ['マーカー追加']);
+      await expectMenu(page, 'illst', ['マーカー追加', '対応点を貼り付ける', 'すべての対応点を選ぶ']);
       await clickMenuItem(page, 'illst', 'マーカー追加');
       await expect.poll(async () => pendingNewMarkerCount(page), { timeout: 10000 }).toBe(1);
       const empty2 = await page.evaluate(() => {
@@ -498,7 +498,7 @@ test.describe('右クリックメニューの相別契約と折り返し', () =>
         const gcp2 = (await markerCoord(page, 'illst', '2'))!;
         await centerOn(page, 'illst', gcp2);
         await rightClickCoord(page, 'illst', gcp2, -8);
-        await expect.poll(async () => (await menuTexts(page, 'illst')).length, { timeout: 10000 }).toBe(3);
+        await expect.poll(async () => (await menuTexts(page, 'illst')).length, { timeout: 10000 }).toBe(5);
 
         const geom = await page.evaluate((selector) => {
           const li = Array.from(document.querySelectorAll(selector)) as HTMLElement[];

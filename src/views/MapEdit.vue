@@ -408,9 +408,11 @@ const alignReferencePoint = ref<number[] | null>(null);           // EPSG:3857
 const alignGroundTruth = ref<number[] | null>(null);              // EPSG:3857
 const currentEditingLayer = ref(0);
 const editingID = ref('');
-// 対応点の選択（Editor#86）。ふつうは編集中の 1 点（editingID）だけ。「すべてを選択」と貼り付けの直後だけ、
+// 対応点の選択（Editor#86）。ふつうは編集中の 1 点（editingID）だけ。「すべて選択」と貼り付けの直後だけ、
 // 複数の番号（0 起点）をここに持つ。別の点をつかむ・層や文書が替わる・editingID が変わると 1 点の選択に戻る
 const multiSelectedGcps = ref<number[] | null>(null);
+/** 地図で対応点を選んだとき、残っている画面の文字の選択を外す（残すと Ctrl/Cmd+C が対応点ではなく文字へ回ってしまう） */
+const clearTextSelection = (): void => { window.getSelection()?.removeAllRanges(); };
 watch(editingID, () => { multiSelectedGcps.value = null; }, { flush: 'sync' });
 const createCoordinateComputed = (isX: boolean, isIllst: boolean) => computed({
     get: () => {
@@ -1889,6 +1891,7 @@ class Drag extends Pointer {
                     editingID.value = String(Number(gcpIndex) + 1);
                     // 同じ点をもう一度つかんだときも、複数の選択を 1 点の選択に戻す
                     multiSelectedGcps.value = null;
+                    clearTextSelection();
                 }
             }
         }
@@ -2387,7 +2390,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
         return;
     }
     if (isEditableElement(event.target as Element | null)) return;
-    // 切り取り・コピー・貼り付け・すべてを選択: 地図の画面では対応点に効かせる（メニューと同じ受け手）。
+    // 切り取り・コピー・貼り付け・すべて選択: 地図の画面では対応点に効かせる（キー入力はここ、右クリックのメニューは handleGcpEditCommand へ）。
     // 受けないとき（地図の画面以外・モーダルの表示中など）は何もせず、メニューの役割（role）によるネイティブの編集へ回る。
     // 画面の文字が選ばれているあいだのコピー・切り取りも、画面の文字のものとしてネイティブへ回す（ラベルや説明文をコピーできるように）
     const editCommand: EditCommand | undefined = !event.shiftKey && !event.altKey ? editCommandOfKey(key) : undefined;
@@ -3242,6 +3245,7 @@ const selectAllGcps = (): void => {
     }
     editingID.value = '';
     multiSelectedGcps.value = gcps.value.map((_, index) => index);
+    clearTextSelection();
     gcpNotice('success', t('mapedit.gcp_select_all_done', { count: gcps.value.length }));
 };
 
@@ -3356,7 +3360,9 @@ const pasteGcps = async (): Promise<void> => {
     }
 
     // 紙のずれ（画面で px）に対する地理のずれは、元の点のまわりの局所の縮尺（いちばん近い参照の対から作る写像）で求める。
-    // 地図の面の表示（拡大・位置）には依らないので、紙と地理のずれは必ず対応する。
+    // 地図の面の表示（拡大・位置）には依らない。ただし参照が 1 点しか無い・同じ位置の点ばかりのとき（点が 0〜1 点の層）は
+    // 局所の写像が作れないので、地理のずれは地図の面の今の表示の縮尺（画面 1 px あたりの地理の量）で決める（ずらしたことを知らせる）。
+    // 対応点が一直線の層は相似に落ちるので、縦横の縮尺が違う地図では紙と地理のずれが厳密には対応しないことがある。
     // 参照は、この層の既存の対応点と、貼る点そのもの。層の三角網は使わない（三角網の外へずらすと外側の補間になり、ずれが対応しなくなる）
     const mercOfNative = (native: number[]) => {
         const merc = crsToMercator(native, crs);
@@ -3372,13 +3378,18 @@ const pasteGcps = async (): Promise<void> => {
         if (geo) refs.push({ pixel: item.pixel, geo });
     }
     const fits = pastable.map((item) => localDelta(refs, item.pixel));
-    /** 紙の座標 pixel と、層の座標 native の対を、shiftPx（画面の px）ずらしたときの位置。求められなければ null */
+    let usedViewScale: boolean;
+    /** 紙の座標 pixel と、層の座標 native の対を、shiftPx（画面の px）ずらしたときの位置。求められなければ null。
+     * 局所の写像（fit）が無いときは、地理を地図の面の表示の縮尺で右下（画面）へずらす */
     const moveBy = (pixel: [number, number], native: [number, number], shiftPx: number, fit: ReturnType<typeof localDelta>) => {
         if (shiftPx === 0) return { pixel, native, merc: mercOfNative(native) };
         const movedPixel = shiftIllstXy(pixel, shiftPx);
         const merc = mercOfNative(native);
-        if (!merc || !fit) return null;
-        const delta = fit([movedPixel[0] - pixel[0], movedPixel[1] - pixel[1]]);
+        if (!merc) return null;
+        if (!fit) usedViewScale = true;
+        const delta = fit
+            ? fit([movedPixel[0] - pixel[0], movedPixel[1] - pixel[1]])
+            : [shiftPx * (mercMap?.getView().getResolution() || 1), -shiftPx * (mercMap?.getView().getResolution() || 1)];
         const movedMerc: [number, number] = [merc[0] + delta[0], merc[1] + delta[1]];
         const movedNative = mercatorToCrs(movedMerc, crs);
         if (movedNative === false || !isUsableLonLat(crsToLonLat(movedNative, crs))) return null;
@@ -3403,9 +3414,12 @@ const pasteGcps = async (): Promise<void> => {
         insideImage,
     );
     const shift = step * GCP_PASTE_STEP_PX;
+    usedViewScale = false;
     const placed = placeAt(step) ?? placeAt(0)!;
+    const pointsUsedViewScale = usedViewScale;
 
     const newIndexOf = new Map<number, number>();
+    let droppedBends = 0;
     let order = 0;
     base.forEach((item, sourceIndex) => {
         if (!item) return;
@@ -3419,14 +3433,17 @@ const pasteGcps = async (): Promise<void> => {
         if (from === undefined || to === undefined) continue;
         const [a, b] = from < to ? [from, to] : [to, from];
         if (edges.value.some((existing) => existing[2][0] === a && existing[2][1] === b)) continue;
-        // 折れ点は紙と地理の対。1 つでも変換できない・ずらせない対応線は、折れ点なしの直線として貼る
+        // 折れ点は紙と地理の対。1 つでも変換できない・ずらせない・ずらした先が画像の外に出る対応線は、折れ点なしの直線として貼る
         const bends = edge.pixelBends.length === edge.nativeBends.length
             ? edge.pixelBends.map((pixelBend, k) => {
                 const native = nativeOf(edge.nativeBends[k].native, edge.nativeBends[k].lonLat);
-                return native === false ? null : moveBy(pixelBend, native, shift, localDelta(refs, pixelBend));
+                if (native === false) return null;
+                const moved = moveBy(pixelBend, native, shift, localDelta(refs, pixelBend));
+                return moved && insideImage(moved.pixel) ? moved : null;
             })
             : [null];
         const keepBends = bends.every((bend) => bend !== null);
+        if (!keepBends && edge.pixelBends.length > 0) droppedBends++;
         const flip = from > to;
         const pixelBends = keepBends ? bends.map((bend) => bend!.pixel) : [];
         const geoBends = keepBends ? bends.map((bend) => bend!.native) : [];
@@ -3443,13 +3460,14 @@ const pasteGcps = async (): Promise<void> => {
     const numbers = formatGcpNumbers(pastedIndices.map((index) => index + 1));
     const message = [
         t('mapedit.gcp_paste_done', { count: pastedIndices.length, numbers }),
-        step !== 0 ? t('mapedit.gcp_paste_shifted') : '',
+        step !== 0 ? t(pointsUsedViewScale ? 'mapedit.gcp_paste_shifted_view' : 'mapedit.gcp_paste_shifted') : '',
+        droppedBends > 0 ? t('mapedit.gcp_paste_bends_dropped') : '',
         skipped > 0 ? t('mapedit.gcp_paste_skipped', { count: skipped }) : '',
     ].filter(Boolean).join(' ');
     gcpNotice(skipped > 0 ? 'warning' : 'success', message);
 };
 
-/** 編集メニュー・ショートカットの命令を受ける。受けられない画面（地図の画面以外・選択画面の表示中など）は false を返してネイティブの編集へ戻す */
+/** 対応点への命令（切り取り・コピー・貼り付け・すべて選択）を受ける。キー入力と右クリックのメニューから呼ばれる。受けられない画面（地図の画面以外・選択画面の表示中など）は false を返してネイティブの編集へ戻す */
 const handleGcpEditCommand = async (command: EditCommand): Promise<boolean> => {
     if (!gcpCommandsClaimed()) return false;
     if (gcpCommandBusyReason()) {
@@ -3639,6 +3657,7 @@ const createContextMenu = (map: any) => {
        // 編集中 ID の設定は相に依らず行う（改修前の挙動をそのまま維持する）。
        // 右クリックでこれを設定する経路はここだけである（Drag.handleDownEvent は button === 2 を弾く）。
        // すべて選択・貼り付けで選んだ複数の点のうちの 1 つを右クリックしたときは、選択を保つ（切り取り・コピーをまとめて効かせるため）
+       if (isFixedMarker) clearTextSelection();
        if (isFixedMarker && !(multiSelectedGcps.value && selectedGcpSet.value.has(Number(gcpIndex)))) {
          editingID.value = String(Number(gcpIndex) + 1);
          multiSelectedGcps.value = null;

@@ -759,6 +759,8 @@
     "gcp_paste_empty": "붙여넣을 GCP가 없습니다. 먼저 GCP를 복사하거나 잘라내세요",
     "gcp_clipboard_busy": "위치 맞춤, GCP 배치, 대응선 그리기 중에는 잘라내기·복사·붙여넣기·모두 선택을 사용할 수 없습니다. 먼저 끝내거나 취소하세요",
     "gcp_paste_shifted": "같은 위치에 GCP가 이미 있어서 붙여넣은 GCP를 옮겨 붙였습니다.",
+    "gcp_paste_shifted_view": "이 레이어는 GCP가 너무 적어 국소 축척을 구할 수 없어, 붙여넣은 GCP를 지도 화면의 현재 표시 축척으로 이동했습니다.",
+    "gcp_paste_bends_dropped": "꺾임점이 이미지 밖으로 나가거나 이동할 수 없는 대응선은 직선으로 붙여넣었습니다.",
     "gcp_paste_too_many": "복사한 GCP가 {{total}}개로, 한 번에 붙여넣을 수 있는 {{max}}개를 넘어 붙여넣지 않았습니다. GCP를 줄여서 복사하세요"
   },
   "mapupload": {

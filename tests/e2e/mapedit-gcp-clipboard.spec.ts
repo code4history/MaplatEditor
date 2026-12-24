@@ -132,7 +132,7 @@ async function shot(page: Page, name: string): Promise<void> {
 
 const TRI: Array<[number, number]> = [[50, 250], [350, 250], [350, 50]];
 
-test.describe('対応点の切り取り・コピー・貼り付け・すべてを選択', () => {
+test.describe('対応点の切り取り・コピー・貼り付け・すべて選択', () => {
   test('コピー→貼り付け: 同じ位置に重ねずずらして足し、Undo/Redo で 1 段ずつ戻る', async () => {
     test.setTimeout(300_000);
     const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-copy-')));
@@ -207,7 +207,7 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
     }
   });
 
-  test('すべてを選択→切り取り→貼り付け: 元の位置へ戻り、対応線も戻る。切り取り・貼り付けは Undo 1 段', async () => {
+  test('すべて選択→切り取り→貼り付け: 元の位置へ戻り、対応線も戻る。切り取り・貼り付けは Undo 1 段', async () => {
     test.setTimeout(300_000);
     const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-cut-')));
     try {
@@ -481,6 +481,84 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       await expect(page.getByText('同じ位置に対応点があったので、ずらして貼りました')).toBeVisible();
       await shot(page, 'paste-shifted');
       await pasteAfterZoom(-4, 2);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('点が 1 点だけの層でも、同じ位置に重ねずに貼る（地理は地図の面の表示の縮尺でずらし、知らせる）', async () => {
+    test.setTimeout(300_000);
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-few-')));
+    try {
+      const width = 400;
+      const height = 300;
+      const { uid } = await seedMap(page, { width, height, points: TRI });
+      await openMap(page, uid);
+      // 3 点のうち 2 点を切り取り、残る 1 点（参照が 1 点だけで局所の縮尺が作れない）をコピーして 2 回貼る
+      await page.evaluate(() => {
+        const debug = (window as any).testDebug;
+        debug.editingID.value = '';
+        debug.multiSelectedGcps.value = [0, 1];
+      });
+      await key(page, 'x');
+      expect(await gcps(page)).toHaveLength(1);
+      await page.evaluate(() => { (window as any).testDebug.editingID.value = '1'; });
+      await key(page, 'c');
+      await key(page, 'v');
+      // 1 回目: 参照が 1 点だけなので、地図の面の表示の縮尺でずらしたことを知らせる
+      await expect(page.getByText('局所の縮尺が決められないため')).toBeVisible();
+      await key(page, 'v');
+      const after = await gcps(page);
+      expect(after).toHaveLength(3);
+      for (let i = 0; i < after.length; i++) {
+        expect(after[i][0][0]).toBeGreaterThanOrEqual(0);
+        expect(after[i][0][0]).toBeLessThanOrEqual(width);
+        expect(after[i][0][1]).toBeGreaterThanOrEqual(0);
+        expect(after[i][0][1]).toBeLessThanOrEqual(height);
+        for (let j = i + 1; j < after.length; j++) {
+          // 紙も地理も、同じ座標の点が無い
+          expect(Math.hypot(after[i][0][0] - after[j][0][0], after[i][0][1] - after[j][0][1])).toBeGreaterThan(1);
+          expect(Math.hypot(after[i][1][0] - after[j][1][0], after[i][1][1] - after[j][1][1])).toBeGreaterThan(1);
+        }
+      }
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('画面の文字を選んだまま地図で対応点を選ぶと（右クリック・すべて選択）、文字の選択が外れ、コピーは対応点に効く', async () => {
+    test.setTimeout(300_000);
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-sel-')));
+    try {
+      const { uid } = await seedMap(page, { width: 400, height: 300, points: TRI });
+      await openMap(page, uid);
+      const selectLabelText = () => page.evaluate(() => {
+        const el = Array.from(document.querySelectorAll('label, h5, h6, span')).find((node) => (node as HTMLElement).innerText?.trim().length > 1 && !(node as HTMLElement).closest('#illstMap, #mercMap')) as HTMLElement;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const selectionApi = window.getSelection()!;
+        selectionApi.removeAllRanges();
+        selectionApi.addRange(range);
+        return selectionApi.toString().length;
+      });
+      const selectedTextLength = () => page.evaluate(() => window.getSelection()!.toString().length);
+
+      // 右クリックで対応点を選ぶ
+      expect(await selectLabelText()).toBeGreaterThan(0);
+      await rightClickIllst(page, [350, 50], { marker: true });
+      expect(await selection(page)).toEqual([2]);
+      expect(await selectedTextLength()).toBe(0);
+      await page.keyboard.press('Escape');
+
+      // すべて選択（右クリックのメニュー）
+      expect(await selectLabelText()).toBeGreaterThan(0);
+      await rightClickIllst(page, [100, 120]);
+      await clickMenuItem(page, 'illst', 'すべての対応点を選ぶ');
+      expect(await selection(page)).toEqual([0, 1, 2]);
+      expect(await selectedTextLength()).toBe(0);
+      // 文字の選択が残っていないので、コピーのキーは対応点に効く
+      await key(page, 'c');
+      await expect.poll(() => clipboardText(app)).toContain('maplat-editor/gcps');
     } finally {
       await quitElectronApplication(app);
     }

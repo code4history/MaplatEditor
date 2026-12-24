@@ -766,6 +766,8 @@
     "gcp_paste_empty": "Es gibt keine GCPs zum Einfügen. Kopieren oder schneiden Sie zuerst GCPs aus",
     "gcp_clipboard_busy": "Ausschneiden, Kopieren, Einfügen und Alles auswählen sind während der Ausrichtung, beim Setzen eines GCP oder beim Zeichnen einer Verbindungslinie nicht verfügbar. Beenden oder brechen Sie dies zuerst ab",
     "gcp_paste_shifted": "An derselben Position lag bereits ein GCP, daher wurden die eingefügten verschoben.",
+    "gcp_paste_shifted_view": "Diese Ebene hat zu wenige GCPs für einen lokalen Maßstab; die eingefügten wurden in der Kartenansicht um den aktuellen Anzeigemaßstab verschoben.",
+    "gcp_paste_bends_dropped": "Verbindungslinien, deren Knickpunkte außerhalb des Bildes lägen oder nicht verschoben werden konnten, wurden als gerade Linien eingefügt.",
     "gcp_paste_too_many": "Es wurden {{total}} GCPs kopiert, mehr als die Grenze von {{max}} pro Einfügen; es wurde nichts eingefügt. Kopieren Sie weniger GCPs"
   },
   "mapupload": {

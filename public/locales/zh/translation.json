@@ -759,6 +759,8 @@
     "gcp_paste_empty": "没有可粘贴的 GCP。请先复制或剪切 GCP",
     "gcp_clipboard_busy": "对位、放置 GCP 或绘制对应线的过程中，无法使用剪切、复制、粘贴和全选。请先完成或取消",
     "gcp_paste_shifted": "同一位置已有 GCP，因此已将粘贴的 GCP 错开。",
+    "gcp_paste_shifted_view": "该图层的 GCP 太少，无法确定局部比例尺，因此粘贴的 GCP 按地图视图当前的显示比例尺做了偏移。",
+    "gcp_paste_bends_dropped": "折点会落到图像之外或无法偏移的对应线，已粘贴为直线。",
     "gcp_paste_too_many": "复制的 GCP 有 {{total}} 个，超过单次粘贴上限 {{max}} 个，因此未粘贴。请减少复制的 GCP"
   },
   "mapupload": {

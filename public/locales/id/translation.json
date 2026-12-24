@@ -759,6 +759,8 @@
     "gcp_paste_empty": "Tidak ada GCP untuk ditempel. Salin atau potong GCP terlebih dahulu",
     "gcp_clipboard_busy": "Potong, Salin, Tempel, dan Pilih Semua tidak tersedia saat penyelarasan, penempatan GCP, atau penggambaran garis korespondensi. Selesaikan atau batalkan terlebih dahulu",
     "gcp_paste_shifted": "Sudah ada GCP di posisi yang sama, sehingga GCP yang ditempel digeser.",
+    "gcp_paste_shifted_view": "Lapisan ini memiliki terlalu sedikit GCP untuk menentukan skala lokal, sehingga yang ditempel digeser di tampilan peta sesuai skala tampilan saat ini.",
+    "gcp_paste_bends_dropped": "Garis korespondensi yang titik tekuknya akan keluar dari gambar atau tidak dapat digeser ditempel sebagai garis lurus.",
     "gcp_paste_too_many": "{{total}} GCP disalin, melebihi batas {{max}} per tempel, sehingga tidak ada yang ditempel. Salin lebih sedikit GCP"
   },
   "mapupload": {
