@@ -220,8 +220,9 @@ test.describe('MapEdit history (operation = one step)', () => {
       await expect.poll(async () => page.evaluate(() => (window as any).testDebug.mapData.value.status), { timeout: 30000 }).toBe('Update');
       await expect.poll(() => dirty(page), { timeout: 15000 }).toBe(false);
       await settle(page);
-      // 保存は版（status・revision）の更新を 1 段として確定する（変更前の実測。undo で保存前の文書へ戻れる）
-      expect((await hist(page)).length).toBe(lenBeforeSave + 1);
+      // 保存は版（status・revision）の更新を履歴の段にしない。保存結果は編集ではないので、既存の段の版を
+      // 書き換えて保存した段を指す（保存の直後の undo 1 回で保存前の編集へ戻り、redo で保存した段へ戻れる）
+      expect((await hist(page)).length).toBe(lenBeforeSave);
       const saved = await doc(page);
       await undo(page);
       await settle(page);
