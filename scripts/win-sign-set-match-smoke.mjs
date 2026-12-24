@@ -306,7 +306,7 @@ const wf = yaml.load(readFileSync(WORKFLOW, 'utf8'));
     ['記録の download の if を外す', (w) => { delete recordsDl(w, 'payload').if; }],
     ['win-signed-payload の download に戻す', (w) => { recordsDl(w, 'payload').with.name = 'win-signed-payload'; }],
     ['pnpm install を足す', (w) => { job(w).steps.splice(2, 0, { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' }); }],
-    ['pnpm/action-setup を足す', (w) => { job(w).steps.splice(1, 0, { uses: 'pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413', with: { version: 11 } }); }],
+    ['pnpm/action-setup を足す', (w) => { job(w).steps.splice(1, 0, { uses: 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115', with: { version: 11 } }); }],
     ['id-token を足す', (w) => { job(w).permissions = { 'id-token': 'write' }; }],
     ['environment を足す', (w) => { job(w).environment = 'release'; }],
     ['verify-win-install.mjs の --installer を x64 固定にする', (w) => { const st = job(w).steps.find((s) => /verify-win-install\.mjs/.test(runOf(s))); st.run = st.run.replace('${{ matrix.arch }}-Setup.exe', 'x64-Setup.exe'); }],
