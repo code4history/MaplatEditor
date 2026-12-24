@@ -1,0 +1,64 @@
+name: diag-win-pnpm
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [ea17c68df8912ef543352723c149a84f56e3d413, 73e46992e05b19abd31f2f3c20e0e7370d762115]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - if: matrix.setup == 'ea17c68df8912ef543352723c149a84f56e3d413'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: 12
+      - if: matrix.setup == '73e46992e05b19abd31f2f3c20e0e7370d762115'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: probe pwsh
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-ChildItem $env:PNPM_HOME | Format-Table Name,Length
+          Get-ChildItem (Join-Path $env:PNPM_HOME '..\pnpm') | Format-Table Name,Length
+          Get-Command pnpm -All | Format-Table CommandType,Source
+          Write-Host '--- pnpm.ps1'
+          Get-Content (Join-Path $env:PNPM_HOME 'pnpm.ps1')
+          Write-Host '--- pnpm.cmd'
+          Get-Content (Join-Path $env:PNPM_HOME 'pnpm.cmd')
+          Write-Host '--- pnpm --version'
+          $global:LASTEXITCODE = 12345
+          $out = pnpm --version
+          Write-Host "out=[$out] LASTEXITCODE=$LASTEXITCODE"
+          Write-Host '--- pnpm.cmd --version'
+          $out = pnpm.cmd --version
+          Write-Host "out=[$out] LASTEXITCODE=$LASTEXITCODE"
+          Write-Host '--- pnpm.exe --version'
+          $out = & (Join-Path $env:PNPM_HOME '..\pnpm\pnpm.exe') --version
+          Write-Host "out=[$out] LASTEXITCODE=$LASTEXITCODE"
+          Write-Host '--- pnpm run (missing script)'
+          $global:LASTEXITCODE = 12345
+          pnpm run no-such-script
+          Write-Host "LASTEXITCODE=$LASTEXITCODE"
+      - name: probe bash
+        shell: bash
+        continue-on-error: true
+        run: |
+          command -v pnpm; pnpm --version; echo "rc=$?"
+      - name: probe cmd
+        shell: cmd
+        continue-on-error: true
+        run: |
+          where pnpm
+          pnpm --version
+          echo rc=%ERRORLEVEL%
