@@ -7,6 +7,8 @@ import { HALO_OUTER, HALO_WIDTH } from './mapOverlayTools.ts';
 export const GCP_MARKER_FILL = '#DEEFAE';
 /** 対応線を引き始めた GCP の吹き出しの地の色 */
 export const GCP_EDGE_START_FILL = '#FF0000';
+/** 選ばれている GCP の吹き出しの地の色（切り取り・コピー・貼り付けの対象。Editor#86） */
+export const GCP_SELECTED_FILL = '#FFD84D';
 /** 置きかけの GCP の吹き出しの地の色 */
 export const GCP_PENDING_FILL = '#FFCCCC';
 /** GCP の番号の字の形（吹き出しの幅を測るのにも使う） */

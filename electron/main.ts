@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, protocol, net, autoUpdater, session } from 'electron'
+import { app, BrowserWindow, Menu, clipboard, dialog, protocol, net, autoUpdater, session } from 'electron'
 import AppPreviewService from './services/AppPreviewService'
 // import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -327,6 +327,13 @@ app.whenReady().then(async () => {
 
   ipc.handle('dialog:showMessageBox', async (event, options) => {
     return await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender)!, options)
+  })
+
+  // 対応点の運搬に使う OS のクリップボード（文字列）。編集メニューの 4 項目は Electron の role のまま
+  // （対応点への振り分けは画面のキー入力と右クリックのメニューだけが行う。#86）
+  ipc.handle('edit:clipboard-read-text', () => clipboard.readText())
+  ipc.handle('edit:clipboard-write-text', (_event, text: unknown) => {
+    if (typeof text === 'string') clipboard.writeText(text)
   })
 
   registerSettingsHandlers()

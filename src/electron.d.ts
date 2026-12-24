@@ -80,6 +80,11 @@ interface McpAPI {
   onStatus(listener: (status: McpStatus) => void): () => void;
 }
 
+export interface EditCommandsAPI {
+    readClipboardText(): Promise<string>;
+    writeClipboardText(text: string): Promise<void>;
+}
+
 export interface AppEventsAPI {
     onMainProcessMessage(listener: (message: string) => void): () => void;
     onTaskProgress(listener: (progress: any) => void): () => void;
@@ -517,6 +522,7 @@ declare global {
     applist: AppListAPI;
     appedit: AppEditAPI;
     appEvents: AppEventsAPI;
+    editCommands: EditCommandsAPI;
     mcp: McpAPI;
     poiSources: PoiSourcesAPI;
     baseMaps: BaseMapsAPI;

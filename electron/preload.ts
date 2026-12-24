@@ -152,6 +152,12 @@ contextBridge.exposeInMainWorld('appedit', {
     ipcRenderer.invoke('appedit:export', document, overrideKeys, options),
 })
 
+// 対応点の運搬に使う OS のクリップボード（文字列）。編集メニューの 4 項目は Electron の role のまま。
+contextBridge.exposeInMainWorld('editCommands', {
+  readClipboardText: (): Promise<string> => ipcRenderer.invoke('edit:clipboard-read-text'),
+  writeClipboardText: (text: string): Promise<void> => ipcRenderer.invoke('edit:clipboard-write-text', text),
+})
+
 contextBridge.exposeInMainWorld('dialog', {
   showMessageBox: (options: any) => ipcRenderer.invoke('dialog:showMessageBox', options),
 })
