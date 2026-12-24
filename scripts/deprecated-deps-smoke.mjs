@@ -7,8 +7,8 @@
  * case 8 の検査を「import 直上」限定にする理由（軸4 / 以前のレビュー）:
  *   前例 `prohibit-raw-ipc-smoke.mjs:80-84` は MapList.vue に対して
  *   「ファイル全体に @ts-ignore が無い」を検査している。しかし本タスクの対象
- *   `electron/ipc/mapedit.ts` には csv-parser / proj4 / @maplat/tin の**正当な**
- *   @ts-ignore が現存する（それらは本当に型定義を持たない）。∴ ファイル全体検査に
+ *   `electron/ipc/mapedit.ts` には @maplat/tin の**正当な**
+ *   @ts-ignore が現存する（本当に型定義を持たない）。∴ ファイル全体検査に
  *   すると恒常 RED になる。file-url は本体が index.d.ts を同梱するため、
  *   **file-url の import 直上に限って** @ts-ignore を禁止する。
  *

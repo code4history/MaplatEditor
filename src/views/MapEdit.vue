@@ -2381,6 +2381,9 @@ const performUndo = () => restoreHistoryNavigation('undo');
 const performRedo = () => restoreHistoryNavigation('redo');
 
 const onHistoryKeydown = (event: KeyboardEvent) => {
+    // CSV の確認の画面を開いている間は、文書の操作（元に戻す・やり直す・保存・コピーなど）を止める。
+    // 画面の中の欄のテキストの編集（元に戻すなど）は、ブラウザの動きのまま
+    if (gcpCsvDialog.value) return;
     if (documentEditsBlocked.value) {
         if (event.metaKey || event.ctrlKey || event.key === 'Tab') event.preventDefault();
         return;
@@ -2421,6 +2424,7 @@ let stopWatchingFieldEntries: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
     if (documentEditsBlocked.value) return;
+    if (gcpCsvDialog.value) return; // CSV の確認の画面を開いている間は、メニューからの元に戻す・やり直すも止める
     if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
@@ -6954,7 +6958,8 @@ const pickGcpCsv = async (): Promise<void> => {
         }
         const read = readGcpCsvTable(picked.text);
         if (!read.ok) {
-            gcpCsvNotice('error', read.code === 'csv-too-many-rows' ? t('gcpcsv.err_too_many_rows', { max: read.max }) : t('gcpcsv.err_empty'));
+            gcpCsvNotice('error', read.code === 'csv-too-many-rows' ? t('gcpcsv.err_too_many_rows', { max: read.max })
+                : read.code === 'csv-too-many-columns' ? t('gcpcsv.err_too_many_columns', { max: read.max }) : t('gcpcsv.err_empty'));
             return;
         }
         gcpCsvDialog.value = { fileName: picked.fileName, text: picked.text, encoding: picked.encoding };

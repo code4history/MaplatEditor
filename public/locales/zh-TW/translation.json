@@ -1602,7 +1602,7 @@
     "reason_lnglat_range": "超出經緯度範圍（{{x}}, {{y}}）",
     "reason_convert_failed": "無法轉換座標（{{x}}, {{y}}）",
     "reason_outside_image": "圖像座標在圖像之外（{{x}}, {{y}}）",
-    "quotes_ignored": "存在未閉合的引號（\"），因此將引號當作一般字元讀取。",
+    "quotes_ignored": "有些列含有未閉合的引號（\"），第一處在第 {{line}} 列。這些列將被略過，其餘列照常讀取。",
     "submit_other": "匯入 {{count}} 個 GCP",
     "pick_button": "選擇 CSV 檔案…",
     "current_count_other": "此圖層的 GCP：{{count}} 個",
@@ -1615,6 +1615,13 @@
     "err_not_text": "不是文字檔。",
     "err_encoding": "無法讀取字元編碼。請另存為 UTF-8 或 Shift_JIS。",
     "err_empty": "沒有資料列。",
-    "err_too_many_rows": "列數超過上限（{{max}} 列）。請分開匯入。"
+    "err_too_many_rows": "列數超過上限（{{max}} 列）。請分開匯入。",
+    "columns_more_other": "另有 {{count}} 欄",
+    "err_too_many_columns": "欄數超過上限（{{max}} 欄）。這似乎不是控制點的 CSV。",
+    "proj_epsg_unsupported": "不支援此 EPSG 編號。請改用 PROJ 字串（+proj=…）。",
+    "proj_grid_unsupported": "不支援需要外部網格（如 +nadgrids=）的座標系。請改用不含網格的 PROJ 字串。",
+    "reason_lnglat_swapped": "經度與緯度似乎顛倒了（{{x}}, {{y}}）；請確認欄位對應",
+    "reason_lat_mercator": "緯度超出球面麥卡托的範圍（約 ±85.05 度）（{{x}}, {{y}}）",
+    "reason_unclosed_quote": "引號（\"）未閉合"
   }
 }

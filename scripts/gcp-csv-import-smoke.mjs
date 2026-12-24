@@ -146,7 +146,55 @@ test('座標系: 読めない PROJ 文字列は理由つきで断る。メルカ
   const polar = tableOf('100,200,139.7,89.9\n');
   const built = build(polar, settings(polar));
   assert.equal(built.rows.length, 0);
-  assert.equal(built.skipped[0].code, 'convert-failed');
+  // 球面メルカトルの範囲（約 85.05 度）の外の緯度は、「変換できない」ではなく「範囲外」
+  assert.equal(built.skipped[0].code, 'lat-mercator-range');
+});
+
+test('座標系: EPSG の名前（大文字小文字を問わない）・日本の平面直角・格子を要するものの断り', () => {
+  const table = tableOf('100,200,139.7,35.6\n');
+  const resolve = (text) => csv.resolveGcpProj(text);
+  assert.deepEqual(resolve('EPSG:4326'), { ok: true, def: 'EPSG:4326', lonLat: true });
+  assert.deepEqual(resolve(' epsg:4326 '), { ok: true, def: 'EPSG:4326', lonLat: true });
+  assert.equal(resolve('epsg:3857').lonLat, false);
+  assert.equal(resolve('EPSG:9').ok, false);
+  assert.equal(resolve('EPSG:9').problem, 'epsg-unsupported');
+  assert.equal(resolve('EPSG:32654').problem, 'epsg-unsupported');
+  assert.equal(resolve('+proj=utm +zone=54 +datum=WGS84 +nadgrids=ntv2.gsb').problem, 'grid-unsupported');
+  assert.equal(resolve('+proj=longlat +datum=WGS84 +nadgrids=@null').ok, true);
+  assert.equal(resolve('+proj=longlat +datum=WGS84').lonLat, true);
+  assert.equal(resolve('+proj=tmerc +lat_0=36 +lon_0=139.8333333333333 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs').lonLat, false);
+  // 日本の平面直角座標系: 全部の番号が定義として読め、IX 系（2451・6677）の原点（36°N・139°50′E）は 0,0
+  for (const code of [...Array.from({ length: 19 }, (_, i) => 2443 + i), ...Array.from({ length: 19 }, (_, i) => 6669 + i)]) {
+    assert.equal(resolve(`EPSG:${code}`).ok, true, `EPSG:${code}`);
+  }
+  for (const code of [2451, 6677]) {
+    const built = build(tableOf('100,200,0,0\n'), settings(table, { projText: `EPSG:${code}` }), {});
+    const lonLat = built.rows[0].native;
+    assert.equal(built.rows.length, 1);
+    assert.ok(Math.abs(lonLat[0] - (139 + 50 / 60) * 20037508.342789244 / 180) < 1, `lon ${lonLat[0]}`); // 139°50′E の球面メルカトル X
+  }
+  // 受けない番号・格子つきは、行の取り込みへ進まず理由つきで断る
+  assert.deepEqual(csv.buildGcpRows(table, settings(table, { projText: 'EPSG:9' }), {}), { ok: false, code: 'proj-epsg-unsupported' });
+  assert.deepEqual(csv.buildGcpRows(table, settings(table, { projText: '+proj=longlat +nadgrids=a.gsb' }), {}), { ok: false, code: 'proj-grid-unsupported' });
+  // 経緯度の範囲の検査は、EPSG:4326 に限らず経緯度の座標系にかかる。逆に入っていればその理由を出す
+  const lonLatTable = tableOf('1,2,35.6,139.7\n3,4,239.7,35.6\n5,6,139.7,95\n');
+  const built = build(lonLatTable, settings(lonLatTable, { projText: '+proj=longlat +datum=WGS84' }));
+  assert.deepEqual(built.skipped.map((skip) => skip.code), ['lnglat-swapped', 'lnglat-range', 'lnglat-range']);
+  assert.equal(build(lonLatTable, settings(lonLatTable, { projText: 'epsg:4326' })).skipped[0].code, 'lnglat-swapped');
+});
+
+test('見出しの別名: x_pixel・px・col,row・pixel,line・X座標・x_map', () => {
+  const guess = (header) => csv.guessMapping(header.split(','));
+  assert.deepEqual(guess('x_pixel,y_pixel,x_map,y_map'), { mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, fromHeader: true });
+  assert.deepEqual(guess('px,py,lon,lat'), { mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, fromHeader: true });
+  assert.deepEqual(guess('col,row,lon,lat'), { mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, fromHeader: true });
+  assert.deepEqual(guess('pixel,line,easting,northing'), { mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, fromHeader: true });
+  assert.deepEqual(guess('X座標,Y座標,経度,緯度'), { mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, fromHeader: true });
+  // 「line」だけ（pixel が無い）は紙の Y にしない（行番号の列かもしれない）
+  assert.equal(guess('name,line,lng,lat').fromHeader, false);
+  // x,y だけで紙も地理も名前が無い: x,y を紙に当て、地理は残りの列を左から順に仮に当てる（fromHeader は false）
+  assert.deepEqual(guess('x,y,a,b'), { mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, fromHeader: false });
+  assert.deepEqual(guess('a,b,x,y'), { mapping: { pixX: 2, pixY: 3, geoX: 0, geoY: 1 }, fromHeader: false });
 });
 
 test('上限・空・注釈・閉じていない引用符', () => {
@@ -162,26 +210,39 @@ test('上限・空・注釈・閉じていない引用符', () => {
   const commented = tableOf('#CRS: EPSG:4326\nmapX,mapY,sourceX,sourceY\n139.7,35.6,10,-20\n');
   assert.equal(commented.records.length, 2);
   assert.equal(commented.records[0].line, 2);
-  // 閉じていない引用符: 引用符を文字として読み直し、読める行は取り込む
+  // 引用符: 閉じていなくても、フィールドの先頭でない引用符（5" など）はふつうの文字
   const quoted = csv.readGcpCsvTable('10,20,139.7,35.6\n30,40,139.8,35.7,5" note\n50,60,139.9,35.8\n');
   assert.equal(quoted.ok, true);
-  assert.equal(quoted.table.quotesIgnored, false);
-  const broken = csv.readGcpCsvTable('10,20,139.7,35.6,"memo\n30,40,139.8,35.7\n50,60,139.9,35.8\n');
+  assert.deepEqual(quoted.table.unclosedQuoteLines, []);
+  // 閉じていない引用符: その行だけを理由つきで飛ばし、ほかの行は読む（全行が落ちない）
+  const broken = csv.readGcpCsvTable('"a,b",5,139.85,35.75\n10,20,139.7,35.6,"memo\n30,40,139.8,35.7\n50,60,139.9,35.8\n');
   assert.equal(broken.ok, true);
-  assert.equal(broken.table.quotesIgnored, true);
-  assert.equal(broken.table.records.length, 3);
-  assert.equal(build(broken.table, { hasHeader: false, mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, reverseY: false, projText: 'EPSG:4326' }).rows.length, 3);
+  assert.deepEqual(broken.table.unclosedQuoteLines, [2]);
+  assert.equal(broken.table.records.length, 4);
+  const brokenBuilt = build(broken.table, { hasHeader: false, mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, reverseY: false, projText: 'EPSG:4326' });
+  assert.deepEqual(brokenBuilt.rows.map((row) => row.line), [3, 4]);
+  assert.deepEqual(brokenBuilt.skipped.map((skip) => [skip.line, skip.code]), [[1, 'not-a-number'], [2, 'unclosed-quote']]);
+  assert.equal(csv.suggestReverseY(broken.table.records, false, 1), false);
 });
 
-test('壊れた中身で固まらない: 巨大なセル・大量の列', () => {
+test('壊れた中身で固まらない: 巨大なセル・大量の列・列の上限', () => {
   const started = Date.now();
-  const huge = `${'9'.repeat(2_000_000)},1,139.7,35.6\n${'1,'.repeat(50_000)}1\n`;
+  const huge = `${'9'.repeat(2_000_000)},1,139.7,35.6\n`;
   const read = csv.readGcpCsvTable(huge);
   assert.equal(read.ok, true);
   const built = build(read.table, { hasHeader: false, mapping: { pixX: 0, pixY: 1, geoX: 2, geoY: 3 }, reverseY: false, projText: 'EPSG:4326' }, {});
-  // 1 行目は桁が巨大で数にならないので飛び、2 行目（50,001 列）は読める
-  assert.equal(built.rows.length, 1);
+  // 桁が巨大で数にならないので、その行は飛ぶ
+  assert.equal(built.rows.length, 0);
   assert.equal(built.skipped.length, 1);
-  assert.equal(csv.columnCountOf(read.table.records) <= 50_001, true);
+  // 列の上限（64 列）: ちょうどは読め、1 列でも超えたら全体を断る。5 MiB のカンマだけのファイルも、画面を描く前に断る
+  const cols = (n) => `${'1,'.repeat(n - 1)}1\n`;
+  assert.equal(csv.GCP_CSV_MAX_COLUMNS, 64);
+  const exact = csv.readGcpCsvTable(cols(64));
+  assert.equal(exact.ok, true);
+  assert.equal(csv.columnCountOf(exact.table.records), 64);
+  assert.deepEqual(csv.readGcpCsvTable(cols(65)), { ok: false, code: 'csv-too-many-columns', max: 64 });
+  assert.deepEqual(csv.readGcpCsvTable(`x,y,lng,lat\n${cols(65)}`), { ok: false, code: 'csv-too-many-columns', max: 64 });
+  assert.deepEqual(csv.readGcpCsvTable(cols(50_001)), { ok: false, code: 'csv-too-many-columns', max: 64 });
+  assert.deepEqual(csv.readGcpCsvTable(','.repeat(csv.GCP_CSV_MAX_BYTES - 1)), { ok: false, code: 'csv-too-many-columns', max: 64 });
   assert.ok(Date.now() - started < 5000, '壊れた中身の読みに時間がかかりすぎる');
 });

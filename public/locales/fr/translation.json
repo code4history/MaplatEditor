@@ -1624,7 +1624,7 @@
     "reason_lnglat_range": "hors de la plage de longitude/latitude ({{x}}, {{y}})",
     "reason_convert_failed": "les coordonnées ne peuvent pas être converties ({{x}}, {{y}})",
     "reason_outside_image": "les coordonnées de l'image sont hors de l'image ({{x}}, {{y}})",
-    "quotes_ignored": "Un guillemet n'est pas refermé (\"), les guillemets ont donc été lus comme de simples caractères.",
+    "quotes_ignored": "Certaines lignes ont un guillemet non refermé (\") ; la première est la ligne {{line}}. Ces lignes sont ignorées, les autres sont lues.",
     "submit_one": "Importer {{count}} GCP",
     "submit_many": "Importer {{count}} GCP",
     "submit_other": "Importer {{count}} GCP",
@@ -1647,6 +1647,15 @@
     "err_not_text": "Ce n'est pas un fichier texte.",
     "err_encoding": "L'encodage est illisible. Enregistrez de nouveau le fichier en UTF-8 ou Shift_JIS.",
     "err_empty": "Il n'y a aucune ligne de données.",
-    "err_too_many_rows": "Le nombre de lignes dépasse la limite ({{max}}). Découpez le fichier et importez-le en plusieurs fois."
+    "err_too_many_rows": "Le nombre de lignes dépasse la limite ({{max}}). Découpez le fichier et importez-le en plusieurs fois.",
+    "columns_more_one": "et {{count}} autre colonne",
+    "columns_more_many": "et {{count}} autres colonnes",
+    "columns_more_other": "et {{count}} autres colonnes",
+    "err_too_many_columns": "Le nombre de colonnes dépasse la limite ({{max}}). Ce ne semble pas être un CSV de GCP.",
+    "proj_epsg_unsupported": "Ce numéro EPSG n'est pas pris en charge. Saisissez une chaîne PROJ (+proj=…).",
+    "proj_grid_unsupported": "Les systèmes de coordonnées qui exigent une grille externe (comme +nadgrids=) ne sont pas pris en charge. Saisissez une chaîne PROJ sans grille.",
+    "reason_lnglat_swapped": "la longitude et la latitude semblent inversées ({{x}}, {{y}}) ; vérifiez l'association des colonnes",
+    "reason_lat_mercator": "la latitude est hors de la plage de Mercator sphérique (environ ±85,05°) ({{x}}, {{y}})",
+    "reason_unclosed_quote": "un guillemet (\") n'est pas refermé"
   }
 }

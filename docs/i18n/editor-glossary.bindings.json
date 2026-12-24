@@ -3646,6 +3646,12 @@
         "ja"
       ]
     },
+    "gcpcsv.err_too_many_columns": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "gcpcsv.mode_label": {
       "by": [
         "en",

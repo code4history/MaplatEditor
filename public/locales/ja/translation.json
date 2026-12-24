@@ -1602,7 +1602,7 @@
     "reason_lnglat_range": "経度・緯度の範囲外です（{{x}}, {{y}}）",
     "reason_convert_failed": "座標を変換できません（{{x}}, {{y}}）",
     "reason_outside_image": "紙の座標が画像の外です（{{x}}, {{y}}）",
-    "quotes_ignored": "閉じていない引用符（\"）があるため、引用符を文字としてそのまま読みました。",
+    "quotes_ignored": "閉じていない引用符（\"）がある行があります（最初は {{line}} 行目）。その行は飛ばし、ほかの行は読みます。",
     "submit_other": "対応点 {{count}} 点をインポート",
     "pick_button": "CSV ファイルを選ぶ…",
     "current_count_other": "このレイヤの対応点：{{count}} 点",
@@ -1615,6 +1615,13 @@
     "err_not_text": "テキストのファイルではありません。",
     "err_encoding": "文字コードを読めません。UTF-8 か Shift_JIS で保存し直してください。",
     "err_empty": "データの行がありません。",
-    "err_too_many_rows": "行数が上限（{{max}} 行）を超えています。分けてインポートしてください。"
+    "err_too_many_rows": "行数が上限（{{max}} 行）を超えています。分けてインポートしてください。",
+    "columns_more_other": "ほか {{count}} 列",
+    "err_too_many_columns": "列数が上限（{{max}} 列）を超えています。対応点の CSV ではないようです。",
+    "proj_epsg_unsupported": "この EPSG の番号は使えません。PROJ 文字列（+proj=… の形）で書いてください。",
+    "proj_grid_unsupported": "外部の格子（+nadgrids= など）を要する座標系は使えません。格子を使わない PROJ 文字列で書いてください。",
+    "reason_lnglat_swapped": "経度と緯度が逆のようです（{{x}}, {{y}}）。列の対応付けを確かめてください",
+    "reason_lat_mercator": "緯度が球面メルカトルの範囲（約 ±85.05 度）の外です（{{x}}, {{y}}）",
+    "reason_unclosed_quote": "引用符（\"）が閉じていません"
   }
 }

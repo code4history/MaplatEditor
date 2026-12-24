@@ -1602,7 +1602,7 @@
     "reason_lnglat_range": "di luar rentang bujur/lintang ({{x}}, {{y}})",
     "reason_convert_failed": "koordinat tidak dapat dikonversi ({{x}}, {{y}})",
     "reason_outside_image": "koordinat gambar berada di luar gambar ({{x}}, {{y}})",
-    "quotes_ignored": "Ada tanda kutip yang tidak tertutup (\"), sehingga tanda kutip dibaca sebagai karakter biasa.",
+    "quotes_ignored": "Beberapa baris memiliki tanda kutip yang tidak tertutup (\") — yang pertama di baris {{line}}. Baris tersebut dilewati dan baris lain dibaca.",
     "submit_other": "Impor {{count}} GCP",
     "pick_button": "Pilih berkas CSV…",
     "current_count_other": "GCP pada lapisan ini: {{count}}",
@@ -1615,6 +1615,13 @@
     "err_not_text": "Ini bukan berkas teks.",
     "err_encoding": "Penyandian tidak dapat dibaca. Simpan ulang berkas sebagai UTF-8 atau Shift_JIS.",
     "err_empty": "Tidak ada baris data.",
-    "err_too_many_rows": "Jumlah baris melebihi batas ({{max}}). Bagi berkas dan impor secara bertahap."
+    "err_too_many_rows": "Jumlah baris melebihi batas ({{max}}). Bagi berkas dan impor secara bertahap.",
+    "columns_more_other": "dan {{count}} kolom lainnya",
+    "err_too_many_columns": "Jumlah kolom melebihi batas ({{max}}). Ini tampaknya bukan CSV GCP.",
+    "proj_epsg_unsupported": "Nomor EPSG ini tidak didukung. Tulis sebagai string PROJ (+proj=…).",
+    "proj_grid_unsupported": "Sistem koordinat yang memerlukan grid eksternal (seperti +nadgrids=) tidak didukung. Tulis string PROJ tanpa grid.",
+    "reason_lnglat_swapped": "bujur dan lintang tampak tertukar ({{x}}, {{y}}); periksa pemetaan kolom",
+    "reason_lat_mercator": "lintang berada di luar rentang Mercator bola (sekitar ±85,05°) ({{x}}, {{y}})",
+    "reason_unclosed_quote": "tanda kutip (\") tidak ditutup"
   }
 }

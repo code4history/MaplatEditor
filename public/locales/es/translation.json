@@ -1624,7 +1624,7 @@
     "reason_lnglat_range": "fuera del rango de longitud/latitud ({{x}}, {{y}})",
     "reason_convert_failed": "no se pueden convertir las coordenadas ({{x}}, {{y}})",
     "reason_outside_image": "las coordenadas de la imagen quedan fuera de la imagen ({{x}}, {{y}})",
-    "quotes_ignored": "Hay una comilla sin cerrar (\"), así que las comillas se leyeron como caracteres normales.",
+    "quotes_ignored": "Algunas filas tienen una comilla sin cerrar (\"); la primera está en la línea {{line}}. Esas filas se omiten y las demás se leen.",
     "submit_one": "Importar {{count}} GCP",
     "submit_many": "Importar {{count}} GCP",
     "submit_other": "Importar {{count}} GCP",
@@ -1647,6 +1647,15 @@
     "err_not_text": "No es un archivo de texto.",
     "err_encoding": "No se puede leer la codificación. Guarde el archivo de nuevo como UTF-8 o Shift_JIS.",
     "err_empty": "No hay filas de datos.",
-    "err_too_many_rows": "Hay más filas que el límite ({{max}}). Divida el archivo e importe por partes."
+    "err_too_many_rows": "Hay más filas que el límite ({{max}}). Divida el archivo e importe por partes.",
+    "columns_more_one": "y {{count}} columna más",
+    "columns_more_many": "y {{count}} columnas más",
+    "columns_more_other": "y {{count}} columnas más",
+    "err_too_many_columns": "Hay más columnas que el límite ({{max}}). No parece un CSV de puntos de control.",
+    "proj_epsg_unsupported": "Este número EPSG no es compatible. Escríbalo como cadena PROJ (+proj=…).",
+    "proj_grid_unsupported": "No se admiten sistemas de coordenadas que requieran una rejilla externa (como +nadgrids=). Escriba una cadena PROJ sin rejilla.",
+    "reason_lnglat_swapped": "la longitud y la latitud parecen invertidas ({{x}}, {{y}}); revise la asignación de columnas",
+    "reason_lat_mercator": "la latitud está fuera del rango de Mercator esférico (aprox. ±85,05°) ({{x}}, {{y}})",
+    "reason_unclosed_quote": "una comilla (\") no está cerrada"
   }
 }

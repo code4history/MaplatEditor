@@ -1613,7 +1613,7 @@
     "reason_lnglat_range": "außerhalb des Längen-/Breitengrad-Bereichs ({{x}}, {{y}})",
     "reason_convert_failed": "die Koordinaten lassen sich nicht umrechnen ({{x}}, {{y}})",
     "reason_outside_image": "die Bildkoordinaten liegen außerhalb des Bildes ({{x}}, {{y}})",
-    "quotes_ignored": "Es gibt ein nicht geschlossenes Anführungszeichen (\"), daher wurden Anführungszeichen als normale Zeichen gelesen.",
+    "quotes_ignored": "Einige Zeilen haben ein nicht geschlossenes Anführungszeichen (\") – die erste in Zeile {{line}}. Diese Zeilen werden übersprungen, die übrigen gelesen.",
     "submit_one": "{{count}} GCP importieren",
     "submit_other": "{{count}} GCPs importieren",
     "pick_button": "CSV-Datei wählen …",
@@ -1631,6 +1631,14 @@
     "err_not_text": "Das ist keine Textdatei.",
     "err_encoding": "Die Zeichencodierung kann nicht gelesen werden. Speichern Sie die Datei erneut als UTF-8 oder Shift_JIS.",
     "err_empty": "Es gibt keine Datenzeilen.",
-    "err_too_many_rows": "Es gibt mehr Zeilen als erlaubt ({{max}}). Teilen Sie die Datei und importieren Sie sie in Teilen."
+    "err_too_many_rows": "Es gibt mehr Zeilen als erlaubt ({{max}}). Teilen Sie die Datei und importieren Sie sie in Teilen.",
+    "columns_more_one": "und {{count}} weitere Spalte",
+    "columns_more_other": "und {{count}} weitere Spalten",
+    "err_too_many_columns": "Es gibt mehr Spalten als erlaubt ({{max}}). Das sieht nicht nach einer CSV-Datei mit Passpunkten aus.",
+    "proj_epsg_unsupported": "Diese EPSG-Nummer wird nicht unterstützt. Geben Sie eine PROJ-Zeichenkette (+proj=…) an.",
+    "proj_grid_unsupported": "Koordinatensysteme, die ein externes Gitter benötigen (z. B. +nadgrids=), werden nicht unterstützt. Geben Sie eine PROJ-Zeichenkette ohne Gitter an.",
+    "reason_lnglat_swapped": "Länge und Breite scheinen vertauscht ({{x}}, {{y}}); prüfen Sie die Spaltenzuordnung",
+    "reason_lat_mercator": "die Breite liegt außerhalb des Bereichs der sphärischen Mercator-Projektion (etwa ±85,05°) ({{x}}, {{y}})",
+    "reason_unclosed_quote": "ein Anführungszeichen (\") ist nicht geschlossen"
   }
 }

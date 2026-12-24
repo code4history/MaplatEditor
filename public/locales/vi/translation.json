@@ -1602,7 +1602,7 @@
     "reason_lnglat_range": "nằm ngoài phạm vi kinh độ/vĩ độ ({{x}}, {{y}})",
     "reason_convert_failed": "không thể chuyển đổi tọa độ ({{x}}, {{y}})",
     "reason_outside_image": "tọa độ ảnh nằm ngoài ảnh ({{x}}, {{y}})",
-    "quotes_ignored": "Có dấu ngoặc kép chưa đóng (\"), nên dấu ngoặc kép được đọc như ký tự thường.",
+    "quotes_ignored": "Một số dòng có dấu ngoặc kép chưa đóng (\") — dòng đầu tiên là dòng {{line}}. Các dòng đó bị bỏ qua, các dòng còn lại vẫn được đọc.",
     "submit_other": "Nhập {{count}} GCP",
     "pick_button": "Chọn tệp CSV…",
     "current_count_other": "GCP trong lớp này: {{count}}",
@@ -1615,6 +1615,13 @@
     "err_not_text": "Đây không phải tệp văn bản.",
     "err_encoding": "Không đọc được mã hóa ký tự. Hãy lưu lại tệp ở dạng UTF-8 hoặc Shift_JIS.",
     "err_empty": "Không có dòng dữ liệu.",
-    "err_too_many_rows": "Số dòng vượt giới hạn ({{max}} dòng). Hãy chia tệp và nhập từng phần."
+    "err_too_many_rows": "Số dòng vượt giới hạn ({{max}} dòng). Hãy chia tệp và nhập từng phần.",
+    "columns_more_other": "và {{count}} cột nữa",
+    "err_too_many_columns": "Số cột vượt giới hạn ({{max}} cột). Có vẻ đây không phải là CSV GCP.",
+    "proj_epsg_unsupported": "Không hỗ trợ số EPSG này. Hãy viết dưới dạng chuỗi PROJ (+proj=…).",
+    "proj_grid_unsupported": "Không hỗ trợ hệ tọa độ cần lưới ngoài (như +nadgrids=). Hãy viết chuỗi PROJ không dùng lưới.",
+    "reason_lnglat_swapped": "kinh độ và vĩ độ có vẻ bị đảo ({{x}}, {{y}}); hãy kiểm tra việc gán cột",
+    "reason_lat_mercator": "vĩ độ nằm ngoài phạm vi Mercator cầu (khoảng ±85,05°) ({{x}}, {{y}})",
+    "reason_unclosed_quote": "dấu ngoặc kép (\") chưa được đóng"
   }
 }

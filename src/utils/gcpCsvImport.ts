@@ -8,9 +8,13 @@
 //  - 先頭が # の行は注釈の行（QGIS の「#CRS: …」など）として読み飛ばす
 //  - 列: 紙の X・紙の Y・地理の X（経度）・地理の Y（緯度）の 4 つ。ほかの列（有効・残差・名前など）は読み飛ばす。
 //    見出しから自動で当て（別名は guessMapping を見る）、画面で直せる。見出しが無ければ左から順に 4 つ
-//  - 地理の座標系: WGS84 経緯度・球面メルカトル（EPSG:3857）・PROJ 文字列。層の座標系へ変換して取り込む
+//  - 地理の座標系: WGS84 経緯度・球面メルカトル（EPSG:3857）・PROJ 文字列。層の座標系へ変換して取り込む。
+//    EPSG:xxxx を名前で書けるのは、EPSG:4326・4269・3857（と 900913・3785）・日本の経緯度（4612・6668）と
+//    平面直角座標系 I〜XIX 系（JGD2000: 2443〜2461・JGD2011: 6669〜6687）。小文字の epsg: も読む。
+//    それ以外の番号は「この番号は使えません」と断る（PROJ 文字列で書けば使える）。外部の格子（+nadgrids= など）を要するものも断る
 // 不正な行は、その行だけを飛ばして理由（行番号つき）を返す。取り込み全体は失敗させない。
-// 上限: ファイル 5 MiB・データの行 10,000 行（超えたら取り込まない。途中で切って取り込むことはしない）。
+// 閉じていない引用符: その行だけを理由つきで飛ばし、ほかの行は読む（行を 1 行ずつ読み直す。引用符の中の改行は、この場合だけ読めない）。
+// 上限: ファイル 5 MiB・データの行 10,000 行・列 64 列（超えたら取り込まない。途中で切って取り込むことはしない）。
 import proj4 from 'proj4';
 import type { CrsObject } from '@maplat/transform';
 import { crsToLonLat, csvGeoCoordToTarget } from './crsProjection.ts';
@@ -19,6 +23,10 @@ import { parseCsvRecords, type PoiCsvEncoding, type PoiCsvRecord } from './poiTa
 
 export const GCP_CSV_MAX_BYTES = 5 * 1024 * 1024;
 export const GCP_CSV_MAX_ROWS = 10_000;
+/** 列の上限。対応点の CSV に 64 列を超える意味は無い（超えるファイルは別のものを選んだとみなして断る） */
+export const GCP_CSV_MAX_COLUMNS = 64;
+/** 確認の画面の見本の表に描く列の数（それより右は「ほか N 列」。対応付けた列は右でも描く） */
+export const GCP_CSV_PREVIEW_COLUMNS = 8;
 /** 画面に出す見本の行数 */
 export const GCP_CSV_PREVIEW_ROWS = 5;
 /** 画面の一覧に出す飛ばした行の最大の件数（それより多いときは「ほか N 行」） */
@@ -38,14 +46,15 @@ export interface GcpCsvTable {
   delimiter: GcpCsvDelimiter;
   /** 注釈の行（# で始まる）を除いた、空でない行 */
   records: PoiCsvRecord[];
-  /** 閉じていない引用符があったので、引用符を文字としてそのまま読んだ */
-  quotesIgnored: boolean;
+  /** 閉じていない引用符のある行（ファイルの行番号）。その行は飛ばす */
+  unclosedQuoteLines: number[];
 }
 
 export type GcpCsvTableResult =
   | { ok: true; table: GcpCsvTable }
   | { ok: false; code: 'csv-empty' }
-  | { ok: false; code: 'csv-too-many-rows'; max: number };
+  | { ok: false; code: 'csv-too-many-rows'; max: number }
+  | { ok: false; code: 'csv-too-many-columns'; max: number };
 
 /** 先頭の数行で、引用符の外のカンマとタブを数え、多い方を区切りとする（同数・どちらも無ければカンマ） */
 export function detectDelimiter(text: string): GcpCsvDelimiter {
@@ -64,22 +73,49 @@ export function detectDelimiter(text: string): GcpCsvDelimiter {
   return tabs > commas ? '\t' : ',';
 }
 
-/** 本文を行と列に分ける。注釈の行は除く。行数の上限を超えたら読まない */
+/** 閉じていない引用符のある行の印（セルは持たない。取り込みでは理由つきで飛ばす） */
+const UNCLOSED_QUOTE_CELL = '\u0000unclosed-quote';
+export const isUnclosedQuoteRecord = (record: PoiCsvRecord): boolean => record.cells.length === 1 && record.cells[0] === UNCLOSED_QUOTE_CELL;
+
+/** 行を 1 行ずつ読む。引用符が閉じていない行だけを印にして、ほかの行は読む */
+function parseLineByLine(text: string, delimiter: GcpCsvDelimiter): { records: PoiCsvRecord[]; unclosedQuoteLines: number[] } {
+  const records: PoiCsvRecord[] = [];
+  const unclosedQuoteLines: number[] = [];
+  text.split(/\r\n|\r|\n/).forEach((lineText, index) => {
+    const line = index + 1;
+    const read = parseCsvRecords(lineText, { delimiter });
+    if (!read.ok) {
+      unclosedQuoteLines.push(line);
+      records.push({ cells: [UNCLOSED_QUOTE_CELL], line });
+      return;
+    }
+    for (const record of read.records) records.push({ cells: record.cells, line });
+  });
+  return { records, unclosedQuoteLines };
+}
+
+/** 本文を行と列に分ける。注釈の行は除く。行数・列数の上限を超えたら読まない */
 export function readGcpCsvTable(text: string, delimiter?: GcpCsvDelimiter): GcpCsvTableResult {
   const chosen = delimiter ?? detectDelimiter(text);
-  let quotesIgnored = false;
-  let read = parseCsvRecords(text, { delimiter: chosen });
-  if (!read.ok) {
-    // 閉じていない引用符は、後ろの行が全部 1 つのセルに飲まれる。引用符を文字として読み直し、読めた行だけでも取り込む
-    quotesIgnored = true;
-    read = parseCsvRecords(text, { delimiter: chosen, literalQuotes: true });
+  let unclosedQuoteLines: number[] = [];
+  let parsed: PoiCsvRecord[];
+  const read = parseCsvRecords(text, { delimiter: chosen });
+  if (read.ok) {
+    parsed = read.records;
+  } else {
+    // 閉じていない引用符は、後ろの行が全部 1 つのセルに飲まれる。行ごとに読み直し、閉じていない行だけを飛ばす
+    const lines = parseLineByLine(text, chosen);
+    parsed = lines.records;
+    unclosedQuoteLines = lines.unclosedQuoteLines;
   }
-  if (!read.ok) return { ok: false, code: 'csv-empty' };
-  const records = read.records.filter((record) => !record.cells[0]?.trimStart().startsWith('#'));
+  const records = parsed.filter((record) => !record.cells[0]?.trimStart().startsWith('#'));
   if (records.length === 0) return { ok: false, code: 'csv-empty' };
   // 見出しの 1 行ぶんを許す
   if (records.length > GCP_CSV_MAX_ROWS + 1) return { ok: false, code: 'csv-too-many-rows', max: GCP_CSV_MAX_ROWS };
-  return { ok: true, table: { delimiter: chosen, records, quotesIgnored } };
+  for (const record of records) {
+    if (record.cells.length > GCP_CSV_MAX_COLUMNS) return { ok: false, code: 'csv-too-many-columns', max: GCP_CSV_MAX_COLUMNS };
+  }
+  return { ok: true, table: { delimiter: chosen, records, unclosedQuoteLines } };
 }
 
 /** 数として読めるセルだけ数にする（空・文字・NaN・Infinity は null）。全角の数字・符号も読む */
@@ -111,17 +147,23 @@ const PIXEL_WORD = /pixel|source|src|image|img|画像|紙|ピクセル|画素/;
 const PIXEL_WORD_ALL = new RegExp(PIXEL_WORD.source, 'g');
 
 /** 見出し 1 つを、列の役割に分ける。bareX・bareY は「x」「y」だけの見出し（紙か地理かは、ほかの列から決める） */
-export function classifyHeader(name: string): GcpCsvField | 'bareX' | 'bareY' | null {
+export function classifyHeader(name: string): GcpCsvField | 'bareX' | 'bareY' | 'bareLine' | null {
   const n = name.normalize('NFKC').toLowerCase().replace(/[\s_\-.()[\]（）]/g, '');
   if (!n) return null;
+  // 短い名前（GDAL の pixel,line・表計算の col,row・px,py）。「line」は pixel の相棒のときだけ使う（guessMapping）
+  if (n === 'pixel' || n === 'px' || n === 'col' || n === 'column') return 'pixX';
+  if (n === 'py' || n === 'row') return 'pixY';
+  if (n === 'line') return 'bareLine';
+  if (n === 'x座標' || n === 'xcoord' || n === 'xcoordinate') return 'bareX';
+  if (n === 'y座標' || n === 'ycoord' || n === 'ycoordinate') return 'bareY';
   if (PIXEL_WORD.test(n)) {
     const rest = n.replace(PIXEL_WORD_ALL, '');
     if (/x|横|列|col/.test(rest)) return 'pixX';
     if (/y|縦|行|row/.test(rest)) return 'pixY';
     return null;
   }
-  if (/lng|lon|経度|easting|east|mapx|geox|東経/.test(n)) return 'geoX';
-  if (/lat|緯度|northing|north|mapy|geoy|北緯/.test(n)) return 'geoY';
+  if (/lng|lon|経度|easting|east|mapx|xmap|geox|xgeo|東経/.test(n)) return 'geoX';
+  if (/lat|緯度|northing|north|mapy|ymap|geoy|ygeo|北緯/.test(n)) return 'geoY';
   if (n === 'x') return 'bareX';
   if (n === 'y') return 'bareY';
   return null;
@@ -136,18 +178,23 @@ export interface GcpCsvMappingGuess {
 /**
  * 列の対応付けの推定。見出しがあれば見出しから（pixel_x・sourceX・画像X・lng・経度・mapX など）、
  * 決まらない列と、見出しが無いときは左から順に当てる（紙の X・紙の Y・地理の X・地理の Y の順）。
- * 「x」「y」だけの見出しは、紙と地理の片方が決まっていればもう片方に当てる。どちらも決まっていなければ紙に当てる
+ * 「x」「y」だけの見出し（X座標・Y座標 も）は、紙と地理の片方が決まっていればもう片方に当てる。どちらも決まっていなければ紙に当て、
+ * 地理は残りの列を左から順に仮に当てる
  */
 export function guessMapping(header: readonly string[] | null): GcpCsvMappingGuess {
   const found: Partial<GcpCsvMapping> = {};
   let bareX: number | undefined;
   let bareY: number | undefined;
+  let bareLine: number | undefined;
   header?.forEach((name, index) => {
     const role = classifyHeader(name);
     if (role === 'bareX') bareX ??= index;
     else if (role === 'bareY') bareY ??= index;
+    else if (role === 'bareLine') bareLine ??= index;
     else if (role && found[role] === undefined) found[role] = index;
   });
+  // GDAL の「pixel,line」: line は pixel（紙の X）と一緒にあるときだけ紙の Y
+  if (found.pixX !== undefined && found.pixY === undefined && bareLine !== undefined) found.pixY = bareLine;
   if (bareX !== undefined && bareY !== undefined) {
     // 紙と地理の片方だけが決まっていれば、もう片方へ。どちらも決まっていなければ（または両方決まっていれば）紙へ
     const geoKnown = found.geoX !== undefined || found.geoY !== undefined;
@@ -174,17 +221,18 @@ export function guessMapping(header: readonly string[] | null): GcpCsvMappingGue
   return { mapping, fromHeader };
 }
 
-/** 列の数（先頭の 200 行の最大。短い行・長い行が混ざっても、画面で選べる列を決めるため） */
+/** 列の数（先頭の 200 行の最大。短い行・長い行が混ざっても、画面で選べる列を決めるため。列の上限を超えない） */
 export function columnCountOf(records: readonly PoiCsvRecord[]): number {
   let max = 0;
   for (let i = 0; i < records.length && i < 200; i++) max = Math.max(max, records[i].cells.length);
-  return max;
+  return Math.min(max, GCP_CSV_MAX_COLUMNS);
 }
 
 /** 紙の Y が全部 0 以下（1 つは負）なら、QGIS の形式（紙の Y を負にする）とみなして反転を勧める */
 export function suggestReverseY(records: readonly PoiCsvRecord[], hasHeader: boolean, pixY: number): boolean {
   let negative = false;
   for (const record of records.slice(hasHeader ? 1 : 0)) {
+    if (isUnclosedQuoteRecord(record)) continue;
     const value = parseGcpNumber(record.cells[pixY]);
     if (value === null) continue;
     if (value > 0) return false;
@@ -193,15 +241,50 @@ export function suggestReverseY(records: readonly PoiCsvRecord[], hasHeader: boo
   return negative;
 }
 
-/** PROJ 文字列（EPSG:xxxx を含む）として読めるか */
-export function isValidProjText(projText: string): boolean {
-  if (!projText.trim()) return false;
-  try {
-    proj4(projText);
-    return true;
-  } catch {
-    return false;
+/** 日本の平面直角座標系 I〜XIX 系の原点（緯度・経度）。k=0.9999・GRS80 */
+const JP_PLANE_ORIGIN: ReadonlyArray<readonly [number, number]> = [
+  [33, 129.5], [33, 131], [36, 132 + 10 / 60], [33, 133.5], [36, 134 + 20 / 60], [36, 136], [36, 137 + 10 / 60],
+  [36, 138.5], [36, 139 + 50 / 60], [40, 140 + 50 / 60], [44, 140.25], [44, 142.25], [44, 144.25], [26, 142], [26, 127.5],
+  [26, 124], [26, 131], [20, 136], [26, 154],
+];
+const LONGLAT_GRS80 = '+proj=longlat +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +no_defs';
+/** 名前で受ける EPSG の番号 → proj4 が読める定義（名前のままで読めるものは名前、ほかは PROJ 文字列）と、経緯度か */
+function epsgDefinition(code: number): { def: string; lonLat: boolean } | null {
+  if (code === 4326 || code === 4269) return { def: `EPSG:${code}`, lonLat: true };
+  if (code === 3857 || code === 900913 || code === 3785) return { def: 'EPSG:3857', lonLat: false };
+  if (code === 4612 || code === 6668) return { def: LONGLAT_GRS80, lonLat: true };
+  const zone = code >= 2443 && code <= 2461 ? code - 2443 : code >= 6669 && code <= 6687 ? code - 6669 : -1;
+  if (zone < 0) return null;
+  const [lat0, lon0] = JP_PLANE_ORIGIN[zone];
+  return { def: `+proj=tmerc +lat_0=${lat0} +lon_0=${lon0} +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs`, lonLat: false };
+}
+
+export type GcpCsvProjProblem = 'invalid' | 'epsg-unsupported' | 'grid-unsupported';
+export type GcpCsvProjResult = { ok: true; def: string; lonLat: boolean } | { ok: false; problem: GcpCsvProjProblem };
+
+/** 地理の座標系の文字を、proj4 で使える定義にする。EPSG:xxxx は上の番号だけ。外部の格子を要するものは断る */
+export function resolveGcpProj(projText: string): GcpCsvProjResult {
+  const text = projText.trim();
+  if (!text) return { ok: false, problem: 'invalid' };
+  const epsg = /^epsg\s*:\s*(\d+)$/i.exec(text);
+  if (epsg) {
+    const found = epsgDefinition(Number(epsg[1]));
+    return found ? { ok: true, ...found } : { ok: false, problem: 'epsg-unsupported' };
   }
+  const grid = /\+(?:nadgrids|geoidgrids)\s*=\s*(\S*)/i.exec(text);
+  if (grid && grid[1].replace(/^@/, '').toLowerCase() !== 'null') return { ok: false, problem: 'grid-unsupported' };
+  try {
+    proj4(text);
+  } catch {
+    return { ok: false, problem: 'invalid' };
+  }
+  const lonLat = /\+proj\s*=\s*longlat\b/i.test(text) || /^(wgs\s*84|wgs\s*1984)$/i.test(text);
+  return { ok: true, def: text, lonLat };
+}
+
+/** PROJ 文字列（名前で書ける EPSG:xxxx を含む）として使えるか */
+export function isValidProjText(projText: string): boolean {
+  return resolveGcpProj(projText).ok;
 }
 
 export interface GcpCsvSettings {
@@ -221,7 +304,7 @@ export interface GcpCsvTarget {
   height?: number;
 }
 
-export type GcpCsvSkipCode = 'too-few-columns' | 'not-a-number' | 'lnglat-range' | 'convert-failed' | 'outside-image';
+export type GcpCsvSkipCode = 'too-few-columns' | 'not-a-number' | 'lnglat-range' | 'lnglat-swapped' | 'lat-mercator-range' | 'convert-failed' | 'outside-image' | 'unclosed-quote';
 
 export interface GcpCsvSkip {
   /** ファイルの行（1 始まり。見出しの行も数える） */
@@ -245,18 +328,22 @@ export interface GcpCsvRow {
 
 export type GcpCsvRowsResult =
   | { ok: true; rows: GcpCsvRow[]; skipped: GcpCsvSkip[]; dataRows: number }
-  | { ok: false; code: 'proj-text-invalid' };
+  | { ok: false; code: 'proj-text-invalid' | 'proj-epsg-unsupported' | 'proj-grid-unsupported' };
 
+/** 球面メルカトルで表せる緯度（約 85.05 度）。isUsableLonLat と同じ値 */
+const MERCATOR_MAX_LAT = 85.0511288;
 const clip = (text: string): string => (text.length > 20 ? `${text.slice(0, 20)}…` : text);
 
 /**
  * 表の各行を、取り込み先の層の座標の対応点にする。不正な行は飛ばして理由を返す（途中で止めない）。
- * 理由は 1 行に 1 つ（先に見つけたもの）: 列が足りない → 数でない → 経緯度の範囲外 → 変換できない → 画像の外
+ * 理由は 1 行に 1 つ（先に見つけたもの）: 引用符が閉じていない → 列が足りない → 数でない → 経緯度の範囲外（経度と緯度が逆のようなら、その理由）
+ * → 緯度が球面メルカトルの範囲外 → 変換できない → 画像の外
  */
 export function buildGcpRows(table: GcpCsvTable, settings: GcpCsvSettings, target: GcpCsvTarget): GcpCsvRowsResult {
-  if (!isValidProjText(settings.projText)) return { ok: false, code: 'proj-text-invalid' };
-  const isLonLat = settings.projText.trim().toUpperCase() === 'EPSG:4326';
-  const projectToLonLat = (raw: readonly number[]): number[] => proj4(settings.projText, 'EPSG:4326', [raw[0], raw[1]]);
+  const proj = resolveGcpProj(settings.projText);
+  if (!proj.ok) return { ok: false, code: proj.problem === 'epsg-unsupported' ? 'proj-epsg-unsupported' : proj.problem === 'grid-unsupported' ? 'proj-grid-unsupported' : 'proj-text-invalid' };
+  const isLonLat = proj.lonLat;
+  const projectToLonLat = (raw: readonly number[]): number[] => proj4(proj.def, 'EPSG:4326', [raw[0], raw[1]]);
   const { mapping } = settings;
   const rows: GcpCsvRow[] = [];
   const skipped: GcpCsvSkip[] = [];
@@ -265,6 +352,10 @@ export function buildGcpRows(table: GcpCsvTable, settings: GcpCsvSettings, targe
   const height = Number(target.height);
   for (const record of dataRecords) {
     const skip = (entry: Omit<GcpCsvSkip, 'line'>): void => { skipped.push({ line: record.line, ...entry }); };
+    if (isUnclosedQuoteRecord(record)) {
+      skip({ code: 'unclosed-quote' });
+      continue;
+    }
     const lastNeeded = Math.max(mapping.pixX, mapping.pixY, mapping.geoX, mapping.geoY);
     if (record.cells.length <= lastNeeded) {
       skip({ code: 'too-few-columns', column: lastNeeded + 1 });
@@ -284,11 +375,18 @@ export function buildGcpRows(table: GcpCsvTable, settings: GcpCsvSettings, targe
     const pixel: [number, number] = [values.pixX!, settings.reverseY ? -values.pixY! : values.pixY!];
     const raw: [number, number] = [values.geoX!, values.geoY!];
     if (isLonLat && (Math.abs(raw[0]) > 180 || Math.abs(raw[1]) > 90)) {
-      skip({ code: 'lnglat-range', x: raw[0], y: raw[1] });
+      // 経度と緯度を入れ替えれば範囲に入る（緯度の列に経度が入っている）ときは、その理由を出す
+      const swapped = Math.abs(raw[0]) <= 90 && Math.abs(raw[1]) <= 180;
+      skip({ code: swapped ? 'lnglat-swapped' : 'lnglat-range', x: raw[0], y: raw[1] });
       continue;
     }
     let native: [number, number];
     try {
+      const lonLat = projectToLonLat(raw);
+      if (Number.isFinite(lonLat[0]) && Number.isFinite(lonLat[1]) && Math.abs(lonLat[0]) <= 180 && Math.abs(lonLat[1]) > MERCATOR_MAX_LAT && Math.abs(lonLat[1]) <= 90) {
+        skip({ code: 'lat-mercator-range', x: raw[0], y: raw[1] });
+        continue;
+      }
       native = csvGeoCoordToTarget(raw, target.crs, projectToLonLat);
       if (!isUsableLonLat(crsToLonLat(native, target.crs))) throw new Error('unusable');
     } catch {

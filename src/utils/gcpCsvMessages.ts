@@ -11,6 +11,9 @@ export function skipReasonText(skip: GcpCsvSkip, t: Translate): string {
     case 'too-few-columns': return t('gcpcsv.reason_too_few', { column: skip.column });
     case 'not-a-number': return t('gcpcsv.reason_not_number', { column: skip.column, value: skip.value ?? '' });
     case 'lnglat-range': return t('gcpcsv.reason_lnglat_range', { x: fmt(skip.x), y: fmt(skip.y) });
+    case 'lnglat-swapped': return t('gcpcsv.reason_lnglat_swapped', { x: fmt(skip.x), y: fmt(skip.y) });
+    case 'lat-mercator-range': return t('gcpcsv.reason_lat_mercator', { x: fmt(skip.x), y: fmt(skip.y) });
+    case 'unclosed-quote': return t('gcpcsv.reason_unclosed_quote');
     case 'convert-failed': return t('gcpcsv.reason_convert_failed', { x: fmt(skip.x), y: fmt(skip.y) });
     case 'outside-image': return t('gcpcsv.reason_outside_image', { x: fmt(skip.x), y: fmt(skip.y) });
   }

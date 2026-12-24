@@ -1602,7 +1602,7 @@
     "reason_lnglat_range": "超出经纬度范围（{{x}}, {{y}}）",
     "reason_convert_failed": "无法转换坐标（{{x}}, {{y}}）",
     "reason_outside_image": "图像坐标在图像之外（{{x}}, {{y}}）",
-    "quotes_ignored": "存在未闭合的引号（\"），因此将引号按普通字符读取。",
+    "quotes_ignored": "有些行含有未闭合的引号（\"），第一处在第 {{line}} 行。这些行将被跳过，其余行照常读取。",
     "submit_other": "导入 {{count}} 个 GCP",
     "pick_button": "选择 CSV 文件…",
     "current_count_other": "此图层的 GCP：{{count}} 个",
@@ -1615,6 +1615,13 @@
     "err_not_text": "不是文本文件。",
     "err_encoding": "无法读取字符编码。请另存为 UTF-8 或 Shift_JIS。",
     "err_empty": "没有数据行。",
-    "err_too_many_rows": "行数超过上限（{{max}} 行）。请分开导入。"
+    "err_too_many_rows": "行数超过上限（{{max}} 行）。请分开导入。",
+    "columns_more_other": "另有 {{count}} 列",
+    "err_too_many_columns": "列数超过上限（{{max}} 列）。这似乎不是控制点的 CSV。",
+    "proj_epsg_unsupported": "不支持该 EPSG 编号。请改用 PROJ 字符串（+proj=…）。",
+    "proj_grid_unsupported": "不支持需要外部网格（如 +nadgrids=）的坐标系。请改用不含网格的 PROJ 字符串。",
+    "reason_lnglat_swapped": "经度与纬度似乎颠倒了（{{x}}, {{y}}）；请检查列的对应",
+    "reason_lat_mercator": "纬度超出球面墨卡托的范围（约 ±85.05 度）（{{x}}, {{y}}）",
+    "reason_unclosed_quote": "引号（\"）未闭合"
   }
 }

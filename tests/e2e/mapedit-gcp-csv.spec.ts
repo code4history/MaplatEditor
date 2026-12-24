@@ -405,6 +405,8 @@ test.describe('対応点の CSV の読み込み', () => {
       await expectRefused('テキストのファイルではありません');
       await stubPick(app, dir, 'utf16.csv', Buffer.from([0xff, 0xfe, 0x31, 0x00, 0x2c, 0x00]));
       await expectRefused('文字コードを読めません');
+      await stubPick(app, dir, 'cols65.csv', `${'1,'.repeat(64)}1\n`);
+      await expectRefused('列数が上限（64 列）を超えています');
       await stubPick(app, dir, 'many.csv', Array.from({ length: 10_002 }, (_, i) => `${i % 400},${i % 300},139.7,35.6`).join('\n'));
       await expectRefused('行数が上限（10000 行）を超えています');
       await shot(page, 'refused');
@@ -437,6 +439,128 @@ test.describe('対応点の CSV の読み込み', () => {
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('gcp-csv-dialog')).toHaveCount(0);
       expect((await gcps(page)).length).toBe(g0.length + 3);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('列の上限: 64 列ちょうどは開けて見本は先頭の 8 列だけを描く・65 列は断る', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-cols-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      const wide = (n: number) => ['100', '200', '139.70', '35.60', ...Array.from({ length: n - 4 }, (_, i) => String(i))].join(',');
+      await stubPick(app, dir, 'cols64.csv', `${wide(64)}\n${wide(64)}\n`);
+      const started = Date.now();
+      await startImport(page);
+      expect(Date.now() - started).toBeLessThan(15_000);
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('2 点をインポートできます');
+      await expect(page.locator('[data-testid="gcp-csv-col-geoX"] option')).toHaveCount(64);
+      await expect(page.locator('[data-testid="gcp-csv-preview"] thead tr:first-child th')).toHaveCount(8);
+      await expect(page.getByTestId('gcp-csv-hidden-columns')).toHaveText('ほか 56 列');
+      // 右の列に当てても、その列は見本に出る
+      await page.getByTestId('gcp-csv-col-geoY').selectOption('40');
+      await expect(page.locator('[data-testid="gcp-csv-preview"] thead tr:first-child th')).toHaveCount(9);
+      await expect(page.getByTestId('gcp-csv-hidden-columns')).toHaveText('ほか 55 列');
+      await page.getByTestId('gcp-csv-cancel').click();
+      await stubPick(app, dir, 'cols65.csv', `${wide(65)}\n`);
+      await page.getByTestId('map-function-select').selectOption('csv');
+      await page.getByTestId('map-edit-gcp-csv-pick').click();
+      await expect(notice(page)).toContainText('列数が上限（64 列）を超えています');
+      await expect(page.getByTestId('gcp-csv-dialog')).toHaveCount(0);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('キーボードに対してモーダル: Tab は画面の中で回る・どこにフォーカスがあっても Esc で閉じる・開いている間は Ctrl+Z などで文書が変わらない', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-modal-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      const g0 = await gcps(page);
+      await stubPick(app, dir, 'points.csv', BASE_CSV);
+      // 1 件取り込んで、元に戻せる履歴を作る
+      await startImport(page);
+      await page.getByTestId('gcp-csv-submit').click();
+      await expect(page.getByTestId('gcp-csv-dialog')).toHaveCount(0);
+      const g1 = await gcps(page);
+      expect(g1).toHaveLength(g0.length + 3);
+      const histLen = (await hist(page)).length;
+
+      await startImport(page);
+      const insideDialog = () => page.evaluate(() => !!document.activeElement?.closest('[data-testid="gcp-csv-dialog"]'));
+      // Tab を回し続けても、フォーカスは画面の外へ出ない（最後のボタンの次は最初へ）
+      const seen = new Set<string>();
+      for (let i = 0; i < 40; i += 1) {
+        await page.keyboard.press('Tab');
+        expect(await insideDialog()).toBe(true);
+        seen.add(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('data-testid') ?? ''));
+      }
+      expect(seen.has('gcp-csv-submit')).toBe(true);
+      expect(seen.has('gcp-csv-delimiter')).toBe(true);
+      // 先頭から Shift+Tab すると、最後のボタンへ回る
+      await page.getByTestId('gcp-csv-delimiter').focus();
+      await page.keyboard.press('Shift+Tab');
+      expect(await insideDialog()).toBe(true);
+      for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+Tab');
+      expect(await insideDialog()).toBe(true);
+
+      // 開いている間は、フォーカスがどこにあっても文書の操作が効かない
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      for (const combo of ['ControlOrMeta+z', 'ControlOrMeta+Shift+z', 'ControlOrMeta+y', 'ControlOrMeta+s']) {
+        await page.keyboard.press(combo);
+        await settle(page);
+        expect(await gcps(page)).toEqual(g1);
+        expect((await hist(page)).length).toBe(histLen);
+      }
+      await expect(page.getByTestId('gcp-csv-dialog')).toBeVisible();
+      // フォーカスが外（body）にあっても、Esc で閉じる
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('gcp-csv-dialog')).toHaveCount(0);
+      expect(await gcps(page)).toEqual(g1);
+      // 閉じたあとは、Ctrl+Z で取り込みを戻せる
+      await key(page, 'z');
+      expect(await gcps(page)).toEqual(g0);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('飛ばす行が 5 件ある状態でも、1280×800 で座標系・追加か置き換え・取り込むボタンが送らずに見える', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-fold-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      await resize(app, 1280, 800);
+      await settle(page);
+      const rows = ['pixel_x,pixel_y,lng,lat,name'];
+      for (let i = 0; i < 12; i += 1) rows.push(`${20 + i * 8},${30 + i * 5},${139.70 + i * 0.001},${35.60 + i * 0.001},点${i + 1}`);
+      rows.splice(3, 0, '100,abc,139.7,35.6,壊れた', '130,200,139.7', '9999,200,139.7,35.6,画像の外', '100,200,239.7,35.6,経度', '100,200,35.6,139.7,逆');
+      await stubPick(app, dir, 'five-skipped.csv', rows.join('\n'));
+      await startImport(page);
+      await expect(page.getByTestId('gcp-csv-skipped').locator('li')).toHaveCount(5);
+      await settle(page);
+      await shot(page, 'dialog-fold-1280');
+      const viewport = page.viewportSize() ?? { width: 1280, height: 800 };
+      const body = await page.locator('[data-testid="gcp-csv-dialog"] .modal-body').boundingBox();
+      for (const id of ['gcp-csv-crs-wgs84', 'gcp-csv-crs-other', 'gcp-csv-mode-add', 'gcp-csv-mode-replace', 'gcp-csv-reverse-y', 'gcp-csv-submit']) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect(box, id).not.toBeNull();
+        expect(box!.y + box!.height, id).toBeLessThanOrEqual(viewport.height);
+        // 本文のスクロールの内側でも、送らずに見える（本文の下端より上）
+        if (id !== 'gcp-csv-submit') expect(box!.y + box!.height, id).toBeLessThanOrEqual(body!.y + body!.height);
+      }
+      // 飛ばす行は、件数が取り込むボタンのそばの要約に出る（理由の一覧は見本の下で、本文を送って読む）
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('5 行はインポートできません');
     } finally {
       await quitElectronApplication(app);
     }

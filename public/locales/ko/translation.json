@@ -1602,7 +1602,7 @@
     "reason_lnglat_range": "경도·위도 범위를 벗어났습니다({{x}}, {{y}})",
     "reason_convert_failed": "좌표를 변환할 수 없습니다({{x}}, {{y}})",
     "reason_outside_image": "이미지 좌표가 이미지 밖입니다({{x}}, {{y}})",
-    "quotes_ignored": "닫히지 않은 따옴표(\")가 있어 따옴표를 일반 문자로 읽었습니다.",
+    "quotes_ignored": "닫히지 않은 따옴표(\")가 있는 행이 있습니다(첫 번째는 {{line}}행). 그 행은 건너뛰고 나머지 행을 읽습니다.",
     "submit_other": "GCP {{count}}개 가져오기",
     "pick_button": "CSV 파일 선택…",
     "current_count_other": "이 레이어의 GCP: {{count}}개",
@@ -1615,6 +1615,13 @@
     "err_not_text": "텍스트 파일이 아닙니다.",
     "err_encoding": "문자 인코딩을 읽을 수 없습니다. UTF-8 또는 Shift_JIS로 다시 저장하세요.",
     "err_empty": "데이터 행이 없습니다.",
-    "err_too_many_rows": "행 수가 상한({{max}}행)을 넘었습니다. 나누어 가져오세요."
+    "err_too_many_rows": "행 수가 상한({{max}}행)을 넘었습니다. 나누어 가져오세요.",
+    "columns_more_other": "그 외 {{count}}개 열",
+    "err_too_many_columns": "열 수가 상한({{max}}열)을 넘었습니다. 대응점 CSV가 아닌 것 같습니다.",
+    "proj_epsg_unsupported": "이 EPSG 번호는 사용할 수 없습니다. PROJ 문자열(+proj=…)로 입력하세요.",
+    "proj_grid_unsupported": "외부 격자(+nadgrids= 등)가 필요한 좌표계는 사용할 수 없습니다. 격자를 쓰지 않는 PROJ 문자열로 입력하세요.",
+    "reason_lnglat_swapped": "경도와 위도가 바뀐 것 같습니다({{x}}, {{y}}). 열 대응을 확인하세요",
+    "reason_lat_mercator": "위도가 구면 메르카토르 범위(약 ±85.05도)를 벗어났습니다({{x}}, {{y}})",
+    "reason_unclosed_quote": "따옴표(\")가 닫히지 않았습니다"
   }
 }
