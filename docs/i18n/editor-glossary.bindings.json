@@ -228,6 +228,114 @@
     }
   },
   "import": {
+    "appimport.allow_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.choice_alias": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.done": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.AttributionRequired": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.Busy": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.MissingRefs": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.PoiImageTooLarge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.PoiTooManyEntries": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.TooLarge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.TooManyEntries": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.Unknown": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.UnsafePath": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.progress": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_canceled": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_success": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.submit": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.submit_blocked_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "assetlist.errors.invalid": {
       "by": [
         "en",
@@ -570,6 +678,12 @@
         "ja"
       ]
     },
+    "resource_list.import_app": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "resource_list.import_map": {
       "by": [
         "en",
@@ -723,6 +837,12 @@
       ]
     },
     "appedit.warn_merc_name_collision": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.NoApp": {
       "by": [
         "en",
         "ja"
@@ -1260,6 +1380,36 @@
       ]
     },
     "appedit.warn_duplicate_poi_reference": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.AttributionRequired": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.items_heading": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.kind_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.overwrite_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_counts": {
       "by": [
         "en",
         "ja"
@@ -2237,6 +2387,36 @@
         "ja"
       ]
     },
+    "appimport.error.AttributionRequired": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.items_heading": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.kind_basemap": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.overwrite_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_counts": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "applist.base_maps": {
       "by": [
         "en",
@@ -2741,6 +2921,96 @@
         "ja"
       ]
     },
+    "appimport.app_heading": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.conflict_found": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.done": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.Busy": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.Corrupt": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.Exist": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.MultipleApps": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.NoApp": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.Unknown": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.kind_app": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.overwrite_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.progress": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_canceled": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_success": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "applist.delete_error": {
       "by": [
         "en",
@@ -2870,6 +3140,36 @@
       ]
     },
     "appedit.warn_mixed_pois": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.PoiImageTooLarge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.PoiTooManyEntries": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.missing_kind_poi": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.poi_summary_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_counts": {
       "by": [
         "en",
         "ja"
@@ -3258,6 +3558,20 @@
       ],
       "sharedForm": "en:source"
     },
+    "appimport.poi_summary_other": {
+      "by": [
+        "ja",
+        "shared:en:source"
+      ],
+      "sharedForm": "en:source"
+    },
+    "appimport.result_counts": {
+      "by": [
+        "ja",
+        "shared:en:source"
+      ],
+      "sharedForm": "en:source"
+    },
     "applist.no_poi_sources": {
       "by": [
         "ja",
@@ -3513,6 +3827,12 @@
       ]
     },
     "appedit.source_attribution_missing_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.AttributionRequired": {
       "by": [
         "en",
         "ja"
@@ -4115,6 +4435,12 @@
         "ja"
       ]
     },
+    "appimport.note_tiles_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "basemap.coverage_help": {
       "by": [
         "en",
@@ -4697,6 +5023,27 @@
     }
   },
   "overwrite": {
+    "appimport.choice_overwrite": {
+      "by": [
+        "en",
+        "shared:ja:上書き"
+      ],
+      "sharedForm": "ja:上書き"
+    },
+    "appimport.overwrite_help": {
+      "by": [
+        "en",
+        "shared:ja:上書き"
+      ],
+      "sharedForm": "ja:上書き"
+    },
+    "appimport.result_overwritten": {
+      "by": [
+        "en",
+        "shared:ja:上書き"
+      ],
+      "sharedForm": "ja:上書き"
+    },
     "assetlist.master_detail.overwrite_confirm": {
       "by": [
         "en",

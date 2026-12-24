@@ -439,6 +439,42 @@ Documents otherwise.
   differ only in letter case or Unicode normalization). Exports keep the
   letter case of names and number names that differ only in case
   (`foo-2`), so such an exported ZIP can still be imported back
+- **Import** on the app list reads a ZIP made by an app export (the fixed
+  layout) and registers it as an app. Choosing a ZIP first inspects it and
+  opens a confirmation (nothing is registered or extracted at this point):
+  - It lists the app (`apps/<appID>.json`), the maps and base maps
+    (`maps/<ID>.json`) and the POI documents (`pois/*.geojson`), and
+    **resolves the references**: the maps, base maps and POIs the app uses
+    are registered from the ZIP, and the app refers to the registered maps
+    and base maps by uid. Built-in base maps (such as `osm`) use the ones on
+    this computer. When the app and a map refer to the same POI document, it
+    becomes one POI source
+  - **When the same ID already exists** on this computer (the app, a map or
+    a user base map), you choose on screen between **Import under a
+    different ID** (the default; renamed to `{ID}-2` …), **Overwrite** (the
+    uid and ID stay, only the contents are replaced by those in the ZIP; this
+    cannot be undone afterwards) and **Use the one on this computer** (maps
+    and base maps only; nothing new is created)
+  - **Missing references** (in neither the ZIP nor this computer) — maps,
+    base maps, POI documents and the splash image — are listed by name before
+    anything is imported, and you cannot continue until you select **Import
+    with the missing references**. A missing map or base map stays as a
+    reference by name, so adding that map or base map later reconnects it;
+    a missing POI document is dropped
+  - While importing, **Stop** under the progress bar stops it. Stopping puts
+    back everything registered so far (maps, base maps, POI sources, images,
+    files) and leaves nothing behind. A stop that arrives after the commit
+    (registering the app) is not accepted, so the imported result stays. A
+    failure part-way puts everything back in the same way
+  - An export has the Viewer's shape, so values that are not in the ZIP (API
+    keys, detailed manifest settings, keywords, coverage) are not restored
+    and take the editor defaults. Whether PWA is on comes from the presence
+    of `pwa/`; the home position, zoom, splash image and start map come from
+    the app JSON
+  - The same checks as a map ZIP (2 GiB, 50,000 files, 12 GiB expanded,
+    expansion ratio, `../`, absolute paths, symlinks, duplicate names and
+    damaged ZIPs are refused; see the item above) run on every path in the
+    ZIP before anything is extracted
 - A map with unresolved ground-control-point errors cannot be previewed, but
   exporting the map itself still succeeds; an app that includes such a map,
   or that references a map missing from the database (e.g. deleted), is

@@ -6,6 +6,7 @@
     type="button"
     class="btn btn-outline-secondary btn-sm"
     data-resource-import
+    :disabled="disabled"
     @click="emit('import')"
   >
     {{ t(labelKey) }}
@@ -20,8 +21,10 @@ import type { ResourceListKind } from "./resourceListTypes";
 const props = withDefaults(
   defineProps<{
     kind?: ResourceListKind;
+    /** 調べている間などは押せない（二重に開かない） */
+    disabled?: boolean;
   }>(),
-  { kind: undefined },
+  { kind: undefined, disabled: false },
 );
 
 const emit = defineEmits<{
@@ -33,6 +36,7 @@ const { t } = useTranslation();
 const labelKey = computed(() => {
   if (props.kind === "poi-source") return "resource_list.import_poi";
   if (props.kind === "map") return "resource_list.import_map";
+  if (props.kind === "app") return "resource_list.import_app";
   return "";
 });
 </script>

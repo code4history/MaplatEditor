@@ -8,7 +8,7 @@ import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const files = ['electron/ipc/assets-images.ts', 'electron/ipc/mapedit.ts', 'electron/ipc/poisource.ts',
- 'electron/services/AppAssetService.ts', 'electron/services/AppExportService.ts', 'electron/services/DataUploadService.ts',
+ 'electron/services/AppAssetService.ts', 'electron/services/AppExportService.ts', 'electron/services/AppImportService.ts', 'electron/services/DataUploadService.ts',
  'electron/services/MapPurposeService.ts', 'electron/services/MapUploadService.ts', 'electron/services/SettingsService.ts'];
 const raw = execFileSync('git', ['grep', '-n', '-E', 'show(Open|Save)Dialog', '--', 'electron'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
 const live = raw.filter(line => !line.split(':').slice(2).join(':').trimStart().startsWith('//'));
@@ -33,7 +33,7 @@ for (const line of live) {
  } else assert.match(near, /dialogDefaultPath\(['"]saveFolder['"]\)/);
 }
 assert.equal(raw.length - live.length, 1);
-assert.equal(sites.size, 13); // 取り込みの選択ダイアログ (開く) を 1 つ追加したため
+assert.equal(sites.size, 14); // アプリの ZIP の取り込みの選択ダイアログ (開く) を 1 つ追加したため
 console.log(`生ヒット ${raw.length}・コメント除外 ${raw.length-live.length}・採用 ${live.length}・場所 ${sites.size}`);
 
 const fixtureParent = path.join(root, '.tmp-smoke');
