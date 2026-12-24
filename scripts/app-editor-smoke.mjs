@@ -305,10 +305,17 @@ try {
     'AppPreviewService が enableMarkerList を viewerOption に渡していない'
   );
   const appExportServiceSrc = await readFile(path.join(projectRoot, 'electron/services/AppExportService.ts'), 'utf8');
+  // 書き出しの option の真偽の値は exportedViewerOption.ts の composeViewerOptionFlags が作る（インポートの読み戻しと対で持つ）
+  const exportedViewerOptionSrc = await readFile(path.join(projectRoot, 'electron/services/exportedViewerOption.ts'), 'utf8');
   assert.match(
     appExportServiceSrc,
+    /\.\.\.composeViewerOptionFlags\(httpSettings, hasBasemap\)/,
+    'AppExportService が composeViewerOptionFlags を viewerOption に渡していない'
+  );
+  assert.match(
+    exportedViewerOptionSrc,
     /enableMarkerList: Boolean\(httpSettings\.enableMarkerList\)/,
-    'AppExportService が enableMarkerList を viewerOption に渡していない'
+    'composeViewerOptionFlags が enableMarkerList を viewerOption に渡していない'
   );
   // POIデータタブ (真実の器は appData.pois 配列1つ。生 textarea と
   // poiSources 文字列形は廃止 — 二重 stringify 破損の根治)

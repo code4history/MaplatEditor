@@ -24,7 +24,6 @@ import { renderImagePng, renderPwaAssets } from '../utils/pwaChromiumRenderer';
 // editor-splash-svg (#462): SVG のスプラッシュは SNS カード用に PNG を描く
 import { isSvgExt } from '../utils/svgSource';
 import { packIco } from '../utils/icoPack';
-import { jsonForScript } from '../utils/scriptJson';
 import {
   collectPoiUids,
   hasSharedPoiUid,
@@ -52,6 +51,7 @@ import {
 } from '../../src/utils/appSourceModel';
 import { detectRequiredProviderGlFromAppSources, renderProviderGlCdnTags, renderViewerStartupScript, resolveMaplibreMajor } from './providerGlCdn';
 import { renderExportedAppQueryScript } from './exportedAppQuery';
+import { composeViewerOptionFlags, escapeHtml, joinUrl, renderSiteUrlHeadLines, renderViewerOptionAssignment } from './exportedViewerOption';
 import { isValidSlug } from './assetIdentity';
 import { compactIiifCopiedMetadata, compactMapLangFields, localizeTitle } from '../../src/utils/langResource';
 import { lacksRequiredAttribution } from '../../src/utils/attributionRequirement';
@@ -1136,13 +1136,7 @@ class AppExportService {
       const ogImage = siteUrl ? joinUrl(siteUrl, ogImageRel) : ogImageRel;
       headLines.push(`  <meta property="og:image" content="${escapeHtml(ogImage)}">`);
     }
-    if (siteUrl) {
-      const escaped = escapeHtml(siteUrl);
-      headLines.push(`  <link rel="canonical" href="${escaped}">`);
-      headLines.push(`  <meta property="og:url" content="${escaped}">`);
-      headLines.push(`  <link rel="alternate" href="${escapeHtml(joinUrl(siteUrl, '?lang=ja'))}" hreflang="ja">`);
-      headLines.push(`  <link rel="alternate" href="${escapeHtml(joinUrl(siteUrl, '?lang=en'))}" hreflang="en">`);
-    }
+    if (siteUrl) headLines.push(...renderSiteUrlHeadLines(siteUrl));
     if (pwaManifest) {
       headLines.push(`  <link rel="manifest" href="pwa/${appID}_manifest.json">`);
       headLines.push(`  <meta name="apple-mobile-web-app-capable" content="yes">`);
@@ -1156,17 +1150,10 @@ class AppExportService {
 
     const viewerOption: Record<string, unknown> = {
       appid: appID,
-      pwaManifest,
-      // @maplat/core の overlay=true は背景用 basemap が存在する前提。
-      // maplat/overlay だけのエクスポートでは backTo が null になり初期化時に落ちるため抑止する。
-      overlay: Boolean(httpSettings.overlay) && hasBasemap,
-      enableHideMarker: Boolean(httpSettings.enableHideMarker),
-      // viewer のマーカー一覧 UI (ui_init.ts の appOption.enableMarkerList)。GUI の検証で決めた
-      enableMarkerList: Boolean(httpSettings.enableMarkerList),
-      enableBorder: Boolean(httpSettings.enableBorder),
-      enableCache: Boolean(httpSettings.enableCache),
-      stateUrl: Boolean(httpSettings.stateUrl),
-      enableShare: Boolean(httpSettings.enableShare),
+      // overlay は @maplat/core の overlay=true が背景用 basemap の存在を前提にするため、ベースマップが無ければ偽にする
+      // （maplat/overlay だけのエクスポートでは backTo が null になり初期化時に落ちる）。
+      // enableMarkerList は viewer のマーカー一覧 UI (ui_init.ts の appOption.enableMarkerList)。GUI の検証で決めた
+      ...composeViewerOptionFlags(httpSettings, hasBasemap),
     };
     // #106: キャッシュが無効なら service-worker.js を書き出さない（copyViewerAssets）ので、ビューアに登録もさせない
     if (resolveViewerPwaWorker(httpSettings) === false) viewerOption.pwaWorker = false;
@@ -1186,7 +1173,7 @@ class AppExportService {
     // MapLibre の系列（アプリの文書の最上位の maplibreMajorVersion）も 1 回だけ決め、同じ値を両方に渡す
     const maplibreMajor = resolveMaplibreMajor(document);
     const startupBody = [
-      `    var option = ${jsonForScript(viewerOption, 2).replace(/\n/g, '\n    ')};`,
+      renderViewerOptionAssignment(viewerOption),
       renderExportedAppQueryScript(hasBasemap),
       '    var MaplatApp = window.MaplatUi && window.MaplatUi.createObject',
       '      ? window.MaplatUi',
@@ -1236,15 +1223,6 @@ function finiteOr(value: any, fallback: number): number {
   if (value === null || value === undefined || value === '') return fallback;
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
-}
-
-function joinUrl(base: string, rest: string): string {
-  if (rest.startsWith('?')) return base.replace(/\/?$/, '/') + rest;
-  return base.replace(/\/?$/, '/') + rest.replace(/^\.?\//, '');
 }
 
 export default new AppExportService();

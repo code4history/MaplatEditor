@@ -294,5 +294,12 @@
     "testid": "external-item-picker-dialog",
     "reason": "ホストが差し出した外の置き場から 1 件を選ぶモーダル（検索・一覧の選択を伴う）。MapImagePicker・AssetPicker と同じ操作の枠に合わせている。",
     "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
+  },
+  {
+    "rule": "dialog.ad-hoc-modal",
+    "file": "src/components/AppImportDialog.vue",
+    "testid": "app-import-dialog",
+    "reason": "入力・選択を伴う既存形式のモーダル（取り込む前に、同じ ID の扱いと欠けた参照を選ばせる）。共通枠への抽出は未実施のため、この入口だけを許可する。",
+    "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
   }
 ]
