@@ -29,6 +29,10 @@ import { envelopeToBbox, resolveBaseMapSelectorText, bboxToEnvelope } from '../u
 import { hasPendingFieldEntry, watchFieldEntries } from '../utils/pendingFieldEntry';
 import { revealInScroller } from '../utils/revealInScroller';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
+import GcpCsvImportDialog, { type GcpCsvImportPayload } from '../components/mapedit/GcpCsvImportDialog.vue';
+import { GCP_CSV_MAX_BYTES, GCP_CSV_SKIPPED_IN_NOTICE, readGcpCsvTable } from '../utils/gcpCsvImport';
+import { skipLineText } from '../utils/gcpCsvMessages';
+import type { PoiCsvEncoding } from '../utils/poiTableCodec';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import MapImagePicker from '../components/MapImagePicker.vue';
@@ -2627,63 +2631,6 @@ const wmtsEditReady = computed(() => {
               tin && typeof tin === 'object' && tin.strict_status === 'strict');
 });
 
-// 旧実装 map.js L.431-439: csvUploadUiValue 初期値
-// 休眠パネル専用（削除禁止・あとで再編予定）
-const csvUploadUiValue = ref({
-    pixXColumn: 1,
-    pixYColumn: 2,
-    lngColumn: 3,
-    latColumn: 4,
-    ignoreHeader: 0,
-    reverseMapY: false,
-    projText: 'EPSG:4326'
-});
-
-// 旧実装 map.js L.176-194
-// 休眠パネル専用（削除禁止・あとで再編予定）
-const csvUpError = computed(() => {
-    const uiValue = csvUploadUiValue.value;
-    if (uiValue.pixXColumn === uiValue.pixYColumn || uiValue.pixXColumn === uiValue.lngColumn ||
-        uiValue.pixXColumn === uiValue.latColumn || uiValue.pixYColumn === uiValue.lngColumn ||
-        uiValue.pixYColumn === uiValue.latColumn || uiValue.lngColumn === uiValue.latColumn) {
-        return 'column_dup';
-    }
-    if (!(typeof uiValue.pixXColumn === 'number' && typeof uiValue.pixYColumn === 'number' &&
-          typeof uiValue.lngColumn === 'number' && typeof uiValue.latColumn === 'number')) {
-        return 'column_null';
-    }
-    if (!(typeof uiValue.ignoreHeader === 'number')) {
-        return 'ignore_header';
-    }
-    if (uiValue.projText === '') return 'proj_text';
-    return false as const;
-});
-
-// CSV インポート状態エラーは DF field へ。コード→文言の写像を一元化
-// 休眠パネル専用（削除禁止・あとで再編予定）
-const csvUpErrorMessage = computed(() => {
-    switch (csvUpError.value) {
-        case 'column_dup': return t('dataio.csv_error_column_dup');
-        case 'column_null': return t('dataio.csv_error_column_null');
-        case 'ignore_header': return t('dataio.csv_error_ignore_header');
-        case 'proj_text': return t('dataio.csv_error_proj_text');
-        default: return null;
-    }
-});
-
-// 旧実装 map.js L.198-207
-// 休眠パネル専用（削除禁止・あとで再編予定）
-const csvProjPreset = computed({
-    get: () => {
-        const projText = csvUploadUiValue.value.projText;
-        return projText === 'EPSG:4326' ? 'wgs84' : projText === 'EPSG:3857' ? 'mercator' : 'other';
-    },
-    set: (newValue: string) => {
-        csvUploadUiValue.value.projText =
-            newValue === 'wgs84' ? 'EPSG:4326' : newValue === 'mercator' ? 'EPSG:3857' : '';
-    }
-});
-
 const normalizeImportance = (arr: any[]) => {
     const zeroIndex = arr.indexOf(0);
     arr.forEach((item, index) => {
@@ -3233,7 +3180,7 @@ watch(selectedGcpIndices, restyleGcpMarkers);
 /** この画面が編集メニューの命令を受けられるか。地図の画面で、位置合わせ・対応点の置きかけ・対応線の作図の途中ではないとき */
 const gcpCommandsClaimed = () =>
     !isUnmounted && activeTab.value === 'gcps' && !crsPanelVisible.value && !saving.value && !exporting.value
-    && !modalVisible.value && !mercModalVisible.value && !showBaseMapRegionModal.value && !showPoiRegionModal.value
+    && !modalVisible.value && !mercModalVisible.value && !gcpCsvDialog.value && !showBaseMapRegionModal.value && !showPoiRegionModal.value
     && !mapExportOptionsVisible.value && !(poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value);
 const gcpCommandBusyReason = (): boolean =>
     alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
@@ -6583,28 +6530,6 @@ const downPriority = () => {
     arr.splice(index, 2, arr[index + 1], arr[index]);
     syncLayerRanks(arr, 'priority');
 };
-// 旧実装 map.js L.460-468: QGIS GeoReferencer のデフォルト設定を適用
-// 休眠パネル専用（削除禁止・あとで再編予定）
-const csvQgisSetting = () => {
-    csvUploadUiValue.value = Object.assign({}, csvUploadUiValue.value, {
-        pixXColumn: 1,
-        pixYColumn: 2,
-        lngColumn: 3,
-        latColumn: 4,
-        ignoreHeader: 2,
-        reverseMapY: true,
-    });
-};
-
-// 旧実装: vueMap._updateWholeGcps(gcps) 相当
-// 休眠パネル専用（削除禁止・あとで再編予定）
-// CSV/インポートで GCP を一括設定する
-const updateWholeGcps = (newGcps: any[]) => {
-    if (documentEditsBlocked.value) return;
-    const layerId = layerIds.value[currentEditingLayer.value];
-    if (layerId) layerTransformState.value.editLayer(layerId, { gcps: newGcps, edges: [] });
-};
-
 // 旧実装: vueMap.$on('importMap') 相当
 // 有効条件: !dirty && status === 'New'
 const importMap = async () => {
@@ -6997,49 +6922,80 @@ async function onMercCreateNew(payload: { uid: string; slug: string; title: stri
     await generateMercTileSet({ mode: 'new', ...payload });
 }
 
-// 旧実装: vueMap.$on('uploadCsv') 相当
-// 休眠パネル専用（削除禁止・あとで再編予定）
-const uploadCsv = async () => {
-    if (documentEditsBlocked.value) return;
-    const model = layerTransformState.value;
-    const generation = model.editGeneration.value;
-    const layerId = layerIds.value[currentEditingLayer.value];
-    const stillCurrent = () => !documentEditsBlocked.value && !isUnmounted && model === layerTransformState.value &&
-        generation === model.editGeneration.value && layerId === layerIds.value[currentEditingLayer.value];
-    // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように。ui-grammar §5.3）
-    clearOperationNotice();
-    if (gcps.value.length > 0) {
-        const confirm = await (window as any).dialog.showMessageBox({
-            type: 'info',
-            buttons: ['OK', 'Cancel'],
-            cancelId: 1,
-            message: t('dataio.csv_override_confirm')
-        });
-        if (confirm.response === 1) return;
-    }
-    if (!stillCurrent()) return;
-    // 旧実装: window.mapedit.uploadCsv(t('dataio.csv_file'), vueMap.csvUploadUiValue, [layer, bounds, strict, vertex])
-    const arg = await (window as any).mapedit.uploadCsv(
-        t('dataio.csv_file'),
-        JSON.parse(JSON.stringify(csvUploadUiValue.value)),
-        // 設定とは別の引数で渡す（層の CRS は取り込む値の変換先であって、CSV の設定ではない）
-        cloneDeep(activeLayerCrs.value),
-    );
-    if (!stillCurrent()) return;
-    if (arg.err) {
-        const message = arg.err === 'Canceled'
-            ? t('mapedit.imexport_canceled')
-            : `${t('dataio.error_occurs')}: ${t(`dataio.${arg.err}`)}`;
-        notifyOperation({
-            type: arg.err === 'Canceled' ? 'info' : 'error',
-            message
-        });
+// --- 対応点の CSV の読み込み（Editor#78） ---
+// 流れ: ファイルを選ぶ（main が文字コードを判定して本文を返す）→ 確認の画面（列の対応付け・見本・取り込める行と飛ばす行）→ 取り込む。
+// 取り込みは層の編集 1 回（syncLayerData）＝ Undo/Redo 1 段。不正な行は飛ばし、取り込んだ件数と飛ばした行（行番号と理由）を知らせる。
+const GCP_CSV_ORIGIN = 'gcp-csv';
+const gcpCsvNotice = (type: 'info' | 'success' | 'warning' | 'error', message: string, detail?: string) =>
+    notifyOperation({ origin: GCP_CSV_ORIGIN, type, message, detail });
+const gcpCsvDialog = ref<{ fileName: string; text: string; encoding: PoiCsvEncoding } | null>(null);
+const gcpCsvBusy = ref(false);
+
+const pickGcpCsv = async (): Promise<void> => {
+    if (documentEditsBlocked.value || gcpCsvBusy.value) return;
+    if (gcpCommandBusyReason()) {
+        gcpCsvNotice('warning', t('mapedit.gcp_clipboard_busy'));
         return;
     }
-    if (arg.gcps) {
-        updateWholeGcps(arg.gcps);
-        gcpsToMarkers();
+    // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように）
+    clearOperationNotice();
+    gcpCsvBusy.value = true;
+    try {
+        const picked = await window.mapedit.pickGcpCsv(t('gcpcsv.file_filter'));
+        if (isUnmounted || documentEditsBlocked.value) return;
+        if (picked.result === 'Canceled') {
+            gcpCsvNotice('info', t('mapedit.imexport_canceled'));
+            return;
+        }
+        if (picked.result === 'Error') {
+            const key = { 'file-too-large': 'err_file_too_large', 'read-failed': 'err_read', 'not-text': 'err_not_text', 'encoding-unsupported': 'err_encoding' }[picked.code];
+            gcpCsvNotice('error', t(`gcpcsv.${key}`, { max: GCP_CSV_MAX_BYTES / (1024 * 1024) }));
+            return;
+        }
+        const read = readGcpCsvTable(picked.text);
+        if (!read.ok) {
+            gcpCsvNotice('error', read.code === 'csv-too-many-rows' ? t('gcpcsv.err_too_many_rows', { max: read.max }) : t('gcpcsv.err_empty'));
+            return;
+        }
+        gcpCsvDialog.value = { fileName: picked.fileName, text: picked.text, encoding: picked.encoding };
+    } finally {
+        gcpCsvBusy.value = false;
     }
+};
+
+const onGcpCsvImport = (payload: GcpCsvImportPayload): void => {
+    if (documentEditsBlocked.value) { gcpCsvDialog.value = null; return; }
+    gcpCsvDialog.value = null;
+    // 確認の画面を開いている間に、画面が外れた場合は取り込まない
+    if (isUnmounted || payload.rows.length === 0) return;
+    const layerIndex = currentEditingLayer.value;
+    const replace = payload.mode === 'replace';
+    const before = replace ? 0 : gcps.value.length;
+    if (replace) {
+        gcps.value = [];
+        edges.value = [];
+    }
+    for (const row of payload.rows) gcps.value.push([row.pixel, row.native, layerIndex]);
+    const importedIndices = payload.rows.map((_, k) => before + k);
+    editingID.value = '';
+    multiSelectedGcps.value = importedIndices.length === 1 ? null : importedIndices;
+    if (importedIndices.length === 1) editingID.value = String(importedIndices[0] + 1);
+    gcpsToMarkers();
+    syncLayerData();
+    revealPastedGcps(importedIndices);
+    const numbers = formatGcpNumbers(importedIndices.map((index) => index + 1));
+    const skippedShown = payload.skipped.slice(0, GCP_CSV_SKIPPED_IN_NOTICE).map((skip) => skipLineText(skip, t as never));
+    const skippedRest = payload.skipped.length - skippedShown.length;
+    const detail = payload.skipped.length === 0 ? undefined : [
+        t('gcpcsv.skipped_notice', { count: payload.skipped.length }),
+        ...skippedShown,
+        ...(skippedRest > 0 ? [t('gcpcsv.skipped_more', { count: skippedRest })] : []),
+    ].join('\n');
+    gcpCsvNotice(
+        payload.skipped.length > 0 ? 'warning' : 'success',
+        t(replace ? 'gcpcsv.done_replace' : 'gcpcsv.done', { count: importedIndices.length, numbers }),
+        detail,
+    );
 };
 
 const goBack = async () => {
@@ -7085,6 +7041,20 @@ const goBack = async () => {
             :enable-close="mapActions.unresponsive.value"
             :close-label="t('common.close')"
             @close="mapActions.closeUnresponsive()"
+        />
+        <!-- 対応点の CSV の取り込みの確認（Editor#78）。どのタブからでも開けるよう、画面の最上位に置く -->
+        <GcpCsvImportDialog
+            v-if="gcpCsvDialog"
+            :visible="true"
+            :file-name="gcpCsvDialog.fileName"
+            :text="gcpCsvDialog.text"
+            :encoding="gcpCsvDialog.encoding"
+            :crs="activeLayerCrs"
+            :width="Number(mapData.width)"
+            :height="Number(mapData.height)"
+            :existing-count="gcps.length"
+            @import="onGcpCsvImport"
+            @cancel="gcpCsvDialog = null"
         />
         <MapImagePicker
             v-if="mapImagePickerVisible"
@@ -7511,6 +7481,7 @@ const goBack = async () => {
                                     <option value="coordinate">{{ t("mapedit.edit_coordinate") }}</option>
                                     <option value="basemap_align">{{ t("mapedit.edit_basemap_align") }}</option>
                                     <option value="crs">{{ t("mapedit.edit_crs_estimate") }}</option>
+                                    <option value="csv">{{ t("mapedit.edit_gcp_csv") }}</option>
                                 </select>
                             </div>
 
@@ -7599,6 +7570,17 @@ const goBack = async () => {
                                              :title="alignPhase === 'P0' && currentBaseMapID === 'osm' ? t('mapedit.basemap_align_osm_target_disabled') : undefined"
                                              @click="onAlignPhaseButton">{{ alignPhaseButtonLabel }}</button>
                                      </div>
+                                 </div>
+                             </div>
+
+                             <!-- CSV から対応点を読み込む（Editor#78）。押すとファイルを選び、確認の画面（列の対応付け・見本・飛ばす行）が開く。
+                                  取り込む前に、この層の今の対応点の数を見せる -->
+                             <div class="col-md-10" v-if="mappingUIRow === 'csv'">
+                                 <div class="d-flex align-items-center flex-wrap gap-2">
+                                     <button class="btn btn-sm btn-primary" data-testid="map-edit-gcp-csv-pick"
+                                         :disabled="documentEditsBlocked || gcpCsvBusy" @click="pickGcpCsv">{{ t('gcpcsv.pick_button') }}</button>
+                                     <span class="small" data-testid="map-edit-gcp-csv-current">{{ t('gcpcsv.current_count', { count: gcps.length }) }}</span>
+                                     <ContextHelp :text="t('gcpcsv.format_help')" :ariaLabel="t('editor_ui.help_about', { name: t('gcpcsv.pick_button') })" />
                                  </div>
                              </div>
 
@@ -7873,10 +7855,10 @@ const goBack = async () => {
             <!-- 旧実装 mapedit.html L.274-375 の wmtsTab に完全準拠 -->
             <!--
               本ブロックへのUI導線は意図的に撤去済み（activeTabを'inout'へ
-              設定する経路が存在しない）。CSV GCPインポート部分のロジックは削除禁止 — あとで
-              再編復帰予定。WMTS生成部分（旧実装 mapedit.html の同タブ下部）は新規
+              設定する経路が存在しない）。CSV からの対応点の取り込みは、このパネルから地図の編集の画面の
+              「CSV から対応点を読み込む」（副機能選択）へ移した（Editor#78）。WMTS生成部分（旧実装 mapedit.html の同タブ下部）は新規
               「メルカトルタイル」タブへ分離・移設済み（地図からのタイル生成）。本ブロックが参照する i18n
-              キー（public/locales/*/translation.json の dataio.* 全28キー・
+              キー（public/locales/*/translation.json の dataio.* 全4キー・
               mapedit.export_map_data）も削除禁止（JSON側にコメント記載不可のため本注記が
               唯一の防御線）。ユーザー向け文言は、公開するパスを merc と呼ぶ決まり（エディタのコードは wmts の綴りを残す）に
               従いwmtsgenerate.*ではなくmerc.*を使う（新規mercタブの生成中モーダル・完了/エラー表示
@@ -7894,94 +7876,6 @@ const goBack = async () => {
                             <button type="button" class="btn btn-outline-secondary"
                                     :disabled="isDirty || mapData.status !== 'New'"
                                     @click="importMap">{{ t("dataio.import_map_data") }}</button>
-                        </div>
-                        <hr>
-                        <!-- CSV インポートセクション -->
-                        <div class="mb-3">
-                            <div class="row mb-2">
-                                <div class="col-md-3">
-                                    <label class="fw-bold">{{ t("dataio.import_csv") }}</label>
-                                </div>
-                                <div class="col-md-5">
-                                    <!-- CSV エラーステータス (inline span から DF field へ) -->
-                                    <label>{{ t("dataio.import_csv_status") }}:</label>
-                                    <DiagnosticFeedback v-if="csvUpErrorMessage" scope="field" :items="[{ key: 'csv-import', severity: 'danger', message: csvUpErrorMessage }]" />
-                                </div>
-                                <div class="col-md-4">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm"
-                                            :disabled="!!csvUpError"
-                                            @click="uploadCsv">{{ t("dataio.import_csv_submit") }}</button>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <!-- 左半分: カラム設定 + projText -->
-                                <div class="col-md-6">
-                                    <div class="row g-2 mb-2">
-                                        <div class="col-3">
-                                            <label class="form-label small">{{ t("dataio.pix_x_column") }}</label>
-                                            <input type="number" class="form-control form-control-sm" v-model.lazy.number="csvUploadUiValue.pixXColumn">
-                                        </div>
-                                        <div class="col-3">
-                                            <label class="form-label small">{{ t("dataio.pix_y_column") }}</label>
-                                            <input type="number" class="form-control form-control-sm" v-model.lazy.number="csvUploadUiValue.pixYColumn">
-                                        </div>
-                                        <div class="col-3">
-                                            <label class="form-label small">{{ t("dataio.lng_column") }}</label>
-                                            <input type="number" class="form-control form-control-sm" v-model.lazy.number="csvUploadUiValue.lngColumn">
-                                        </div>
-                                        <div class="col-3">
-                                            <label class="form-label small">{{ t("dataio.lat_column") }}</label>
-                                            <input type="number" class="form-control form-control-sm" v-model.lazy.number="csvUploadUiValue.latColumn">
-                                        </div>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small">{{ t("dataio.proj_text") }}</label>
-                                        <input type="text" class="form-control form-control-sm"
-                                               :disabled="csvProjPreset === 'wgs84' || csvProjPreset === 'mercator'"
-                                               v-model="csvUploadUiValue.projText">
-                                    </div>
-                                </div>
-                                <!-- 右半分: 設定チェックボックス群 + プリセット -->
-                                <div class="col-md-6">
-                                    <div class="row">
-                                        <!-- 設定 -->
-                                        <div class="col-6">
-                                            <label class="fw-bold small">{{ t("dataio.settings_title") }}:</label>
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox"
-                                                       v-model="csvUploadUiValue.reverseMapY" id="reverseMapY">
-                                                <label class="form-check-label small" for="reverseMapY">{{ t("dataio.revert_pix_y") }}</label>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-2 mb-2">
-                                                <label class="form-label small mb-0">{{ t("dataio.ignore_headers") }}</label>
-                                                <input class="form-control form-control-sm" type="number" style="width: 60px;"
-                                                       v-model.lazy.number="csvUploadUiValue.ignoreHeader">
-                                            </div>
-                                            <button type="button" class="btn btn-outline-secondary btn-sm"
-                                                    @click="csvQgisSetting">{{ t("dataio.use_geo_referencer") }}</button>
-                                        </div>
-                                        <!-- プリセット -->
-                                        <div class="col-6">
-                                            <label class="fw-bold small">{{ t("dataio.proj_text_preset") }}:</label>
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="radio"
-                                                       v-model="csvProjPreset" value="wgs84" id="presetWgs84">
-                                                <label class="form-check-label small" for="presetWgs84">{{ t("dataio.wgs84_coord") }}</label>
-                                            </div>
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="radio"
-                                                       v-model="csvProjPreset" value="mercator" id="presetMercator">
-                                                <label class="form-check-label small" for="presetMercator">{{ t("dataio.sp_merc_coord") }}</label>
-                                            </div>
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="radio"
-                                                       v-model="csvProjPreset" value="other" id="presetOther">
-                                                <label class="form-check-label small" for="presetOther">{{ t("dataio.other_coord") }}</label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </div>

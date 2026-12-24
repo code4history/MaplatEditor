@@ -295,7 +295,7 @@ const poiIpc = await readFile(path.join(projectRoot, 'electron/ipc/poisource.ts'
 const mapIpc = await readFile(path.join(projectRoot, 'electron/ipc/mapedit.ts'), 'utf8');
 const mapDownloadHandler = mapIpc.slice(
   mapIpc.indexOf("ipc.handle('mapedit:download'"),
-  mapIpc.indexOf("ipc.handle('mapedit:uploadCsv'"),
+  mapIpc.indexOf("ipc.handle('mapedit:pickGcpCsv'"),
 );
 assert.ok(
   // compose 呼び出しを内包する buildAndWriteMapZip へ移設したため、

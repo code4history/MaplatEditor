@@ -99,9 +99,18 @@ export type PoiCsvReadResult =
   | { ok: true; records: PoiCsvRecord[] }
   | { ok: false; code: 'csv-unterminated-quote'; line: number };
 
-// RFC 4180 の読み取り。区切り `,`・改行は CRLF／LF／CR。引用符の中の改行はセルの一部。
+export interface CsvReadOptions {
+  /** 区切り (1 文字)。既定は `,`。タブ区切りは '\t' */
+  delimiter?: string;
+  /** true なら引用符を文字としてそのまま読む (閉じていない引用符で後ろが全部セルに飲まれるのを避ける退避用) */
+  literalQuotes?: boolean;
+}
+
+// RFC 4180 の読み取り。区切り `,` (options.delimiter で替えられる)・改行は CRLF／LF／CR。引用符の中の改行はセルの一部。
 // 空行は飛ばす。セルの数の検査はしない (短い行・長い行はそのまま返す)。
-export function parseCsvRecords(text: string): PoiCsvReadResult {
+export function parseCsvRecords(text: string, options: CsvReadOptions = {}): PoiCsvReadResult {
+  const delimiter = options.delimiter ?? ',';
+  const quotesActive = !options.literalQuotes;
   const records: PoiCsvRecord[] = [];
   let cells: string[] = [];
   let cell = '';
@@ -135,12 +144,12 @@ export function parseCsvRecords(text: string): PoiCsvReadResult {
       }
       continue;
     }
-    if (c === '"' && fieldStart) {
+    if (c === '"' && fieldStart && quotesActive) {
       inQuotes = true;
       quoted = true;
       fieldStart = false;
       quoteLine = line;
-    } else if (c === ',') {
+    } else if (c === delimiter) {
       cells.push(cell);
       cell = '';
       quoted = false;

@@ -1,13 +1,13 @@
 // MapEdit 到達不能 Data IO パネルの休眠保全注記スモークテスト
 //
-// （全18箇所の保全注記）と （休眠専用 i18n キーの代表4キー×全11ロケール）
+// （全8箇所の保全注記。CSV の取り込みは地図の編集の画面へ移した（Editor#78）ので、その分の注記は無い）と （休眠専用 i18n キーの代表4キー×全11ロケール）
 // の存在を assert する。本スモークはコード側の「削除禁止」注記が誤って失われていないこと、
 // および翻訳ファイルから休眠専用キーが誤って削除されていないことを検出する回帰テスト。
 //
 // WMTS 生成部分（#1 コメント文言の一部・#11 wmtsGenerate・#13
 // WmtsGeneratorService クラス・#17 preload.ts wmtsGen bridge）が到達可能になったことに伴い、
 // 該当4箇所の assert を「到達可能になった」旨の新文言へ更新した。CSV インポート関連（#1 の
-// 残り・#2-#10・#12・#14-#16・#18）は無改修のまま。
+// 部分は Editor#78 で地図の編集の画面へ移し、注記を外した）。
 //
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -31,7 +31,7 @@ try {
     /<!-- 旧実装 mapedit\.html L\.274-375[\s\S]{0,80}<!--\s*\n\s*本ブロックへのUI導線は意図的に撤去済み[\s\S]{0,900}v-show="activeTab === 'inout'"/,
     '#1 Data IO パネル本体のブロックコメントが欠落している',
   );
-  assert.match(mapEdit, /dataio\.\* 全28キー・\n\s*mapedit\.export_map_data/, '#1 ブロックコメントの dataio.* i18n キー削除禁止明記が欠落している');
+  assert.match(mapEdit, /dataio\.\* 全4キー・\n\s*mapedit\.export_map_data/, '#1 ブロックコメントの dataio.* i18n キー削除禁止明記が欠落している');
   assert.match(mapEdit, /WMTS生成部分（旧実装 mapedit\.html の同タブ下部）は新規\n\s*「メルカトルタイル」タブへ分離・移設済み/, '#1 ブロックコメントのWMTS生成部分移設明記が欠落している');
   // 実装レビューM-1是正: wmtsgenerate.*は「引き続き使用する」ではなく、実装レビューで
   // ProgressReporterのテキストキーがmerc.*へ修正された結果コードから参照されなくなった
@@ -60,60 +60,11 @@ try {
     '#4 wmtsEditReady の保全注記が欠落している',
   );
 
-  // #5 csvUploadUiValue（ref）
-  assert.match(
-    mapEdit,
-    /csvUploadUiValue 初期値\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\nconst csvUploadUiValue = ref/,
-    '#5 csvUploadUiValue の保全注記が欠落している',
-  );
-
-  // #6 csvUpError（computed）
-  assert.match(
-    mapEdit,
-    /\/\/ 旧実装 map\.js L\.176-194\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\nconst csvUpError = computed/,
-    '#6 csvUpError の保全注記が欠落している',
-  );
-
-  // #7 csvUpErrorMessage（computed）
-  assert.match(
-    mapEdit,
-    /コード→文言の写像を一元化\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\nconst csvUpErrorMessage = computed/,
-    '#7 csvUpErrorMessage の保全注記が欠落している',
-  );
-
-  // #8 csvProjPreset（computed get/set）
-  assert.match(
-    mapEdit,
-    /\/\/ 旧実装 map\.js L\.198-207\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\nconst csvProjPreset = computed/,
-    '#8 csvProjPreset の保全注記が欠落している',
-  );
-
-  // #9 csvQgisSetting()
-  assert.match(
-    mapEdit,
-    /QGIS GeoReferencer のデフォルト設定を適用\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\nconst csvQgisSetting = \(\) => \{/,
-    '#9 csvQgisSetting の保全注記が欠落している',
-  );
-
-  // #10 updateWholeGcps()
-  assert.match(
-    mapEdit,
-    /vueMap\._updateWholeGcps\(gcps\) 相当\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\n\/\/ CSV\/インポートで GCP を一括設定する\nconst updateWholeGcps = /,
-    '#10 updateWholeGcps の保全注記が欠落している',
-  );
-
   // #11 wmtsGenerate(): MapEdit.vueの新規mercタブから到達可能になった（関数名は維持）
   assert.match(
     mapEdit,
     /vueMap\.\$on\('wmtsGenerate'\) 相当\n\/\/ 本ロジックはMapEdit\.vueの新規「メルカトルタイル」タブから到達可能になった\n\/\/ （以前から転用を予定していた地図からのタイル生成に対応）。関数名\(wmtsGenerate\)は維持し、呼び出し元の\n\/\/ ボタンのみ休眠inoutタブから新規mercタブへ移設した。有効条件: wmtsEditReady\n[\s\S]{0,300}async function wmtsGenerate\(\): Promise<void> \{/,
     '#11 wmtsGenerate の保全注記が欠落している（メルカトルタブから到達可能になった後の文言）',
-  );
-
-  // #12 uploadCsv()
-  assert.match(
-    mapEdit,
-    /vueMap\.\$on\('uploadCsv'\) 相当\n\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\nconst uploadCsv = async/,
-    '#12 uploadCsv の保全注記が欠落している',
   );
 
   // #13 WmtsGeneratorService（クラス全体）: 新規mercタブから到達可能になった
@@ -134,43 +85,22 @@ try {
     '#14 registerWmtsHandlers の保全注記が欠落している',
   );
 
-  // #15 mapedit:uploadCsv ハンドラ
-  const mapeditIpc = await readProjectFile('electron/ipc/mapedit.ts');
-  assert.match(
-    mapeditIpc,
-    /mapedit_uploadCsv 相当（CSV インポート）\n\s*\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\n\s*ipc\.handle\('mapedit:uploadCsv'/,
-    '#15 mapedit:uploadCsv ハンドラの保全注記が欠落している',
-  );
-
-  // #16 preload.ts uploadCsv bridge / #17 preload.ts wmtsGen bridge
+  // #17 preload.ts wmtsGen bridge
   const preload = await readProjectFile('electron/preload.ts');
-  assert.match(
-    preload,
-    /\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\n\s*uploadCsv: \(csvRepl: string, csvUpSettings: any, targetCrs\?: unknown\) =>/,
-    '#16 preload.ts uploadCsv bridge の保全注記が欠落している',
-  );
   assert.match(
     preload,
     /\/\/ MapEdit\.vueの新規「メルカトルタイル」タブから到達可能になった\ncontextBridge\.exposeInMainWorld\('wmtsGen', \{/,
     '#17 preload.ts wmtsGen bridge の保全注記が欠落している',
   );
 
-  // #18 electron.d.ts uploadCsv 型宣言
-  const electronDts = await readProjectFile('src/electron.d.ts');
-  assert.match(
-    electronDts,
-    /\/\/ 休眠パネル専用（削除禁止・あとで再編予定）\n\s*uploadCsv\(csvRepl: string, csvUpSettings: any, targetCrs\?: unknown\): Promise<any>;/,
-    '#18 electron.d.ts uploadCsv 宣言の保全注記が欠落している',
-  );
-
-  console.log('  [1/2] 18箇所全数の保全注記: PASS');
+  console.log('  [1/2] 8箇所全数の保全注記: PASS');
 
   // --- 休眠専用 i18n キー: 代表4キー × 全11ロケールの存在 assert ---
 
   const locales = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];
   const representativeKeys = [
-    ['dataio', 'import_csv_submit'],
-    ['dataio', 'csv_format_error'],
+    ['dataio', 'import_map_data'],
+    ['dataio', 'error_occurs'],
     ['wmtsgenerate', 'generate'],
     ['mapedit', 'export_map_data'],
   ];

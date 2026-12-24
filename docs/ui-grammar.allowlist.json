@@ -114,6 +114,13 @@
     "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
   },
   {
+    "rule": "dialog.ad-hoc-modal",
+    "file": "src/components/mapedit/GcpCsvImportDialog.vue",
+    "testid": "gcp-csv-dialog",
+    "reason": "入力・選択を伴う既存の形のモーダル（MercTileSetModal と同型）。共通枠への抽出は未実施のため、この入口だけを許可する。",
+    "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
+  },
+  {
     "rule": "help.key-outside-contexthelp",
     "file": "src/components/mapedit/MercTileSetModal.vue",
     "key": "merc.modal_select_description",

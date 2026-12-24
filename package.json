@@ -32,6 +32,7 @@
     "smoke:gcp-clipboard": "node scripts/gcp-clipboard-smoke.mjs",
     "smoke:bearing-scale": "node scripts/bearing-scale-smoke.mjs",
     "test:e2e:mapedit-bearing-scale": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-bearing-scale.spec.ts",
+    "test:e2e:mapedit-gcp-csv": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-csv.spec.ts",
     "test:e2e:mapedit-gcp-clipboard": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-clipboard.spec.ts",
     "smoke:single-instance-guard": "node scripts/single-instance-guard-smoke.mjs",
     "smoke:task-progress": "node scripts/task-progress-smoke.mjs",
@@ -407,6 +408,7 @@
     "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
     "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs",
     "smoke:collapsed-triangles": "node --experimental-strip-types scripts/collapsed-triangles-smoke.mjs",
+    "smoke:gcp-csv-import": "node --experimental-strip-types scripts/gcp-csv-import-smoke.mjs",
     "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs",
     "smoke:tin-input-validation": "node --experimental-strip-types scripts/tin-input-validation-smoke.mjs",
     "smoke:tin-input-load": "node --experimental-strip-types scripts/tin-input-load-smoke.mjs"

@@ -3695,19 +3695,14 @@ check('the fields that commit on leaving are marked, and the tile URL field comm
   // 欄を出た時に確定する欄: v-model.lazy を持つか、「:value= と @change= の両方を持ち、
   // チェックボックス・ラジオでない」input/textarea の開始タグを全部挙げる
   const startTags = [...templateSource.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map((match) => match[0]);
-  const outsideNames = [
-    'csvUploadUiValue.pixXColumn',
-    'csvUploadUiValue.pixYColumn',
-    'csvUploadUiValue.lngColumn',
-    'csvUploadUiValue.latColumn',
-    'csvUploadUiValue.ignoreHeader',
-  ];
+  // 地図の文書の外の欄（CSV の列の欄）は、CSV の取り込みを確認の画面（GcpCsvImportDialog）へ移したので、もう無い（Editor#78）
+  const outsideNames = [];
   const commitTags = startTags.filter(
     (tag) =>
       /\bv-model\.lazy\b/.test(tag)
       || (/:value=/.test(tag) && /@change=/.test(tag) && !/type="checkbox"/.test(tag) && !/type="radio"/.test(tag)),
   );
-  assert.equal(commitTags.length, 10, 'ten fields commit on leaving the field');
+  assert.equal(commitTags.length, 5, 'five fields commit on leaving the field');
   const markedNames = [];
   for (const tag of commitTags) {
     const mark = tag.match(/data-pending-entry="([^"]*)"/);

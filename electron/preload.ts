@@ -59,9 +59,8 @@ contextBridge.exposeInMainWorld('mapedit', {
   // #113: options は書き出す中身（省略時は既定＝現行と同じ中身）
   downloadSaved: (mapRef: string, options?: { tiles?: boolean; json?: boolean; originals?: boolean }) =>
     ipcRenderer.invoke('mapedit:download-saved', mapRef, options),
-  // 休眠パネル専用（削除禁止・あとで再編予定）
-  uploadCsv: (csvRepl: string, csvUpSettings: any, targetCrs?: unknown) =>
-    ipcRenderer.invoke('mapedit:uploadCsv', csvRepl, csvUpSettings, targetCrs),
+  // 対応点の CSV を選んで読む（Editor#78）。文字コードの判定までを main が行い、本文を返す
+  pickGcpCsv: (filterName: string) => ipcRenderer.invoke('mapedit:pickGcpCsv', filterName),
   // 復元時ガード用の staging 実在照会
   stagingStatus: (url_: string, uid?: string) =>
     ipcRenderer.invoke('mapedit:stagingStatus', url_, uid),
