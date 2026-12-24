@@ -6,6 +6,10 @@
 //   (b) 名前は ZIP の中のパスに使うので、../ や / を含む名前・空の名前は ZipImportError('corrupt') で拒む
 //   (c) 文書の組み立て: 解決した参照は uid、解決できない参照は名前のまま。startFrom・ホーム位置・PWA
 //   (d) ベースマップの設定ファイルから種別（tms・merc・google・mapbox）と役割（base・overlay）を読み戻す
+//   (f) ベースマップの設定ファイルの鍵は、書き出しが出す鍵だけを写す（sourceMapUid・coverageLngLats・builtinId などは落とす）
+//   (g) index.html の Viewer の設定: 書き出しの形（composeViewerOptionFlags・renderViewerOptionAssignment・renderSiteUrlHeadLines・
+//       renderProviderGlCdnTags）を、readViewerSettingsFromIndexHtml が読み戻す（対の試験）。読めなければ null
+//   (h) 計画の数え方: 「既存のものを使う」を選んだ地図の POI は数えず、欠けにもしない
 //   (e) ソース: AppImportService は ZIP を自分で開かず（new AdmZip を持たない）、DataUploadService の入口の検査を通り、
 //       確定の直前に中断の札の tryCommit を呼ぶ。失敗の補償は DataUploadService.compensate を使う
 import assert from 'node:assert/strict';
@@ -30,12 +34,17 @@ assert.ok(service.includes('dataUploadService.openImportableZip('), '(e) 入口�
 assert.ok(service.includes('token.tryCommit()'), '(e) 確定の直前に tryCommit を呼ぶ');
 assert.ok(service.includes('dataUploadService.compensate('), '(e) 補償は DataUploadService.compensate を使う');
 assert.ok(service.includes('dataUploadService.placeExtractedMap(') && service.includes('dataUploadService.prepareExtractedMap('), '(e) 地図 1 枚の登録は共通の実装');
+assert.ok(service.includes('SqliteDataService.restoreUserBaseMapData('), '(e) ベースマップの上書きの戻しは、保存の検査を通さない経路');
+assert.ok(service.includes('analysis.baseMapRoles.get('), '(e) 既存のベースマップの役割は ZIP の maptype から');
 assert.ok(service.includes('dataUploadService.restorePoiDocuments('), '(e) POI の復元は共通の実装');
 console.log('ok (e): AppImportService は共通の入口・補償・中断の札を使う');
 
 await writeFile(entryFile, `
   import assert from 'node:assert/strict';
   import { parseAppZipJson, composeImportedAppDocument, baseMapDataFromSettingFile, appIdOfEntry } from ${JSON.stringify(path.join(projectRoot, 'electron/services/appImportPlan.ts'))};
+  import { composeViewerOptionFlags, renderViewerOptionAssignment, renderSiteUrlHeadLines, readViewerSettingsFromIndexHtml } from ${JSON.stringify(path.join(projectRoot, 'electron/services/exportedViewerOption.ts'))};
+  import { renderProviderGlCdnTags } from ${JSON.stringify(path.join(projectRoot, 'electron/services/providerGlCdn.ts'))};
+  import { summarizeAppImportPlan } from ${JSON.stringify(path.join(projectRoot, 'src/utils/appImportPlanView.ts'))};
   const kindOf = (fn: () => unknown) => { try { fn(); return null; } catch (e: any) { return e?.kind ?? e?.message; } };
 
   // (a)
@@ -119,6 +128,73 @@ await writeFile(entryFile, `
   assert.equal(baseMapDataFromSettingFile({ lang: 'en', maptype: 'mapbox', style: 'mapbox://x' }, 'm', langKeys).data.kind, 'mapbox');
   assert.equal(baseMapDataFromSettingFile({ lang: 'en', maptype: 'maplibre', style: 'https://x' }, 'm', langKeys).data.kind, 'maplibre');
   console.log('ok (a)(b)(c)(d): アプリ JSON の読み取り・名前の検査・文書の組み立て・ベースマップの読み戻し');
+
+  // (f) 書き出しが出さない鍵は、ZIP に書かれていても写さない
+  const crafted = baseMapDataFromSettingFile({
+    lang: 'ja', title: 'T', attr: 'a', url: 'merc/b/{z}/{x}/{y}.png', maptype: 'base',
+    sourceMapUid: '../../outside', coverageLngLats: [[0, 0]], builtinId: 'osm', tileJsonSourceUrl: 'https://x', scope: 'builtin', sortOrder: 1, unknownKey: 1,
+  }, 'b', langKeys);
+  for (const key of ['sourceMapUid', 'coverageLngLats', 'builtinId', 'tileJsonSourceUrl', 'scope', 'sortOrder', 'unknownKey']) {
+    assert.equal(key in crafted.data, false, '(f) ' + key + ' は写さない');
+  }
+  assert.equal(crafted.data.kind, 'merc');
+  assert.equal(crafted.data.mapID, 'b');
+  console.log('ok (f): ベースマップの設定ファイルの鍵は書き出しが出すものだけを写す');
+
+  // (g) 書き出しの形を読み戻す（既定と違う値で）
+  const settings = { pwaManifest: true, overlay: true, enableHideMarker: false, enableMarkerList: true, enableBorder: false, enableCache: false, stateUrl: false, enableShare: true };
+  const siteUrl = 'https://example.test/a&b/app';
+  const html = [
+    '<html><head>',
+    ...renderSiteUrlHeadLines(siteUrl),
+    '</head><body>',
+    renderProviderGlCdnTags(new Set(['maplibre']), 6),
+    '  <script>',
+    renderViewerOptionAssignment({ appid: 'x', ...composeViewerOptionFlags(settings, true), pwaWorker: false, mapboxToken: 'secret' }),
+    "    var MaplatApp = window.Maplat;",
+    '  </script></body></html>',
+  ].join('\\n');
+  const read = readViewerSettingsFromIndexHtml(html)!;
+  assert.deepEqual(read.flags, { overlay: true, enableHideMarker: false, enableMarkerList: true, enableBorder: false, enableCache: false, stateUrl: false, enableShare: true });
+  assert.equal(read.siteUrl, siteUrl);
+  assert.equal(read.maplibreMajorVersion, 6);
+  assert.equal(JSON.stringify(read).includes('secret'), false, '(g) API キーは読まない');
+  // ベースマップが無ければ overlay は偽で書かれる。MapLibre を使わなければ版は読めない（未設定）
+  const noBase = readViewerSettingsFromIndexHtml(['<html>', renderViewerOptionAssignment({ appid: 'x', ...composeViewerOptionFlags(settings, false) }), '</html>'].join('\\n'))!;
+  assert.equal(noBase.flags.overlay, false);
+  assert.equal(noBase.siteUrl, '');
+  assert.equal(noBase.maplibreMajorVersion, undefined);
+  for (const bad of ['', '<html></html>', '\\n    var option = {not json};\\n', '\\n    var option = {};\\n']) {
+    assert.equal(readViewerSettingsFromIndexHtml(bad), null, '(g) 読めない index.html は null: ' + JSON.stringify(bad));
+  }
+  // 読み戻した値で文書を組み立てると、書き出しの設定へ戻る
+  const roundtrip: any = composeImportedAppDocument({ parsed, slug: 'x', pois: [], pwaManifest: true, resolved: [null, null, null], viewer: read });
+  assert.deepEqual(composeViewerOptionFlags(roundtrip.httpSettings, true), composeViewerOptionFlags(settings, true));
+  assert.equal(roundtrip.siteUrl, siteUrl);
+  assert.equal(roundtrip.maplibreMajorVersion, 6);
+  console.log('ok (g): index.html の Viewer の設定を、書き出しの形から読み戻せる');
+
+  // (h) 「既存のものを使う」を選んだ地図の POI は数えない
+  const plan: any = {
+    app: { appID: 'a', title: 'a', status: 'new', choices: [], defaultChoice: 'alias' },
+    items: [
+      { key: 'map:map-x', kind: 'map', slug: 'map-x', title: '', status: 'conflict', choices: ['alias', 'overwrite', 'existing'], defaultChoice: 'alias', notes: [] },
+      { key: 'map:map-y', kind: 'map', slug: 'map-y', title: '', status: 'new', choices: [], notes: [] },
+    ],
+    poi: { entries: [
+      { name: 'pois/app.geojson', present: true, owners: ['app'] },
+      { name: 'pois/map-x.geojson', present: false, owners: ['map:map-x'] },
+      { name: 'pois/map-y.geojson', present: true, owners: ['map:map-y'] },
+    ] },
+    missing: [{ kind: 'image', name: 'img/x.png' }],
+  };
+  const byDefault = summarizeAppImportPlan(plan, undefined);
+  assert.equal(byDefault.documents, 2);
+  assert.deepEqual(byDefault.missing.map((m: any) => m.name), ['img/x.png', 'pois/map-x.geojson']);
+  const existing = summarizeAppImportPlan(plan, { 'map:map-x': 'existing' });
+  assert.equal(existing.documents, 2);
+  assert.deepEqual(existing.missing.map((m: any) => m.name), ['img/x.png']);
+  console.log('ok (h): 計画の数え方は選んだ扱いに従う');
 `);
 
 await build({

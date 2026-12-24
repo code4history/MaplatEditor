@@ -1666,13 +1666,32 @@
       "PoiImageTooLarge": "POI 图片过大，无法导入（{{entry}}）。",
       "PoiTooManyEntries": "POI 文件过多，无法导入。",
       "MissingRefs": "有缺失的引用。请选择“带着缺失的引用导入”。",
-      "Changed": "文件在检查之后发生了变化。请重新选择文件。",
+      "Changed": "检查之后，ZIP 文件或本机的数据发生了变化。请重新选择文件。",
       "Exist": "相同 ID 的应用太多，找不到空闲的 ID。",
       "AttributionRequired": "ZIP 中含有没有署名的地图或底图，无法导入。",
       "Busy": "另一个应用导入正在进行。请在结束后重试。",
       "Unknown": "应用导入失败。",
-      "UnsafePath": "此文件包含不安全的路径（../、绝对路径或符号链接），无法导入。"
+      "UnsafePath": "此文件包含不安全的路径（../、绝对路径或符号链接），无法导入。",
+      "ExistApp": "相同 ID 的应用太多，找不到空闲的应用 ID。",
+      "ExistMap": "相同 ID 的地图太多，找不到空闲的地图 ID。",
+      "ExistBaseMap": "相同 ID 的底图太多，找不到空闲的底图 ID。",
+      "NoJson": "ZIP 中的地图没有地图数据（JSON），无法导入。",
+      "InvalidChoice": "所选的处理方式无法使用。请重新选择文件。",
+      "InvalidTinInput": "ZIP 中某张地图的控制点或必需边与三角网不符，无法导入。"
     },
-    "overwrite_help": "覆盖会用 ZIP 中的内容替换本机上地图、底图或应用的内容，之后无法撤销。"
+    "reason_conflict": "本机已有相同的 ID。",
+    "reason_local": "ZIP 中没有。使用本机已有的。",
+    "reason_builtin": "内置项。始终使用本机已有的。",
+    "note_thumbnail_missing": "ZIP 中没有缩略图",
+    "warn_overwrite_app": "覆盖后无法恢复。已有应用的 API 密钥、清单设置、关键词和覆盖范围会恢复为默认值，网站 URL 和查看器设置会替换为 ZIP 的 index.html 中的值。只有此应用使用的 POI 源和图片也会被删除。",
+    "warn_overwrite_map": "覆盖后无法恢复。已有的原始图像，以及 ZIP 中没有的瓦片和缩略图都会丢失。",
+    "warn_overwrite_basemap": "覆盖后无法恢复。已有的定义、缩略图和墨卡托瓦片会替换为 ZIP 中的内容。",
+    "missing_hint": "缺失的地图和底图，之后补上就会重新连上引用。",
+    "missing_hint_poi": "缺失的地图和底图，之后补上就会重新连上引用。缺失的 POI 文档在导入时会被略去，这些 POI 不会连上。",
+    "result_missing_names": "缺失的内容：{{names}}。",
+    "result_viewer_defaulted": "无法从 ZIP 的 index.html 读取查看器设置，因此查看器设置和网站 URL 已设为默认值。",
+    "list_separator": "、",
+    "progress_committed": "正在登记应用。此阶段已无法中断。",
+    "result_poi_dropped_other": "已略去缺失的 POI 文档 {{count}} 个。"
   }
 }

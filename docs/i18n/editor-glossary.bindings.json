@@ -258,7 +258,19 @@
         "ja"
       ]
     },
+    "appimport.error.InvalidTinInput": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.error.MissingRefs": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.NoJson": {
       "by": [
         "en",
         "ja"
@@ -295,6 +307,12 @@
       ]
     },
     "appimport.error.UnsafePath": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.missing_hint_poi": {
       "by": [
         "en",
         "ja"
@@ -1006,6 +1024,20 @@
       ],
       "role": "screen"
     },
+    "appimport.result_viewer_defaulted": {
+      "by": [
+        "en",
+        "ja"
+      ],
+      "role": "item"
+    },
+    "appimport.warn_overwrite_app": {
+      "by": [
+        "en",
+        "ja"
+      ],
+      "role": "item"
+    },
     "basemap.always_note": {
       "by": [
         "ja"
@@ -1391,6 +1423,24 @@
         "ja"
       ]
     },
+    "appimport.error.ExistMap": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.InvalidTinInput": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.NoJson": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.items_heading": {
       "by": [
         "en",
@@ -1403,7 +1453,13 @@
         "ja"
       ]
     },
-    "appimport.overwrite_help": {
+    "appimport.missing_hint": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.missing_hint_poi": {
       "by": [
         "en",
         "ja"
@@ -2393,6 +2449,12 @@
         "ja"
       ]
     },
+    "appimport.error.ExistBaseMap": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.items_heading": {
       "by": [
         "en",
@@ -2405,7 +2467,13 @@
         "ja"
       ]
     },
-    "appimport.overwrite_help": {
+    "appimport.missing_hint": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.missing_hint_poi": {
       "by": [
         "en",
         "ja"
@@ -2957,6 +3025,12 @@
         "ja"
       ]
     },
+    "appimport.error.ExistApp": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.error.MultipleApps": {
       "by": [
         "en",
@@ -2981,13 +3055,13 @@
         "ja"
       ]
     },
-    "appimport.overwrite_help": {
+    "appimport.progress": {
       "by": [
         "en",
         "ja"
       ]
     },
-    "appimport.progress": {
+    "appimport.progress_committed": {
       "by": [
         "en",
         "ja"
@@ -3006,6 +3080,12 @@
       ]
     },
     "appimport.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.warn_overwrite_app": {
       "by": [
         "en",
         "ja"
@@ -3157,6 +3237,12 @@
         "ja"
       ]
     },
+    "appimport.missing_hint_poi": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.missing_kind_poi": {
       "by": [
         "en",
@@ -3170,6 +3256,18 @@
       ]
     },
     "appimport.result_counts": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_poi_dropped_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.warn_overwrite_app": {
       "by": [
         "en",
         "ja"
@@ -3572,6 +3670,13 @@
       ],
       "sharedForm": "en:source"
     },
+    "appimport.warn_overwrite_app": {
+      "by": [
+        "ja",
+        "shared:en:source"
+      ],
+      "sharedForm": "en:source"
+    },
     "applist.no_poi_sources": {
       "by": [
         "ja",
@@ -3937,6 +4042,12 @@
   },
   "gcp": {
     "appedit.preview.too_less_gcps": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.InvalidTinInput": {
       "by": [
         "en",
         "ja"
@@ -4436,6 +4547,18 @@
       ]
     },
     "appimport.note_tiles_missing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.warn_overwrite_basemap": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.warn_overwrite_map": {
       "by": [
         "en",
         "ja"
@@ -5030,14 +5153,28 @@
       ],
       "sharedForm": "ja:上書き"
     },
-    "appimport.overwrite_help": {
+    "appimport.result_overwritten": {
       "by": [
         "en",
         "shared:ja:上書き"
       ],
       "sharedForm": "ja:上書き"
     },
-    "appimport.result_overwritten": {
+    "appimport.warn_overwrite_app": {
+      "by": [
+        "en",
+        "shared:ja:上書き"
+      ],
+      "sharedForm": "ja:上書き"
+    },
+    "appimport.warn_overwrite_basemap": {
+      "by": [
+        "en",
+        "shared:ja:上書き"
+      ],
+      "sharedForm": "ja:上書き"
+    },
+    "appimport.warn_overwrite_map": {
       "by": [
         "en",
         "shared:ja:上書き"
@@ -5228,6 +5365,18 @@
       ]
     },
     "appedit.warn_mixed_pois": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.result_viewer_defaulted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.warn_overwrite_app": {
       "by": [
         "en",
         "ja"
@@ -6005,6 +6154,12 @@
   },
   "tin": {
     "appedit.preview.compiled_required": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.InvalidTinInput": {
       "by": [
         "en",
         "ja"

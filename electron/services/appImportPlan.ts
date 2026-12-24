@@ -5,10 +5,12 @@
 //
 // 書き出しは Viewer 向けの形なので、Editor だけが持つ値（API キー・PWA の細かい設定・キーワード・対象範囲など）は
 // ZIP に入っていない。取り込みで復元するのは、ZIP に載っている値だけである（足りない値は Editor の既定）。
+// index.html にだけ書かれる Viewer の設定・サイト URL・MapLibre の版は、書き出しの形を読み戻す（exportedViewerOption.ts）。
 // このファイルは electron・DB を import しない（smoke が node から直接 import できる）。
 import { normalizeLangResource, type LangResource } from '../../src/utils/langResource';
 import { defaultAppHttpSettings } from '../../src/utils/appHttpSettings';
 import { ZipImportError } from '../utils/zipImportGuard';
+import type { ViewerSettingsReadback } from './exportedViewerOption';
 
 /** Editor の slug に使える字種（assetIdentity の SLUG_PATTERN と同じ）。ZIP の中の名前をパスに使う前に必ず通す */
 export const IMPORT_SLUG_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -75,6 +77,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
+
+/**
+ * ベースマップの設定ファイル（maps/<slug>.json）から、マスタへ写してよい鍵。書き出し（composeBaseMapSettingFile）が出す鍵だけで、
+ * 出さない鍵（sourceMapUid・coverageLngLats・builtinId・tileJsonSourceUrl など）は含まない。mapID は slug から入れ直す
+ */
+export const BASE_MAP_SETTING_FILE_KEYS: readonly string[] = [
+  'lang', 'title', 'label', 'attr', 'dataAttr', 'licenseNote', 'dataLicenseNote',
+  'createdAt', 'era', 'contributor', 'mapper', 'reference', 'description',
+  'license', 'dataLicense', 'url', 'urls', 'minZoom', 'maxZoom', 'thumbnail', 'maptype', 'style',
+];
 
 const BASE_MAP_OWNED_KEYS = ['envelopeLngLats', 'mercatorXShift', 'mercatorYShift'] as const;
 
@@ -174,6 +186,8 @@ export function composeImportedAppDocument(input: {
   pois: unknown[];
   splashName?: string;
   pwaManifest: boolean;
+  /** index.html から読み戻した Viewer の設定。読めなかったとき（null・省略）は Editor の既定にする */
+  viewer?: ViewerSettingsReadback | null;
 }): Record<string, unknown> {
   const { parsed, resolved } = input;
   const lang = parsed.lang;
@@ -220,11 +234,12 @@ export function composeImportedAppDocument(input: {
     title: { ...appName },
     description,
     keywords: {},
-    siteUrl: '',
+    siteUrl: input.viewer?.siteUrl ?? '',
     lang,
     sources,
-    // PWA の有無は、ZIP に pwa/<appID>_manifest.json が入っているかで分かる。オフライン用のキャッシュは PWA が前提
-    httpSettings: { ...http, pwaManifest: input.pwaManifest, enableCache: input.pwaManifest },
+    // PWA の有無は、ZIP に pwa/<appID>_manifest.json が入っているかで分かる。そのほかの Viewer の設定は、
+    // 書き出しが index.html に書いた形を読み戻したもの（読めなければ、オフライン用のキャッシュは PWA が前提として既定）
+    httpSettings: { ...http, enableCache: input.pwaManifest, ...(input.viewer?.flags ?? {}), pwaManifest: input.pwaManifest },
     appSettings: {
       splash: input.splashName ?? '',
       homeLng: parsed.homePosition ? parsed.homePosition[0] : null,
@@ -237,6 +252,7 @@ export function composeImportedAppDocument(input: {
     extraInfo: '',
     coverageLngLats: null,
   };
+  if (input.viewer?.maplibreMajorVersion) doc.maplibreMajorVersion = input.viewer.maplibreMajorVersion;
   if (startTarget) doc.startFrom = startTarget.kind === 'map' ? startTarget.uid : startTarget.slug;
   else if (parsed.startFrom !== undefined) doc.startFrom = parsed.startFrom;
   return doc;
@@ -253,8 +269,10 @@ export function baseMapDataFromSettingFile(
   langKeys: readonly string[],
 ): { data: Record<string, unknown>; role: 'base' | 'overlay' } {
   const lang = typeof setting.lang === 'string' && setting.lang ? setting.lang : 'en';
-  const data: Record<string, unknown> = { ...setting };
-  delete data.mapID;
+  // 書き出しが出す鍵だけを写す。ZIP は信用できない入力なので、書き出しが出さない鍵（sourceMapUid・coverageLngLats・
+  // builtinId など SETTING_FILE_EXCLUDED_KEYS に当たるもの）は、ZIP に書かれていてもマスタへ入れない
+  const data: Record<string, unknown> = {};
+  for (const key of BASE_MAP_SETTING_FILE_KEYS) if (setting[key] !== undefined) data[key] = setting[key];
   const maptype = typeof setting.maptype === 'string' ? setting.maptype : 'base';
   const url = typeof setting.url === 'string' ? setting.url : '';
   const role: 'base' | 'overlay' = maptype === 'overlay' ? 'overlay' : 'base';

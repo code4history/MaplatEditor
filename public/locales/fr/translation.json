@@ -1704,13 +1704,34 @@
       "PoiImageTooLarge": "Une image POI est trop volumineuse pour être importée ({{entry}}).",
       "PoiTooManyEntries": "Il y a trop de fichiers POI pour l’importation.",
       "MissingRefs": "Des références manquent. Choisissez « Importer avec les références manquantes ».",
-      "Changed": "Le fichier a changé depuis la vérification. Choisissez-le à nouveau.",
+      "Changed": "Le fichier ZIP ou les données de cet ordinateur ont changé depuis la vérification. Choisissez à nouveau le fichier.",
       "Exist": "Il y a trop d’applications avec le même ID ; aucun ID libre n’a été trouvé.",
       "AttributionRequired": "Le ZIP contient une carte ou un fond de carte sans attribution ; il ne peut pas être importé.",
       "Busy": "Une autre importation d’application est en cours. Réessayez quand elle sera terminée.",
       "Unknown": "L’importation de l’application a échoué.",
-      "UnsafePath": "Ce fichier contient un chemin non sûr (../, chemin absolu ou lien symbolique) ; il ne peut pas être importé."
+      "UnsafePath": "Ce fichier contient un chemin non sûr (../, chemin absolu ou lien symbolique) ; il ne peut pas être importé.",
+      "ExistApp": "Il y a trop d’applications avec le même ID ; aucun ID d’application libre n’a été trouvé.",
+      "ExistMap": "Il y a trop de cartes avec le même ID ; aucun ID de carte libre n’a été trouvé.",
+      "ExistBaseMap": "Il y a trop de fonds de carte avec le même ID ; aucun ID de fond de carte libre n’a été trouvé.",
+      "NoJson": "Une carte du ZIP n’a pas de données de carte (JSON) ; elle ne peut pas être importée.",
+      "InvalidChoice": "Le traitement choisi ne peut pas être utilisé. Choisissez à nouveau le fichier.",
+      "InvalidTinInput": "Les points de contrôle ou les arêtes obligatoires d’une carte du ZIP ne correspondent pas à sa triangulation ; elle ne peut pas être importée."
     },
-    "overwrite_help": "Écraser remplace le contenu de la carte, du fond de carte ou de l’application de cet ordinateur par celui du ZIP. Cette action ne peut pas être annulée ensuite."
+    "reason_conflict": "Le même ID existe déjà sur cet ordinateur.",
+    "reason_local": "Absent du ZIP. Celui de cet ordinateur est utilisé.",
+    "reason_builtin": "Élément intégré. Celui de cet ordinateur est toujours utilisé.",
+    "note_thumbnail_missing": "Aucune vignette dans le ZIP",
+    "warn_overwrite_app": "L’écrasement est irréversible. Les clés d’API, les réglages du manifeste, les mots-clés et la zone de couverture de l’application existante reviennent à leurs valeurs par défaut, et l’URL du site et les réglages de la visionneuse sont remplacés par les valeurs de l’index.html du ZIP. Les sources POI et les images utilisées uniquement par cette application sont également supprimées.",
+    "warn_overwrite_map": "L’écrasement est irréversible. L’image d’origine existante, ainsi que les tuiles et vignettes absentes du ZIP, sont perdues.",
+    "warn_overwrite_basemap": "L’écrasement est irréversible. La définition, la vignette et les tuiles Mercator existantes sont remplacées par celles du ZIP.",
+    "missing_hint": "Les cartes et fonds de carte manquants se reconnectent si vous les ajoutez plus tard.",
+    "missing_hint_poi": "Les cartes et fonds de carte manquants se reconnectent si vous les ajoutez plus tard. Les documents POI manquants sont écartés lors de l’importation : ces POI ne sont donc pas reliés.",
+    "result_missing_names": "Manquant : {{names}}.",
+    "result_viewer_defaulted": "Les réglages de la visionneuse n’ont pas pu être lus dans l’index.html du ZIP ; les réglages de la visionneuse et l’URL du site ont été remis à leurs valeurs par défaut.",
+    "list_separator": ", ",
+    "progress_committed": "Enregistrement de l’application. À ce stade, il n’est plus possible d’arrêter.",
+    "result_poi_dropped_one": "Le document POI manquant a été écarté.",
+    "result_poi_dropped_many": "{{count}} documents POI manquants ont été écartés.",
+    "result_poi_dropped_other": "{{count}} documents POI manquants ont été écartés."
   }
 }

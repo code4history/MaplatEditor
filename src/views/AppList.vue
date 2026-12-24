@@ -55,13 +55,13 @@
     <AppImportDialog :visible="importDialog.visible" :plan="importDialog.plan" :file-name="importDialog.fileName" @submit="submitImport" @cancel="cancelImportDialog" />
     <ProgressModal
       :visible="importRun.visible"
-      :text="importRun.cancelPending ? 'mapedit.import_interrupting' : 'appimport.progress'"
+      :text="importRun.committed ? 'appimport.progress_committed' : importRun.cancelPending ? 'mapedit.import_interrupting' : 'appimport.progress'"
       :percent="importRun.percent"
       :progress-text="importRun.progressText"
       :enable-close="false"
       :cancelable="true"
       :cancel-label="t('mapedit.import_cancel_button')"
-      :cancel-enabled="!importRun.cancelPending"
+      :cancel-enabled="!importRun.cancelPending && !importRun.committed"
       @cancel="cancelImportRun"
     />
 
@@ -182,7 +182,7 @@ async function duplicateByVm(vm: ResourceListItemViewModel) {
 const { notifyOperation, clearOperationNotice } = useOperationNotice();
 const importBusy = ref(false);
 const importDialog = reactive<{ visible: boolean; sessionId: string; plan: AppImportPlan | null; fileName: string }>({ visible: false, sessionId: "", plan: null, fileName: "" });
-const importRun = reactive({ visible: false, percent: 0, progressText: "", cancelPending: false });
+const importRun = reactive({ visible: false, percent: 0, progressText: "", cancelPending: false, committed: false });
 function importErrorMessage(code: string, entry?: string): string {
   const key = `appimport.error.${code}`;
   return i18next.exists(key) ? t(key, { entry: entry ?? "" }) : t("appimport.error.Unknown");
@@ -235,18 +235,31 @@ function importResultNotice(result: AppImportRunResult): void {
     else if (item.action === "existing") { if (!item.builtin) lines.push(t("appimport.result_existing", { kind: kindOf(item.kind), slug: item.savedSlug })); }
     else if (item.savedSlug !== item.slug) lines.push(t("appimport.result_renamed", { kind: kindOf(item.kind), from: item.slug, to: item.savedSlug }));
   }
-  if (result.missing.length > 0) lines.push(t("appimport.missing_summary", { count: result.missing.length }));
+  // 欠けたまま取り込んだもの（名前）と、POI の文書は外して取り込んだこと
+  if (result.missing.length > 0) {
+    lines.push(t("appimport.missing_summary", { count: result.missing.length }));
+    lines.push(t("appimport.result_missing_names", { names: result.missing.map((entry) => `${missingKindLabel(entry.kind)}: ${entry.name}`).join(t("appimport.list_separator")) }));
+    const dropped = result.missing.filter((entry) => entry.kind === "poi").length;
+    if (dropped > 0) lines.push(t("appimport.result_poi_dropped", { count: dropped }));
+  }
+  if (result.viewerSettings === "defaulted") lines.push(t("appimport.result_viewer_defaulted"));
   notifyOperation({
-    type: result.missing.length > 0 ? "warning" : "success",
+    type: result.missing.length > 0 || result.viewerSettings === "defaulted" ? "warning" : "success",
     message: t("appimport.result_success", { title: plan?.app.title ?? result.app.slug, slug: result.app.slug }),
     detail: lines.join("\n"),
   });
+}
+function missingKindLabel(kind: "map" | "basemap" | "poi" | "image"): string {
+  if (kind === "map") return t("appimport.kind_map");
+  if (kind === "basemap") return t("appimport.kind_basemap");
+  if (kind === "poi") return t("appimport.missing_kind_poi");
+  return t("appimport.missing_kind_image");
 }
 async function submitImport(decisions: AppImportDecisions): Promise<void> {
   const sessionId = importDialog.sessionId;
   importDialog.visible = false;
   clearOperationNotice();
-  Object.assign(importRun, { visible: true, percent: 0, progressText: "", cancelPending: false });
+  Object.assign(importRun, { visible: true, percent: 0, progressText: "", cancelPending: false, committed: false });
   const off = window.applist.onImportZipProgress((arg) => { importRun.percent = arg.percent; importRun.progressText = arg.progress; });
   try {
     importResultNotice(await window.applist.importZipRun(sessionId, decisions));
@@ -262,9 +275,11 @@ async function submitImport(decisions: AppImportDecisions): Promise<void> {
 }
 async function cancelImportRun(): Promise<void> {
   importRun.cancelPending = true;
-  const accepted = await window.applist.importZipCancel();
-  // 確定した後で届いた中断は受理されない（取り込んだ結果が残る）。ボタンは結果が届くまで押せないままにする
-  if (!accepted.ok) importRun.cancelPending = true;
+  const answer = await window.applist.importZipCancel();
+  if (answer.ok) return; // 受理された。結果（中断した）が届くまで「中断しています…」
+  // 確定した後で届いた中断は受理されない（取り込んだ結果が残る）。中断できないことを示し、結果が届くまで押せないままにする
+  importRun.cancelPending = false;
+  if (answer.reason === "already_finished") importRun.committed = true;
 }
 
 let unsubscribe: (() => void) | null = null;

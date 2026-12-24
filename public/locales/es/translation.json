@@ -1704,13 +1704,34 @@
       "PoiImageTooLarge": "Una imagen de POI es demasiado grande para importarla ({{entry}}).",
       "PoiTooManyEntries": "Hay demasiados archivos de POI para importar.",
       "MissingRefs": "Faltan referencias. Seleccione «Importar con las referencias que faltan».",
-      "Changed": "El archivo cambió después de comprobarse. Vuelva a elegirlo.",
+      "Changed": "El archivo ZIP o los datos de este equipo cambiaron después de la comprobación. Vuelva a elegir el archivo.",
       "Exist": "Hay demasiadas aplicaciones con el mismo ID y no se encontró un ID libre.",
       "AttributionRequired": "El ZIP contiene un mapa o un mapa base sin atribución, por lo que no se puede importar.",
       "Busy": "Hay otra importación de aplicación en curso. Vuelva a intentarlo cuando termine.",
       "Unknown": "Error al importar la aplicación.",
-      "UnsafePath": "Este archivo contiene una ruta no segura (../, ruta absoluta o enlace simbólico), por lo que no se puede importar."
+      "UnsafePath": "Este archivo contiene una ruta no segura (../, ruta absoluta o enlace simbólico), por lo que no se puede importar.",
+      "ExistApp": "Hay demasiadas aplicaciones con el mismo ID y no se encontró un ID de aplicación libre.",
+      "ExistMap": "Hay demasiados mapas con el mismo ID y no se encontró un ID de mapa libre.",
+      "ExistBaseMap": "Hay demasiados mapas base con el mismo ID y no se encontró un ID de mapa base libre.",
+      "NoJson": "Un mapa del ZIP no tiene datos de mapa (JSON) y no se puede importar.",
+      "InvalidChoice": "No se puede usar el tratamiento elegido. Vuelva a elegir el archivo.",
+      "InvalidTinInput": "Los puntos de control o las aristas obligatorias de un mapa del ZIP no encajan con su triangulación, por lo que no se puede importar."
     },
-    "overwrite_help": "Al sobrescribir, el contenido del mapa, del mapa base o de la aplicación de este equipo se sustituye por el del ZIP. Después no se puede deshacer."
+    "reason_conflict": "Ya existe el mismo ID en este equipo.",
+    "reason_local": "No está en el ZIP. Se usa el que hay en este equipo.",
+    "reason_builtin": "Es un elemento integrado. Siempre se usa el que hay en este equipo.",
+    "note_thumbnail_missing": "El ZIP no incluye la miniatura",
+    "warn_overwrite_app": "Sobrescribir no se puede deshacer. Las claves de API, los ajustes del manifiesto, las palabras clave y el área de cobertura de la aplicación existente vuelven a sus valores predeterminados, y la URL del sitio y los ajustes del visor se sustituyen por los valores del index.html del ZIP. También se eliminan las fuentes de POI y las imágenes que solo usaba esta aplicación.",
+    "warn_overwrite_map": "Sobrescribir no se puede deshacer. Se pierden la imagen original existente y las teselas y miniaturas que no están en el ZIP.",
+    "warn_overwrite_basemap": "Sobrescribir no se puede deshacer. La definición, la miniatura y las teselas Mercator existentes se sustituyen por las del ZIP.",
+    "missing_hint": "Los mapas y mapas base que faltan se vuelven a conectar cuando los añada más tarde.",
+    "missing_hint_poi": "Los mapas y mapas base que faltan se vuelven a conectar cuando los añada más tarde. Los documentos de POI que faltan se omiten al importar, por lo que esos POI no quedan conectados.",
+    "result_missing_names": "Faltaba: {{names}}.",
+    "result_viewer_defaulted": "No se pudieron leer los ajustes del visor del index.html del ZIP, así que los ajustes del visor y la URL del sitio se dejaron con los valores predeterminados.",
+    "list_separator": ", ",
+    "progress_committed": "Registrando la aplicación. En esta fase ya no se puede detener.",
+    "result_poi_dropped_one": "Se omitió el documento de POI que faltaba.",
+    "result_poi_dropped_many": "Se omitieron {{count}} documentos de POI que faltaban.",
+    "result_poi_dropped_other": "Se omitieron {{count}} documentos de POI que faltaban."
   }
 }

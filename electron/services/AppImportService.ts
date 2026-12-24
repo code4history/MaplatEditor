@@ -44,6 +44,7 @@ import type {
   AppImportItem,
   AppImportMissing,
   AppImportPlan,
+  AppImportPoiEntry,
   AppImportRunResult,
   AppImportSummaryItem,
   ImportChoice,
@@ -64,8 +65,10 @@ import { entryNameKey } from '../../src/utils/poiPackage';
 import { readAppDocumentPois } from '../../src/utils/appPoisFormat';
 import { BASE_MAP_LANG_ATTRS, BASE_MAP_META_LANG_ATTRS } from '../../src/utils/langResource';
 import { thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
-import { isAllowedStyleUrl } from '../../src/utils/baseMapEditorDocument';
-import { lowerExtOf, newSplashName } from './assetImageRefs';
+import { hasTileUrlPlaceholders, isAllowedStyleUrl } from '../../src/utils/baseMapEditorDocument';
+import { collectAppImageRefs, isUuidForm, lowerExtOf, newSplashName, sourceRelOf } from './assetImageRefs';
+import { readViewerSettingsFromIndexHtml, type ViewerSettingsReadback } from './exportedViewerOption';
+import { summarizeAppImportPlan } from '../../src/utils/appImportPlanView';
 import { ZipImportError } from '../utils/zipImportGuard';
 
 export type {
@@ -83,8 +86,22 @@ export type {
 /** 取り込みの途中で、利用者の中断の要求を受けたときに投げる印（コード）。取り込み前の状態へ戻して終える */
 const INTERRUPTED = 'Interrupted';
 
+/** 上書きで古い物を寄せる先の名前の末尾。取り込みの成功で消し、失敗で戻す */
+const RETIRED_SUFFIX = '.importretired';
+
 /** 取り込めない ZIP の判定に使う地図 JSON・設定ファイルの大きさの上限（読み込みは JSON.parse なのでメモリに載る） */
 const ENTRY_JSON_MAX_BYTES = 256 * 1024 * 1024;
+
+/** index.html（Viewer の設定を読み戻す）の大きさの上限。書き出される index.html は数 KB */
+const INDEX_HTML_MAX_BYTES = 8 * 1024 * 1024;
+
+/** 取り込みが成功した後（確定の後）に片付けるもの。上書きで要らなくなった古い物 */
+interface PostCommit {
+  /** 上書きで参照が外れた古い POI ソースの uid の候補（まだ参照されているものは消さない） */
+  oldPoiUids: Set<string>;
+  /** 上書きで要らなくなった古い画像（置き場からの相対パス。スプラッシュ・PWA のアイコン） */
+  oldImageRels: Set<string>;
+}
 
 const BASE_MAP_LANG_KEYS: readonly string[] = [...BASE_MAP_LANG_ATTRS, ...BASE_MAP_META_LANG_ATTRS, 'label'];
 
@@ -145,6 +162,22 @@ function describeAppImportError(err: any): { message: string; errEntry?: string 
   return errEntry !== undefined ? { message, errEntry } : { message };
 }
 
+/** 退避名（`<名前>.importretired`）を除いて、ファイル名が uid のもの（`<uid>.<拡張子>`）か */
+function isOwnedBy(name: string, uid: string): boolean {
+  return !name.endsWith(RETIRED_SUFFIX) && name.startsWith(`${uid}.`);
+}
+
+/** pois の配列から、POI ソースの参照（poiUid）を取り出す */
+function poiUidsOf(pois: unknown): string[] {
+  if (!Array.isArray(pois)) return [];
+  const uids: string[] = [];
+  for (const entry of pois) {
+    const uid = entry && typeof entry === 'object' ? (entry as { poiUid?: unknown }).poiUid : undefined;
+    if (typeof uid === 'string' && uid) uids.push(uid);
+  }
+  return uids;
+}
+
 class AppImportService {
   private readonly sessions = new Map<string, Session>();
   private readonly running = new Map<number, ImportCancelToken>();
@@ -201,6 +234,8 @@ class AppImportService {
     nameKeys: Set<string>;
     mapJsons: Map<string, any>;
     pwaManifest: boolean;
+    viewer: ViewerSettingsReadback | null;
+    baseMapRoles: Map<string, 'base' | 'overlay'>;
   }> {
     const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
     const names = new Set(entries.map((entry) => entry.entryName));
@@ -221,6 +256,7 @@ class AppImportService {
     const baseMaps = await SqliteDataService.listBaseMaps();
     const items: AppImportItem[] = [];
     const mapJsons = new Map<string, any>();
+    const baseMapRoles = new Map<string, 'base' | 'overlay'>();
     const missing: AppImportMissing[] = [];
     for (const ref of parsed.refs) {
       const jsonName = `maps/${ref.slug}.json`;
@@ -239,6 +275,8 @@ class AppImportService {
         items.push(this.makeItem('map', ref, title, inZip, local ? { builtin: false } : null, notes));
       } else {
         const local = baseMaps.find((item: any) => item.mapID === ref.slug);
+        // ベースマップの役割（base・overlay）は、ZIP の maps/<名前>.json の maptype で決まる（書き出しの読み方と同じ: appSourceModel の composeBaseMapSettingFile）
+        if (inZip) baseMapRoles.set(ref.slug, settingJson?.maptype === 'overlay' ? 'overlay' : 'base');
         const title = inZip ? localizedText(settingJson?.title, parsed.lang) : (local ? localizedText(local.data?.title, parsed.lang) : '');
         items.push(this.makeItem('basemap', ref, title, inZip, local ? { builtin: local.scope === 'builtin' } : null, []));
       }
@@ -247,19 +285,33 @@ class AppImportService {
       }
     }
 
-    // POI の文書: アプリと、取り込む地図が参照するもの。ZIP に無い文書は欠けている参照
-    const wanted = new Set<string>(collectManagedPoiDests(parsed.pois));
+    // POI の文書: アプリと、取り込む地図が参照するもの。ZIP に無い文書は欠けている参照。
+    // 参照するものを控えておく（「既存のものを使う」を選んだ地図の POI は、件数にも欠けにも数えない: summarizeAppImportPlan）
+    const poiOwners = new Map<string, string[]>();
+    const addPoiOwner = (dest: string, owner: string): void => {
+      const owners = poiOwners.get(dest);
+      if (!owners) poiOwners.set(dest, [owner]);
+      else if (!owners.includes(owner)) owners.push(owner);
+    };
+    for (const dest of collectManagedPoiDests(parsed.pois)) addPoiOwner(dest, 'app');
     for (const item of items) {
       if (item.kind !== 'map' || (item.status !== 'new' && item.status !== 'conflict')) continue;
       const read = readAppDocumentPois(mapJsons.get(item.slug) as { pois?: unknown });
-      for (const dest of collectManagedPoiDests(read.pois)) wanted.add(dest);
+      for (const dest of collectManagedPoiDests(read.pois)) addPoiOwner(dest, item.key);
     }
-    let documents = 0;
-    for (const dest of wanted) {
-      if (nameKeys.has(entryNameKey(dest))) documents++;
-      else missing.push({ kind: 'poi', name: dest });
-    }
+    const poiEntries: AppImportPoiEntry[] = [...poiOwners].map(([name, owners]) => ({ name, present: nameKeys.has(entryNameKey(name)), owners }));
     if (parsed.splash && !names.has(`img/${parsed.splash}`)) missing.push({ kind: 'image', name: `img/${parsed.splash}` });
+
+    // Viewer の設定（index.html にだけ書かれる値）。読めなければ null（既定にして、結果の知らせに出す）
+    let viewer: ViewerSettingsReadback | null = null;
+    const indexEntry = entries.find((entry) => entry.entryName === 'index.html');
+    if (indexEntry && Number((indexEntry.header as { size: number }).size) <= INDEX_HTML_MAX_BYTES) {
+      try {
+        viewer = readViewerSettingsFromIndexHtml(indexEntry.getData().toString('utf8'));
+      } catch {
+        viewer = null;
+      }
+    }
 
     const localApp = await SqliteDataService.findAppBySlug(appID);
     const plan: AppImportPlan = {
@@ -271,10 +323,10 @@ class AppImportService {
         defaultChoice: 'alias',
       },
       items,
-      poi: { documents },
+      poi: { entries: poiEntries },
       missing,
     };
-    return { plan, parsed, names, nameKeys, mapJsons, pwaManifest: names.has(`pwa/${appID}_manifest.json`) };
+    return { plan, parsed, names, nameKeys, mapJsons, pwaManifest: names.has(`pwa/${appID}_manifest.json`), viewer, baseMapRoles };
   }
 
   private makeItem(
@@ -288,7 +340,7 @@ class AppImportService {
     const key = `${kind}:${ref.slug}`;
     if (local?.builtin) {
       // 組み込みのベースマップは上書きも別名もできない（ZIP が定義を持っていても、手元のものを使う）
-      return { key, kind, slug: ref.slug, title, status: 'local', choices: [], notes: [] };
+      return { key, kind, slug: ref.slug, title, status: 'local', choices: [], notes: [], builtin: true };
     }
     if (inZip && local) {
       return { key, kind, slug: ref.slug, title, status: 'conflict', choices: ['alias', 'overwrite', 'existing'], defaultChoice: 'alias', notes };
@@ -322,13 +374,16 @@ class AppImportService {
     const token = new ImportCancelToken();
     this.running.set(senderId, token);
     const undo: UndoStack = { steps: [], retired: [] };
+    const post: PostCommit = { oldPoiUids: new Set(), oldImageRels: new Set() };
     const workFolder = dataUploadService.newImportWorkFolder();
     let poiRestored: { createdPoiUids: string[]; cleanupAssets: Awaited<ReturnType<typeof dataUploadService.restorePoiDocuments>>['cleanupAssets'] } | null = null;
     try {
-      const result = await this.execute(win, token, session, decisions, workFolder, undo, (restored) => { poiRestored = restored; });
+      const result = await this.execute(win, token, session, decisions, workFolder, undo, post, (restored) => { poiRestored = restored; });
       // 成功: 退けた古い物と作業フォルダを片付ける。消せなくても取り込みは成功している（残骸は次の取り込みの邪魔をしない名前）
       for (const item of undo.retired) await fs.remove(item.to).catch((e: unknown) => console.warn('[AppImportService] could not remove a retired path', item.to, e));
       await fs.remove(workFolder).catch((e: unknown) => console.warn('[AppImportService] could not remove the import work folder', e));
+      // 上書きで要らなくなった古い POI ソース・画像は、確定した後に片付ける（失敗した取り込みの戻しと取り合わない）
+      await this.cleanupAfterOverwrite(post);
       BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('applist:refresh'));
       return result;
     } catch (err: any) {
@@ -399,6 +454,7 @@ class AppImportService {
     decisions: AppImportDecisions,
     workFolder: string,
     undo: UndoStack,
+    post: PostCommit,
     onPoiRestored: (restored: { createdPoiUids: string[]; cleanupAssets: Awaited<ReturnType<typeof dataUploadService.restorePoiDocuments>>['cleanupAssets'] }) => void,
   ): Promise<AppImportRunResult> {
     const saveFolder = this.saveFolder;
@@ -419,12 +475,14 @@ class AppImportService {
     }
     const appChoice = plan.app.status === 'conflict' ? (decisions.app ?? plan.app.defaultChoice) : null;
     if (appChoice !== null && !plan.app.choices.includes(appChoice)) throw 'InvalidChoice';
-    if (plan.missing.length > 0 && decisions.allowMissing !== true) throw 'MissingRefs';
+    // 欠けの数え方は確認の画面と同じ（「既存のものを使う」を選んだ地図の POI は数えない）
+    const view = summarizeAppImportPlan(plan, Object.fromEntries(choiceOf));
+    if (view.missing.length > 0 && decisions.allowMissing !== true) throw 'MissingRefs';
 
     // 取り込む（ZIP から登録する）ものと、手元のものを使うもの
     const importing = plan.items.filter((item) => (item.status === 'new' || item.status === 'conflict') && choiceOf.get(item.key) !== 'existing');
     const importSlugs = new Set(importing.map((item) => item.slug));
-    const poiMissing = new Set(plan.missing.filter((m) => m.kind === 'poi').map((m) => m.name));
+    const poiMissing = new Set(plan.poi.entries.filter((entry) => !entry.present).map((entry) => entry.name));
     const splashInZip = parsed.splash && analysis.names.has(`img/${parsed.splash}`) ? parsed.splash : null;
 
     // ---- 展開（作業フォルダへ。必要な entry だけ。止められる） ----
@@ -485,7 +543,7 @@ class AppImportService {
       if ((kind === 'mapbox' || kind === 'maplibre') && !isAllowedStyleUrl(style, kind)) {
         throw new ZipImportError('corrupt', `Base map style URL is not allowed: ${item.slug}`);
       }
-      if (kind === 'tms' && !/^https?:\/\//i.test(url)) {
+      if (kind === 'tms' && !(/^https?:\/\//i.test(url) && hasTileUrlPlaceholders(url))) {
         throw new ZipImportError('corrupt', `Base map tile URL is not allowed: ${item.slug}`);
       }
       settingFiles.set(item.slug, json);
@@ -542,7 +600,7 @@ class AppImportService {
           resolved.push({ kind: 'map', uid: local.uid, slug: local.slug });
           summary.push({ kind: 'map', slug: item.slug, savedSlug: local.slug, action: 'existing' });
         } else {
-          const placed = await this.placeMap(prepared.get(item.slug)!, item, choice, undo, saveFolder);
+          const placed = await this.placeMap(prepared.get(item.slug)!, item, choice, undo, saveFolder, post).catch((e: unknown) => { throw e === 'Exist' ? 'ExistMap' : e; });
           resolved.push({ kind: 'map', uid: placed.uid, slug: placed.slug });
           summary.push({ kind: 'map', slug: item.slug, savedSlug: placed.slug, action: placed.action });
         }
@@ -552,7 +610,9 @@ class AppImportService {
           if (!local) throw 'Changed';
           resolved.push({
             kind: 'basemap', uid: local.uid, slug: local.mapID,
-            role: local.data?.maptype === 'overlay' ? 'overlay' : 'base', builtin: local.scope === 'builtin',
+            // 役割は手元のマスタではなく、ZIP の maps/<名前>.json の maptype から（ZIP に無いときだけ、手元のマスタの値）
+            role: analysis.baseMapRoles.get(item.slug) ?? (local.data?.maptype === 'overlay' ? 'overlay' : 'base'),
+            builtin: local.scope === 'builtin',
           });
           summary.push({ kind: 'basemap', slug: item.slug, savedSlug: local.mapID, action: 'existing', ...(local.scope === 'builtin' ? { builtin: true as const } : {}) });
         } else {
@@ -584,10 +644,15 @@ class AppImportService {
     const existingApp = appChoice === 'overwrite' ? await SqliteDataService.findAppBySlug(requestedSlug) : null;
     if (appChoice === 'overwrite' && !existingApp) throw 'Changed';
     const appSlug = existingApp ? existingApp.slug : await resolveImportSlug(requestedSlug);
-    if (appSlug === null) throw 'Exist';
+    if (appSlug === null) throw 'ExistApp';
     const document = composeImportedAppDocument({
-      parsed, slug: appSlug, resolved, pois: appPois, splashName, pwaManifest: analysis.pwaManifest,
+      parsed, slug: appSlug, resolved, pois: appPois, splashName, pwaManifest: analysis.pwaManifest, viewer: analysis.viewer,
     });
+    if (existingApp) {
+      // 上書きで置き換わる古いアプリが持っていた POI ソースと画像。確定した後に片付ける
+      for (const uid of poiUidsOf(existingApp.pois)) post.oldPoiUids.add(uid);
+      for (const ref of collectAppImageRefs(existingApp)) if (isUuidForm(ref)) post.oldImageRels.add(sourceRelOf(ref));
+    }
     // 確定の直前。ここまでに中断が受理されていたら確定せず戻す。確定したら、以後の中断は受理しない（済んだ作業を捨てない）
     if (!token.tryCommit()) throw INTERRUPTED;
     let appUid: string;
@@ -599,7 +664,7 @@ class AppImportService {
       try {
         ({ uid: appUid } = await SqliteDataService.createApp(appSlug, document));
       } catch (e: any) {
-        if (e?.kind === 'slug-reservation-conflict' || /^Slug already in use: /.test(String(e?.message ?? ''))) throw 'Exist';
+        if (e?.kind === 'slug-reservation-conflict' || /^Slug already in use: /.test(String(e?.message ?? ''))) throw 'ExistApp';
         throw e;
       }
       const createdUid = appUid;
@@ -612,14 +677,32 @@ class AppImportService {
       app: { uid: appUid, slug: appSlug, requestedSlug, action: existingApp ? 'overwritten' : 'created' },
       items: summary,
       poiSources: poiSourceCount,
-      missing: plan.missing,
+      missing: view.missing,
+      viewerSettings: analysis.viewer ? 'restored' : 'defaulted',
     };
+  }
+
+  /**
+   * 成功の後の片付け。上書きで要らなくなった古い物（アプリが使っていた POI ソースと画像）を消す。
+   * POI ソースは、ほかのアプリ・地図がまだ参照しているものは消さない。消せなくても取り込みは成功している
+   */
+  private async cleanupAfterOverwrite(post: PostCommit): Promise<void> {
+    for (const uid of post.oldPoiUids) {
+      try {
+        if ((await SqliteDataService.findPoiSourceReferences(uid)).length === 0) await SqliteDataService.deletePoiSource(uid);
+      } catch (e) {
+        console.warn('[AppImportService] could not remove an old POI source', uid, e);
+      }
+    }
+    for (const rel of post.oldImageRels) {
+      await fs.remove(path.join(this.saveFolder, rel)).catch((e: unknown) => console.warn('[AppImportService] could not remove an old image', rel, e));
+    }
   }
 
   /** 退ける（上書きのとき、古い物を隣の名前へ寄せる。成功したら消す・失敗したら戻す） */
   private async retire(undo: UndoStack, target: string): Promise<void> {
     if (!(await fs.pathExists(target))) return;
-    const to = `${target}.importretired`;
+    const to = `${target}${RETIRED_SUFFIX}`;
     await fs.remove(to);
     await fs.rename(target, to);
     undo.retired.push({ from: target, to });
@@ -631,12 +714,14 @@ class AppImportService {
     choice: ImportChoice | undefined,
     undo: UndoStack,
     saveFolder: string,
+    post: PostCommit,
   ): Promise<{ uid: string; slug: string; action: 'created' | 'overwritten' }> {
     const tx: MapImportTx = { placedPaths: [] };
     if (choice === 'overwrite') {
       const existing = await SqliteDataService.findMapBySlug(item.slug);
       if (!existing) throw 'Changed';
       const uid: string = existing.uid;
+      for (const poiUid of poiUidsOf(existing.pois)) post.oldPoiUids.add(poiUid);
       // 古いタイル・サムネイル・原画像を退けてから、新しい物を置く
       await this.retire(undo, path.join(saveFolder, 'tiles', uid));
       await this.retire(undo, path.join(saveFolder, 'tmbs', `${uid}.jpg`));
@@ -645,7 +730,7 @@ class AppImportService {
       const originalsDir = path.join(saveFolder, 'originals');
       if (await fs.pathExists(originalsDir)) {
         for (const name of await fs.readdir(originalsDir)) {
-          if (name.startsWith(`${uid}.`)) await this.retire(undo, path.join(originalsDir, name));
+          if (isOwnedBy(name, uid)) await this.retire(undo, path.join(originalsDir, name));
         }
       }
       // 巻き戻し: 置いた新しい物を消し、地図の中身を元へ戻す（退けた物は rollback が戻す）
@@ -658,7 +743,7 @@ class AppImportService {
       return { uid, slug: existing.slug, action: 'overwritten' };
     }
     const slug = await resolveImportSlug(prepared.mapID);
-    if (slug === null) throw 'Exist';
+    if (slug === null) throw 'ExistMap';
     undo.steps.push(() => dataUploadService.compensate({ placedPaths: tx.placedPaths, mapUid: tx.mapUid }));
     const uid = await dataUploadService.placeExtractedMap(prepared, slug, tx);
     return { uid, slug, action: 'created' };
@@ -678,7 +763,7 @@ class AppImportService {
       : undefined;
     if (overwrite && !existing) throw 'Changed';
     const slug = overwrite ? (existing as any).mapID as string : await resolveImportSlug(item.slug);
-    if (slug === null) throw 'Exist';
+    if (slug === null) throw 'ExistBaseMap';
     const uid: string = overwrite ? (existing as any).uid : randomUUID();
     const { data, role } = baseMapDataFromSettingFile(setting, slug, BASE_MAP_LANG_KEYS);
 
@@ -688,7 +773,7 @@ class AppImportService {
       const tmbsDir = path.join(saveFolder, 'tmbs');
       const tmbNames = (await fs.pathExists(tmbsDir)) ? await fs.readdir(tmbsDir) : [];
       for (const name of tmbNames) {
-        if (!name.startsWith(`${uid}.`)) continue;
+        if (!isOwnedBy(name, uid)) continue;
         await this.retire(undo, path.join(tmbsDir, name));
         const name512 = thumb512PathFor(`tmbs/${name}`);
         if (name512) await this.retire(undo, path.join(saveFolder, name512));
@@ -732,7 +817,8 @@ class AppImportService {
     // 巻き戻し: 置いた物を消す。新規ならマスタの行も消す。上書きなら中身を元へ戻す（退けた物は rollback が戻す）
     undo.steps.push(async () => {
       const residue = await dataUploadService.compensate({ placedPaths: placed });
-      if (previous) await SqliteDataService.saveUserBaseMap({ uid, slug: previous.slug, tms: previous.data });
+      // 戻しは保存の検査（帰属表記など）を通さない。元の定義をそのまま書き戻す
+      if (previous) await SqliteDataService.restoreUserBaseMapData(uid, previous.data);
       else await SqliteDataService.deleteUserBaseMap(uid);
       return residue;
     });

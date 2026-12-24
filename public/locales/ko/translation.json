@@ -1666,13 +1666,32 @@
       "PoiImageTooLarge": "POI 이미지가 너무 커서 가져올 수 없습니다({{entry}}).",
       "PoiTooManyEntries": "POI 파일이 너무 많아 가져올 수 없습니다.",
       "MissingRefs": "없는 참조가 있습니다. \"없는 참조가 있는 채로 가져오기\"를 선택하세요.",
-      "Changed": "확인한 뒤에 파일이 바뀌었습니다. 파일을 다시 선택하세요.",
+      "Changed": "확인한 뒤에 ZIP 파일 또는 이 컴퓨터의 데이터가 바뀌었습니다. 파일을 다시 선택하세요.",
       "Exist": "같은 ID의 앱이 너무 많아 비어 있는 ID를 찾지 못했습니다.",
       "AttributionRequired": "저작자 표시가 없는 지도 또는 베이스맵이 들어 있어 가져올 수 없습니다.",
       "Busy": "다른 앱 가져오기가 진행 중입니다. 끝난 뒤에 다시 시도하세요.",
       "Unknown": "앱 가져오기에 실패했습니다.",
-      "UnsafePath": "이 파일에 안전하지 않은 경로(../, 절대 경로, 심볼릭 링크)가 들어 있어 가져올 수 없습니다."
+      "UnsafePath": "이 파일에 안전하지 않은 경로(../, 절대 경로, 심볼릭 링크)가 들어 있어 가져올 수 없습니다.",
+      "ExistApp": "같은 ID의 앱이 너무 많아 비어 있는 앱 ID를 찾지 못했습니다.",
+      "ExistMap": "같은 ID의 지도가 너무 많아 비어 있는 지도 ID를 찾지 못했습니다.",
+      "ExistBaseMap": "같은 ID의 베이스맵가 너무 많아 비어 있는 베이스맵 ID를 찾지 못했습니다.",
+      "NoJson": "ZIP 안의 지도에 지도 데이터(JSON)가 없어 가져올 수 없습니다.",
+      "InvalidChoice": "선택한 처리 방식을 사용할 수 없습니다. 파일을 다시 선택하세요.",
+      "InvalidTinInput": "ZIP 안의 지도의 대응점 또는 필수 에지가 삼각망에 맞지 않아 가져올 수 없습니다."
     },
-    "overwrite_help": "덮어쓰면 이 컴퓨터에 있는 지도, 베이스맵, 앱의 내용이 ZIP의 내용으로 바뀝니다. 바뀐 뒤에는 되돌릴 수 없습니다."
+    "reason_conflict": "같은 ID가 이 컴퓨터에 이미 있습니다.",
+    "reason_local": "ZIP에는 없습니다. 이 컴퓨터에 있는 것을 사용합니다.",
+    "reason_builtin": "기본 제공 항목입니다. 항상 이 컴퓨터에 있는 것을 사용합니다.",
+    "note_thumbnail_missing": "ZIP에 썸네일이 들어 있지 않습니다",
+    "warn_overwrite_app": "덮어쓰면 되돌릴 수 없습니다. 기존 앱의 API 키·매니페스트 설정·키워드·대상 범위는 기본값으로 돌아가고, 사이트 URL과 뷰어 설정은 ZIP의 index.html에 있는 값으로 바뀝니다. 이 앱만 사용하던 POI 소스와 이미지도 삭제됩니다.",
+    "warn_overwrite_map": "덮어쓰면 되돌릴 수 없습니다. 기존 원본 이미지와 ZIP에 없는 타일·썸네일은 사라집니다.",
+    "warn_overwrite_basemap": "덮어쓰면 되돌릴 수 없습니다. 기존 정의·썸네일·메르카토르 타일이 ZIP의 것으로 바뀝니다.",
+    "missing_hint": "없는 지도와 베이스맵는 나중에 추가하면 참조가 다시 이어집니다.",
+    "missing_hint_poi": "없는 지도와 베이스맵는 나중에 추가하면 참조가 다시 이어집니다. 없는 POI 문서는 제외하고 가져오므로 해당 POI는 이어지지 않습니다.",
+    "result_missing_names": "없던 것: {{names}}.",
+    "result_viewer_defaulted": "ZIP의 index.html에서 뷰어 설정을 읽지 못해 뷰어 설정과 사이트 URL을 기본값으로 했습니다.",
+    "list_separator": ", ",
+    "progress_committed": "앱을 등록하고 있습니다. 이 단계에서는 더 이상 중단할 수 없습니다.",
+    "result_poi_dropped_other": "없던 POI 문서 {{count}}개를 제외했습니다."
   }
 }

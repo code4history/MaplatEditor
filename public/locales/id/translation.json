@@ -1666,13 +1666,32 @@
       "PoiImageTooLarge": "Gambar POI terlalu besar untuk diimpor ({{entry}}).",
       "PoiTooManyEntries": "File POI terlalu banyak untuk diimpor.",
       "MissingRefs": "Ada referensi yang hilang. Pilih “Impor dengan referensi yang hilang”.",
-      "Changed": "File berubah setelah diperiksa. Pilih file itu lagi.",
+      "Changed": "File ZIP atau data di komputer ini berubah setelah diperiksa. Pilih file itu lagi.",
       "Exist": "Terlalu banyak aplikasi dengan ID yang sama, sehingga ID kosong tidak ditemukan.",
       "AttributionRequired": "ZIP berisi peta atau peta dasar tanpa atribusi, sehingga tidak dapat diimpor.",
       "Busy": "Impor aplikasi lain sedang berjalan. Coba lagi setelah selesai.",
       "Unknown": "Impor aplikasi gagal.",
-      "UnsafePath": "File ini berisi jalur yang tidak aman (../, jalur absolut, atau symlink), sehingga tidak dapat diimpor."
+      "UnsafePath": "File ini berisi jalur yang tidak aman (../, jalur absolut, atau symlink), sehingga tidak dapat diimpor.",
+      "ExistApp": "Terlalu banyak aplikasi dengan ID yang sama, sehingga ID aplikasi yang kosong tidak ditemukan.",
+      "ExistMap": "Terlalu banyak peta dengan ID yang sama, sehingga ID peta yang kosong tidak ditemukan.",
+      "ExistBaseMap": "Terlalu banyak peta dasar dengan ID yang sama, sehingga ID peta dasar yang kosong tidak ditemukan.",
+      "NoJson": "Sebuah peta di dalam ZIP tidak memiliki data peta (JSON), sehingga tidak dapat diimpor.",
+      "InvalidChoice": "Penanganan yang dipilih tidak dapat dipakai. Pilih file itu lagi.",
+      "InvalidTinInput": "Titik korespondensi atau tepi wajib pada sebuah peta di dalam ZIP tidak cocok dengan triangulasinya, sehingga tidak dapat diimpor."
     },
-    "overwrite_help": "Menimpa akan mengganti isi peta, peta dasar, atau aplikasi di komputer ini dengan isi dari ZIP. Setelah itu tidak dapat dibatalkan."
+    "reason_conflict": "ID yang sama sudah ada di komputer ini.",
+    "reason_local": "Tidak ada di ZIP. Yang ada di komputer ini dipakai.",
+    "reason_builtin": "Bawaan. Selalu memakai yang ada di komputer ini.",
+    "note_thumbnail_missing": "ZIP tidak menyertakan gambar mini",
+    "warn_overwrite_app": "Penimpaan tidak dapat dibatalkan. Kunci API, pengaturan manifes, kata kunci, dan area cakupan aplikasi yang ada kembali ke nilai bawaan, sedangkan URL situs dan pengaturan penampil diganti dengan nilai dari index.html di dalam ZIP. Sumber POI dan gambar yang hanya dipakai aplikasi ini juga dihapus.",
+    "warn_overwrite_map": "Penimpaan tidak dapat dibatalkan. Gambar asli yang ada, serta ubin dan gambar mini yang tidak ada di ZIP, akan hilang.",
+    "warn_overwrite_basemap": "Penimpaan tidak dapat dibatalkan. Definisi, gambar mini, dan ubin Mercator yang ada diganti dengan yang ada di ZIP.",
+    "missing_hint": "Peta dan peta dasar yang hilang tersambung kembali jika ditambahkan nanti.",
+    "missing_hint_poi": "Peta dan peta dasar yang hilang tersambung kembali jika ditambahkan nanti. Dokumen POI yang hilang dilewati saat impor, sehingga POI itu tidak tersambung.",
+    "result_missing_names": "Yang hilang: {{names}}.",
+    "result_viewer_defaulted": "Pengaturan penampil tidak dapat dibaca dari index.html di dalam ZIP, sehingga pengaturan penampil dan URL situs diatur ke nilai bawaan.",
+    "list_separator": ", ",
+    "progress_committed": "Mendaftarkan aplikasi. Pada tahap ini proses tidak dapat dihentikan lagi.",
+    "result_poi_dropped_other": "{{count}} dokumen POI yang hilang dilewati."
   }
 }

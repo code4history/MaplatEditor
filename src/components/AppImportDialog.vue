@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import DiagnosticFeedback from './editor-ui/DiagnosticFeedback.vue';
 import ContextHelp from './editor-ui/ContextHelp.vue';
+import { summarizeAppImportPlan } from '../utils/appImportPlanView';
 import type { AppImportChoice, AppImportDecisions, AppImportMissing, AppImportPlan, ImportChoice } from '../types/appImport';
 
 // アプリの ZIP のインポートの確認。ZIP を調べた結果（アプリ・地図・ベースマップ・POI）と、
@@ -30,10 +31,10 @@ watch(() => [props.visible, props.plan] as const, ([visible, plan]) => {
   // 開いたら、ダイアログの中へフォーカスを移す（Tab はダイアログの中から始まり、Esc で閉じられる）
   void nextTick(() => dialogRoot.value?.focus());
 }, { immediate: true });
-// 上書きを選べる行があるときだけ、上書きの説明を出す
-const hasOverwrite = computed(() => props.plan?.app.choices.includes('overwrite') || props.plan?.items.some((item) => item.choices.includes('overwrite')));
-
-const missing = computed<AppImportMissing[]>(() => props.plan?.missing ?? []);
+// 欠けと POI の件数は、選んだ扱いで数える（「既存のものを使う」を選んだ地図の POI は取り込まない）
+const summary = computed(() => (props.plan ? summarizeAppImportPlan(props.plan, itemChoices) : { documents: 0, missing: [] as AppImportMissing[] }));
+const missing = computed<AppImportMissing[]>(() => summary.value.missing);
+const hasPoiMissing = computed(() => missing.value.some((entry) => entry.kind === 'poi'));
 const canSubmit = computed(() => missing.value.length === 0 || allowMissing.value);
 
 function kindLabel(kind: AppImportMissing['kind']): string {
@@ -64,7 +65,7 @@ function submit(): void {
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
       <div class="modal-content">
         <div class="modal-header">
-          <h2 id="appImportTitle" class="modal-title fs-5">{{ t('appimport.title') }} <ContextHelp v-if="hasOverwrite" :text="t('appimport.overwrite_help')" :ariaLabel="t('editor_ui.help_about', { name: t('appimport.choice_overwrite') })" data-testid="app-import-overwrite-help" /></h2>
+          <h2 id="appImportTitle" class="modal-title fs-5">{{ t('appimport.title') }}</h2>
         </div>
         <div class="modal-body">
           <p class="small mb-3 text-break"><span class="fw-bold">{{ t('appimport.file_label') }}:</span> <span data-testid="app-import-file">{{ fileName }}</span></p>
@@ -81,6 +82,8 @@ function submit(): void {
               </select>
             </template>
           </div>
+          <!-- 上書きで失われるもの（ⓘ ではなく本文で。選んだ行のすぐ下に出す） -->
+          <DiagnosticFeedback v-if="plan.app.status === 'conflict' && appChoice === 'overwrite'" class="mb-3" scope="field" :items="[{ key: 'overwrite', severity: 'warning', message: t('appimport.warn_overwrite_app') }]" data-testid="app-import-overwrite-warning-app" />
 
           <!-- 地図とベースマップ -->
           <template v-if="plan.items.length > 0">
@@ -91,6 +94,9 @@ function submit(): void {
                 <div class="app-import-row__name">
                   <span class="fw-bold me-1">{{ t(item.kind === 'map' ? 'appimport.kind_map' : 'appimport.kind_basemap') }}</span>
                   <span>{{ item.slug }}</span><span v-if="item.title" class="text-muted"> ({{ item.title }})</span>
+                  <!-- 選ぶ理由 -->
+                  <div v-if="item.status === 'conflict'" class="text-muted" data-testid="app-import-reason">{{ t('appimport.reason_conflict') }}</div>
+                  <div v-else-if="item.status === 'local'" class="text-muted" data-testid="app-import-reason">{{ t(item.builtin ? 'appimport.reason_builtin' : 'appimport.reason_local') }}</div>
                 </div>
                 <div class="app-import-row__action">
                   <span v-if="item.status === 'new'">{{ t('appimport.status_new') }}</span>
@@ -100,16 +106,19 @@ function submit(): void {
                     <option v-for="choice in item.choices" :key="choice" :value="choice">{{ choiceLabel(choice) }}</option>
                   </select>
                   <div v-if="item.notes.includes('tiles-missing')" class="text-muted">{{ t('appimport.note_tiles_missing') }}</div>
+                  <div v-if="item.notes.includes('thumbnail-missing')" class="text-muted" data-testid="app-import-note-thumbnail">{{ t('appimport.note_thumbnail_missing') }}</div>
                 </div>
+                <DiagnosticFeedback v-if="itemChoices[item.key] === 'overwrite'" class="app-import-row__warning" scope="field" :items="[{ key: 'overwrite', severity: 'warning', message: t(item.kind === 'map' ? 'appimport.warn_overwrite_map' : 'appimport.warn_overwrite_basemap') }]" :data-testid="`app-import-overwrite-warning-${item.key}`" />
               </li>
             </ul>
           </template>
 
-          <p v-if="plan.poi.documents > 0" class="small mb-3" data-testid="app-import-poi">{{ t('appimport.poi_summary', { count: plan.poi.documents }) }}</p>
+          <p v-if="summary.documents > 0" class="small mb-3" data-testid="app-import-poi">{{ t('appimport.poi_summary', { count: summary.documents }) }}</p>
 
           <!-- 欠けている参照（ZIP にも手元にも無いもの）。取り込む前に、ここで見せて選ばせる -->
           <div v-if="missing.length > 0" class="mb-2" data-testid="app-import-missing">
             <DiagnosticFeedback scope="section" :items="[{ key: 'missing', severity: 'warning', message: t('appimport.missing_summary', { count: missing.length }) }]" />
+            <p class="small mt-1 mb-1" data-testid="app-import-missing-hint">{{ t(hasPoiMissing ? 'appimport.missing_hint_poi' : 'appimport.missing_hint') }}</p>
             <ul class="small mt-1 mb-2 app-import-missing-list">
               <li v-for="(entry, index) in missing" :key="index" class="text-break">{{ kindLabel(entry.kind) }}: {{ entry.name }}</li>
             </ul>
@@ -134,6 +143,7 @@ function submit(): void {
 .app-import-missing-list { max-height: 7rem; overflow: auto; }
 .app-import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; padding: 0.4rem 0; border-bottom: 1px solid var(--bs-border-color); }
 .app-import-row__name { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.app-import-row__warning { flex: 1 1 100%; }
 .app-import-row__action { flex: 0 1 auto; max-width: 100%; }
 .app-import-row__action .form-select { max-width: 100%; width: auto; }
 </style>

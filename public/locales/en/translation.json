@@ -1685,13 +1685,33 @@
       "PoiImageTooLarge": "A POI image is too large to import ({{entry}}).",
       "PoiTooManyEntries": "There are too many POI files to import.",
       "MissingRefs": "Some references are missing. Select “Import with the missing references”.",
-      "Changed": "The file changed after it was checked. Choose the file again.",
+      "Changed": "The ZIP file or the data on this computer changed after the check. Choose the file again.",
       "Exist": "There are too many apps with the same ID, so no free ID was found.",
       "AttributionRequired": "The ZIP contains a map or base map without an attribution, so it cannot be imported.",
       "Busy": "Another app import is in progress. Try again when it has finished.",
       "Unknown": "The app import failed.",
-      "UnsafePath": "This file contains an unsafe path (../, an absolute path or a symlink), so it cannot be imported."
+      "UnsafePath": "This file contains an unsafe path (../, an absolute path or a symlink), so it cannot be imported.",
+      "ExistApp": "There are too many apps with the same ID, so no free app ID was found.",
+      "ExistMap": "There are too many maps with the same ID, so no free map ID was found.",
+      "ExistBaseMap": "There are too many base maps with the same ID, so no free base map ID was found.",
+      "NoJson": "A map in the ZIP has no map data (JSON), so it cannot be imported.",
+      "InvalidChoice": "The selected handling cannot be used. Choose the file again.",
+      "InvalidTinInput": "The control points or required edges of a map in the ZIP do not fit its triangulation, so it cannot be imported."
     },
-    "overwrite_help": "Overwriting replaces the contents of the map, base map or app on this computer with those in the ZIP. This cannot be undone afterwards."
+    "reason_conflict": "The same ID already exists on this computer.",
+    "reason_local": "Not in the ZIP. The one on this computer is used.",
+    "reason_builtin": "Built in. The one on this computer is always used.",
+    "note_thumbnail_missing": "No thumbnail in the ZIP",
+    "warn_overwrite_app": "Overwriting cannot be undone. The API keys, manifest settings, keywords and coverage area of the existing app return to their defaults, and the site URL and viewer settings are replaced by the values in the ZIP’s index.html. POI sources and images that only this app used are deleted as well.",
+    "warn_overwrite_map": "Overwriting cannot be undone. The existing original image, and any tiles and thumbnails that are not in the ZIP, are lost.",
+    "warn_overwrite_basemap": "Overwriting cannot be undone. The existing definition, thumbnail and Mercator tiles are replaced by those in the ZIP.",
+    "missing_hint": "Missing maps and base maps reconnect when you add them later.",
+    "missing_hint_poi": "Missing maps and base maps reconnect when you add them later. Missing POI documents are left out of the import, so those POIs are not connected.",
+    "result_missing_names": "Missing: {{names}}.",
+    "result_viewer_defaulted": "The viewer settings could not be read from the ZIP’s index.html, so the viewer settings and the site URL were set to the defaults.",
+    "list_separator": ", ",
+    "progress_committed": "Registering the app. It can no longer be stopped at this stage.",
+    "result_poi_dropped_one": "The missing POI document was left out.",
+    "result_poi_dropped_other": "{{count}} missing POI documents were left out."
   }
 }

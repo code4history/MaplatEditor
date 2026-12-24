@@ -6,11 +6,16 @@
 //   case 3  参照が欠ける ZIP は、取り込む前に一覧で示し、「欠けたまま」を選ぶまで進めない
 //   case 4  壊れた ZIP・危ないパス・件数の上限を超える ZIP は取り込まず、何も残さない
 //   case 5  取り込みは途中で止められ、止めたら何も残らない
+//   case 6  取り込みの途中で失敗したら、それまでに登録したものを戻して何も残さない
+//   case 8  Viewer の設定・サイト URL・スプラッシュ・PWA・merc のベースマップが、往復で同じになる
+//   case 9  細工した ZIP（保存フォルダの外を指す sourceMapUid）で、外のファイルを読まない
+//   case 10 上書きの途中で失敗したら、退けた古い物が戻り、退避の名前が残らない
 //
 // 写真は APP_ZIP_IMPORT_SCREENSHOT_DIR を指定したときだけ撮る（操作の UI 点検用: 入口・確認・進み具合・結果）。
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import AdmZip from 'adm-zip';
-import { mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
@@ -25,6 +30,9 @@ const SHOT_DIR = process.env.APP_ZIP_IMPORT_SCREENSHOT_DIR;
 const exists = (p: string) => stat(p).then(() => true, () => false);
 
 interface Seeded {
+  mercSlug?: string;
+  mercUid?: string;
+  splashName?: string;
   appSlug: string;
   appUid: string;
   mapUid: string;
@@ -42,8 +50,18 @@ async function shot(page: Page, name: string): Promise<void> {
   }
 }
 
-/** 地図（POI・タイル・サムネイルつき）・ベースマップ・アプリを作り、アプリを ZIP に書き出す */
-async function seedAndExport(app: ElectronApplication, page: Page, e2eRoot: string): Promise<Seeded> {
+/** 既定と違う Viewer の設定・サイト URL（rich の ZIP が持つ。取り込みで読み戻されることを見る） */
+const RICH_HTTP_SETTINGS = {
+  pwaManifest: true, overlay: true, enableHideMarker: false, enableMarkerList: true, enableBorder: false,
+  enableCache: false, stateUrl: false, enableShare: false,
+} as const;
+const RICH_SITE_URL = 'https://example.test/azi/';
+
+/**
+ * 地図（POI・タイル・サムネイルつき）・ベースマップ・アプリを作り、アプリを ZIP に書き出す。
+ * rich: 既定と違う Viewer の設定・サイト URL・PWA・スプラッシュ画像・merc のベースマップを足す
+ */
+async function seedAndExport(app: ElectronApplication, page: Page, e2eRoot: string, opts: { rich?: boolean } = {}): Promise<Seeded> {
   await stubMessageBoxAutoOk(app);
   const saveFolder = await saveFolderOf(page);
   const map = await seedFullMap(app, page, saveFolder, e2eRoot, { prefix: 'azi', title: 'AZI 地図' });
@@ -62,12 +80,25 @@ async function seedAndExport(app: ElectronApplication, page: Page, e2eRoot: stri
     uid, slug, tms: { ...(await window.baseMaps.list()).find((item) => item.uid === uid)!.data, thumbnail: `tmbs/${uid}.png` },
   })), { uid: baseUid, slug: baseSlug });
   expect(withThumb?.result).toBe('Success');
+  let mercSlug: string | undefined;
+  let mercUid: string | undefined;
+  let splashName: string | undefined;
+  if (opts.rich) {
+    // merc のベースマップ（タイルは merc/<uid>/）とスプラッシュ画像（img/<uuid>.png）
+    mercSlug = `azi-merc-${stamp}`;
+    mercUid = await seedBaseMap(page, mercSlug, baseMapMasterDoc({ kind: 'merc', url: '', title: { ja: 'AZI メルカトル' }, label: { ja: 'AZI メルカトル' }, attr: { ja: '© AZI' } }));
+    await mkdir(path.join(saveFolder, 'merc', mercUid, '0', '0'), { recursive: true });
+    await writeFile(path.join(saveFolder, 'merc', mercUid, '0', '0', '0.png'), Buffer.from(PNG_B64, 'base64'));
+    splashName = `${randomUUID()}.png`;
+    await mkdir(path.join(saveFolder, 'img'), { recursive: true });
+    await writeFile(path.join(saveFolder, 'img', splashName), Buffer.from(PNG_B64, 'base64'));
+  }
   const zipPath = path.join(e2eRoot, 'app-export.zip');
   await evalMain(app, async ({ dialog }, zip) => {
     dialog.showSaveDialog = (async () => ({ canceled: false, filePath: zip })) as typeof dialog.showSaveDialog;
   }, zipPath);
   const appSlug = `azi-app-${stamp}`;
-  const saved = await page.evaluate(async ({ slug, mapUid, baseUid, baseSlug, poiUid }) => {
+  const saved = await page.evaluate(async ({ slug, mapUid, baseUid, baseSlug, poiUid, rich, mercSlug, mercUid, splashName, httpSettings, siteUrl }) => {
     const baseMaps = await window.baseMaps.list();
     const osm = baseMaps.find((item) => item.mapID === 'osm');
     const result = await window.appedit.save({
@@ -75,16 +106,17 @@ async function seedAndExport(app: ElectronApplication, page: Page, e2eRoot: stri
       document: {
         appID: slug,
         appName: { ja: 'AZI アプリ' }, title: { ja: 'AZI アプリ' }, description: { ja: 'AZI の説明' },
-        keywords: {}, siteUrl: '', lang: 'ja',
+        keywords: {}, siteUrl: rich ? siteUrl : '', lang: 'ja',
         sources: [
           { sourceType: 'maplat', mapUid, role: 'maplat', startFrom: true, label: { ja: 'AZI ラベル' } },
           { sourceType: 'builtin', mapUid: 'osm', baseMapUid: osm?.uid, role: 'base', overrides: {} },
           { sourceType: 'tms', mapUid: baseSlug, baseMapUid: baseUid, role: 'overlay', overrides: {} },
+          ...(rich ? [{ sourceType: 'tms', mapUid: mercSlug, baseMapUid: mercUid, role: 'base', overrides: {} }] : []),
         ],
         startFrom: mapUid,
-        appSettings: { homeLng: 135.05, homeLat: 35.05, defaultZoom: 15, splash: '' },
+        appSettings: { homeLng: 135.05, homeLat: 35.05, defaultZoom: 15, splash: rich ? splashName : '' },
         pois: [{ poiUid }],
-        httpSettings: { pwaManifest: false }, manifestSettings: {},
+        httpSettings: rich ? httpSettings : { pwaManifest: false }, manifestSettings: {},
       },
     });
     if (!result || result.result !== 'Success') throw new Error(`app: ${JSON.stringify(result)}`);
@@ -92,12 +124,12 @@ async function seedAndExport(app: ElectronApplication, page: Page, e2eRoot: stri
     const exported = await window.appedit.export(loaded.document ?? loaded);
     if (exported?.result !== 'Success') throw new Error(`export: ${JSON.stringify(exported)}`);
     return { uid: result.uid as string };
-  }, { slug: appSlug, mapUid: map.mapUid, baseUid, baseSlug, poiUid: map.poiUid });
+  }, { slug: appSlug, mapUid: map.mapUid, baseUid, baseSlug, poiUid: map.poiUid, rich: Boolean(opts.rich), mercSlug, mercUid, splashName, httpSettings: RICH_HTTP_SETTINGS, siteUrl: RICH_SITE_URL });
   // 書き出しの進み具合の小窓は、終わっても OK を押すまで残る。次の操作をさえぎらないよう閉じる
   const ok = page.locator('.modal.d-block').getByRole('button', { name: 'OK' });
   await ok.click({ timeout: 30_000 }).catch(() => {});
   await expect(page.locator('.modal.d-block')).toHaveCount(0, { timeout: 20_000 });
-  return { appSlug, appUid: saved.uid, mapUid: map.mapUid, mapSlug: map.mapSlug, baseSlug, baseUid, poiUid: map.poiUid, zipPath };
+  return { appSlug, appUid: saved.uid, mapUid: map.mapUid, mapSlug: map.mapSlug, baseSlug, baseUid, poiUid: map.poiUid, zipPath, mercSlug, mercUid, splashName };
 }
 
 /** 一覧のインポートを押す。ZIP を選ぶダイアログは、渡した ZIP を返すものに差し替える */
@@ -129,16 +161,17 @@ async function loadApp(page: Page, uid: string): Promise<any> {
 }
 
 /** 書き出した ZIP の中身（アプリ JSON・地図 JSON・ファイルの名前）を、比べられる形にする */
-function exportedShape(zipPath: string): { app: any; maps: Record<string, any>; names: string[] } {
+function exportedShape(zipPath: string): { app: any; maps: Record<string, any>; names: string[]; indexHtml: string } {
   const zip = new AdmZip(zipPath);
   const names = zip.getEntries().filter((e) => !e.isDirectory).map((e) => e.entryName)
-    .filter((name) => /^(apps|maps|tiles|tmbs|pois|imgs)\//.test(name)).sort();
+    .filter((name) => /^(apps|maps|tiles|tmbs|pois|img|imgs|merc|pwa)\//.test(name)).sort();
   const app = JSON.parse(zip.getEntries().find((e) => /^apps\/.+\.json$/.test(e.entryName))!.getData().toString('utf8'));
   const maps: Record<string, any> = {};
   for (const entry of zip.getEntries()) {
     if (/^maps\/.+\.json$/.test(entry.entryName)) maps[entry.entryName] = JSON.parse(entry.getData().toString('utf8'));
   }
-  return { app, maps, names };
+  const indexHtml = zip.getEntry('index.html')!.getData().toString('utf8');
+  return { app, maps, names, indexHtml };
 }
 
 async function exportAgain(app: ElectronApplication, page: Page, appUid: string, zipPath: string): Promise<void> {
@@ -209,6 +242,8 @@ test.describe('アプリの ZIP のインポート', () => {
       expect(doc.appSettings.homeLng).toBe(135.05);
       expect(doc.appSettings.defaultZoom).toBe(15);
       expect(doc.sources).toHaveLength(3);
+      // PWA は pwa/ が無い ZIP なので無効（有りの復元は case 8）
+      expect(doc.httpSettings.pwaManifest).toBe(false);
 
       // 地図の参照が解決される（uid で持ち、タイル・サムネイルが置かれる）
       const map = await b.page.evaluate((slug) => window.mapedit.request(slug), seeded.mapSlug);
@@ -275,6 +310,9 @@ test.describe('アプリの ZIP のインポート', () => {
       await expect(page.getByTestId('app-import-app-conflict')).toBeVisible();
       await expect(page.getByTestId('app-import-app-choice')).toHaveValue('alias');
       await expect(page.getByTestId(`app-import-choice-map:${seeded.mapSlug}`)).toHaveValue('alias');
+      await expect(page.getByTestId(`app-import-item-map:${seeded.mapSlug}`)).toContainText('同じ ID が既存にあります');
+      await expect(page.getByTestId(`app-import-item-basemap:${seeded.baseSlug}`)).toContainText('同じ ID が既存にあります');
+      await expect(page.getByTestId('app-import-overwrite-warning-app')).toHaveCount(0);
       await shot(page, 'case2-confirm');
       const noticeA = await chooseAndImport(page);
       expect(noticeA.detail).toContain(`「${seeded.appSlug}-2」`);
@@ -294,6 +332,17 @@ test.describe('アプリの ZIP のインポート', () => {
       await page.getByTestId('app-import-app-choice').selectOption('overwrite');
       await page.getByTestId(`app-import-choice-map:${seeded.mapSlug}`).selectOption('overwrite');
       await page.getByTestId(`app-import-choice-basemap:${seeded.baseSlug}`).selectOption('overwrite');
+      // 上書きで失われるものと「元に戻せない」は、選んだ行のすぐ下に本文で出る（ⓘ ではない）
+      const warnApp = page.getByTestId('app-import-overwrite-warning-app');
+      await expect(warnApp).toBeVisible();
+      await expect(warnApp).toContainText('元に戻せません');
+      await expect(warnApp).toContainText('API キー');
+      await expect(warnApp).toContainText('キーワード');
+      await expect(warnApp).toContainText('対象範囲');
+      await expect(page.getByTestId(`app-import-overwrite-warning-map:${seeded.mapSlug}`)).toContainText('原画像');
+      await expect(page.getByTestId(`app-import-overwrite-warning-map:${seeded.mapSlug}`)).toContainText('元に戻せません');
+      await expect(page.getByTestId(`app-import-overwrite-warning-basemap:${seeded.baseSlug}`)).toContainText('元に戻せません');
+      await shot(page, 'case2-overwrite-warning');
       const noticeB = await chooseAndImport(page);
       expect(noticeB.detail).toContain(`「${seeded.mapSlug}」を上書きしました`);
       const overwritten = await page.evaluate((uid) => window.mapedit.request(uid), seeded.mapUid);
@@ -302,6 +351,9 @@ test.describe('アプリの ZIP のインポート', () => {
       const appsAfter = await appsOf(page);
       expect(appsAfter.filter((x) => x.appID === seeded.appSlug)).toHaveLength(1);
       expect(appsAfter.find((x) => x.appID === seeded.appSlug)!.uid).toBe(seeded.appUid);
+      // 上書きで参照が外れた古い POI ソース（アプリと地図だけが使っていた）は、確定の後に片付く
+      const poiAfter = await page.evaluate(() => window.poiSources.list({ query: '', page: 1, pageSize: 50 }));
+      expect(poiAfter.items.map((item) => item.uid)).not.toContain(seeded.poiUid);
       // 上書きで退けた古い物は残らない
       const saveFolder = await saveFolderOf(page);
       expect((await readdir(path.join(saveFolder, 'tiles'))).filter((n) => n.includes('importretired'))).toEqual([]);
@@ -315,7 +367,7 @@ test.describe('アプリの ZIP のインポート', () => {
       await page.getByTestId(`app-import-choice-map:${seeded.mapSlug}`).selectOption('existing');
       await page.getByTestId(`app-import-choice-basemap:${seeded.baseSlug}`).selectOption('existing');
       const noticeC = await chooseAndImport(page);
-      expect(noticeC.detail).toContain(`「${seeded.mapSlug}」は手元のものを使いました`);
+      expect(noticeC.detail).toContain(`「${seeded.mapSlug}」は既存のものを使いました`);
       const mapsAfter = await page.evaluate(async () => (await window.search.maps({ q: '', page: 1, pageSize: 100 })) as any);
       expect((mapsAfter.docs ?? mapsAfter.items).length).toBe((mapsBefore.docs ?? mapsBefore.items).length);
       const stillLocal = await page.evaluate((uid) => window.mapedit.request(uid), seeded.mapUid);
@@ -324,6 +376,8 @@ test.describe('アプリの ZIP のインポート', () => {
       const third = apps3.find((x) => x.appID === `${seeded.appSlug}-3`);
       expect(third, '3 回目の別名のアプリ').toBeTruthy();
       expect((await loadApp(page, third!.uid)).sources[0].mapUid).toBe(seeded.mapUid);
+      // 「既存のものを使う」を選んだベースマップの役割（overlay）は、手元のマスタではなく ZIP の maptype から決まる
+      expect((await loadApp(page, third!.uid)).sources[2].role).toBe('overlay');
     } finally {
       await quitElectronApplication(app);
     }
@@ -382,6 +436,11 @@ test.describe('アプリの ZIP のインポート', () => {
       await expect(b.page.getByTestId('app-import-submit')).toBeEnabled();
       const notice = await chooseAndImport(b.page);
       expect(notice.detail).toContain('3 件');
+      // 欠けていたものの名前と、POI の文書は外したことが出る
+      expect(notice.detail).toContain(`地図: ${seeded.mapSlug}`);
+      expect(notice.detail).toContain(`ベースマップ: ${seeded.baseSlug}`);
+      expect(notice.detail).toContain(poiName);
+      expect(notice.detail).toContain('POI の文書 1 件は外しました');
       const apps = await appsOf(b.page);
       expect(apps.map((x) => x.appID)).toEqual([seeded.appSlug]);
       const doc = await loadApp(b.page, apps[0].uid);
@@ -534,6 +593,202 @@ test.describe('アプリの ZIP のインポート', () => {
       expect(await readdir(path.join(tmpFolder, 'zip')).catch(() => [])).toEqual([]);
     } finally {
       await quitElectronApplication(b.app);
+    }
+  });
+
+
+  test('case 8: Viewer の設定・サイト URL・スプラッシュ・PWA・merc のベースマップが、書き出し→インポート→書き出しで同じになる', async () => {
+    test.setTimeout(420_000);
+    const rootA = await mkdtemp(path.join(os.tmpdir(), 'maplat-azi-rich-a-'));
+    const rootB = await mkdtemp(path.join(os.tmpdir(), 'maplat-azi-rich-b-'));
+    const a = await launch(rootA);
+    let seeded: Seeded;
+    try {
+      seeded = await seedAndExport(a.app, a.page, rootA, { rich: true });
+    } finally {
+      await quitElectronApplication(a.app);
+    }
+    const original = exportedShape(seeded.zipPath);
+    expect(original.names).toEqual(expect.arrayContaining([
+      `img/${seeded.appSlug}_splash.png`, `pwa/${seeded.appSlug}_manifest.json`, `merc/${seeded.mercSlug}/0/0/0.png`,
+    ]));
+    // 既定と違う設定が index.html に出ている（読み戻すものが無いと、この試験が意味を持たない）
+    expect(original.indexHtml).toContain(`<link rel="canonical" href="${RICH_SITE_URL}">`);
+    expect(original.indexHtml).toContain('"enableMarkerList": true');
+    expect(original.indexHtml).toContain('"enableBorder": false');
+
+    const b = await launch(rootB);
+    try {
+      await stubMessageBoxAutoOk(b.app);
+      await startImport(b.app, b.page, seeded.zipPath);
+      const notice = await chooseAndImport(b.page);
+      // Viewer の設定を読み戻せたときは、既定にした知らせを出さない
+      expect(notice.detail).not.toContain('ビューアの設定');
+      const apps = await appsOf(b.page);
+      const imported = apps.find((x) => x.appID === seeded.appSlug)!;
+      const doc = await loadApp(b.page, imported.uid);
+      for (const [key, value] of Object.entries(RICH_HTTP_SETTINGS)) expect(doc.httpSettings[key], `httpSettings.${key}`).toBe(value);
+      expect(doc.siteUrl).toBe(RICH_SITE_URL);
+
+      // スプラッシュ画像: 新しい UUID の名前で置かれ、実体がある
+      const saveB = await saveFolderOf(b.page);
+      expect(doc.appSettings.splash).toMatch(/^[0-9a-f-]{36}\.png$/);
+      expect(await exists(path.join(saveB, 'img', doc.appSettings.splash))).toBe(true);
+
+      // merc のベースマップ: タイルは merc/<ZIP の名前>/ から merc/<マスタの uid>/ へ移る
+      const baseMaps = await b.page.evaluate(() => window.baseMaps.list());
+      const merc = baseMaps.find((item) => item.mapID === seeded.mercSlug)!;
+      expect(merc.scope).toBe('user');
+      expect(merc.data.kind).toBe('merc');
+      expect(await exists(path.join(saveB, 'merc', merc.uid, '0', '0', '0.png'))).toBe(true);
+      expect(await exists(path.join(saveB, 'merc', seeded.mercSlug!))).toBe(false);
+      expect(doc.sources.find((source: any) => source.baseMapUid === merc.uid).role).toBe('base');
+      expect(doc.sources.find((source: any) => source.mapUid === seeded.baseSlug).role).toBe('overlay');
+
+      // もう一度書き出すと、index.html（Viewer の設定・サイト URL）も含めて元と同じ
+      const zipB = path.join(rootB, 'app-export-again.zip');
+      await exportAgain(b.app, b.page, imported.uid, zipB);
+      const again = exportedShape(zipB);
+      expect(again.names).toEqual(original.names);
+      expect(again.app).toEqual(original.app);
+      expect(again.maps).toEqual(original.maps);
+      expect(again.indexHtml).toEqual(original.indexHtml);
+      // 書き出しの進み具合の小窓は、OK を押すまで残る。次の操作をさえぎらないよう閉じる
+      await b.page.locator('.modal.d-block').getByRole('button', { name: 'OK' }).click({ timeout: 30_000 }).catch(() => {});
+      await expect(b.page.locator('.modal.d-block')).toHaveCount(0, { timeout: 20_000 });
+
+      // index.html が無い（Viewer の設定を読めない）ZIP は、設定とサイト URL を既定にして、そのことを知らせる
+      const noIndex = new AdmZip();
+      for (const entry of new AdmZip(seeded.zipPath).getEntries()) {
+        if (entry.isDirectory || entry.entryName === 'index.html') continue;
+        noIndex.addFile(entry.entryName, entry.getData());
+      }
+      const noIndexZip = path.join(rootB, 'no-index.zip');
+      noIndex.writeZip(noIndexZip);
+      await startImport(b.app, b.page, noIndexZip);
+      const noticeDefault = await chooseAndImport(b.page);
+      expect(noticeDefault.detail).toContain('ビューアの設定とサイト URL は既定にしました');
+      const second = (await appsOf(b.page)).find((x) => x.appID === `${seeded.appSlug}-2`)!;
+      const secondDoc = await loadApp(b.page, second.uid);
+      expect(secondDoc.siteUrl).toBe('');
+      expect(secondDoc.httpSettings.enableMarkerList).toBe(false);
+      expect(secondDoc.httpSettings.pwaManifest).toBe(true);
+    } finally {
+      await quitElectronApplication(b.app);
+    }
+  });
+
+  test('case 9: 細工した ZIP の sourceMapUid で、保存フォルダの外のファイルを読まない', async () => {
+    test.setTimeout(300_000);
+    const rootA = await mkdtemp(path.join(os.tmpdir(), 'maplat-azi-evil-a-'));
+    const rootB = await mkdtemp(path.join(os.tmpdir(), 'maplat-azi-evil-b-'));
+    const a = await launch(rootA);
+    let seeded: Seeded;
+    try {
+      seeded = await seedAndExport(a.app, a.page, rootA);
+    } finally {
+      await quitElectronApplication(a.app);
+    }
+    // ベースマップの定義を merc にして、保存フォルダの外を指す sourceMapUid と、書き出しが出さない鍵を足す。地図のサムネイルは抜く
+    const crafted = new AdmZip();
+    for (const entry of new AdmZip(seeded.zipPath).getEntries()) {
+      if (entry.isDirectory || entry.entryName.startsWith(`tmbs/${seeded.mapSlug}`)) continue;
+      if (entry.entryName === `maps/${seeded.baseSlug}.json`) {
+        const json = JSON.parse(entry.getData().toString('utf8'));
+        delete json.thumbnail;
+        json.url = `merc/${seeded.baseSlug}/{z}/{x}/{y}.png`;
+        json.sourceMapUid = '../../azi-secret';
+        json.coverageLngLats = [[0, 0], [1, 1]];
+        crafted.addFile(entry.entryName, Buffer.from(JSON.stringify(json)));
+      } else if (!entry.entryName.startsWith(`tmbs/${seeded.baseSlug}`)) {
+        crafted.addFile(entry.entryName, entry.getData());
+      }
+    }
+    const craftedZip = path.join(rootB, 'crafted.zip');
+    crafted.writeZip(craftedZip);
+
+    const b = await launch(rootB);
+    try {
+      await stubMessageBoxAutoOk(b.app);
+      const saveB = await saveFolderOf(b.page);
+      // 外のファイル（保存フォルダの 1 つ上）。読み写されたら tmbs/<uid>.jpg に現れる
+      const secret = path.join(saveB, '..', 'azi-secret.jpg');
+      await writeFile(secret, Buffer.from(PNG_B64, 'base64'));
+      await startImport(b.app, b.page, craftedZip);
+      await expect(dialogOf(b.page)).toBeVisible({ timeout: 30_000 });
+      // サムネイルが同梱されていない地図は、確認の一覧に出る
+      await expect(b.page.getByTestId(`app-import-item-map:${seeded.mapSlug}`).getByTestId('app-import-note-thumbnail')).toBeVisible();
+      await shot(b.page, 'case9-thumbnail-note');
+      await b.page.getByTestId('app-import-submit').click();
+      await readOperationNotice(b.page, { timeout: 120_000 });
+      const baseMaps = await b.page.evaluate(() => window.baseMaps.list());
+      const base = baseMaps.find((item) => item.mapID === seeded.baseSlug)!;
+      expect(base.data.kind).toBe('merc');
+      expect('sourceMapUid' in base.data).toBe(false);
+      expect(base.data.coverageLngLats ?? null).toBeNull();
+      expect(await exists(path.join(saveB, 'tmbs', `${base.uid}.jpg`))).toBe(false);
+
+      // 取り込み以外の道（マスタの保存）でも、uid の形でない sourceMapUid では読まない
+      const uid = randomUUID();
+      const saved = await b.page.evaluate(async ({ uid, doc }) => window.baseMaps.saveUser({ uid, slug: 'azi-evil-direct', create: true, tms: doc }), {
+        uid, doc: baseMapMasterDoc({ kind: 'merc', url: '', sourceMapUid: '../../azi-secret' }),
+      });
+      expect(saved?.result).toBe('Success');
+      expect(await exists(path.join(saveB, 'tmbs', `${uid}.jpg`))).toBe(false);
+    } finally {
+      await quitElectronApplication(b.app);
+    }
+  });
+
+  test('case 10: 上書きの途中で失敗したら、退けた古い物が戻り、退避の名前が残らない', async () => {
+    test.setTimeout(300_000);
+    const rootA = await mkdtemp(path.join(os.tmpdir(), 'maplat-azi-ow-fail-'));
+    const { app, page } = await launch(rootA);
+    try {
+      const seeded = await seedAndExport(app, page, rootA);
+      const saveFolder = await saveFolderOf(page);
+      // 手元の地図のタイルに目印を足す（戻ったことを中身で見る）
+      const marker = path.join(saveFolder, 'tiles', seeded.mapUid, 'marker.txt');
+      await writeFile(marker, 'original');
+      // ベースマップの帰属表記を抜く。地図の上書き（古いタイル・サムネイル・原画像を退ける）のあと、ベースマップの上書きで止まる
+      const broken = new AdmZip();
+      for (const entry of new AdmZip(seeded.zipPath).getEntries()) {
+        if (entry.isDirectory) continue;
+        if (entry.entryName === `maps/${seeded.baseSlug}.json`) {
+          const json = JSON.parse(entry.getData().toString('utf8'));
+          delete json.attr;
+          broken.addFile(entry.entryName, Buffer.from(JSON.stringify(json)));
+        } else {
+          broken.addFile(entry.entryName, entry.getData());
+        }
+      }
+      const brokenZip = path.join(rootA, 'broken-overwrite.zip');
+      broken.writeZip(brokenZip);
+      const before = (await snapshotFolders(saveFolder)).filter((name) => !name.startsWith('assets/_trash/'));
+      const titleBefore = ((await page.evaluate((uid) => window.mapedit.request(uid), seeded.mapUid)) as any);
+
+      await startImport(app, page, brokenZip);
+      await expect(dialogOf(page)).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('app-import-app-choice').selectOption('overwrite');
+      await page.getByTestId(`app-import-choice-map:${seeded.mapSlug}`).selectOption('overwrite');
+      await page.getByTestId(`app-import-choice-basemap:${seeded.baseSlug}`).selectOption('overwrite');
+      await page.getByTestId('app-import-submit').click();
+      const notice = await readOperationNotice(page, { timeout: 120_000 });
+      expect(notice.message).toContain('帰属表記');
+
+      const after = (await snapshotFolders(saveFolder)).filter((name) => !name.startsWith('assets/_trash/'));
+      expect(after.filter((name) => name.includes('importretired'))).toEqual([]);
+      expect(after).toEqual(before);
+      expect(await readFile(marker, 'utf8')).toBe('original');
+      const titleAfter = ((await page.evaluate((uid) => window.mapedit.request(uid), seeded.mapUid)) as any);
+      expect((titleAfter.mapData ?? titleAfter).title).toEqual((titleBefore.mapData ?? titleBefore).title);
+      const apps = await appsOf(page);
+      expect(apps.filter((x) => x.appID === seeded.appSlug)).toHaveLength(1);
+      // 古い POI ソースは、確定しなかったので消えない
+      const pois = await page.evaluate(() => window.poiSources.list({ query: '', page: 1, pageSize: 50 }));
+      expect(pois.items.map((item) => item.uid)).toContain(seeded.poiUid);
+    } finally {
+      await quitElectronApplication(app);
     }
   });
 

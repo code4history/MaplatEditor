@@ -1666,13 +1666,32 @@
       "PoiImageTooLarge": "Hình ảnh POI quá lớn để nhập ({{entry}}).",
       "PoiTooManyEntries": "Có quá nhiều tệp POI để nhập.",
       "MissingRefs": "Có tham chiếu bị thiếu. Hãy chọn “Nhập dù còn thiếu tham chiếu”.",
-      "Changed": "Tệp đã thay đổi sau khi kiểm tra. Hãy chọn lại tệp.",
+      "Changed": "Tệp ZIP hoặc dữ liệu trên máy này đã thay đổi sau khi kiểm tra. Hãy chọn lại tệp.",
       "Exist": "Có quá nhiều ứng dụng cùng ID nên không tìm được ID trống.",
       "AttributionRequired": "ZIP chứa bản đồ hoặc bản đồ nền không có ghi công nên không thể nhập.",
       "Busy": "Đang có một lần nhập ứng dụng khác. Hãy thử lại khi nó xong.",
       "Unknown": "Nhập ứng dụng không thành công.",
-      "UnsafePath": "Tệp này chứa đường dẫn không an toàn (../, đường dẫn tuyệt đối hoặc symlink) nên không thể nhập."
+      "UnsafePath": "Tệp này chứa đường dẫn không an toàn (../, đường dẫn tuyệt đối hoặc symlink) nên không thể nhập.",
+      "ExistApp": "Có quá nhiều ứng dụng cùng ID nên không tìm được ID ứng dụng trống.",
+      "ExistMap": "Có quá nhiều bản đồ cùng ID nên không tìm được ID bản đồ trống.",
+      "ExistBaseMap": "Có quá nhiều bản đồ nền cùng ID nên không tìm được ID bản đồ nền trống.",
+      "NoJson": "Một bản đồ trong ZIP không có dữ liệu bản đồ (JSON) nên không thể nhập.",
+      "InvalidChoice": "Không thể dùng cách xử lý đã chọn. Hãy chọn lại tệp.",
+      "InvalidTinInput": "GCP hoặc cạnh bắt buộc của một bản đồ trong ZIP không khớp với lưới tam giác nên không thể nhập."
     },
-    "overwrite_help": "Ghi đè sẽ thay nội dung của bản đồ, bản đồ nền hoặc ứng dụng trên máy này bằng nội dung trong ZIP. Sau đó không thể hoàn tác."
+    "reason_conflict": "Máy này đã có cùng ID.",
+    "reason_local": "Không có trong ZIP. Dùng bản có trên máy này.",
+    "reason_builtin": "Là mục tích hợp sẵn. Luôn dùng bản có trên máy này.",
+    "note_thumbnail_missing": "ZIP không có ảnh thu nhỏ",
+    "warn_overwrite_app": "Ghi đè không thể hoàn tác. Khóa API, cài đặt manifest, từ khóa và vùng phủ của ứng dụng hiện có trở về mặc định, còn URL trang web và cài đặt trình xem được thay bằng giá trị trong index.html của ZIP. Các nguồn POI và hình ảnh chỉ ứng dụng này dùng cũng bị xóa.",
+    "warn_overwrite_map": "Ghi đè không thể hoàn tác. Ảnh gốc hiện có, cùng tile và ảnh thu nhỏ không có trong ZIP, sẽ mất.",
+    "warn_overwrite_basemap": "Ghi đè không thể hoàn tác. Định nghĩa, ảnh thu nhỏ và các tile Mercator hiện có được thay bằng bản trong ZIP.",
+    "missing_hint": "Bản đồ và bản đồ nền bị thiếu sẽ nối lại khi bạn thêm vào sau.",
+    "missing_hint_poi": "Bản đồ và bản đồ nền bị thiếu sẽ nối lại khi bạn thêm vào sau. Tài liệu POI bị thiếu sẽ bị bỏ qua khi nhập nên các POI đó không được nối.",
+    "result_missing_names": "Đã thiếu: {{names}}.",
+    "result_viewer_defaulted": "Không đọc được cài đặt trình xem từ index.html trong ZIP nên cài đặt trình xem và URL trang web được đặt về mặc định.",
+    "list_separator": ", ",
+    "progress_committed": "Đang đăng ký ứng dụng. Ở giai đoạn này không thể dừng được nữa.",
+    "result_poi_dropped_other": "Đã bỏ qua {{count}} tài liệu POI bị thiếu."
   }
 }

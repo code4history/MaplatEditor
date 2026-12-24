@@ -24,11 +24,24 @@ export interface AppImportItem {
   defaultChoice?: ImportChoice;
   /** ZIP にタイル・サムネイルが同梱されていない（登録はできるが、表示に使えない） */
   notes: Array<'tiles-missing' | 'thumbnail-missing'>;
+  /** 組み込みのベースマップ（ZIP が定義を持っていても、既存のものを使う） */
+  builtin?: true;
 }
 
 export interface AppImportMissing {
   kind: 'map' | 'basemap' | 'poi' | 'image';
   name: string;
+}
+
+/**
+ * ZIP が参照する POI の文書 1 つ。owners は、それを参照するもの（`app` またはアプリの地図の key）。
+ * 「既存のものを使う」を選んだ地図の POI は取り込まないので、数えるのも欠けとするのも、取り込む側が参照するものだけ
+ */
+export interface AppImportPoiEntry {
+  name: string;
+  /** ZIP に文書が入っている */
+  present: boolean;
+  owners: string[];
 }
 
 export interface AppImportPlan {
@@ -40,7 +53,8 @@ export interface AppImportPlan {
     defaultChoice: AppImportChoice;
   };
   items: AppImportItem[];
-  poi: { documents: number };
+  poi: { entries: AppImportPoiEntry[] };
+  /** 地図・ベースマップ・画像の欠け（POI の欠けは poi.entries から選択に応じて導く: summarizeAppImportPlan） */
   missing: AppImportMissing[];
 }
 
@@ -73,7 +87,10 @@ export type AppImportRunResult =
       app: { uid: string; slug: string; requestedSlug: string; action: 'created' | 'overwritten' };
       items: AppImportSummaryItem[];
       poiSources: number;
+      /** 欠けたまま取り込んだもの（POI の文書は、その参照を外して取り込んでいる） */
       missing: AppImportMissing[];
+      /** Viewer の設定（index.html にだけ書かれる値）を、ZIP から読み戻せたか。読めなければ既定にした */
+      viewerSettings: 'restored' | 'defaulted';
     }
   | { result: 'Canceled'; residue?: unknown[] }
   | { result: 'Error'; err: string; errEntry?: string; residue?: unknown[] };

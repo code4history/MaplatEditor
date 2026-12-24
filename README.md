@@ -452,25 +452,51 @@ Documents otherwise.
   - **When the same ID already exists** on this computer (the app, a map or
     a user base map), you choose on screen between **Import under a
     different ID** (the default; renamed to `{ID}-2` …), **Overwrite** (the
-    uid and ID stay, only the contents are replaced by those in the ZIP; this
-    cannot be undone afterwards) and **Use the one on this computer** (maps
-    and base maps only; nothing new is created)
+    uid and ID stay, only the contents are replaced by those in the ZIP) and
+    **Use the one on this computer** (maps and base maps only; nothing new is
+    created). The role of a base map (base or overlay) always comes from the
+    `maptype` in the ZIP's `maps/<ID>.json`, also when you use the one on this
+    computer. The POIs of a map for which you chose **Use the one on this
+    computer** are not imported and are counted neither as documents nor as
+    missing
+  - **What an overwrite loses** is shown as text right below the row you set
+    to overwrite (it cannot be undone): for a map, the existing original image
+    and any tiles and thumbnails that are not in the ZIP; for a base map, the
+    existing definition, thumbnail and Mercator tiles are replaced by those in
+    the ZIP; for an app, the API keys, manifest settings, keywords and
+    coverage return to their defaults, and the site URL and viewer settings
+    are replaced by the values in the ZIP's `index.html`. After the commit,
+    the old POI sources that were no longer referenced (those still referenced
+    by another app or map are kept) and the old splash image are deleted. When
+    the import fails part-way, everything that was moved aside is put back and
+    nothing is deleted
   - **Missing references** (in neither the ZIP nor this computer) — maps,
     base maps, POI documents and the splash image — are listed by name before
     anything is imported, and you cannot continue until you select **Import
     with the missing references**. A missing map or base map stays as a
     reference by name, so adding that map or base map later reconnects it;
-    a missing POI document is dropped
+    a missing POI document is dropped (that POI is not connected). The notice
+    after the import names what was missing and says that POI documents were
+    left out
   - While importing, **Stop** under the progress bar stops it. Stopping puts
     back everything registered so far (maps, base maps, POI sources, images,
     files) and leaves nothing behind. A stop that arrives after the commit
     (registering the app) is not accepted, so the imported result stays. A
     failure part-way puts everything back in the same way
-  - An export has the Viewer's shape, so values that are not in the ZIP (API
-    keys, detailed manifest settings, keywords, coverage) are not restored
-    and take the editor defaults. Whether PWA is on comes from the presence
-    of `pwa/`; the home position, zoom, splash image and start map come from
-    the app JSON
+  - An export has the Viewer's shape, so values that are not in the ZIP are
+    not restored and take the editor defaults. **Restored**: whether PWA is on
+    (the presence of `pwa/`); the home position, zoom, splash image and start
+    map (the app JSON); the viewer settings (overlay, hide markers, marker
+    list, border, state URL, share, cache), the site URL and the MapLibre
+    version (when 6), which are read back from the form the export writes
+    into `index.html`. When they cannot be read (no `index.html`, or another
+    shape) they take the defaults and the notice after the import says so.
+    **Not restored**: API keys (Mapbox, Google), manifest settings, keywords,
+    coverage, the preview port, and a base map's extent (`coverageLngLats`)
+    and origin (`sourceMapUid`). An app without a base map is exported with
+    overlay off, so its original overlay setting is unknown, and an app
+    without a MapLibre base map does not get the MapLibre version written, so
+    the version takes the default (5)
   - The same checks as a map ZIP (2 GiB, 50,000 files, 12 GiB expanded,
     expansion ratio, `../`, absolute paths, symlinks, duplicate names and
     damaged ZIPs are refused; see the item above) run on every path in the

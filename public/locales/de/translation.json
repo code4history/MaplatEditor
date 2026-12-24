@@ -1685,13 +1685,33 @@
       "PoiImageTooLarge": "Ein POI-Bild ist zu groß für den Import ({{entry}}).",
       "PoiTooManyEntries": "Es sind zu viele POI-Dateien für den Import.",
       "MissingRefs": "Es fehlen Verweise. Wählen Sie „Mit den fehlenden Verweisen importieren“.",
-      "Changed": "Die Datei hat sich seit der Prüfung geändert. Wählen Sie die Datei erneut.",
+      "Changed": "Die ZIP-Datei oder die Daten auf diesem Computer haben sich seit der Prüfung geändert. Wählen Sie die Datei erneut.",
       "Exist": "Es gibt zu viele Apps mit derselben ID; es wurde keine freie ID gefunden.",
       "AttributionRequired": "Die ZIP-Datei enthält eine Karte oder Basiskarte ohne Quellenangabe und kann nicht importiert werden.",
       "Busy": "Ein anderer App-Import läuft noch. Versuchen Sie es nach dessen Ende erneut.",
       "Unknown": "Der App-Import ist fehlgeschlagen.",
-      "UnsafePath": "Diese Datei enthält einen unsicheren Pfad (../, absoluter Pfad oder Symlink) und kann nicht importiert werden."
+      "UnsafePath": "Diese Datei enthält einen unsicheren Pfad (../, absoluter Pfad oder Symlink) und kann nicht importiert werden.",
+      "ExistApp": "Es gibt zu viele Apps mit derselben ID; es wurde keine freie App-ID gefunden.",
+      "ExistMap": "Es gibt zu viele Karten mit derselben ID; es wurde keine freie Karten-ID gefunden.",
+      "ExistBaseMap": "Es gibt zu viele Basiskarten mit derselben ID; es wurde keine freie Basiskarten-ID gefunden.",
+      "NoJson": "Eine Karte im ZIP hat keine Kartendaten (JSON) und kann nicht importiert werden.",
+      "InvalidChoice": "Die gewählte Vorgehensweise kann nicht verwendet werden. Wählen Sie die Datei erneut.",
+      "InvalidTinInput": "Die Passpunkte oder erforderlichen Kanten einer Karte im ZIP passen nicht zum TIN; sie kann nicht importiert werden."
     },
-    "overwrite_help": "Beim Überschreiben werden die Inhalte der Karte, Basiskarte oder App auf diesem Computer durch die Inhalte aus der ZIP-Datei ersetzt. Das lässt sich danach nicht rückgängig machen."
+    "reason_conflict": "Dieselbe ID gibt es bereits auf diesem Computer.",
+    "reason_local": "Nicht im ZIP enthalten. Die Version auf diesem Computer wird verwendet.",
+    "reason_builtin": "Integriert. Es wird immer die Version auf diesem Computer verwendet.",
+    "note_thumbnail_missing": "Im ZIP ist keine Vorschau enthalten",
+    "warn_overwrite_app": "Das Überschreiben lässt sich nicht rückgängig machen. API-Schlüssel, Manifest-Einstellungen, Schlüsselwörter und Abdeckungsbereich der vorhandenen App werden auf die Standardwerte zurückgesetzt; Website-URL und Viewer-Einstellungen werden durch die Werte aus der index.html des ZIP ersetzt. POI-Quellen und Bilder, die nur diese App verwendet hat, werden ebenfalls gelöscht.",
+    "warn_overwrite_map": "Das Überschreiben lässt sich nicht rückgängig machen. Das vorhandene Originalbild sowie Kacheln und Vorschaubilder, die nicht im ZIP enthalten sind, gehen verloren.",
+    "warn_overwrite_basemap": "Das Überschreiben lässt sich nicht rückgängig machen. Die vorhandene Definition, die Vorschau und die Mercator-Kacheln werden durch die aus dem ZIP ersetzt.",
+    "missing_hint": "Fehlende Karten und Basiskarten werden wieder verbunden, wenn Sie sie später ergänzen.",
+    "missing_hint_poi": "Fehlende Karten und Basiskarten werden wieder verbunden, wenn Sie sie später ergänzen. Fehlende POI-Dokumente werden beim Import weggelassen, die zugehörigen POIs bleiben daher unverbunden.",
+    "result_missing_names": "Fehlend: {{names}}.",
+    "result_viewer_defaulted": "Die Viewer-Einstellungen konnten nicht aus der index.html des ZIP gelesen werden; Viewer-Einstellungen und Website-URL wurden auf die Standardwerte gesetzt.",
+    "list_separator": ", ",
+    "progress_committed": "Die App wird registriert. In diesem Schritt kann nicht mehr abgebrochen werden.",
+    "result_poi_dropped_one": "Das fehlende POI-Dokument wurde weggelassen.",
+    "result_poi_dropped_other": "{{count}} fehlende POI-Dokumente wurden weggelassen."
   }
 }
