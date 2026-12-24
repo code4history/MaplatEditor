@@ -35,28 +35,70 @@ try {
   assert.match(mapEdit, /performRedo\s*=/, 'MapEdit.vue must implement performRedo');
   assert.match(mapEdit, /recordHistorySnapshot/, 'MapEdit.vue must record history snapshots');
   // 履歴は文書の状態の deep watch から導出しない。編集した操作が documentEdited() を呼んで積む（参照実装 AppEdit.recordHistory と同じ向き）
-  assert.doesNotMatch(
-    mapEdit,
-    /watch\(\s*\[\s*mapData,[^\]]*\],[\s\S]{0,120}?deep:\s*true/,
-    'MapEdit.vue must not derive history or draft from a deep watch of the document state',
-  );
-  assert.match(mapEdit, /function documentEdited\(\)/, 'MapEdit.vue must expose the operation-origin entry documentEdited()');
-  for (const [name, re] of [
-    ['localedSet (言語別欄)', /const localedSet = [\s\S]{0,900}?documentEdited\(\)/],
-    ['onMapFieldInput (ライセンス・出典)', /function onMapFieldInput[\s\S]{0,300}?documentEdited\(\)/],
-    ['setDocumentLanguage', /const setDocumentLanguage = [\s\S]{0,700}?documentEdited\(\)/],
-    ['onMapIDLiveInput', /function onMapIDLiveInput[\s\S]{0,200}?documentEdited\(\)/],
-    ['onPoisChange', /function onPoisChange[\s\S]{0,400}?documentEdited\(\)/],
-    ['onIiifBindingsChange', /const onIiifBindingsChange = [\s\S]{0,200}?documentEdited\(\)/],
-    ['patchMapDataFrom', /const patchMapDataFrom = [\s\S]{0,600}?documentEdited\(\)/],
-    ['removeHomePosition', /const removeHomePosition = [\s\S]{0,400}?documentEdited\(\)/],
-    ['setHomeIllst', /const setHomeIllst = [\s\S]{0,1600}?documentEdited\(\)/],
-    ['setHomeMerc', /const setHomeMerc = [\s\S]{0,600}?documentEdited\(\)/],
-    ['estimateHomeFromGcps', /function estimateHomeFromGcps\(\)[\s\S]{0,1200}?documentEdited\(\)/],
-    ['selectEditingLayer', /const selectEditingLayer = [\s\S]{0,400}?documentEdited\(\)/],
-    ['refreshRuntimeTileUrl', /const refreshRuntimeTileUrl = [\s\S]{0,2500}?documentEdited\(\)/],
+  // deep watch の禁止。`watch([mapData, …], …, { deep: true })`・`watch(mapData, …)`・`watch(() => mapData.value, …)` のどの形も捕まえる
+  for (const re of [
+    /watch\(\s*\[[^\]]*\bmapData\b[^\]]*\]/,
+    /watch\(\s*mapData\b/,
+    // 文書全体（mapData.value 自体）を返す getter。mapData.value.attr のような 1 項目の監視は対象外
+    /watch\(\s*\(\)\s*=>\s*(?:\{\s*return\s+)?\[?\s*mapData\.value\s*[,\])}]/,
   ]) {
-    assert.match(mapEdit, re, `${name} must record its edit via documentEdited()`);
+    assert.doesNotMatch(mapEdit, re, 'MapEdit.vue must not derive history or draft from a watch of the document state');
+  }
+  assert.match(mapEdit, /function documentEdited\(\)/, 'MapEdit.vue must expose the operation-origin entry documentEdited()');
+  // 関数の本体（{ } の対応で切り出す。コメントと文字列は先に潰す）を取り、その中に documentEdited() の呼び出しがあることを見る。
+  // 文字数の窓では、別の関数の呼び出しを拾って偽陽性になる
+  const stripped = mapEdit
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:'"`])\/\/[^\n]*/g, (m, h) => h)
+    .replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, (m) => "'" + ' '.repeat(Math.max(0, m.length - 2)) + "'");
+  const bodyOf = (signature) => {
+    const at = stripped.search(signature);
+    assert.ok(at >= 0, `${signature} could not be located`);
+    // 引数の型に { } を持つ矢印関数（refreshRuntimeTileUrl）は、引数の閉じ括弧の後の `=> {` から本体が始まる
+    const params = stripped.slice(at).match(/=>\s*\{/);
+    const typedParams = /const refreshRuntimeTileUrl = /.test(stripped.slice(at, at + 40));
+    const open = typedParams && params ? at + params.index + params[0].length - 1 : stripped.indexOf('{', at);
+    assert.ok(open >= 0, `${signature}: body not found`);
+    let depth = 0;
+    for (let i = open; i < stripped.length; i++) {
+      if (stripped[i] === '{') depth++;
+      else if (stripped[i] === '}' && --depth === 0) return stripped.slice(open, i + 1);
+    }
+    throw new Error(`${signature}: unbalanced braces`);
+  };
+  for (const [name, signature] of [
+    ['localedSet (言語別欄)', /const localedSet = \(/],
+    ['onMapFieldInput (ライセンス・出典)', /function onMapFieldInput\(/],
+    ['setDocumentLanguage', /const setDocumentLanguage = /],
+    ['onMapIDLiveInput', /function onMapIDLiveInput\(/],
+    ['onPoisChange', /function onPoisChange\(/],
+    ['onIiifBindingsChange', /const onIiifBindingsChange = /],
+    ['patchMapDataFrom', /const patchMapDataFrom = /],
+    ['removeHomePosition', /const removeHomePosition = /],
+    ['setHomeIllst', /const setHomeIllst = /],
+    ['setHomeMerc', /const setHomeMerc = /],
+    ['estimateHomeFromGcps', /function estimateHomeFromGcps\(\)/],
+    ['selectEditingLayer', /const selectEditingLayer = /],
+    ['selectViewpointMode (視点の変換モード)', /function selectViewpointMode\(/],
+    ['refreshRuntimeTileUrl', /const refreshRuntimeTileUrl = /],
+  ]) {
+    assert.match(bodyOf(signature), /\bdocumentEdited\(\)/, `${name} must record its edit via documentEdited()`);
+  }
+  // 値が変わらない呼び出しは編集ではない（保存エラーの表示を消さない）。変化の判定が入口に残っていること
+  assert.match(bodyOf(/function onMapIDLiveInput\(/), /mapData\.value\.mapID === value/, 'onMapIDLiveInput must skip an unchanged value');
+  assert.match(bodyOf(/const patchMapDataFrom = /), /if \(changed\) documentEdited\(\)/, 'patchMapDataFrom must record only a real change');
+  assert.match(bodyOf(/const localedSet = \(/), /if \(changed\) documentEdited\(\)/, 'localedSet must record only a real change');
+  // 保存時の診断（保存エラーの表示）は、文書が変わった編集の入口の両方（操作の入口・層モデルの commit）で解消する
+  assert.match(bodyOf(/function documentEdited\(\)/), /scheduleHistorySnapshot\(\)/, 'documentEdited must schedule the history snapshot');
+  assert.match(bodyOf(/const scheduleHistorySnapshot = /), /clearSaveOperationError\(\)/, 'the operation entry must clear the save operation error');
+  assert.match(bodyOf(/const commitHistorySnapshot = /), /clearSaveOperationError\(\)/, 'the layer-model commit must clear the save operation error');
+  // 新しい入力欄を足して documentEdited を忘れたら止める。テンプレートで mapData へ直接書く v-model・$event 代入は、無効の欄（表示だけ）以外禁止
+  {
+    const template = mapEdit.slice(mapEdit.indexOf('<template>'));
+    const direct = template.split('\n').filter((line) => /v-model(?:\.[a-z]+)*="mapData\./.test(line) && !/\sdisabled(?=[\s>/])/.test(line));
+    assert.deepEqual(direct, [], 'the template must not write mapData through v-model (route it through a handler that calls documentEdited())');
+    const assigned = template.split('\n').filter((line) => /mapData\.[\w.[\]]+\s*=\s*\$event/.test(line));
+    assert.deepEqual(assigned, [], 'the template must not assign mapData from $event (route it through a handler that calls documentEdited())');
   }
   // 履歴記録契約は「文書の編集だけを記録し、読み込み・再同期は記録しない」
   // 抑止は useHistorySuppression のスコープが担い、MapEdit は履歴タイマーを直接操作しない。

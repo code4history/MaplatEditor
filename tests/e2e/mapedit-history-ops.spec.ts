@@ -243,4 +243,143 @@ test.describe('MapEdit history (operation = one step)', () => {
       await quitElectronApplication(app);
     }
   });
+  test('ライセンス・出典・編集中の層・視点の変換モードの各操作が 1 段ずつ積まれ、undo/redo で戻る', async () => {
+    test.setTimeout(300_000);
+    const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-history-ops-entries-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      const seeded = await seedMapWithEdge(page);
+      await openHash(page, `#/mapedit?uid=${seeded.uid}`);
+      await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60000 });
+      await forceGcpsTabReady(page);
+      await settle(page);
+      const md = (key: string) => page.evaluate((k) => JSON.parse(JSON.stringify((window as any).testDebug.mapData.value[k] ?? null)), key);
+      const layer = () => page.evaluate(() => (window as any).testDebug.currentEditingLayer.value);
+
+      // 1. ライセンスの選択（言語別でない欄の書き込み口）
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      const l1 = (await hist(page)).length;
+      const license0 = await md('license');
+      await page.getByTestId('mapedit-image-license').selectOption('CC BY');
+      await settle(page);
+      expect((await hist(page)).length).toBe(l1 + 1);
+      expect(await md('license')).toBe('CC BY');
+      await undo(page);
+      await settle(page);
+      expect(await md('license')).toBe(license0);
+      await redo(page);
+      await settle(page);
+      expect(await md('license')).toBe('CC BY');
+
+      // 2. 出典の入力
+      const l2 = (await hist(page)).length;
+      const reference0 = await md('reference');
+      await page.getByTestId('map-reference').fill('出典の履歴試験');
+      await settle(page);
+      expect((await hist(page)).length).toBe(l2 + 1);
+      expect(await md('reference')).toBe('出典の履歴試験');
+      await undo(page);
+      await settle(page);
+      expect(await md('reference')).toBe(reference0);
+      await redo(page);
+      await settle(page);
+      expect(await md('reference')).toBe('出典の履歴試験');
+
+      // 3. 編集中の層の選択（層を 1 つ足してから、メインレイヤへ選び直す）
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20000 });
+      await page.getByRole('button', { name: '追加', exact: true }).first().click();
+      await settle(page);
+      const layerSelect = page.locator('select:has(option:text-is("メインレイヤ"))').first();
+      await layerSelect.selectOption({ label: 'メインレイヤ' });
+      await settle(page);
+      const l3 = (await hist(page)).length;
+      const layerBefore = await layer();
+      await layerSelect.selectOption({ index: 1 });
+      await settle(page);
+      expect((await hist(page)).length).toBe(l3 + 1);
+      const layerAfter = await layer();
+      expect(layerAfter).not.toBe(layerBefore);
+      await undo(page);
+      await settle(page);
+      expect(await layer()).toBe(layerBefore);
+      await redo(page);
+      await settle(page);
+      expect(await layer()).toBe(layerAfter);
+
+      // 4. 視点の変換モード（selectViewpointMode）
+      const l4 = (await hist(page)).length;
+      const mode0 = await page.getByTestId('map-viewpoint-mode').inputValue();
+      const mode1 = mode0 === 'grid' ? 'constant' : 'grid';
+      await page.getByTestId('map-viewpoint-mode').selectOption(mode1);
+      await settle(page);
+      expect((await hist(page)).length).toBe(l4 + 1);
+      expect(await page.getByTestId('map-viewpoint-mode').inputValue()).toBe(mode1);
+      await undo(page);
+      await settle(page);
+      expect(await page.getByTestId('map-viewpoint-mode').inputValue()).toBe(mode0);
+      await redo(page);
+      await settle(page);
+      expect(await page.getByTestId('map-viewpoint-mode').inputValue()).toBe(mode1);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('保存エラーの表示は、文書が実際に変わる編集（入力・層モデルの commit）で消え、値が変わらない書き込みでは消えない', async () => {
+    test.setTimeout(300_000);
+    const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-history-ops-save-error-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      const seeded = await seedMapWithEdge(page);
+      await openHash(page, `#/mapedit?uid=${seeded.uid}`);
+      await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60000 });
+      await forceGcpsTabReady(page);
+      await settle(page);
+      // 保存の IPC だけを失敗させる（保存の失敗として画面に出る経路）。seed の保存が済んだ後に差し替える
+      await evalMain(app, async ({ dialog, ipcMain }) => {
+        dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
+        ipcMain.removeHandler('mapedit:save');
+        ipcMain.handle('mapedit:save', async () => { throw new Error('forced save failure for e2e'); });
+      });
+      const banner = page.locator('.editor-diagnostic[data-diagnostic-scope="operation"][data-diagnostic-severity="danger"]');
+      const showSaveError = async () => {
+        await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+        await page.getByTestId('editor-save').click();
+        await expect(banner).toBeVisible({ timeout: 30000 });
+      };
+
+      // 1. 入力欄（操作の入口 documentEdited）の編集で消える
+      await page.getByTestId('map-title').fill('保存エラー前');
+      await settle(page);
+      await showSaveError();
+      await page.getByTestId('map-title').fill('保存エラー後');
+      await expect(banner).toHaveCount(0);
+
+      // 2. 値が変わらない書き込み（同じ値の再入力・文書を変えない入口）では消えない
+      await showSaveError();
+      await page.getByTestId('map-title').fill('保存エラー後');
+      await page.getByTestId('map-title').press('Tab');
+      await settle(page);
+      await expect(banner).toBeVisible();
+
+      // 3. 層モデルの commit を通る編集（対応点・対応線の追加）で消える
+      await page.getByTestId('map-tab-gcps').click();
+      await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20000 });
+      await page.evaluate(() => {
+        const info = (window as any).testDebug.illstMapInfo();
+        const edgeFeature = info.map.getSource('edges').getFeatures()[0];
+        (window as any).testDebug.addMarkerOnEdge(
+          { data: { edge: edgeFeature }, coordinate: info.source.xy2SysCoord([200, 250]) }, info.map);
+      });
+      await expect(banner).toHaveCount(0, { timeout: 15000 });
+
+      // 4. 誤差モード（ラジオ。層モデルの commit）でも消える
+      await showSaveError();
+      await page.getByTestId('map-error-mode-loose').click();
+      await expect(banner).toHaveCount(0, { timeout: 15000 });
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
 });

@@ -145,7 +145,7 @@ export function createAssetDraftLifecycleCore(options: CoreOptions) {
     // 破棄の後（削除の途中を含む）に編集画面が閉じるまでの forced flush で書き戻さないよう、
     // 破棄済みの印を立てる。印は利用者の次の編集（schedule(true)）か open・endDiscardGuard で解ける。
     // endSession=true（新規 asset の破棄 = 破棄の直後に編集画面を離れる）は、この identity での
-    // 永続化を以後一切しない（close と同じ）。離れるまでの間に非同期の文書の変化（watcher の
+    // 永続化を以後一切しない（close と同じ）。離れるまでの間に非同期の文書の変化（編集の入口の
     // schedule(true)）が来ても、unmount の flushSync で書き戻さない
     async discard(opts?: { endSession?: boolean }) {
       cancelTimer();
@@ -177,7 +177,7 @@ export function createAssetDraftLifecycleCore(options: CoreOptions) {
     },
     // 既存 asset の破棄で、編集画面が保存版を読み直し履歴の基点を戻し終えた後に呼ぶ。以後は通常どおり
     // forced flush（shouldPersist）が「最初の 1 回の編集」の隙間を埋める（
-    // 履歴の記録は watcher より後に積まれるため、最初の 1 回は schedule(false) になり印が解けなかった）
+    // 履歴の記録は下書きの予約より後に積まれるため、最初の 1 回は schedule(false) になり印が解けなかった）
     endDiscardGuard() {
       discarded = false;
     },

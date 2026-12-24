@@ -69,7 +69,7 @@ export function useAssetDraftLifecycle<T>(options: UseAssetDraftLifecycleOptions
 
   // 明示破棄の後は、エディタの履歴が dirty のままでも forced に
   // dirty へ戻さない（破棄の後に slug の予約成功・hot exit 等の flush が来ると下書きを書き戻していた）。
-  // 利用者が次に編集すれば watcher 経由の schedule(true) で破棄済みの印が解ける
+  // 利用者が次に編集すれば編集の入口経由の schedule(true) で破棄済みの印が解ける
   const forcePersist = () => !core.isDiscarded() && (options.shouldPersist?.() ?? false);
 
   const beforeUnload = () => {

@@ -1016,14 +1016,15 @@ const resetHistoryBase = () => {
  * すべての early return もジャーナルへ記録する（origin は take 済みで残留しえないため、
  * 記録しないと「どこへ消えたか」が追えなくなる）。
  */
-const recordHistorySnapshot = (origin: string[]) => {
-    if (!historyReady.value) { journal('skip-not-ready', origin); return; }
-    if (historyRestoring.value) { journal('skip-suppressed', origin); return; }
-    if (!historyStack.value) { journal('skip-no-stack', origin); return; }
+const recordHistorySnapshot = (origin: string[]): boolean => {
+    if (!historyReady.value) { journal('skip-not-ready', origin); return false; }
+    if (historyRestoring.value) { journal('skip-suppressed', origin); return false; }
+    if (!historyStack.value) { journal('skip-no-stack', origin); return false; }
     const nextState = captureHistoryState();
-    if (isEqual(historyStack.value.current(), nextState)) { journal('skip-equal', origin); return; }
+    if (isEqual(historyStack.value.current(), nextState)) { journal('skip-equal', origin); return false; }
     historyStack.value.push(nextState);
     journal('push', origin);
+    return true;
 };
 
 /**
@@ -1032,7 +1033,8 @@ const recordHistorySnapshot = (origin: string[]) => {
  */
 const commitHistorySnapshot = () => {
     const pending = cancelPendingSnapshot();   // clear と take を同時に行う
-    recordHistorySnapshot(mergeOrigin(pending, ['(direct)', ...snapshotScope()]));
+    // 文書が実際に変わった（履歴に 1 段積んだ）ときだけ、保存時の診断を解消する
+    if (recordHistorySnapshot(mergeOrigin(pending, ['(direct)', ...snapshotScope()]))) clearSaveOperationError();
     journal('commit', mergeOrigin(pending, ['(direct)']));
     scheduleDraftSync();
 };
@@ -1763,10 +1765,14 @@ useInitialDraftPersist({
     flushDraft: () => draftLifecycle.flush(),
 });
 
-const scheduleHistorySnapshot = () => {
-    // F4 同型: 文書の変更で保存時 operation 診断を解消する
-    // 抑止中は scheduleWithOrigin が終端廃棄として処理し fn を呼ばない
+/** F4 同型: 文書の変更で保存時 operation 診断を解消する。復元（履歴の抑止中）の書き込みでは解消しない。 */
+function clearSaveOperationError(): void {
     if (!historyRestoring.value && saveOperationError.value) saveOperationError.value = null;
+}
+
+const scheduleHistorySnapshot = () => {
+    clearSaveOperationError();
+    // 抑止中は scheduleWithOrigin が終端廃棄として処理し fn を呼ばない
     // 抑止中の終端廃棄と、非抑止時の再スケジュール（origin 合成）は
     // composable 側が担う。発火時に take-and-clear 済みの origin が届く
     historySuppression.scheduleWithOrigin((origin) => recordHistorySnapshot(origin));
@@ -1978,13 +1984,15 @@ const localedSet = (key: string, value: string) => {
         typeof current === 'object' && current !== null
             ? current
             : current ? { [lang]: current } : {};
+    // 値が変わらない呼び出し（同じ値の再入力）は編集ではない。形の正規化（旧プレーン文字列）は変更に数える
+    const changed = val !== current || (value === '' ? locale in val : val[locale] !== value);
     if (value === '') {
         delete val[locale];
     } else {
         val[locale] = value;
     }
     mapData.value[key] = val;
-    documentEdited();
+    if (changed) documentEdited();
 };
 
 /** 言語別でない欄（ライセンス・出典）の書き込み口。 */
@@ -2025,13 +2033,14 @@ const description = createLangComputed('description');
  */
 const patchMapDataFrom = (next: Record<string, any>): void => {
     const current = mapData.value as Record<string, any>;
+    let changed = false;
     for (const key of Object.keys(current)) {
-        if (!(key in next)) delete current[key];
+        if (!(key in next)) { delete current[key]; changed = true; }
     }
     for (const [key, value] of Object.entries(next)) {
-        if (current[key] !== value) current[key] = value;
+        if (current[key] !== value) { current[key] = value; changed = true; }
     }
-    documentEdited();
+    if (changed) documentEdited();
 };
 
 const iiifCopyError = ref<string | null>(null);
@@ -2275,6 +2284,7 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
 // (excludeUid=自 uid で自分の現 slug は「空き」判定 = 資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まりの継承)。履歴・draft は
 // documentEdited が積む。
 function onMapIDLiveInput(value: string): void {
+    if (mapData.value.mapID === value) return;
     mapData.value.mapID = value;
     documentEdited();
 }
@@ -4286,7 +4296,7 @@ watch([() => layerTransformState.value.layers.value[currentEditingLayer.value]?.
 
 /**
  * 視点の変換モード（MaplatEditor#335）。地図全体で 1 つの値で、地図 JSON 最上位の `viewpointMode` に持つ。
- * 層の変換の状態（LayerTransformIntent）には入れない。mapData の深い監視が Undo/Redo・isDirty・下書きに乗せる。
+ * 層の変換の状態（LayerTransformIntent）には入れない。selectViewpointMode が documentEdited() で Undo/Redo・isDirty・下書きに乗せる。
  */
 const viewpointModeSelected = computed(() => effectiveViewpointMode(mapData.value.viewpointMode));
 
@@ -4835,8 +4845,10 @@ const refreshRuntimeTileUrl = async (
         lastDerivedUrl = requested;
     }
 
-    if (applyUrl) mapData.value.url = requested;
-    documentEdited();
+    if (applyUrl) {
+        mapData.value.url = requested;
+        documentEdited();
+    }
     // 寸法未確定（＝タイルがまだ無い）なら url_ は触らない。
     // 入力値そのものは捨てずに保持する（利用者の編集を失わせない）
     if (!whReady) return applyUrl;
@@ -7048,7 +7060,7 @@ const goBack = async () => {
                     <div class="row g-1 mb-2">
                         <div class="col-md-4">
                              <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("mapedit.map_source") }} <ContextHelp :text="t('mapedit.map_source_desc')" :ariaLabel="t('mapedit.map_source_desc')" /></label>
-                             <input type="text" class="form-control form-control-sm" v-model="referenceEntry" :disabled="translationMode" :placeholder="t('mapedit.map_source_pf')">
+                             <input type="text" class="form-control form-control-sm" data-testid="map-reference" v-model="referenceEntry" :disabled="translationMode" :placeholder="t('mapedit.map_source_pf')">
                         </div>
                          <!-- IIIF のまま配る地図のタイルは IIIF の配信先から取る。配信先を入力できない形で見せ、
                               使えない理由を i に出す（ui-grammar §2.1。値は状態の表示 §2.3） -->
