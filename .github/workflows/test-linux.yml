@@ -32,12 +32,14 @@ jobs:
           fetch-depth: 0
 
       # Ubuntu 24.04 は、権限の無い user namespace を AppArmor が止めるので、Electron の sandbox が起動できない。
-      # 日本語の字幅を測る試験のために、和文の書体を入れる
+      # 全言語の字幅を測る試験のために、和文・中文・韓文・タイ文などの書体を入れる
       - name: Prepare Linux for Electron
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # man の索引の作り直しは数分かかり、試験には要らない
+          sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb fonts-noto-cjk >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends xvfb fonts-noto-cjk fonts-noto-core >/dev/null
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -85,8 +87,8 @@ jobs:
         continue-on-error: true
         env:
           EDITOR_GLOSSARY_BASE: ${{ steps.glossary-base.outputs.sha }}
-        # Electron の窓を出す smoke があるので、仮想画面の中で流す
-        run: xvfb-run -a node scripts/ci/run-smokes.mjs --report smoke-report.json
+        # Electron の窓を出す smoke があるので、仮想画面の中で流す。起動画面の画像（最大 2732px）を縮めずに撮れる大きさにする
+        run: xvfb-run -a -s "-screen 0 3000x3000x24" node scripts/ci/run-smokes.mjs --report smoke-report.json
 
       - name: Judge smokes
         if: always()
@@ -126,12 +128,14 @@ jobs:
           persist-credentials: false
 
       # Ubuntu 24.04 は、権限の無い user namespace を AppArmor が止めるので、Electron の sandbox が起動できない。
-      # 日本語の字幅を測る試験のために、和文の書体を入れる
+      # 全言語の字幅を測る試験のために、和文・中文・韓文・タイ文などの書体を入れる
       - name: Prepare Linux for Electron
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # man の索引の作り直しは数分かかり、試験には要らない
+          sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb fonts-noto-cjk locales >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends xvfb fonts-noto-cjk fonts-noto-core >/dev/null
           sudo locale-gen ja_JP.UTF-8
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
