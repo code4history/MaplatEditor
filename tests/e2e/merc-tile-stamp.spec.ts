@@ -1,8 +1,8 @@
 // メルカトルタイルを作った後に地図を変えたかどうかの印（保存して開き直しても残る）の e2e。
 //
-//   (a) 作って保存し、開き直しても「作り直していません」と出ない（書き出しの窓にも、タブにも）。タブは「最新の状態で生成済み」
-//   (b) 対応点を変えると「作り直していません」と出る。元に戻すと、また出ない（結果が同じ三角網のときは「古い」と言わない）
-//   (c) 印を残す前に作った地図（印が無い）では、変えたかどうかは分からないと言い、作った日時を添える。「作り直していません」とは言わない。作り直せる
+//   (a) 作って保存し、開き直しても「生成し直していません」と出ない（書き出しの窓にも、タブにも）。タブは「最新の状態で生成済み」
+//   (b) 対応点を変えると「生成し直していません」と出る。元に戻すと、また出ない（結果が同じ三角網のときは「古い」と言わない）
+//   (c) 印を残す前に作った地図（印が無い）では、変えたかどうかは分からないと言い、作った日時を添える。「生成し直していません」とは言わない。作り直せる
 //   (d) 配る地図 JSON（ZIP の maps/）には印を書かない
 //
 // 保存のネイティブの確認・保存先の窓は差し替える。タイルの生成は実物（小さな地図）。
@@ -17,7 +17,7 @@ import { launch } from './helpers/launchIsolated';
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
 const PNG = `data:image/png;base64,${PNG_BASE64}`;
-const STALE_JA = '地図を変えたあと、メルカトルタイルを作り直していません';
+const STALE_JA = '地図を変えたあと、メルカトルタイルを生成し直していません';
 const UNKNOWN_JA = 'このタイルを作った後に、地図を変えたかどうかは分かりません';
 
 async function seedStrictMap(page: Page, saveFolder: string): Promise<string> {
@@ -125,7 +125,7 @@ async function replaceGcpsWithShiftedCsv(page: Page, app: ElectronApplication, d
   await expect(page.getByTestId('gcp-csv-dialog')).toHaveCount(0);
 }
 
-test('タイルの印: 作って保存し開き直しても「作り直していません」と出ない。対応点を変えると出る。印が無い地図では言い切らない。配る地図 JSON には書かない', async () => {
+test('タイルの印: 作って保存し開き直しても「生成し直していません」と出ない。対応点を変えると出る。印が無い地図では言い切らない。配る地図 JSON には書かない', async () => {
   test.setTimeout(480_000);
   const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-tile-stamp-'));
   const { app, page } = await launch(root);
@@ -152,7 +152,7 @@ test('タイルの印: 作って保存し開き直しても「作り直してい
     expect(await stampNoticeInExport(page), '開き直しても、変えていない地図には何も出ない').toBeNull();
     expect(await page.evaluate(() => (window as any).testDebug.isDirty.value), '開き直しただけでは未保存にならない').toBe(false);
 
-    // (b) 対応点を入れ替える → 作り直していません。元に戻す → 出ない
+    // (b) 対応点を入れ替える → 生成し直していません。元に戻す → 出ない
     await replaceGcpsWithShiftedCsv(page, app, root, 0.05);
     const stale = await stampNoticeInExport(page);
     expect(stale?.stamp).toBe('stale');
@@ -187,8 +187,8 @@ test('タイルの印: 作って保存し開き直しても「作り直してい
     const unknown = await stampNoticeInExport(page);
     expect(unknown?.stamp).toBe('unknown');
     expect(unknown?.text).toContain(UNKNOWN_JA);
-    expect(unknown?.text, '作った日時を添える').toMatch(/作った日時: \d{4}/);
-    expect(unknown?.text, '印が無いときに「作り直していません」と言い切らない').not.toContain(STALE_JA);
+    expect(unknown?.text, '作った日時を添える').toMatch(/生成した日時: \d{4}/);
+    expect(unknown?.text, '印が無いときに「生成し直していません」と言い切らない').not.toContain(STALE_JA);
     await page.getByTestId('map-tab-merc').click();
     await expect(page.getByTestId('merc-generate-button'), '印が無い地図でも、作り直せる').toBeEnabled();
   } finally {

@@ -26,7 +26,7 @@ import { usePoisFormatGuard } from "../composables/usePoisFormatGuard";
 import HomePositionEditorModal from "../components/HomePositionEditorModal.vue";
 import EnvelopeEditorModal from "../components/EnvelopeEditorModal.vue";
 import ExportKeyPromptModal from "../components/editor-ui/ExportKeyPromptModal.vue";
-import { baseMapProviderKindOf, requiresProviderKey } from "../utils/baseMapEditorDocument";
+import { baseMapProviderKindOf, requiresProviderKey, resolveBaseMapRuntimeText } from "../utils/baseMapEditorDocument";
 import ResourceSelector from "../components/ResourceSelector.vue";
 import ResourceSelectorList from "../components/ResourceSelectorList.vue";
 import ResourceMasterRow from "../components/resource-list/ResourceMasterRow.vue";
@@ -1414,7 +1414,10 @@ function sourceTitle(source: AppSource): string {
   if (source.sourceType !== "maplat") {
     const resolved = resolveAppSource(source, baseMapLookup.value);
     if (resolved.ok) {
-      const text = resolveBaseMapSelectorText({ defaultLang: appData.value.lang, ...resolved.master.data }, currentLang.value);
+      // 足したときに控える題と同じ（マスタの題）を先に。題が無いマスタだけ、一覧の行と同じ表示名（ラベル → ID）
+      const data = resolved.master.data as Record<string, any>;
+      const title = resolveBaseMapRuntimeText(data.title, currentLang.value, data.lang || appData.value.lang || "en");
+      const text = title || resolveBaseMapSelectorText({ defaultLang: appData.value.lang, ...data }, currentLang.value);
       if (text) return text;
     }
   }
