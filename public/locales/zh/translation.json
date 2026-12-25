@@ -1049,7 +1049,7 @@
     "tab_title": "墨卡托瓦片集",
     "tab_description": "根据此地图的对应点（GCP）生成墨卡托瓦片集，并将其注册为底图。",
     "generate": "生成墨卡托瓦片",
-    "generate_not_ready": "由于对应点（GCP）未完成，或瓦片已是最新状态，无法执行。",
+    "generate_not_ready": "由于对应点（GCP）未完成，无法执行。",
     "generating_tile": "正在生成墨卡托瓦片。",
     "success_generation": "墨卡托瓦片生成成功。",
     "error_generation": "生成墨卡托瓦片时发生错误。",
@@ -1058,7 +1058,8 @@
     "modal_select_description": "找到了由此地图生成的墨卡托瓦片集。请选择要更新的一项，或新建一个。",
     "modal_create_new": "新建",
     "modal_create_confirm": "创建",
-    "modal_attr_help": "新底图的署名。原地图有署名时会复制过来；否则请在此输入。查看器不会补充署名。"
+    "modal_attr_help": "新底图的署名。原地图有署名时会复制过来；否则请在此输入。查看器不会补充署名。",
+    "generate_up_to_date": "瓦片已是最新状态。修改地图后即可重新生成。"
   },
   "menu": {
     "quit": "退出MaplatEditor",
@@ -1704,5 +1705,32 @@
     "list_separator": "、",
     "progress_committed": "正在登记应用。此阶段已无法中断。",
     "result_poi_dropped_other": "已略去缺失的 POI 文档 {{count}} 个。"
+  },
+  "mbtiles": {
+    "format_label": "文件格式",
+    "format_zip": "ZIP（地图数据和瓦片）",
+    "format_mbtiles": "MBTiles（墨卡托瓦片合为 1 个文件）",
+    "format_mbtiles_help": "将转换为 Web 墨卡托的瓦片，以及名称、范围、缩放级别、署名等元数据，合并为一个 MBTiles 文件。只需这一个文件，就能从瓦片服务器等发布。不包含古地图原始图像的瓦片。",
+    "checking": "正在检查墨卡托瓦片…",
+    "source_label": "要导出的瓦片",
+    "no_tiles": "此地图尚未生成墨卡托瓦片。请先在“墨卡托瓦片”中生成瓦片。",
+    "go_make_tiles": "生成墨卡托瓦片",
+    "attribution_missing": "此墨卡托瓦片的底图没有署名。请在底图编辑中填写后再导出。",
+    "tiles_stale": "更改地图后尚未重新生成墨卡托瓦片。将导出之前生成的瓦片。",
+    "writing_tiles": "正在将瓦片写入 MBTiles。",
+    "finishing": "正在完成 MBTiles 文件。",
+    "success_other": "已导出为 MBTiles（{{count}} 个瓦片）。",
+    "interrupted": "已停止导出为 MBTiles。未创建文件。",
+    "options_title": "导出格式和内容",
+    "attribution_data_prefix": "数据：",
+    "go_fix_attribution": "打开底图编辑",
+    "error_tiles_incomplete": "墨卡托瓦片不完整（缩放级别 {{zoom}} 的瓦片 {{expected}} 块中只有 {{found}} 块）。请在“墨卡托瓦片”中重新生成后再导出。",
+    "error_tiles_bad_tilejson": "无法读取墨卡托瓦片的信息文件（tilejson.json）。请在“墨卡托瓦片”中重新生成后再导出。",
+    "error_tiles_invalid": "墨卡托瓦片目前的状态无法打包为 MBTiles（{{detail}}）。请在“墨卡托瓦片”中重新生成后再导出。",
+    "error_tile_broken": "瓦片 {{tile}} 已损坏（为空文件，或内容不是图像）。请在“墨卡托瓦片”中重新生成后再导出。",
+    "error_disk_full": "磁盘可用空间不足。请腾出空间或选择其他位置，然后重新导出。未创建文件。",
+    "error_not_writable": "无法写入保存位置的文件夹。请选择可写入的位置，然后重新导出。未创建文件。",
+    "error_target_busy": "无法保存：目标文件无法替换。如果它正被其他应用打开，请先关闭，然后重新导出。原有文件保持不变。",
+    "error_unknown": "导出为 MBTiles 时发生错误。未创建文件。详情：{{detail}}"
   }
 }

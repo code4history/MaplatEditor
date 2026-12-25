@@ -20,7 +20,7 @@ import { compareMoved, lastImportLine, parseDiff } from './mapedit-split/check-m
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // MapEdit.vue の行数の上限（改行の数）。役を切り出したら下げる。
-const MAX_MAPEDIT_LINES = 8873;
+const MAX_MAPEDIT_LINES = 9089;
 
 const EXPECTED_TEST_DEBUG_KEYS = [
   'addMarkerOnEdge',
@@ -79,6 +79,7 @@ const EXPECTED_TEST_DEBUG_KEYS = [
 const EXPECTED_TEST_IDS = [
   ':`map-remove-basemap-${item.mapID}`',
   ':`map-selected-basemap-${item.mapID}`',
+  ':`merc-generate-reason-${mercGenerateBlockReason}`',
   'base-map-google-failed',
   'base-map-google-key-missing',
   'gcp-error-next',
@@ -102,6 +103,21 @@ const EXPECTED_TEST_IDS = [
   'map-error-mode-auto',
   'map-error-mode-loose',
   'map-error-mode-strict',
+  'map-export-format',
+  'map-export-format-mbtiles',
+  'map-export-format-mbtiles-help',
+  'map-export-format-zip',
+  'map-export-mbtiles',
+  'map-export-mbtiles-fix-attribution',
+  'map-export-mbtiles-loading',
+  'map-export-mbtiles-make-tiles',
+  'map-export-mbtiles-no-attribution',
+  'map-export-mbtiles-no-tiles',
+  'map-export-mbtiles-remake-tiles',
+  'map-export-mbtiles-source',
+  'map-export-mbtiles-source-name',
+  'map-export-mbtiles-stale',
+  'map-export-mbtiles-tiles-problem',
   'map-export-option-json',
   'map-export-option-originals',
   'map-export-option-originals-help',

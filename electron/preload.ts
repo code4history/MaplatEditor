@@ -93,6 +93,13 @@ contextBridge.exposeInMainWorld('wmtsGen', {
     ipcRenderer.invoke('wmtsGen:generate', uid, mapID, width, height, tinSerial, extKey, hash, targetBaseMapUid, crs),
 })
 
+// メルカトルタイルの MBTiles 書き出し（Editor#95）
+contextBridge.exposeInMainWorld('mbtiles', {
+  listSources: (mapRef: string) => ipcRenderer.invoke('mbtiles:list-sources', mapRef),
+  exportFile: (mapRef: string, baseMapUid: string, attributionHtml: string) => ipcRenderer.invoke('mbtiles:export', mapRef, baseMapUid, attributionHtml),
+  cancel: () => ipcRenderer.invoke('mbtiles:cancel'),
+})
+
 // 旧実装: window.mapupload 相当
 contextBridge.exposeInMainWorld('mapupload', {
   // 旧実装: window.mapupload.showMapSelectDialog(mapImageLabel)
