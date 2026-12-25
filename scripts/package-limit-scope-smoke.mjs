@@ -52,12 +52,12 @@ const {
   isPoiPayloadEntry,
   listPoiDocumentEntries,
   findPoiDocumentEntry,
+  POI_PACKAGE_MAX_DOCUMENT_BYTES,
   POI_PACKAGE_MAX_ENTRIES,
   POI_PACKAGE_MAX_EXPANDED_BYTES,
   POI_PACKAGE_MAX_IMAGE_BYTES,
 } = await importSource();
 
-const MiB = 1024 * 1024;
 
 // 地図 ZIP 経路の (b) 適用範囲。絞り込みは呼び出し側の関心事であり、
 // 判定述語だけを製品コードと共有する（テストで別実装を持たない）。
@@ -132,11 +132,11 @@ function mapArchiveEntries({ tiles = 1000, tileSize = 2 * 1024 * 1024, extra = [
 {
   // pois/ + imgs/ の合計が合計の上限（1 GiB）を超える。
   // 1 枚あたりの上限（20 MiB）と別件で止まらないよう、体積は pois/ 側に置く
-  // （imgs/ は 20 MiB で先に「Packaged image is too large」になる）
+  // （imgs/ は 20 MiB で先に「Packaged image is too large」になる）。pois/ も 1 件の上限
+  // （POI_PACKAGE_MAX_DOCUMENT_BYTES）があるので、上限ちょうどの文書を並べて合計だけを超えさせる
+  const documentsOverTotal = Math.floor(POI_PACKAGE_MAX_EXPANDED_BYTES / POI_PACKAGE_MAX_DOCUMENT_BYTES) + 1;
   const payloadHeavy = mapArchiveEntries({ tiles: 4, tileSize: 256 * 1024, extra: [
-    { name: 'pois/himeji.geojson', size: POI_PACKAGE_MAX_EXPANDED_BYTES - 3 * MiB },
-    { name: 'pois/extra-a.geojson', size: 2 * MiB },
-    { name: 'pois/extra-b.geojson', size: 2 * MiB },
+    ...Array.from({ length: documentsOverTotal }, (_, i) => ({ name: `pois/himeji-${i}.geojson`, size: POI_PACKAGE_MAX_DOCUMENT_BYTES })),
   ]});
   const payloadTotal = payloadOf(payloadHeavy).reduce((sum, e) => sum + e.size, 0);
   assert.ok(
@@ -171,6 +171,15 @@ function mapArchiveEntries({ tiles = 1000, tileSize = 2 * 1024 * 1024, extra = [
     /Packaged image is too large: imgs\/huge\.png/,
     'case 1(c): 1 枚あたりの上限は合計の上限を外した経路でも残ること',
   );
+
+  // pois/ の 1 件が文書の上限を超えると、どちらの経路でも拒否される
+  for (const options of [{}, { applyTotalLimit: false }]) {
+    assert.throws(
+      () => assertPoiPayloadLimits([{ name: 'pois/huge.geojson', size: POI_PACKAGE_MAX_DOCUMENT_BYTES + 1 }], options),
+      /Packaged POI document is too large: pois\/huge\.geojson/,
+      'case 1(c): 文書 1 件の上限は両方の経路で掛かること',
+    );
+  }
 
   // 同じ payload を POI 単体パッケージ経路へ通しても同じ上限で落ちる（1枚あたりの同値性）
   assert.throws(
@@ -363,9 +372,15 @@ function mapArchiveEntries({ tiles = 1000, tileSize = 2 * 1024 * 1024, extra = [
     { name: 'pois/himeji.geojson', size: 200 },
     { name: 'imgs/photo.png', size: 1000 },
   ]));
-  assert.throws(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: POI_PACKAGE_MAX_EXPANDED_BYTES + 1 }]));
-  // 境界: ちょうど合計の上限（1 GiB）までは通る
-  assert.doesNotThrow(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: POI_PACKAGE_MAX_EXPANDED_BYTES }]));
+  // 境界: 文書 1 件は、上限ちょうどまで通り、1 byte でも超えると断る
+  assert.doesNotThrow(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: POI_PACKAGE_MAX_DOCUMENT_BYTES }]));
+  assert.throws(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: POI_PACKAGE_MAX_DOCUMENT_BYTES + 1 }]), /Packaged POI document is too large/);
+  // 境界: 合計は、上限（1 GiB）ちょうどまで通り、1 byte でも超えると断る（1 件ずつは 20 MiB 以下の画像を並べ、文書は 1 件）
+  const imageCount = Math.floor((POI_PACKAGE_MAX_EXPANDED_BYTES - 1) / POI_PACKAGE_MAX_IMAGE_BYTES);
+  const images = Array.from({ length: imageCount }, (_, i) => ({ name: `imgs/p${i}.png`, size: POI_PACKAGE_MAX_IMAGE_BYTES }));
+  const rest = POI_PACKAGE_MAX_EXPANDED_BYTES - imageCount * POI_PACKAGE_MAX_IMAGE_BYTES;
+  assert.doesNotThrow(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: rest }, ...images]));
+  assert.throws(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: rest + 1 }, ...images]), /POI package is too large/);
   assert.throws(() => assertSafePoiPackageEntries([{
     name: 'imgs/icons/default/huge.png',
     size: POI_PACKAGE_MAX_IMAGE_BYTES + 1,

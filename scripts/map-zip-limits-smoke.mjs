@@ -8,6 +8,7 @@
 //   (v)   上限の境界（純関数）と、検査の呼び忘れの見張り
 //   (vi)  STORED の偽り・中央ディレクトリの重なりの 5 通りが、地図と POI のどの経路でも展開前に止まる
 //   (vii) 大小だけ違う名前の ZIP が地図でも POI でも取り込まれない
+//   (viii) 理由ごとのコード（EntryTooLarge・ExpandsTooLarge）と、展開先の空き不足（NoSpace。事前の statfs と途中の ENOSPC）
 //
 // 実行方法: node scripts/map-zip-limits-smoke.mjs。ZIP は小さく作り、上限は extractZip の第 2 引数で小さく渡す。
 // 失敗しても途中で止めず、全部の結果を出してから exit 1 にする。
@@ -78,6 +79,13 @@ try {
     const { default: dataUploadService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/DataUploadService.ts'))});
     const { default: poiSourceService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiSourceService.ts'))});
     const poiPackageService = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiPackageService.ts'))});
+
+    // 製品の口（開いた ZipArchive を渡す）を、path から開いて閉じる試験用の包み
+    const { openZipArchive } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))});
+    const importFromPath = async (filePath: string, dests: string[], options?: { applyTotalLimit?: boolean }) => {
+      const archive = await openZipArchive(filePath, 'POI package');
+      try { return await poiPackageService.importManagedPoiDocuments(archive, dests, options); } finally { await archive.close(); }
+    };
     const guard = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipImportGuard.ts'))});
     const poiPackage = await import(${JSON.stringify(path.join(projectRoot, 'src/utils/poiPackage.ts'))});
     const { writeZipStreaming } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipWriter.ts'))});
@@ -185,16 +193,16 @@ try {
 
     // ---- (ii) 総量と比 ----
     const zeros = Buffer.alloc(4 * MiB);
-    await check('(ii) 総量の上限 1 MiB → TooLarge・展開先は空', async () => {
+    await check('(ii) 総量の上限 1 MiB → ExpandsTooLarge・展開先は空', async () => {
       const file = writeFixture('total.zip', mapZip('limitstotal', { 'docs/zeros.bin': zeros }));
       const result = await dataUploadService.extractZip(file, { limits: { maxDeclaredBytes: MiB } });
-      assert.equal(result.err, 'TooLarge', JSON.stringify(result).slice(0, 200));
+      assert.equal(result.err, 'ExpandsTooLarge', JSON.stringify(result).slice(0, 200));
       assert.equal(treeBytes(extractDir()).files, 0, '展開先にファイルが書かれた');
     });
-    await check('(ii) 床 1 MiB・比 80 → TooLarge（比）', async () => {
+    await check('(ii) 床 1 MiB・比 80 → ExpandsTooLarge（比）', async () => {
       const file = writeFixture('ratio.zip', mapZip('limitsratio', { 'docs/zeros.bin': zeros }));
       const result = await dataUploadService.extractZip(file, { limits: { ratioFloorBytes: MiB, maxRatio: 80 } });
-      assert.equal(result.err, 'TooLarge', JSON.stringify(result).slice(0, 200));
+      assert.equal(result.err, 'ExpandsTooLarge', JSON.stringify(result).slice(0, 200));
     });
     await check('(ii) 床 8 MiB の下は比を見ず通る', async () => {
       const file = writeFixture('floor.zip', mapZip('limitsfloor', { 'docs/zeros.bin': zeros }));
@@ -253,7 +261,7 @@ try {
     };
     await check('(v) 上限の値', () => {
       assert.deepEqual({ ...limits }, {
-        maxEntries: 50000, maxDeclaredBytes: 12 * GiB, ratioFloorBytes: GiB, maxRatio: 80, maxEntryBytes: 2 * GiB - 1,
+        maxEntries: 50000, maxDeclaredBytes: 12 * GiB, ratioFloorBytes: GiB, maxRatio: 80, maxEntryBytes: 4 * GiB - 1,
       });
     });
     await check('(v) 件数の境界', () => {
@@ -261,9 +269,26 @@ try {
       assert.equal(kindOf(() => assertLimits(entries, 1000)), null);
       assert.equal(kindOf(() => assertLimits([...entries, { size: 0 }], 1000)), 'too-many-entries');
     });
-    await check('(v) 1 entry の境界', () => {
-      assert.equal(kindOf(() => assertLimits([{ size: 2 * GiB - 1 }], GiB)), null);
-      assert.equal(kindOf(() => assertLimits([{ size: 2 * GiB }], GiB)), 'expands-too-large');
+    await check('(v) 1 entry の境界（書き出しの側が書ける 1 ファイル 4 GiB 未満に揃える・#119）', () => {
+      assert.equal(kindOf(() => assertLimits([{ size: 4 * GiB - 1 }], GiB)), null);
+      assert.equal(kindOf(() => assertLimits([{ size: 4 * GiB }], GiB)), 'entry-too-large');
+    });
+    await check('(v) 展開後の合計の上限は ZIP の大きさに比例し、下限は従来の 12 GiB（#119）', () => {
+      assert.equal(guard.mapDeclaredBytesCap(2 * GiB), 12 * GiB, '従来の ZIP の上限 2 GiB では従来どおり 12 GiB');
+      assert.equal(guard.mapDeclaredBytesCap(GiB), 12 * GiB);
+      assert.equal(guard.mapDeclaredBytesCap(10 * GiB), 55 * GiB);
+      assert.equal(guard.mapDeclaredBytesCap(20 * GiB), 110 * GiB);
+      const at = (archive) => ({ ...limits, maxDeclaredBytes: guard.mapDeclaredBytesCap(archive) });
+      const entriesOf = (total) => {
+        const out = [];
+        for (let left = total; left > 0; left -= 3 * GiB) out.push({ size: Math.min(left, 3 * GiB) });
+        return out;
+      };
+      const ok = (archive, total) => kindOf(() => assertLimits(entriesOf(total), archive, at(archive)));
+      assert.equal(ok(20 * GiB, 110 * GiB), null, '20 GiB の ZIP は 110 GiB まで');
+      assert.equal(ok(20 * GiB, 110 * GiB + 1), 'expands-too-large');
+      assert.equal(ok(2 * GiB, 12 * GiB), null, '2 GiB の ZIP は従来どおり 12 GiB まで');
+      assert.equal(ok(2 * GiB, 12 * GiB + 1), 'expands-too-large', '大きな ZIP の許容は小さな ZIP の許容を広げない');
     });
     await check('(v) 総量の境界', () => {
       const entries = Array.from({ length: 6 }, () => ({ size: 2 * GiB - 1 }));
@@ -304,10 +329,11 @@ try {
         return hits;
       };
       const structure = count('assertArchiveStructure(');
-      const adm = count('new AdmZip(');
+      const opened = count('openZipArchive(');
       assert.deepEqual(structure, { 'DataUploadService.ts': 1, 'PoiPackageService.ts': 2 });
-      assert.deepEqual(adm, { 'DataUploadService.ts': 2, 'PoiPackageService.ts': 2 });
-      return 'assertArchiveStructure( ' + JSON.stringify(structure) + ' / new AdmZip( ' + JSON.stringify(adm) + '（DataUploadService の 1 件は名前の列挙だけ）';
+      assert.deepEqual(opened, { 'DataUploadService.ts': 2, 'PoiPackageService.ts': 1 });
+      assert.deepEqual(count('new AdmZip('), {}, 'adm-zip は取り込みの本体から無くなった（#119）');
+      return 'assertArchiveStructure( ' + JSON.stringify(structure) + ' / openZipArchive( ' + JSON.stringify(opened) + '（DataUploadService は地図の取り込みの入口と同梱 POI の読み取り・PoiPackageService は POI 単体）';
     });
 
     // ---- (vi) STORED の偽りと中央ディレクトリの重なり ----
@@ -334,7 +360,7 @@ try {
       });
       for (const [route, call] of [
         ['importPoiZip', () => poiPackageService.importPoiZip(file)],
-        ['importManagedPoiDocuments', () => poiPackageService.importManagedPoiDocuments(file, ['pois/x.geojson'])],
+        ['importManagedPoiDocuments', () => importFromPath(file, ['pois/x.geojson'])],
       ]) {
         await check('(vi) POI ' + route + ' ' + label, async () => {
           const before = treeBytes(SettingsService.get('saveFolder')).bytes;
@@ -362,6 +388,76 @@ try {
       const result = await poiSourceService.importFile({ slug: 'limits-case', title: { ja: 'x' }, filePath: writeFixture('case-poi.zip', zip.toBuffer()) });
       assert.deepEqual({ result: result.result, code: result.code }, { result: 'Error', code: 'zip-corrupt' }, JSON.stringify(result));
       forbidden('(vii)', result);
+    });
+
+    // ---- (viii) 理由ごとのコードと、展開先の空き（#119） ----
+    await check('(viii) 1 ファイルの上限 → EntryTooLarge（展開後の合計の TooLarge・ExpandsTooLarge とは別の文）', async () => {
+      const file = writeFixture('entry.zip', mapZip('limitsentry', { 'docs/zeros.bin': zeros }));
+      const result = await dataUploadService.extractZip(file, { limits: { maxEntryBytes: MiB } });
+      assert.deepEqual(result, { err: 'EntryTooLarge' }, JSON.stringify(result).slice(0, 200));
+      assert.equal(treeBytes(extractDir()).files, 0, '展開先にファイルが書かれた');
+    });
+    const fsp = (await import('node:fs/promises')).default;
+    const { syncBuiltinESMExports } = await import('node:module');
+    await check('(viii) 空きが足りない → NoSpace（必要な大きさと空きを添える）・何も書かない', async () => {
+      const original = fsp.statfs;
+      // 空きを 1 MiB と報告させる（展開後の宣言の合計 4 MiB + 余裕に足りない）
+      (fsp as any).statfs = async () => ({ bavail: 256, bsize: 4096 });
+      syncBuiltinESMExports();
+      try {
+        const file = writeFixture('space.zip', mapZip('limitsspace', { 'docs/zeros.bin': zeros }));
+        const result = await dataUploadService.extractZip(file);
+        assert.equal(result.err, 'NoSpace', JSON.stringify(result).slice(0, 200));
+        assert.deepEqual(Object.keys(result.errSpace).sort(), ['free', 'required']);
+        assert.equal(result.errSpace.free, '1 MiB', JSON.stringify(result.errSpace));
+        assert.match(result.errSpace.required, /^\\d+ MiB$/, JSON.stringify(result.errSpace));
+        assert.equal(treeBytes(extractDir()).files, 0, '展開先にファイルが書かれた');
+        forbidden('(viii)', result);
+      } finally {
+        (fsp as any).statfs = original;
+        syncBuiltinESMExports();
+      }
+    });
+    await check('(viii) statfs が使えない環境では確かめずに進む', async () => {
+      const original = fsp.statfs;
+      (fsp as any).statfs = async () => { throw Object.assign(new Error('ENOSYS'), { code: 'ENOSYS' }); };
+      syncBuiltinESMExports();
+      try {
+        const result = await dataUploadService.extractZip(writeFixture('nostatfs.zip', mapZip('limitsnostatfs')));
+        assert.ok(result.mapData, JSON.stringify(result).slice(0, 200));
+      } finally {
+        (fsp as any).statfs = original;
+        syncBuiltinESMExports();
+      }
+    });
+    await check('(viii) 展開の途中の ENOSPC も NoSpace・書きかけは残らない', async () => {
+      const file = writeFixture('enospc.zip', mapZip('limitsenospc'));
+      const original = nodeFs.writeFileSync;
+      let calls = 0;
+      (nodeFs as any).writeFileSync = function (...args: any[]) {
+        if (++calls === 2) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+        return (original as any).apply(this, args);
+      };
+      try {
+        const result = await dataUploadService.extractZip(file);
+        assert.equal(result.err, 'NoSpace', JSON.stringify(result).slice(0, 200));
+        assert.equal(treeBytes(extractDir()).files, 0, '展開先にファイルが残った');
+        forbidden('(viii)', result);
+      } finally {
+        (nodeFs as any).writeFileSync = original;
+      }
+    });
+    await check('(viii) mapNoSpaceError: ENOSPC・EDQUOT だけを写し、ほかはそのまま', async () => {
+      for (const code of ['ENOSPC', 'EDQUOT']) {
+        const mapped: any = await guard.mapNoSpaceError(Object.assign(new Error('x'), { code }), fixtureDir, 5 * GiB);
+        assert.equal(mapped.kind, 'insufficient-space');
+        assert.equal(mapped.detail.requiredBytes, 5 * GiB);
+        assert.ok(mapped.detail.freeBytes >= 0);
+      }
+      const other = Object.assign(new Error('x'), { code: 'EACCES' });
+      assert.equal(await guard.mapNoSpaceError(other, fixtureDir, 1), other);
+      await assert.rejects(guard.assertFreeSpaceForExtraction(fixtureDir, 2 ** 60), (e: any) => e.kind === 'insufficient-space' && e.detail.requiredBytes === 2 ** 60);
+      await guard.assertFreeSpaceForExtraction(fixtureDir, 0);
     });
 
     if (failures.length > 0) {

@@ -70,7 +70,7 @@ export const ERROR_CODE_KEYS: Record<PoiSourceErrorCode, string> = {
   "not-found": "poisource.errors.not_found",
   "invalid-request": "poisource.errors.invalid",
   internal: "poisource.errors.internal",
-  // ZIP の取り込みの失敗は固定文（adm-zip の原文を出さない）
+  // ZIP の取り込みの失敗は固定文（読み取りの部品の例外の原文を出さない）
   "zip-too-large": "poisource.errors.zip_too_large",
   "zip-corrupt": "poisource.errors.zip_corrupt",
   "zip-too-many-entries": "poisource.errors.zip_too_many_entries",

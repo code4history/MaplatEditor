@@ -183,9 +183,9 @@ const { notifyOperation, clearOperationNotice } = useOperationNotice();
 const importBusy = ref(false);
 const importDialog = reactive<{ visible: boolean; sessionId: string; plan: AppImportPlan | null; fileName: string }>({ visible: false, sessionId: "", plan: null, fileName: "" });
 const importRun = reactive({ visible: false, percent: 0, progressText: "", cancelPending: false, committed: false });
-function importErrorMessage(code: string, entry?: string): string {
+function importErrorMessage(code: string, entry?: string, space?: { required: string; free: string }): string {
   const key = `appimport.error.${code}`;
-  return i18next.exists(key) ? t(key, { entry: entry ?? "" }) : t("appimport.error.Unknown");
+  return i18next.exists(key) ? t(key, { entry: entry ?? "", required: space?.required ?? "", free: space?.free ?? "" }) : t("appimport.error.Unknown");
 }
 async function onImportApp(): Promise<void> {
   if (importBusy.value) return;
@@ -195,7 +195,7 @@ async function onImportApp(): Promise<void> {
     const inspected = await window.applist.importZipInspect();
     if (inspected.result === "Canceled") return;
     if (inspected.result === "Error") {
-      notifyOperation({ type: "error", message: importErrorMessage(inspected.err, inspected.errEntry) });
+      notifyOperation({ type: "error", message: importErrorMessage(inspected.err, inspected.errEntry, inspected.errSpace) });
       return;
     }
     importDialog.sessionId = inspected.sessionId;
@@ -216,7 +216,7 @@ function importResultNotice(result: AppImportRunResult): void {
     return;
   }
   if (result.result === "Error") {
-    notifyOperation({ type: "error", message: importErrorMessage(result.err, result.errEntry), detail: result.residue?.length ? t("appimport.result_residue") : undefined });
+    notifyOperation({ type: "error", message: importErrorMessage(result.err, result.errEntry, result.errSpace), detail: result.residue?.length ? t("appimport.result_residue") : undefined });
     return;
   }
   // 変わった値そのものを書く（登録した ID・別名になったもの・上書きしたもの・手元のものを使ったもの）
