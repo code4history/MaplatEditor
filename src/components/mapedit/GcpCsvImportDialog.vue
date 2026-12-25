@@ -5,14 +5,17 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import type { CrsObject } from '@maplat/transform';
+import ContextHelp from '../editor-ui/ContextHelp.vue';
 import DiagnosticFeedback from '../editor-ui/DiagnosticFeedback.vue';
 import {
-  GCP_CSV_FIELDS, GCP_CSV_PREVIEW_COLUMNS, GCP_CSV_PREVIEW_ROWS, GCP_CSV_SKIPPED_LISTED, buildGcpRows, columnCountOf, detectDelimiter,
-  guessMapping, isUnclosedQuoteRecord, looksLikeHeader, resolveGcpProj, readGcpCsvTable, suggestReverseY,
+  GCP_CSV_FIELDS, GCP_CSV_PREVIEW_COLUMNS, GCP_CSV_PREVIEW_ROWS, GCP_CSV_PREVIEW_SKIPPED_ROWS, GCP_CSV_SKIPPED_LISTED, buildGcpRows, columnCountOf, detectDelimiter,
+  dropOverlappingRows, findOverlappingRows, gcpCsvEpsgListText, guessMapping, isUnclosedQuoteRecord, looksLikeHeader, resolveGcpProj, readGcpCsvTable, suggestReverseY,
   type GcpCsvDelimiter, type GcpCsvField, type GcpCsvMapping, type GcpCsvRow, type GcpCsvSkip, type GcpCsvTable,
 } from '../../utils/gcpCsvImport';
-import { skipLineText } from '../../utils/gcpCsvMessages';
-import type { PoiCsvEncoding } from '../../utils/poiTableCodec';
+import type { GcpOverlapTolerance, GcpSpot } from '../../utils/gcpClipboard';
+import { crsToMercator } from '../../utils/crsProjection';
+import { skipLineText, skipReasonText } from '../../utils/gcpCsvMessages';
+import { decodePoiCsvBytesAs, type PoiCsvEncoding } from '../../utils/poiTableCodec';
 
 export type GcpCsvImportMode = 'add' | 'replace';
 export interface GcpCsvImportPayload {
@@ -32,6 +35,11 @@ const props = defineProps<{
   height?: number;
   /** この層の今の対応点の数（追加か置き換えかを選ばせる） */
   existingCount: number;
+  /** 読んだままのバイト列。文字コードを選び直したときに読み直す（無ければ選び直せない） */
+  bytes?: Uint8Array;
+  /** この層の今の対応点の位置（番号の順）と、同じ位置とみなす許容。貼り付けの重なりの判定と同じもの */
+  existingSpots?: readonly GcpSpot[];
+  overlapTolerance?: GcpOverlapTolerance;
 }>();
 const emit = defineEmits<{ import: [GcpCsvImportPayload]; cancel: [] }>();
 const { t } = useTranslation();
@@ -50,6 +58,13 @@ const reverseYSuggested = ref(false);
 const preset = ref<'wgs84' | 'mercator' | 'other'>('wgs84');
 const otherProjText = ref('');
 const mode = ref<GcpCsvImportMode>('add');
+/** 同じ位置の行（今の対応点・ファイルの中）を飛ばす。既定は飛ばす（同じ CSV を 2 回取り込んでも増えない） */
+const skipSamePosition = ref(true);
+/** 文字コードを選び直したときの本文（無ければ props.text） */
+const decodedText = ref<string | null>(null);
+const encodingChoice = ref<'utf-8' | 'shift_jis'>('utf-8');
+const encodingUnreadable = ref(false);
+const sourceText = computed(() => decodedText.value ?? props.text);
 const dialogRoot = ref<HTMLElement | null>(null);
 
 const projText = computed(() => (preset.value === 'wgs84' ? 'EPSG:4326' : preset.value === 'mercator' ? 'EPSG:3857' : otherProjText.value.trim()));
@@ -74,9 +89,13 @@ function guess(): void {
 }
 
 function load(): void {
-  const detected = detectDelimiter(props.text);
+  decodedText.value = null;
+  encodingChoice.value = props.encoding === 'shift_jis' ? 'shift_jis' : 'utf-8';
+  encodingUnreadable.value = false;
+  skipSamePosition.value = true;
+  const detected = detectDelimiter(sourceText.value);
   delimiter.value = detected;
-  const read = readGcpCsvTable(props.text, detected);
+  const read = readGcpCsvTable(sourceText.value, detected);
   table.value = read.ok ? read.table : null;
   hasHeader.value = table.value ? looksLikeHeader(table.value.records[0]?.cells) : false;
   preset.value = 'wgs84';
@@ -127,8 +146,25 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onDocumentKeydown,
 
 function changeDelimiter(value: GcpCsvDelimiter): void {
   delimiter.value = value;
-  const read = readGcpCsvTable(props.text, value);
+  const read = readGcpCsvTable(sourceText.value, value);
   if (!read.ok) return;
+  table.value = read.table;
+  hasHeader.value = looksLikeHeader(read.table.records[0]?.cells);
+  guess();
+}
+
+/** 自動で判定した文字コードが違っていたときに、選び直して読み直す。その文字コードで読めなければ元のまま */
+function changeEncoding(value: 'utf-8' | 'shift_jis'): void {
+  if (!props.bytes) return;
+  const text = decodePoiCsvBytesAs(props.bytes, value);
+  encodingUnreadable.value = text === null;
+  if (text === null) return;
+  encodingChoice.value = value;
+  decodedText.value = text;
+  const detected = detectDelimiter(text);
+  const read = readGcpCsvTable(text, detected);
+  if (!read.ok) { table.value = null; return; }
+  delimiter.value = detected;
   table.value = read.table;
   hasHeader.value = looksLikeHeader(read.table.records[0]?.cells);
   guess();
@@ -141,12 +177,12 @@ function changeHasHeader(value: boolean): void {
 
 const records = computed(() => table.value?.records ?? []);
 const columnCount = computed(() => Math.max(columnCountOf(records.value), 4));
-// 見本の表に描く列: 先頭の 8 列と、対応付けた列（右にあっても描く）。残りは「ほか N 列」
+// 見本の表に描く列: 対応付けた 4 列を左に（横に送らなくても見える）、続けて先頭の列を 8 列になるまで。残りは「ほか N 列」
 const shownColumns = computed(() => {
-  const shown = new Set<number>();
-  for (let index = 0; index < Math.min(GCP_CSV_PREVIEW_COLUMNS, columnCount.value); index++) shown.add(index);
-  for (const field of GCP_CSV_FIELDS) if (mapping[field] < columnCount.value) shown.add(mapping[field]);
-  return [...shown].sort((a, b) => a - b);
+  const shown: number[] = [];
+  for (const field of GCP_CSV_FIELDS) if (mapping[field] < columnCount.value && !shown.includes(mapping[field])) shown.push(mapping[field]);
+  for (let index = 0; index < columnCount.value && shown.length < GCP_CSV_PREVIEW_COLUMNS; index++) if (!shown.includes(index)) shown.push(index);
+  return shown;
 });
 const hiddenColumnCount = computed(() => columnCount.value - shownColumns.value.length);
 const firstUnclosedQuoteLine = computed(() => table.value?.unclosedQuoteLines[0] ?? 0);
@@ -157,20 +193,67 @@ const columnLabel = (index: number): string => {
 };
 const mappingDuplicate = computed(() => new Set(GCP_CSV_FIELDS.map((field) => mapping[field])).size < GCP_CSV_FIELDS.length);
 
-const result = computed(() => {
+const effectiveMode = computed<GcpCsvImportMode>(() => (props.existingCount > 0 ? mode.value : 'add'));
+/** 列と座標の読み方から作った行（同じ位置の行を除く前） */
+const built = computed(() => {
   if (!table.value || mappingDuplicate.value) return null;
-  const built = buildGcpRows(table.value, {
+  const rows = buildGcpRows(table.value, {
     hasHeader: hasHeader.value, mapping: { ...mapping }, reverseY: reverseY.value, projText: projText.value || 'EPSG:4326',
   }, { crs: props.crs, width: props.width, height: props.height });
-  return built.ok ? built : null;
+  return rows.ok ? rows : null;
+});
+// 同じ位置の行。貼り付けの重なりの判定（spotsOverlap）と同じ実装。置き換えるときは今の対応点は消えるので、ファイルの中の重なりだけを見る
+const overlaps = computed(() => {
+  if (!built.value) return [];
+  return findOverlappingRows(built.value.rows, {
+    existing: effectiveMode.value === 'add' ? props.existingSpots ?? [] : [],
+    tolerance: props.overlapTolerance ?? { pixel: 0.5, geo: 1 },
+    toGeo: (native) => {
+      const geo = crsToMercator(native, props.crs);
+      return geo === false ? null : [geo[0], geo[1]];
+    },
+  });
+});
+const overlapExistingCount = computed(() => overlaps.value.filter((overlap) => overlap.kind === 'existing').length);
+const overlapFileCount = computed(() => overlaps.value.filter((overlap) => overlap.kind === 'file').length);
+const result = computed(() => {
+  if (!built.value) return null;
+  if (!skipSamePosition.value || overlaps.value.length === 0) return built.value;
+  const dropped = dropOverlappingRows(built.value.rows, overlaps.value);
+  return {
+    ...built.value,
+    rows: dropped.rows,
+    skipped: [...built.value.skipped, ...dropped.skipped].sort((a, b) => a.line - b.line),
+  };
 });
 const accepted = computed(() => result.value?.rows.length ?? 0);
 const skippedAll = computed(() => result.value?.skipped ?? []);
 const skippedListed = computed(() => skippedAll.value.slice(0, GCP_CSV_SKIPPED_LISTED));
 const skippedLines = computed(() => skippedListed.value.map((skip) => skipLineText(skip, t as never)));
+const skippedList = ref<HTMLElement | null>(null);
+/** 件数の横の「理由を見る」: 飛ばす行の一覧へ送り、そこへフォーカスを移す */
+function showSkippedReasons(): void {
+  skippedList.value?.scrollIntoView({ block: 'nearest' });
+  skippedList.value?.focus();
+}
 
-// 見本: 見出し（あれば）に続く先頭の数行。表示する列は先頭の 8 列と対応付けた列まで
-const previewRows = computed(() => records.value.slice(hasHeader.value ? 1 : 0).filter((record) => !isUnclosedQuoteRecord(record)).slice(0, GCP_CSV_PREVIEW_ROWS));
+// 見本: 見出し（あれば）に続く先頭の数行と、それより後ろにある取り込めない行の例。取り込めない行には印と短い理由を付ける
+interface PreviewEntry { key: string; line: number; cells: string[]; skip: GcpCsvSkip | null; reason: string }
+const previewEntries = computed(() => {
+  const skipByLine = new Map(skippedAll.value.map((skip) => [skip.line, skip]));
+  const data = records.value.slice(hasHeader.value ? 1 : 0);
+  const entry = (record: (typeof data)[number]): PreviewEntry => {
+    const skip = skipByLine.get(record.line) ?? null;
+    return {
+      key: `${record.line}`, line: record.line, cells: isUnclosedQuoteRecord(record) ? [] : record.cells, skip,
+      reason: skip ? skipReasonText(skip, t as never) : '',
+    };
+  };
+  const head = data.slice(0, GCP_CSV_PREVIEW_ROWS);
+  const headLines = new Set(head.map((record) => record.line));
+  const later = data.filter((record) => skipByLine.has(record.line) && !headLines.has(record.line)).slice(0, GCP_CSV_PREVIEW_SKIPPED_ROWS);
+  return { head: head.map(entry), later: later.map(entry) };
+});
 const roleOfColumn = (index: number): string => {
   const field = GCP_CSV_FIELDS.find((candidate) => mapping[candidate] === index);
   return field ? t(FIELD_LABEL[field]) : '';
@@ -180,9 +263,11 @@ const canImport = computed(() => accepted.value > 0 && !projTextInvalid.value &&
 
 function submit(): void {
   if (!canImport.value || !result.value) return;
-  emit('import', { rows: result.value.rows, skipped: result.value.skipped, mode: props.existingCount > 0 ? mode.value : 'add' });
+  emit('import', { rows: result.value.rows, skipped: result.value.skipped, mode: effectiveMode.value });
 }
-const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.enc_shift_jis' : props.encoding === 'utf-8-bom' ? 'gcpcsv.enc_utf8_bom' : 'gcpcsv.enc_utf8'));
+// 文字コードの選択肢。自動の判定が BOM 付きの UTF-8 だったときは、その名前で出す
+const utf8Label = computed(() => t(props.encoding === 'utf-8-bom' ? 'gcpcsv.enc_utf8_bom' : 'gcpcsv.enc_utf8'));
+const epsgList = computed(() => gcpCsvEpsgListText());
 </script>
 
 <template>
@@ -197,7 +282,14 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
           <!-- ファイルと読み方（自動で判定した値。違えば直す） -->
           <div class="d-flex flex-wrap align-items-center gap-3 mb-3 small">
             <span class="text-break"><span class="fw-bold">{{ t('gcpcsv.file_label') }}:</span> <span data-testid="gcp-csv-file">{{ fileName }}</span></span>
-            <span><span class="fw-bold">{{ t('gcpcsv.encoding_label') }}:</span> <span data-testid="gcp-csv-encoding">{{ encodingLabel }}</span></span>
+            <label class="d-flex align-items-center gap-1 mb-0">
+              <span class="fw-bold">{{ t('gcpcsv.encoding_label') }}:</span>
+              <select class="form-select form-select-sm w-auto" data-testid="gcp-csv-encoding" :value="encodingChoice" :disabled="!bytes"
+                      @change="changeEncoding(($event.target as HTMLSelectElement).value as 'utf-8' | 'shift_jis')">
+                <option value="utf-8">{{ utf8Label }}</option>
+                <option value="shift_jis">{{ t('gcpcsv.enc_shift_jis') }}</option>
+              </select>
+            </label>
             <label class="d-flex align-items-center gap-1 mb-0">
               <span class="fw-bold">{{ t('gcpcsv.delimiter_label') }}:</span>
               <select class="form-select form-select-sm w-auto" data-testid="gcp-csv-delimiter" :value="delimiter"
@@ -212,6 +304,7 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
               <label class="form-check-label" for="gcpCsvHeader">{{ t('gcpcsv.header_row') }}</label>
             </div>
           </div>
+          <DiagnosticFeedback v-if="encodingUnreadable" scope="field" :items="[{ key: 'encoding', severity: 'danger', message: t('gcpcsv.encoding_unreadable') }]" data-testid="gcp-csv-encoding-unreadable" />
           <DiagnosticFeedback v-if="(table?.unclosedQuoteLines.length ?? 0) > 0" scope="field" :items="[{ key: 'quotes', severity: 'warning', message: t('gcpcsv.quotes_ignored', { line: firstUnclosedQuoteLine }) }]" />
 
           <!-- 列の対応付け -->
@@ -242,9 +335,11 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
               <div class="form-check form-check-inline">
                 <input id="gcpCsvCrsOther" class="form-check-input" type="radio" value="other" v-model="preset" data-testid="gcp-csv-crs-other">
                 <label class="form-check-label small" for="gcpCsvCrsOther">{{ t('gcpcsv.crs_other') }}</label>
+                <!-- 使える番号の一覧は、実際に受ける番号の表（gcpCsvImport.ts）から作る -->
+                <ContextHelp :text="t('gcpcsv.crs_other_help', { named: epsgList.named, plane: epsgList.plane })" :ariaLabel="t('editor_ui.help_about', { name: t('gcpcsv.crs_other') })" data-testid="gcp-csv-crs-other-help" />
               </div>
               <input v-if="preset === 'other'" type="text" class="form-control form-control-sm mt-1" data-testid="gcp-csv-proj-text"
-                     :aria-label="t('gcpcsv.crs_other')" placeholder="+proj=tmerc +lat_0=36 +lon_0=139.8333333333333 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs" v-model="otherProjText">
+                     :aria-label="t('gcpcsv.crs_other')" placeholder="EPSG:6674" v-model="otherProjText">
               <DiagnosticFeedback v-if="projTextInvalid" scope="field" :items="[{ key: 'proj', severity: 'danger', message: projProblemMessage }]" data-testid="gcp-csv-proj-invalid" />
             </div>
             <div class="col-md-4">
@@ -268,23 +363,54 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
               <label class="form-check-label small" for="gcpCsvModeReplace">{{ t('gcpcsv.mode_replace', { count: existingCount }) }}</label>
             </div>
           </div>
+          <!-- 同じ位置の行（今の対応点・ファイルの中）。既定は飛ばす -->
+          <div v-if="overlaps.length > 0 || !skipSamePosition" class="mb-2 small" data-testid="gcp-csv-overlap">
+            <div class="form-check form-check-inline mb-0">
+              <input id="gcpCsvSkipSame" class="form-check-input" type="checkbox" v-model="skipSamePosition" data-testid="gcp-csv-skip-same">
+              <label class="form-check-label" for="gcpCsvSkipSame">{{ t('gcpcsv.skip_same') }}</label>
+            </div>
+            <span class="text-muted" data-testid="gcp-csv-overlap-counts">
+              <template v-if="overlapExistingCount > 0">{{ t('gcpcsv.same_existing', { n: overlapExistingCount }) }}</template>
+              <template v-if="overlapFileCount > 0"> {{ t('gcpcsv.same_in_file', { n: overlapFileCount }) }}</template>
+            </span>
+          </div>
           <!-- 見本（先頭の数行）。どの列を何に使うかを列の上に出す -->
           <div class="fw-bold small mb-1">{{ t('gcpcsv.preview_title') }}</div>
           <div class="table-responsive mb-3" data-testid="gcp-csv-preview">
             <table class="table table-sm table-bordered mb-0 small gcp-csv-preview">
               <thead>
                 <tr>
-                  <th v-for="index in shownColumns.map((n) => n + 1)" :key="index" scope="col" class="text-nowrap" :class="{ 'table-primary': roleOfColumn(index - 1) }"
+                  <th scope="col" class="text-nowrap">{{ t('gcpcsv.preview_line') }}</th>
+                  <th v-for="index in shownColumns.map((n) => n + 1)" :key="index" scope="col" :class="{ 'table-primary': roleOfColumn(index - 1) }"
                       :data-role-column="index">{{ roleOfColumn(index - 1) || t('gcpcsv.role_unused') }}</th>
                 </tr>
                 <tr v-if="hasHeader">
-                  <th v-for="index in shownColumns.map((n) => n + 1)" :key="index" scope="col" class="text-nowrap fw-normal text-muted">{{ headerCells[index - 1] ?? '' }}</th>
+                  <th scope="col"></th>
+                  <th v-for="index in shownColumns.map((n) => n + 1)" :key="index" scope="col" class="fw-normal text-muted">{{ headerCells[index - 1] ?? '' }}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="record in previewRows" :key="record.line">
-                  <td v-for="index in shownColumns.map((n) => n + 1)" :key="index" class="text-nowrap" :class="{ 'table-primary': roleOfColumn(index - 1) }">{{ record.cells[index - 1] ?? '' }}</td>
-                </tr>
+                <template v-for="entry in previewEntries.head" :key="entry.key">
+                  <tr :class="{ 'table-danger': entry.skip }" :data-skipped-row="entry.skip ? entry.line : undefined">
+                    <td class="text-nowrap text-muted">{{ entry.line }}</td>
+                    <td v-for="index in shownColumns.map((n) => n + 1)" :key="index" class="text-nowrap" :class="{ 'table-primary': roleOfColumn(index - 1) && !entry.skip }">{{ entry.cells[index - 1] ?? '' }}</td>
+                  </tr>
+                  <tr v-if="entry.skip" class="table-danger" data-testid="gcp-csv-preview-reason">
+                    <td colspan="99" class="text-danger-emphasis"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ entry.reason }}</td>
+                  </tr>
+                </template>
+                <template v-if="previewEntries.later.length > 0">
+                  <tr class="table-light"><td colspan="99" class="text-muted">{{ t('gcpcsv.preview_skipped_examples') }}</td></tr>
+                  <template v-for="entry in previewEntries.later" :key="entry.key">
+                    <tr class="table-danger" :data-skipped-row="entry.line">
+                      <td class="text-nowrap text-muted">{{ entry.line }}</td>
+                      <td v-for="index in shownColumns.map((n) => n + 1)" :key="index" class="text-nowrap">{{ entry.cells[index - 1] ?? '' }}</td>
+                    </tr>
+                    <tr class="table-danger" data-testid="gcp-csv-preview-reason">
+                      <td colspan="99" class="text-danger-emphasis"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ entry.reason }}</td>
+                    </tr>
+                  </template>
+                </template>
               </tbody>
             </table>
           </div>
@@ -293,7 +419,7 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
           <!-- 取り込めない行（行番号と理由）。見本の直下に出し、列の対応付けを直しながら減るのを見られるようにする -->
           <div v-if="skippedAll.length > 0" class="mb-3">
             <div class="fw-bold small">{{ t('gcpcsv.skipped_title') }}</div>
-            <ul class="small mb-0 gcp-csv-skipped" data-testid="gcp-csv-skipped">
+            <ul ref="skippedList" tabindex="-1" class="small mb-0 gcp-csv-skipped" data-testid="gcp-csv-skipped">
               <li v-for="(line, index) in skippedLines" :key="index">{{ line }}</li>
               <li v-if="skippedAll.length > skippedListed.length">{{ t('gcpcsv.skipped_more', { count: skippedAll.length - skippedListed.length }) }}</li>
             </ul>
@@ -306,7 +432,9 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
                :class="accepted === 0 ? 'text-danger' : skippedAll.length > 0 ? 'text-warning-emphasis' : 'text-success'">
             <template v-if="result">
               {{ accepted > 0 ? t('gcpcsv.summary_ok', { count: accepted }) : t('gcpcsv.summary_none') }}
-              <template v-if="skippedAll.length > 0"> {{ t('gcpcsv.summary_skipped', { count: skippedAll.length }) }}</template>
+              <template v-if="skippedAll.length > 0"> {{ t('gcpcsv.summary_skipped', { count: skippedAll.length }) }}
+                <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-testid="gcp-csv-see-reasons" @click="showSkippedReasons">{{ t('gcpcsv.see_reasons') }}</button>
+              </template>
             </template>
             <template v-else-if="mappingDuplicate || projTextInvalid">{{ t('gcpcsv.summary_none') }}</template>
           </div>
@@ -323,5 +451,8 @@ const encodingLabel = computed(() => t(props.encoding === 'shift_jis' ? 'gcpcsv.
 
 <style scoped>
 .gcp-csv-skipped { max-height: 7rem; overflow: auto; }
-.gcp-csv-preview td, .gcp-csv-preview th { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+.gcp-csv-preview td, .gcp-csv-preview th { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+/* 列の役割の見出しは、省略せず折り返す（対応付けた 4 列が横に送らなくても読める） */
+.gcp-csv-preview thead th { white-space: normal; }
+.gcp-csv-preview td[colspan] { max-width: none; white-space: normal; }
 </style>

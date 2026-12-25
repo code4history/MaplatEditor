@@ -29,6 +29,8 @@ export interface DiagnosticItem {
   key: string;            // v-for 用の安定キー
   severity: DiagnosticSeverity;
   message: string;        // 表示文字列（i18n 解決済み。生エラーメッセージ可）
+  /** 文の後ろに出す、押せる語（「飛ばした行を見る」など）。押すと run を呼ぶ */
+  action?: { label: string; run: () => void };
 }
 
 // info には印を付けない。重さは箱の色と文で示す。「i」の形は、押すと説明が開く ContextHelp にだけ使う

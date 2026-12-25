@@ -256,7 +256,7 @@ export const registerMapEditHandlers = () => {
                 if (bytes.length > GCP_CSV_MAX_BYTES) return { result: 'Error', code: 'file-too-large' };
                 const decoded = decodePoiCsvBytes(bytes);
                 if (!decoded.ok) return { result: 'Error', code: decoded.code };
-                return { result: 'Loaded', fileName: path.basename(file), text: decoded.text, encoding: decoded.encoding };
+                return { result: 'Loaded', fileName: path.basename(file), text: decoded.text, encoding: decoded.encoding, bytes };
             } catch {
                 return { result: 'Error', code: 'read-failed' };
             }

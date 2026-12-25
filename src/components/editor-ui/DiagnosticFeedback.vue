@@ -25,7 +25,14 @@
           <i v-if="iconFor(item.severity)" :class="['bi', iconFor(item.severity)]" aria-hidden="true"></i>
           <!-- 印の無い行（info）が印のある行と同じ箱に並ぶときは、印の幅だけ空けて文の頭をそろえる -->
           <span v-else-if="hasIcon" class="editor-diagnostic__icon-gap" aria-hidden="true"></span>
-          <span class="editor-diagnostic__message">{{ item.message }}</span>
+          <span class="editor-diagnostic__message">{{ item.message }}
+            <button
+              v-if="item.action"
+              type="button"
+              class="btn btn-link btn-sm p-0 align-baseline editor-diagnostic__action"
+              data-diagnostic-action
+              @click="item.action.run()"
+            >{{ item.action.label }}</button></span>
         </li>
       </ul>
     </div>
