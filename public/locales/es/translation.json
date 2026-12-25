@@ -1687,7 +1687,7 @@
     "encoding_unreadable": "Con esta codificación no se puede leer el archivo. Elija la otra.",
     "crs_other_help": "Indique un número como EPSG:6674 o una cadena PROJ (+proj=…). Números admitidos por nombre: {{named}}. Números de los sistemas planos rectangulares de Japón (zonas I–XIX): {{plane}}.",
     "preview_line": "Fila",
-    "preview_skipped_examples": "Ejemplos de filas que no se pueden importar",
+    "preview_bad_rows": "Ejemplos de filas que no se pueden importar",
     "skip_same": "Omitir las filas en la misma posición",
     "same_existing": "Filas en la misma posición que los GCP actuales: {{n}}",
     "same_in_file": "Filas que se superponen entre sí en el archivo: {{n}}",

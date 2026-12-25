@@ -401,7 +401,7 @@ const epsgList = computed(() => gcpCsvEpsgListText());
                   </tr>
                 </template>
                 <template v-if="previewEntries.later.length > 0">
-                  <tr class="table-light"><td colspan="99" class="text-muted">{{ t('gcpcsv.preview_skipped_examples') }}</td></tr>
+                  <tr class="table-light"><td colspan="99" class="fw-semibold">{{ t('gcpcsv.preview_bad_rows') }}</td></tr>
                   <template v-for="entry in previewEntries.later" :key="entry.key">
                     <tr class="table-danger" :data-skipped-row="entry.line">
                       <td class="text-nowrap text-muted">{{ entry.line }}</td>
@@ -434,7 +434,7 @@ const epsgList = computed(() => gcpCsvEpsgListText());
             <template v-if="result">
               {{ accepted > 0 ? t('gcpcsv.summary_ok', { count: accepted }) : t('gcpcsv.summary_none') }}
               <template v-if="skippedAll.length > 0"> {{ t('gcpcsv.summary_skipped', { count: skippedAll.length }) }}
-                <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-testid="gcp-csv-see-reasons" @click="showSkippedReasons">{{ t('gcpcsv.see_reasons') }}</button>
+                <button type="button" class="btn btn-link p-0 gcp-csv-see-reasons" data-testid="gcp-csv-see-reasons" @click="showSkippedReasons">{{ t('gcpcsv.see_reasons') }}</button>
               </template>
             </template>
             <template v-else-if="mappingDuplicate || projTextInvalid">{{ t('gcpcsv.summary_none') }}</template>
@@ -452,6 +452,7 @@ const epsgList = computed(() => gcpCsvEpsgListText());
 
 <style scoped>
 .gcp-csv-skipped { max-height: 7rem; overflow: auto; }
+.gcp-csv-see-reasons { font-size: inherit; vertical-align: baseline; }
 .gcp-csv-preview td, .gcp-csv-preview th { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
 /* 列の役割の見出しは、省略せず折り返す（対応付けた 4 列が横に送らなくても読める） */
 .gcp-csv-preview thead th { white-space: normal; }

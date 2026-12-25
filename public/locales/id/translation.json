@@ -1653,7 +1653,7 @@
     "encoding_unreadable": "Penyandian ini tidak dapat membaca berkas. Pilih yang lain.",
     "crs_other_help": "Tulis nomor seperti EPSG:6674 atau string PROJ (+proj=…). Nomor yang dapat ditulis dengan nama: {{named}}. Nomor sistem koordinat bidang datar Jepang (zona I–XIX): {{plane}}.",
     "preview_line": "Baris",
-    "preview_skipped_examples": "Contoh baris yang tidak dapat diimpor",
+    "preview_bad_rows": "Contoh baris yang tidak dapat diimpor",
     "skip_same": "Lewati baris di posisi yang sama",
     "same_existing": "Baris di posisi yang sama dengan GCP saat ini: {{n}}",
     "same_in_file": "Baris yang saling tumpang tindih di dalam berkas: {{n}}",

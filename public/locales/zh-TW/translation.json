@@ -1653,7 +1653,7 @@
     "encoding_unreadable": "此字元編碼無法讀取該檔案。請選擇另一種。",
     "crs_other_help": "可用 EPSG:6674 這樣的編號，或 +proj=… 形式的 PROJ 字串指定。可依名稱書寫的編號：{{named}}。日本平面直角座標系（I～XIX 系）的編號：{{plane}}。",
     "preview_line": "列",
-    "preview_skipped_examples": "無法匯入的列範例",
+    "preview_bad_rows": "無法匯入的列範例",
     "skip_same": "略過位置相同的列",
     "same_existing": "與現有 GCP 位置相同的列：{{n}}",
     "same_in_file": "檔案內位置重疊的列：{{n}}",

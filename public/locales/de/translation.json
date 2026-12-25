@@ -1670,7 +1670,7 @@
     "encoding_unreadable": "Mit dieser Zeichencodierung lässt sich die Datei nicht lesen. Wählen Sie die andere.",
     "crs_other_help": "Geben Sie eine Nummer wie EPSG:6674 oder eine PROJ-Zeichenkette (+proj=…) an. Nummern, die per Name möglich sind: {{named}}. Nummern der japanischen ebenen rechtwinkligen Koordinatensysteme (Zonen I–XIX): {{plane}}.",
     "preview_line": "Zeile",
-    "preview_skipped_examples": "Beispiele für nicht importierbare Zeilen",
+    "preview_bad_rows": "Beispiele für nicht importierbare Zeilen",
     "skip_same": "Zeilen an derselben Position überspringen",
     "same_existing": "Zeilen an der Position vorhandener GCPs: {{n}}",
     "same_in_file": "Einander überlagernde Zeilen in der Datei: {{n}}",

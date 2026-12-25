@@ -1687,7 +1687,7 @@
     "encoding_unreadable": "Cet encodage ne permet pas de lire le fichier. Choisissez l'autre.",
     "crs_other_help": "Indiquez un numéro comme EPSG:6674 ou une chaîne PROJ (+proj=…). Numéros acceptés par leur nom : {{named}}. Numéros des systèmes plans rectangulaires du Japon (zones I–XIX) : {{plane}}.",
     "preview_line": "Ligne",
-    "preview_skipped_examples": "Exemples de lignes impossibles à importer",
+    "preview_bad_rows": "Exemples de lignes impossibles à importer",
     "skip_same": "Ignorer les lignes à la même position",
     "same_existing": "Lignes à la même position que les GCP actuels : {{n}}",
     "same_in_file": "Lignes qui se chevauchent dans le fichier : {{n}}",

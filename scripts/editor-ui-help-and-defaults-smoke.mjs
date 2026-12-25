@@ -206,6 +206,7 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
   // アプリの ZIP のインポートの確認で +1 ∴ 101（AppImportDialog）
   // エクスポートの形式 MBTiles の説明で +1 ∴ 102（MapEdit・#95）
   // 利用範囲の小窓の、頂点を足せない・消せない理由（ボタン・表の行・右クリックのメニュー）で +3 ∴ 105（EnvelopeEditorModal）
+  // CSV の確認の画面の「その他（EPSG の番号か PROJ 文字列）」の、使える番号の ⓘ で +1 ∴ 106（GcpCsvImportDialog）
   // CRS 推定・数値説明・視点モード・地図画像選択・外部移行・一覧の説明を含む
   let total = 0;
   const walk = async (dir) => {
@@ -216,8 +217,8 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
     }
   };
   await walk(path.join(projectRoot, "src"));
-  assert.equal(total, 105, `S3-S5: src 全体の <ContextHelp タグ数は 105 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネル・アプリの ZIP のインポートの確認 1 件・エクスポートの形式 MBTiles の説明 1 件・利用範囲の小窓の頂点の理由 3 件を含む） (got ${total})`);
-  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 31 / BaseMapEdit 13 / src 計 105: PASS");
+  assert.equal(total, 106, `S3-S5: src 全体の <ContextHelp タグ数は 106 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネル・アプリの ZIP のインポートの確認 1 件・エクスポートの形式 MBTiles の説明 1 件・利用範囲の小窓の頂点の理由 3 件・CSV の座標系の使える番号 1 件を含む） (got ${total})`);
+  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 31 / BaseMapEdit 13 / src 計 106: PASS");
 }
 
 // S4 続き: 旧 <p class="text-muted small"> の merc.tab_description が残っていない

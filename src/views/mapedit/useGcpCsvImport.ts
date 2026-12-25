@@ -121,9 +121,10 @@ export function useGcpCsvImport(deps: GcpCsvImportDeps) {
     };
 
     const onGcpCsvImport = async (payload: GcpCsvImportPayload): Promise<void> => {
+        if (deps.documentEditsBlocked.value) { gcpCsvDialog.value = null; return; }
         gcpCsvDialog.value = null;
-        // 確認の画面を開いている間に、画面が外れた・編集できなくなった場合は取り込まない
-        if (deps.documentEditsBlocked.value || rt.unmounted || payload.rows.length === 0) return;
+        // 確認の画面を開いている間に、画面が外れた場合は取り込まない
+        if (rt.unmounted || payload.rows.length === 0) return;
         const layerIndex = deps.currentEditingLayer.value;
         const replace = payload.mode === 'replace';
         const before = replace ? 0 : deps.gcps.value.length;

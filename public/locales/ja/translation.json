@@ -1653,7 +1653,7 @@
     "encoding_unreadable": "この文字コードでは読めません。もう一方を選んでください。",
     "crs_other_help": "EPSG:6674 のような番号か、+proj=… の形の PROJ 文字列で指定します。名前で書ける番号: {{named}}。平面直角座標系（I〜XIX 系）の番号: {{plane}}。",
     "preview_line": "行",
-    "preview_skipped_examples": "インポートできない行の例",
+    "preview_bad_rows": "インポートできない行の例",
     "skip_same": "同じ位置の行は飛ばす",
     "same_existing": "いまの対応点と同じ位置の行: {{n}}",
     "same_in_file": "ファイルの中で同じ位置が重なる行: {{n}}",

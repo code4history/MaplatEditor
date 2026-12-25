@@ -492,7 +492,7 @@
         "ja"
       ]
     },
-    "gcpcsv.preview_skipped_examples": {
+    "gcpcsv.preview_bad_rows": {
       "by": [
         "en",
         "ja"

@@ -1670,7 +1670,7 @@
     "encoding_unreadable": "This encoding cannot read the file. Choose the other one.",
     "crs_other_help": "Give a number such as EPSG:6674 or a PROJ string (+proj=…). Numbers accepted by name: {{named}}. Japan plane rectangular (zones I–XIX) numbers: {{plane}}.",
     "preview_line": "Row",
-    "preview_skipped_examples": "Examples of rows that cannot be imported",
+    "preview_bad_rows": "Examples of rows that cannot be imported",
     "skip_same": "Skip rows at the same position",
     "same_existing": "Rows at the same position as the current GCPs: {{n}}",
     "same_in_file": "Rows that overlap each other in the file: {{n}}",

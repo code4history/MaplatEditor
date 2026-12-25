@@ -1653,7 +1653,7 @@
     "encoding_unreadable": "该字符编码无法读取此文件。请选择另一种。",
     "crs_other_help": "可用 EPSG:6674 这样的编号，或 +proj=… 形式的 PROJ 字符串指定。可按名称书写的编号：{{named}}。日本平面直角坐标系（I～XIX 系）的编号：{{plane}}。",
     "preview_line": "行",
-    "preview_skipped_examples": "无法导入的行示例",
+    "preview_bad_rows": "无法导入的行示例",
     "skip_same": "跳过位置相同的行",
     "same_existing": "与现有 GCP 位置相同的行：{{n}}",
     "same_in_file": "文件内位置重叠的行：{{n}}",
