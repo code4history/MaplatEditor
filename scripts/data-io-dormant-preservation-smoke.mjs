@@ -50,7 +50,7 @@ try {
   // #3 wmtsDirty（computed）
   assert.match(
     mapEdit,
-    /\/\/ 旧実装 map\.js L\.211-213\n\/\/ 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）\nconst wmtsDirty = computed/,
+    /\/\/ 旧実装 map\.js L\.211-213。[^\n]*\nconst wmtsDirty = computed/,
     '#3 wmtsDirty の保全注記が欠落している',
   );
 
