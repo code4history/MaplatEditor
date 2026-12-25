@@ -18,7 +18,7 @@ import { launch } from './helpers/launchIsolated';
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
 const PNG = `data:image/png;base64,${PNG_BASE64}`;
 const STALE_JA = '地図を変えたあと、メルカトルタイルを生成し直していません';
-const UNKNOWN_JA = 'このタイルを作った後に、地図を変えたかどうかは分かりません';
+const UNKNOWN_JA = 'このタイルを生成した後に、地図を変えたかどうかは分かりません';
 
 async function seedStrictMap(page: Page, saveFolder: string): Promise<string> {
   const slug = `tile-stamp-${Date.now()}`;
