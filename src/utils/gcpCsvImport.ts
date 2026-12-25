@@ -18,7 +18,7 @@
 import proj4 from 'proj4';
 import type { CrsObject } from '@maplat/transform';
 import { crsToLonLat, csvGeoCoordToTarget } from './crsProjection.ts';
-import { isUsableLonLat } from './gcpClipboard.ts';
+import { isUsableLonLat, spotsOverlap, type GcpOverlapTolerance, type GcpSpot } from './gcpClipboard.ts';
 import { parseCsvRecords, type PoiCsvEncoding, type PoiCsvRecord } from './poiTableCodec.ts';
 
 export const GCP_CSV_MAX_BYTES = 5 * 1024 * 1024;
@@ -29,6 +29,8 @@ export const GCP_CSV_MAX_COLUMNS = 64;
 export const GCP_CSV_PREVIEW_COLUMNS = 8;
 /** 画面に出す見本の行数 */
 export const GCP_CSV_PREVIEW_ROWS = 5;
+/** 見本の先頭より後ろにある、取り込めない行を例として足す行数（印と理由を見せるため） */
+export const GCP_CSV_PREVIEW_SKIPPED_ROWS = 3;
 /** 画面の一覧に出す飛ばした行の最大の件数（それより多いときは「ほか N 行」） */
 export const GCP_CSV_SKIPPED_LISTED = 50;
 /** 取り込んだ後の知らせに出す、飛ばした行の最大の件数 */
@@ -37,7 +39,7 @@ export const GCP_CSV_SKIPPED_IN_NOTICE = 5;
 /** main のファイル選択（mapedit:pickGcpCsv）の結果。文字コードは main が判定して本文にしてある */
 export type GcpCsvPickResult =
   | { result: 'Canceled' }
-  | { result: 'Loaded'; fileName: string; text: string; encoding: PoiCsvEncoding }
+  | { result: 'Loaded'; fileName: string; text: string; encoding: PoiCsvEncoding; /** 読んだままのバイト列。文字コードを画面で選び直すときに読み直す */ bytes: Uint8Array }
   | { result: 'Error'; code: 'file-too-large' | 'read-failed' | 'not-text' | 'encoding-unsupported' };
 
 export type GcpCsvDelimiter = ',' | '\t';
@@ -248,14 +250,35 @@ const JP_PLANE_ORIGIN: ReadonlyArray<readonly [number, number]> = [
   [26, 124], [26, 131], [20, 136], [26, 154],
 ];
 const LONGLAT_GRS80 = '+proj=longlat +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +no_defs';
+/**
+ * 名前（EPSG:xxxx）で書ける番号の表。resolveGcpProj が受ける番号と、画面の「使える番号」の一覧は、この表から作る
+ * （一覧を手書きで二重に持たない）。
+ */
+/** WGS84・NAD83 の経緯度（proj4 が名前のまま読める） */
+export const GCP_CSV_EPSG_LONLAT_CODES: readonly number[] = [4326, 4269];
+/** 球面メルカトル（900913・3785 は 3857 の古い呼び名） */
+export const GCP_CSV_EPSG_MERCATOR_CODES: readonly number[] = [3857, 900913, 3785];
+/** 日本の経緯度（JGD2000・JGD2011） */
+export const GCP_CSV_EPSG_JP_LONLAT_CODES: readonly number[] = [4612, 6668];
+/** 日本の平面直角座標系 I〜XIX 系の番号の範囲（JGD2000・JGD2011）。範囲の中で最初の番号が I 系 */
+export const GCP_CSV_EPSG_JP_PLANE_RANGES: ReadonlyArray<readonly [number, number]> = [[2443, 2461], [6669, 6687]];
+
+/** 画面に出す「使える番号」。named は 1 つずつ、plane は範囲（2443–2461 の形） */
+export function gcpCsvEpsgListText(): { named: string; plane: string } {
+  return {
+    named: [...GCP_CSV_EPSG_LONLAT_CODES, ...GCP_CSV_EPSG_MERCATOR_CODES, ...GCP_CSV_EPSG_JP_LONLAT_CODES].join(', '),
+    plane: GCP_CSV_EPSG_JP_PLANE_RANGES.map(([from, to]) => `${from}–${to}`).join(', '),
+  };
+}
+
 /** 名前で受ける EPSG の番号 → proj4 が読める定義（名前のままで読めるものは名前、ほかは PROJ 文字列）と、経緯度か */
 function epsgDefinition(code: number): { def: string; lonLat: boolean } | null {
-  if (code === 4326 || code === 4269) return { def: `EPSG:${code}`, lonLat: true };
-  if (code === 3857 || code === 900913 || code === 3785) return { def: 'EPSG:3857', lonLat: false };
-  if (code === 4612 || code === 6668) return { def: LONGLAT_GRS80, lonLat: true };
-  const zone = code >= 2443 && code <= 2461 ? code - 2443 : code >= 6669 && code <= 6687 ? code - 6669 : -1;
-  if (zone < 0) return null;
-  const [lat0, lon0] = JP_PLANE_ORIGIN[zone];
+  if (GCP_CSV_EPSG_LONLAT_CODES.includes(code)) return { def: `EPSG:${code}`, lonLat: true };
+  if (GCP_CSV_EPSG_MERCATOR_CODES.includes(code)) return { def: 'EPSG:3857', lonLat: false };
+  if (GCP_CSV_EPSG_JP_LONLAT_CODES.includes(code)) return { def: LONGLAT_GRS80, lonLat: true };
+  const range = GCP_CSV_EPSG_JP_PLANE_RANGES.find(([from, to]) => code >= from && code <= to);
+  if (!range) return null;
+  const [lat0, lon0] = JP_PLANE_ORIGIN[code - range[0]];
   return { def: `+proj=tmerc +lat_0=${lat0} +lon_0=${lon0} +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs`, lonLat: false };
 }
 
@@ -304,7 +327,8 @@ export interface GcpCsvTarget {
   height?: number;
 }
 
-export type GcpCsvSkipCode = 'too-few-columns' | 'not-a-number' | 'lnglat-range' | 'lnglat-swapped' | 'lat-mercator-range' | 'convert-failed' | 'outside-image' | 'unclosed-quote';
+export type GcpCsvSkipCode = 'too-few-columns' | 'not-a-number' | 'lnglat-range' | 'lnglat-swapped' | 'lat-mercator-range' | 'convert-failed' | 'outside-image' | 'unclosed-quote'
+  | 'same-as-existing' | 'same-in-file';
 
 export interface GcpCsvSkip {
   /** ファイルの行（1 始まり。見出しの行も数える） */
@@ -317,6 +341,8 @@ export interface GcpCsvSkip {
   /** 範囲外の座標を見せるための値（紙の座標・経緯度） */
   x?: number;
   y?: number;
+  /** 同じ位置の相手。same-as-existing は今の対応点の番号（1 始まり）、same-in-file は先にある行（ファイルの行） */
+  sameAs?: number;
 }
 
 export interface GcpCsvRow {
@@ -401,4 +427,120 @@ export function buildGcpRows(table: GcpCsvTable, settings: GcpCsvSettings, targe
     rows.push({ pixel, native, line: record.line });
   }
   return { ok: true, rows, skipped, dataRows: dataRecords.length };
+}
+
+// ---------------------------------------------------------------------------
+// 同じ位置の行（今の対応点・ファイルの中）
+// ---------------------------------------------------------------------------
+// 判定は、貼り付けの重なりの判定（gcpClipboard.ts の spotsOverlap）と同じ実装を使う（紙の座標が重なる、または地理の座標が重なる）。
+// 許容は呼び出し側が渡す（貼り付けと同じく、画面で 2px 分）。
+// ファイルの中で同じ位置が重なる行は、先にある行を残し、後ろの行を重なりとする（今の対応点との重なりを先に見る）。
+// 重なりは「行の数」で数える。飛ばすかどうかは画面の選択（既定は飛ばす）。
+
+export interface GcpCsvOverlapContext {
+  /** 今の対応点（番号の順。今の対応点との重なりを見ないときは空） */
+  existing: readonly GcpSpot[];
+  tolerance: GcpOverlapTolerance;
+  /** 層の座標 → 地理の座標（ウェブメルカトル）。求められなければ null（その行は紙の座標だけで見る） */
+  toGeo: (native: readonly [number, number]) => readonly [number, number] | null;
+}
+
+export interface GcpCsvOverlap {
+  /** 重なる行（ファイルの行） */
+  line: number;
+  kind: 'existing' | 'file';
+  /** existing: 今の対応点の番号（1 始まり）。file: 先にある同じ位置の行（ファイルの行） */
+  with: number;
+}
+
+/** 近い点の探索を速くするための格子（紙と地理の座標ごと）。重なりの最終判定は spotsOverlap */
+class SpotGrid {
+  private readonly pixel = new Map<string, number[]>();
+  private readonly geo = new Map<string, number[]>();
+  private readonly spots: GcpSpot[] = [];
+  private readonly tolerance: GcpOverlapTolerance;
+  constructor(tolerance: GcpOverlapTolerance) {
+    this.tolerance = tolerance;
+  }
+  private static cell(value: number, size: number): number {
+    return Math.floor(value / size);
+  }
+  private static size(tolerance: number): number {
+    return Math.max(tolerance, 1e-9);
+  }
+  private key(table: 'pixel' | 'geo', point: readonly [number, number]): string {
+    const size = SpotGrid.size(table === 'pixel' ? this.tolerance.pixel : this.tolerance.geo);
+    return `${SpotGrid.cell(point[0], size)},${SpotGrid.cell(point[1], size)}`;
+  }
+  /** 点のある格子と、その周りの 8 つ（許容の範囲に届く格子） */
+  private keys(table: 'pixel' | 'geo', point: readonly [number, number]): string[] {
+    const size = SpotGrid.size(table === 'pixel' ? this.tolerance.pixel : this.tolerance.geo);
+    const cx = SpotGrid.cell(point[0], size);
+    const cy = SpotGrid.cell(point[1], size);
+    const keys: string[] = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) keys.push(`${cx + dx},${cy + dy}`);
+    return keys;
+  }
+  private static push(table: Map<string, number[]>, key: string, id: number): void {
+    const list = table.get(key);
+    if (list) list.push(id);
+    else table.set(key, [id]);
+  }
+  add(spot: GcpSpot): number {
+    const id = this.spots.length;
+    this.spots.push(spot);
+    const pixelKey = this.key('pixel', spot.pixel);
+    SpotGrid.push(this.pixel, pixelKey, id);
+    if (spot.geo) SpotGrid.push(this.geo, this.key('geo', spot.geo), id);
+    return id;
+  }
+  /** spot と同じ位置の、いちばん先に入れた点の番号（無ければ -1） */
+  find(spot: GcpSpot): number {
+    let best = -1;
+    const consider = (ids: number[] | undefined) => {
+      for (const id of ids ?? []) {
+        if (best !== -1 && id >= best) break; // 番号の昇順に入っているので、これより後ろは先の点より遅い
+        if (spotsOverlap(spot, this.spots[id], this.tolerance)) { best = id; break; }
+      }
+    };
+    for (const key of this.keys('pixel', spot.pixel)) consider(this.pixel.get(key));
+    if (spot.geo) for (const key of this.keys('geo', spot.geo)) consider(this.geo.get(key));
+    return best;
+  }
+}
+
+/** 取り込める行のうち、今の対応点か、先にある行と同じ位置のもの（行の順） */
+export function findOverlappingRows(rows: readonly GcpCsvRow[], context: GcpCsvOverlapContext): GcpCsvOverlap[] {
+  const existing = new SpotGrid(context.tolerance);
+  for (const spot of context.existing) existing.add(spot);
+  const earlier = new SpotGrid(context.tolerance);
+  const lines: number[] = [];
+  const overlaps: GcpCsvOverlap[] = [];
+  for (const row of rows) {
+    const geo = context.toGeo(row.native);
+    const spot: GcpSpot = { pixel: row.pixel, geo: geo ? [geo[0], geo[1]] : null };
+    const inExisting = existing.find(spot);
+    if (inExisting >= 0) {
+      overlaps.push({ line: row.line, kind: 'existing', with: inExisting + 1 });
+    } else {
+      const inFile = earlier.find(spot);
+      if (inFile >= 0) overlaps.push({ line: row.line, kind: 'file', with: lines[inFile] });
+    }
+    earlier.add(spot);
+    lines.push(row.line);
+  }
+  return overlaps;
+}
+
+/** 重なる行を取り除いた行と、その理由（飛ばした行として一覧・知らせに出す形）を返す */
+export function dropOverlappingRows(rows: readonly GcpCsvRow[], overlaps: readonly GcpCsvOverlap[]): { rows: GcpCsvRow[]; skipped: GcpCsvSkip[] } {
+  const dropped = new Map(overlaps.map((overlap) => [overlap.line, overlap]));
+  return {
+    rows: rows.filter((row) => !dropped.has(row.line)),
+    skipped: overlaps.map((overlap): GcpCsvSkip => ({
+      line: overlap.line,
+      code: overlap.kind === 'existing' ? 'same-as-existing' : 'same-in-file',
+      sameAs: overlap.with,
+    })),
+  };
 }
