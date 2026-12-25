@@ -380,7 +380,7 @@ async function readMbtilesMeta(file: string): Promise<{ meta: Record<string, str
 }
 
 test.describe('MBTiles の書き出し（レビューの直し）', () => {
-  test('(f) 窓から「メルカトルタイルを作る」で移ったタブで生成でき、書き出しまで終えられる。ベースマップを消しても作り直せる', async () => {
+  test('(f) 窓から「メルカトルタイルを作る」でそのまま生成でき、枚数と書き出しへ戻るボタンが出る。ベースマップを消してもタブから作り直せる', async () => {
     test.setTimeout(420_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-mbtiles-gen-'));
     const shotDir = process.env.MBTILES_SHOT_DIR;
@@ -402,33 +402,36 @@ test.describe('MBTiles の書き出し（レビューの直し）', () => {
       const out2 = path.join(e2eRoot, 'out', 'second.mbtiles');
       await mkdir(path.dirname(out1), { recursive: true });
 
-      // 窓 → 「メルカトルタイルを作る」 → タブ。移った先で、生成ボタンは押せる（タイルが無く、対応点は揃っている）
+      // 窓 →「メルカトルタイルを作る」→ そのまま作り始める（タブの生成ボタンをもう一度押さなくてよい）。
+      // 作り終えると、作った枚数と、書き出しへ戻る「MBTiles にエクスポートする」が出る
       await openExport(page, mapUid);
       await page.getByTestId('map-export-format-mbtiles').check();
       await page.getByTestId('map-export-mbtiles-make-tiles').click();
       await expect(page.getByTestId('map-export-options')).toBeHidden();
-      const generate = page.getByTestId('merc-generate-button');
-      await expect(generate).toBeVisible({ timeout: 10_000 });
-      await expect(generate).toBeEnabled({ timeout: 15_000 });
-      await expect(page.getByTestId('merc-generate-reason-gcp')).toHaveCount(0);
-      await expect(page.getByTestId('merc-generate-reason-up-to-date')).toHaveCount(0);
-      await settle();
-      await shot('1280-9-merc-tab-ready');
-      await generate.click();
-      await finishGeneration();
-      // 作り終えると、最新の状態で生成済みの理由が出て、もう押せない
-      await expect(generate).toBeDisabled();
-      await expect(page.getByTestId('merc-generate-reason-up-to-date')).toContainText('既に最新の状態で生成済みです');
-      await expect(page.getByTestId('merc-generate-reason-gcp')).toHaveCount(0);
-
-      // 書き出しまで終える
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toContainText(/メルカトルタイルを \d+ 枚生成しました。/, { timeout: 90_000 });
+      const next = progress.getByTestId('operation-progress-next');
+      await expect(next).toHaveText('MBTiles にエクスポートする');
+      await shot('1280-9-generated-next-step');
+      // 続けて書き出す: 書き出しの窓が MBTiles を選んだ形で開く（保存していない変更があるので、保存してから）
       await stubSaveDialog(app, out1);
-      await openExport(page, mapUid);
-      await page.getByTestId('map-export-format-mbtiles').check();
-      await expect(page.getByTestId('map-export-options-confirm')).toBeEnabled();
+      await next.click();
+      await expect(page.getByTestId('map-export-options')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('map-export-format-mbtiles')).toBeChecked();
+      await expect(page.getByTestId('map-export-options-confirm')).toBeEnabled({ timeout: 30_000 });
       await page.getByTestId('map-export-options-confirm').click();
       await expect(page.getByTestId('operation-progress-dialog')).toContainText('MBTiles にエクスポートしました', { timeout: 60_000 });
       await closeFinishedModals(page);
+      // タブでは、最新の状態で生成済みの理由が出て、もう押せない
+      const generate = page.getByTestId('merc-generate-button');
+      await page.getByTestId('map-tab-merc').click();
+      await expect(generate).toBeVisible({ timeout: 10_000 });
+      await expect(generate).toBeDisabled();
+      await expect(page.getByTestId('merc-generate-reason-up-to-date')).toContainText('既に最新の状態で生成済みです');
+      await expect(page.getByTestId('merc-generate-reason-gcp')).toHaveCount(0);
+      await settle();
+      await shot('1280-9-merc-tab-after');
+
       const first = await readMbtilesMeta(out1);
       expect(first.tiles).toBeGreaterThan(0);
       // metadata は置き場の tilejson.json と揃う
@@ -540,6 +543,9 @@ test.describe('MBTiles の書き出し（レビューの直し）', () => {
       await page.getByTestId('map-export-format-mbtiles').check();
       await page.getByTestId('map-export-options-confirm').click();
       await expect(page.getByTestId('operation-progress-dialog')).toContainText('保存先のフォルダに書き込めません', { timeout: 30_000 });
+      // 失敗は、棒を出さず、⚠ と赤い文字で出す
+      await expect(page.getByTestId('operation-progress-dialog').locator('[data-failed="true"]')).toHaveCount(1);
+      await expect(page.getByTestId('operation-progress-dialog').locator('.progress')).toHaveCount(0);
       await shot('1280-10-error-not-writable');
       await closeFinishedModals(page);
 

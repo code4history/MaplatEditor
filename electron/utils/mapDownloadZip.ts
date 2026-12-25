@@ -249,5 +249,11 @@ export async function buildAndWriteMapZip(
   if (manifestFile) await fs.remove(manifestFile).catch(() => undefined);
   // 外部化 POI の一時領域も後始末する
   await fs.remove(poiStageDir).catch(() => undefined);
-  await fs.move(zipFilePath, targetFilePath, { overwrite: true });
+  try {
+    await fs.move(zipFilePath, targetFilePath, { overwrite: true });
+  } catch (error) {
+    // 保存先へ置けなかった（書けない場所・空き不足・使用中）。作業用の置き場に完成した ZIP を残さない
+    await fs.remove(zipFilePath).catch(() => undefined);
+    throw error;
+  }
 }

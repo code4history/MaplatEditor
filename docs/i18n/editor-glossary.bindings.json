@@ -1118,6 +1118,12 @@
         "ja"
       ]
     },
+    "merc.export_next": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiedit.directgo_preview_note": {
       "by": [
         "en",
@@ -5194,6 +5200,12 @@
         "ja"
       ]
     },
+    "merc.interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.modal_select_description": {
       "by": [
         "en",
@@ -5207,6 +5219,12 @@
       ]
     },
     "merc.success_generation": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "merc.success_generation_count_other": {
       "by": [
         "en",
         "ja"

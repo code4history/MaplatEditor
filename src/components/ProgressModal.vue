@@ -16,14 +16,19 @@
         <div class="modal-body">
           <!-- テキスト行 -->
           <div class="row mb-2">
-            <div :id="titleId" class="col-12">{{ localText }}</div>
+            <!-- 失敗は、診断の部品（⚠ の印と赤い文字）で出す。棒は出さない -->
+            <div :id="titleId" class="col-12">
+              <DiagnosticFeedback v-if="failed" scope="field" data-failed="true" :items="[{ key: 'progress-failed', severity: 'danger', message: localText }]" />
+              <template v-else>{{ localText }}</template>
+            </div>
           </div>
           <!-- 呼び出し側が渡した文（訳し済み。文字として出す）。渡されたときだけ出す -->
           <div v-if="message" class="row mb-2">
             <div class="col-12" data-testid="operation-progress-message">{{ message }}</div>
           </div>
-          <!-- プログレスバー行: 旧実装 progress-bar-info 相当 -->
-          <div class="row mb-2">
+          <!-- プログレスバー行: 旧実装 progress-bar-info 相当。失敗したときは棒を出さない
+               （端まで伸びた青い棒は成功と同じに見える。失敗は ⚠ と赤い文字だけで伝える） -->
+          <div v-if="!failed" class="row mb-2">
             <div class="col-12">
               <div class="progress">
                 <div
@@ -48,11 +53,20 @@
                 :disabled="!cancelEnabled"
                 @click="$emit('cancel')"
               >{{ cancelLabel }}</button>
+              <!-- 終わったあとに続けてする操作（例: タイルを作り終えたあとの書き出し）。あるときは、これを主な操作にする -->
+              <button
+                v-if="enableClose && nextLabel"
+                ref="nextButton"
+                type="button"
+                class="btn btn-primary me-2"
+                data-testid="operation-progress-next"
+                @click="$emit('next')"
+              >{{ nextLabel }}</button>
               <button
                 v-if="enableClose"
                 ref="closeButton"
                 type="button"
-                class="btn btn-primary"
+                :class="nextLabel ? 'btn btn-outline-secondary' : 'btn btn-primary'"
                 data-testid="operation-progress-close"
                 @click="$emit('close')"
               >{{ closeLabel }}</button>
@@ -69,6 +83,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 // @ts-ignore
 import { useTranslation } from 'i18next-vue';
 import { useModalDialog } from '../composables/useModalDialog';
+import DiagnosticFeedback from './editor-ui/DiagnosticFeedback.vue';
 
 const { t } = useTranslation();
 
@@ -76,6 +91,7 @@ const titleId = `operation-progress-title-${Math.random().toString(36).slice(2, 
 const dialogRoot = ref<HTMLElement | null>(null);
 const cancelButton = ref<HTMLButtonElement | null>(null);
 const closeButton = ref<HTMLButtonElement | null>(null);
+const nextButton = ref<HTMLButtonElement | null>(null);
 
 interface Props {
   visible: boolean;
@@ -104,6 +120,10 @@ interface Props {
   cancelLabel?: string;
   /** 中断ボタンが押せる（処理が走っていて、まだ確定していない） */
   cancelEnabled?: boolean;
+  /** 失敗で終わった（enableClose と一緒に立てる）。棒を消し、⚠ と赤い文字で出す */
+  failed?: boolean;
+  /** 終わったあとに「OK」の隣へ出す、次の操作のボタンの字（訳し済み）。空なら出さない */
+  nextLabel?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -118,11 +138,14 @@ const props = withDefaults(defineProps<Props>(), {
   cancelable: false,
   cancelLabel: '',
   cancelEnabled: false,
+  failed: false,
+  nextLabel: '',
 });
 
 defineEmits<{
   (e: 'close'): void;
   (e: 'cancel'): void;
+  (e: 'next'): void;
 }>();
 
 // 窓の操作（フォーカス・Tab・裏を触れなくする）は共通の部品。終わるまで Esc では閉じない
@@ -130,12 +153,12 @@ defineEmits<{
 const { focusInside } = useModalDialog({
   root: dialogRoot,
   open: () => props.visible,
-  initialFocus: () => (props.cancelable && props.cancelEnabled ? cancelButton.value : props.enableClose ? closeButton.value : null),
+  initialFocus: () => (props.cancelable && props.cancelEnabled ? cancelButton.value : props.enableClose ? (nextButton.value ?? closeButton.value) : null),
 });
 // 終わったら「OK」へフォーカスを移す（「中断」は終わると消えるので、フォーカスを失わない）
 watch(() => props.enableClose, (value) => {
   if (!value || !props.visible) return;
-  void nextTick(() => focusInside(closeButton.value));
+  void nextTick(() => focusInside(nextButton.value ?? closeButton.value));
 });
 
 /**
