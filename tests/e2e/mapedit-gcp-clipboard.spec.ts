@@ -293,12 +293,21 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
   test('編集メニューの項目を押しても対応点に効く。元に戻すと、前の操作の知らせは消える', async () => {
     test.setTimeout(300_000);
     const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-menuclick-')));
-    // 編集メニューの項目を、利用者が押したのと同じ道（role の実行）で動かす
-    const chooseMenu = async (role: string): Promise<void> => {
+    // 編集メニューの項目を、利用者が押したのと同じ道で動かす。Linux・Windows では role の実行、macOS では項目を OS が
+    // 受け持つ（click() では動かない）ので、OS が画面へ送るのと同じ編集の命令を webContents へ直に送る
+    const chooseMenu = async (role: 'cut' | 'copy' | 'paste' | 'selectall'): Promise<void> => {
       await evalMain(app, ({ Menu, BrowserWindow }, name: string) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        if (process.platform === 'darwin') {
+          const contents = win.webContents;
+          if (name === 'cut') contents.cut();
+          else if (name === 'copy') contents.copy();
+          else if (name === 'paste') contents.paste();
+          else contents.selectAll();
+          return;
+        }
         const items = Menu.getApplicationMenu()!.items.flatMap((item) => item.submenu?.items ?? []);
         const item = items.find((sub) => String(sub.role).toLowerCase() === name)!;
-        const win = BrowserWindow.getAllWindows()[0];
         (item as any).click({}, win, win.webContents);
       }, role);
     };
@@ -381,7 +390,7 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       // 地図の外を押しても閉じる（開いたまま残って、ほかの画面の Esc を奪わない）
       await rightClickIllst(page, [350, 50], { marker: true });
       expect((await menuTexts(page, 'illst')).length).toBeGreaterThan(0);
-      await page.getByRole('tab', { name: '対応点編集' }).click();
+      await page.getByText('外部判定モード').click();
       await expect.poll(async () => (await menuTexts(page, 'illst')).length).toBe(0);
       await expect(label).toBeVisible();
 
