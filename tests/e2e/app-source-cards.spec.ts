@@ -2,6 +2,7 @@
 //   (1) 1280×800: 開いた直後は 1 枚目のカードだけ開き、5 枚あっても全部のカードの頭が画面の中にある。
 //       ▸ で開閉でき、「すべて開く」「すべて畳む」がある。1 つ足したカードは開く
 //   (2) ベースマップの題は、開き直しても ID に変わらない（マスタの題を引く）
+//   (2') 畳んだカードの中の誤りは、見出しの下にも出る
 //   (3) 390×844: 左の一覧と右のカードが縦 1 列になり、カードが横に切れない。利用範囲の「地図で指定」が、カードの先頭から 1 画面以内にある
 //   (4) 最小の窓（1000×640）・ドイツ語: 上の帯の「設定」が画面の中にある。タブの右端に縦の送りの棒が出ない
 // 写真は APP_SOURCE_CARD_SHOTS を指定したときだけ撮る。
@@ -54,6 +55,19 @@ async function seedFiveSourceApp(page: Page, prefix: string): Promise<{ appUid: 
   return { appUid, slugs };
 }
 
+/** ベースマップのマスタを消す（アプリからの参照は残る） */
+async function deleteBaseMap(page: Page, slug: string): Promise<void> {
+  const left = await page.evaluate(async (target) => {
+    const api = (window as any).baseMaps;
+    const find = async () => (await api.list()).find((row: any) => row.slug === target || row.mapID === target);
+    const row = await find();
+    if (!row) throw new Error(`base map not found: ${target}`);
+    await api.deleteUser(row.baseMapUid ?? row.uid);
+    return (await find()) !== undefined;
+  }, slug);
+  expect(left, `ベースマップ ${slug} が消えた`).toBe(false);
+}
+
 async function openSourcesTab(page: Page, appUid: string): Promise<void> {
   await page.evaluate((uid: string) => { location.hash = `#/appedit?uid=${uid}`; }, appUid);
   await expect(page.getByTestId('app-id')).toBeVisible({ timeout: 30000 });
@@ -80,6 +94,32 @@ async function setUiLanguage(page: Page, lang: 'ja' | 'de'): Promise<void> {
 async function viewport(page: Page): Promise<{ width: number; height: number }> {
   return page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
 }
+
+test('畳んだカードの中の誤り（ベースマップが見つからない）は、開かなくても見出しの下に出る。開くと中の 1 つだけになる', async () => {
+  test.setTimeout(180_000);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-source-cards-'));
+  const { app, page } = await launchApp(root, { width: 1280, height: 800 });
+  try {
+    const { appUid, slugs } = await seedFiveSourceApp(page, 'problem');
+    // 3 枚目のベースマップを消す（アプリの参照は残る）
+    await deleteBaseMap(page, slugs[2]);
+    await openSourcesTab(page, appUid);
+    const toggle = page.getByTestId(`app-source-toggle-${slugs[2]}`);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const problems = page.getByTestId(`app-source-problems-${slugs[2]}`);
+    await expect(problems).toBeVisible();
+    await expect(problems).not.toHaveText('');
+    const text = (await problems.innerText()).trim();
+    // 誤りの無いカードには出ない
+    await expect(page.getByTestId(`app-source-problems-${slugs[1]}`)).toHaveCount(0);
+    await shot(page, '1280-4-collapsed-problem');
+    await toggle.click();
+    await expect(problems).toHaveCount(0);
+    await expect(page.getByTestId(`app-source-body-${slugs[2]}`)).toContainText(text);
+  } finally {
+    await quitElectronApplication(app);
+  }
+});
 
 test('1280×800: 5 枚のカードのうち 1 枚目だけ開き、全部のカードの頭が画面に入る。開閉・すべて開く／畳む・題が ID に変わらない', async () => {
   test.setTimeout(240_000);

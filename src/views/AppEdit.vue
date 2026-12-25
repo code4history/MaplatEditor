@@ -1429,6 +1429,11 @@ function sourceTitle(source: AppSource): string {
 const openSourceKeys = ref<Set<string>>(new Set());
 const sourceCardKey = (source: AppSource): string => `${source.sourceType}:${source.mapUid}`;
 const isSourceCardOpen = (source: AppSource): boolean => openSourceKeys.value.has(sourceCardKey(source));
+// カードの中の誤り・注意（AppSourceEditor が知らせる）。畳んでいる間は、見出しの下に同じ文を出す
+const sourceCardProblems = ref<Record<string, DiagnosticItem[]>>({});
+function setSourceCardProblems(source: AppSource, items: DiagnosticItem[]): void {
+  sourceCardProblems.value = { ...sourceCardProblems.value, [sourceCardKey(source)]: items };
+}
 function toggleSourceCard(source: AppSource): void {
   const next = new Set(openSourceKeys.value);
   const key = sourceCardKey(source);
@@ -1985,6 +1990,12 @@ function onPoisChange(next: unknown[]) {
                   <button class="btn btn-outline-danger" @click="removeSource(index)">×</button>
                 </div>
               </div>
+              <DiagnosticFeedback
+                v-if="!isSourceCardOpen(source) && sourceCardProblems[sourceCardKey(source)]?.length"
+                scope="field"
+                :data-testid="`app-source-problems-${source.mapUid}`"
+                :items="sourceCardProblems[sourceCardKey(source)]"
+              />
               <div v-show="isSourceCardOpen(source)" :id="`app-source-body-${index}`" :data-testid="`app-source-body-${source.mapUid}`">
                 <div class="row g-2 mt-2 align-items-center">
                   <!-- label の操作子は AppSourceEditor.vue へ移設した。
@@ -2019,6 +2030,7 @@ function onPoisChange(next: unknown[]) {
                   @update:source="appData.sources[index] = $event"
                   @select-language="selectEditorLanguage"
                   @change="recordHistory"
+                  @problems="setSourceCardProblems(source, $event)"
                 />
               </div>
             </div>

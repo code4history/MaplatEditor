@@ -88,6 +88,8 @@ const emit = defineEmits<{
   (e: "update:source", value: AppSource & { thumbnail?: string }): void;
   (e: "change"): void;
   (e: "select-language", language: LangCode): void;
+  // カードを畳んでいる間、親が見出しの下に出す誤り・注意（この部品の中に出している文と同じ）
+  (e: "problems", items: DiagnosticItem[]): void;
 }>();
 
 const { t } = useTranslation();
@@ -364,6 +366,20 @@ const diagnosticItems = computed<DiagnosticItem[]>(() => [
   ...(cropNotice.value ? [{ key: "cropped", severity: "warning" as const, message: t("appedit.envelope_coord_cropped") }] : []),
 ]);
 
+const attributionItem = computed<DiagnosticItem>(() => ({
+  key: "attribution-missing",
+  severity: "warning",
+  message: t(props.source.sourceType === "maplat" ? "appedit.source_attribution_missing_map" : "appedit.source_attribution_missing_base_map"),
+}));
+const masterMissingItem = computed<DiagnosticItem>(() => ({
+  key: "base-map-master-missing", severity: "danger", message: t("appedit.error_missing_base_map_master"),
+}));
+const problems = computed<DiagnosticItem[]>(() => [
+  ...(attributionMissing.value ? [attributionItem.value] : []),
+  ...(props.source.sourceType !== "maplat" && masterMissing.value ? [masterMissingItem.value] : diagnosticItems.value),
+]);
+watch(problems, (items) => emit("problems", items), { immediate: true });
+
 function clearEnvelope() {
   appliedBbox.value = null;
   cropNotice.value = false;
@@ -411,11 +427,7 @@ function copyCoverageToEnvelope() {
       v-if="attributionMissing"
       scope="field"
       data-testid="app-source-attribution-missing"
-      :items="[{
-        key: 'attribution-missing',
-        severity: 'warning',
-        message: t(source.sourceType === 'maplat' ? 'appedit.source_attribution_missing_map' : 'appedit.source_attribution_missing_base_map'),
-      }]"
+      :items="[attributionItem]"
     />
     <!-- maplat: label のみ編集可（他のメタデータは map.json 側で設定する）。
          hotfix (2026-08-07): label 操作子の移設で maplat 分岐が空になり、
@@ -464,7 +476,7 @@ function copyCoverageToEnvelope() {
     <DiagnosticFeedback
       v-else-if="masterMissing"
       scope="field"
-      :items="[{ key: 'base-map-master-missing', severity: 'danger', message: t('appedit.error_missing_base_map_master') }]"
+      :items="[masterMissingItem]"
     />
 
     <!-- builtin / tms: 共通のピンポイント設定 -->
