@@ -757,7 +757,7 @@ const baseMaps = useMapEditBaseMaps({
 });
 const {
     baseMapVisibilityMapRef, applySwitchableBaseMapsForPhase, baseMapFilterRegion, refreshBaseMapLayers,
-    showBaseMapRegionModal, loadEditorGoogleKey, loadBaseMapVisibility, setupBaseMaps, illstAttributions,
+    showBaseMapRegionModal, loadEditorGoogleKey, loadBaseMapVisibility, setupBaseMaps, illstAttributions, baseMapRegionFallbackBbox,
 } = baseMaps;
 provideMapEdit({ t, activeTab, baseMaps });
 
