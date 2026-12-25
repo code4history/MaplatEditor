@@ -1317,9 +1317,12 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
               </div>
             </div>
             <!-- 形が無い間の案内（1 行）。置いた頂点が増えたら、形を閉じる方法を思い出せるよう描いている間も出す -->
-            <p v-if="!polygonRing && rows.length === 0" class="small text-muted mb-1" data-testid="envelope-polygon-draw-hint">
-              {{ t("appedit.envelope_polygon_draw_hint") }}
-            </p>
+            <DiagnosticFeedback
+              v-if="!polygonRing && rows.length === 0"
+              scope="field"
+              :items="[{ key: 'polygon-empty', severity: 'info', message: t('appedit.envelope_polygon_empty') }]"
+              data-testid="envelope-polygon-draw-hint"
+            />
             <!-- 経度・緯度の見出しは表の上に 1 行だけ置く（狭い画面でも、値が入ると列の見分けが付く） -->
             <div v-if="rows.length" class="envelope-vertex-row envelope-vertex-head small text-muted" aria-hidden="true">
               <span></span>

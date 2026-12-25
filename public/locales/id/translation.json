@@ -982,7 +982,7 @@
     "envelope_vertex_menu_remove": "Hapus titik sudut",
     "envelope_vertex_remove_min_reason": "Poligon memerlukan minimal 3 titik sudut.",
     "envelope_modal_help_polygon": "Klik untuk menempatkan titik sudut, lalu klik titik sudut pertama atau klik dua kali untuk menutup bentuk. Saat menggambar, tekan Esc untuk membatalkan atau Backspace untuk menghapus titik terakhir. Seret titik sudut untuk memindahkannya; seret sisi untuk menambah titik sudut. Untuk menghapus titik sudut, tekan × pada tabel di bawah, klik titik sudut sambil menahan Alt, atau klik kanan lalu pilih “Hapus titik sudut”.",
-    "envelope_polygon_draw_hint": "Klik peta untuk menempatkan titik sudut, lalu klik titik sudut pertama untuk menutup bentuk.",
+    "envelope_polygon_empty": "Klik peta untuk menempatkan titik sudut, lalu klik titik sudut pertama untuk menutup bentuk.",
     "envelope_polygon_error_too_many": "Poligon dapat memiliki paling banyak 256 titik sudut.",
     "envelope_help_polygon": "Cakupan juga dapat berupa poligon (3 sampai 256 titik sudut). Beralih ke “Persegi panjang” mengganti poligon dengan persegi panjang pembatasnya. Cache ubin dan unduhan massal mencakup persegi panjang pembatas, juga untuk poligon. Memperbaiki cakupan ini di Editor versi lama akan menggantinya dengan persegi panjang.",
     "envelope_polygon_error_incomplete": "Masukkan minimal 3 titik sudut.",

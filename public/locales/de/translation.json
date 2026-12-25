@@ -989,7 +989,7 @@
     "envelope_vertex_menu_remove": "Eckpunkt löschen",
     "envelope_vertex_remove_min_reason": "Ein Polygon braucht mindestens 3 Eckpunkte.",
     "envelope_modal_help_polygon": "Klicken Sie, um Eckpunkte zu setzen, und schließen Sie die Form per Klick auf den ersten Eckpunkt oder per Doppelklick. Beim Zeichnen bricht Esc ab, Backspace nimmt den letzten Punkt zurück. Eckpunkte lassen sich ziehen; wenn Sie eine Kante ziehen, entsteht ein neuer Eckpunkt. Zum Löschen eines Eckpunkts klicken Sie in der Tabelle unten auf ×, klicken Sie bei gedrückter Alt-Taste auf den Eckpunkt oder klicken Sie ihn mit der rechten Maustaste an und wählen Sie „Eckpunkt löschen“.",
-    "envelope_polygon_draw_hint": "Klicken Sie auf die Karte, um Eckpunkte zu setzen, und klicken Sie auf den ersten Eckpunkt, um die Form zu schließen.",
+    "envelope_polygon_empty": "Klicken Sie auf die Karte, um Eckpunkte zu setzen, und klicken Sie auf den ersten Eckpunkt, um die Form zu schließen.",
     "envelope_polygon_error_too_many": "Ein Polygon kann höchstens 256 Eckpunkte haben.",
     "envelope_help_polygon": "Der Bereich kann auch ein Polygon sein (3 bis 256 Eckpunkte). Beim Wechsel zu „Rechteck“ wird ein Polygon durch sein umschließendes Rechteck ersetzt. Kachel-Cache und Massen-Download beziehen sich auch bei einem Polygon auf das umschließende Rechteck. Wird dieser Bereich in einer älteren Version des Editors geändert, wird er durch ein Rechteck ersetzt.",
     "envelope_polygon_error_incomplete": "Geben Sie mindestens 3 Eckpunkte ein.",

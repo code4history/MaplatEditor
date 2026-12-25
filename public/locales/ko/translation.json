@@ -982,7 +982,7 @@
     "envelope_vertex_menu_remove": "꼭짓점 삭제",
     "envelope_vertex_remove_min_reason": "다각형에는 꼭짓점이 3개 이상 필요합니다.",
     "envelope_modal_help_polygon": "클릭하여 꼭짓점을 놓고, 첫 꼭짓점을 클릭하거나 더블클릭하여 도형을 닫습니다. 그리는 도중에는 Esc로 중단하고 Backspace로 한 점을 되돌릴 수 있습니다. 꼭짓점은 드래그하여 옮길 수 있고, 변을 드래그하면 꼭짓점이 늘어납니다. 꼭짓점을 삭제하려면 아래 표의 ×를 누르거나, Alt를 누른 채 꼭짓점을 클릭하거나, 꼭짓점을 오른쪽 클릭하여 「꼭짓점 삭제」를 선택합니다.",
-    "envelope_polygon_draw_hint": "지도를 클릭하여 꼭짓점을 놓고, 첫 꼭짓점을 클릭하면 도형이 닫힙니다.",
+    "envelope_polygon_empty": "지도를 클릭하여 꼭짓점을 놓고, 첫 꼭짓점을 클릭하면 도형이 닫힙니다.",
     "envelope_polygon_error_too_many": "다각형의 꼭짓점은 256개까지입니다.",
     "envelope_help_polygon": "범위는 다각형(꼭짓점 3~256개)으로도 지정할 수 있습니다. 「사각형」으로 전환하면 다각형은 외접 사각형으로 바뀝니다. 타일 캐시와 일괄 다운로드의 대상은 다각형이어도 외접 사각형입니다. 이전 버전의 Editor에서 이 범위를 수정하면 사각형으로 바뀝니다.",
     "envelope_polygon_error_incomplete": "꼭짓점을 3개 이상 입력하세요.",
