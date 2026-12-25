@@ -5124,6 +5124,9 @@ const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { c
 };
 /** vueModal.progress(text, percent, progressText) 相当 — IPC progress イベントから呼ぶ */
 const modalProgress = (textKey: string, percent: number, progressText: string, params?: Record<string, unknown>) => {
+    // 結果（modalFinish）を出した後に届いた進み具合は捨てる。main からの進み具合と結果は届く順が決まっておらず、
+    // 小さい ZIP の取り込みでは後から届いて、結果の文を「展開しています」で上書きする
+    if (modalEnableClose.value) return;
     modalText.value = textKey;
     modalTextParams.value = params;
     modalPercent.value = percent;
@@ -5774,19 +5777,31 @@ const importMap = async () => {
             } else if (arg.err === 'AttributionRequired') {
                 modalFinish('mapmodel.image_copyright');
             } else if (arg.err === 'TooLarge') {
-                // 2 GiB 超。理由の分かる固定文（原文は main のログ）
+                // ZIP ファイルそのものが上限（20 GiB）を超えた。理由の分かる固定文（原文は main のログ）
                 modalFinish('dataupload.error_too_large');
+            } else if (arg.err === 'ExpandsTooLarge') {
+                // 展開後の合計か展開率が上限を超えた
+                modalFinish('dataupload.error_expands_too_large');
+            } else if (arg.err === 'EntryTooLarge') {
+                // ZIP の中の 1 ファイルが上限（4 GiB 未満）を超えた
+                modalFinish('dataupload.error_entry_too_large');
+            } else if (arg.err === 'NoSpace') {
+                // 展開先の空きが足りない。必要な大きさと空きを出す
+                modalFinish('dataupload.error_no_space', { required: arg.errSpace?.required ?? '', free: arg.errSpace?.free ?? '' });
             } else if (arg.err === 'TooManyEntries') {
                 // 件数か中央ディレクトリの大きさが上限を超えた ZIP（末尾の記録で判定）
                 modalFinish('dataupload.error_too_many_entries');
             } else if (arg.err === 'PoiImageTooLarge') {
                 // POI の画像1枚が 20 MiB の上限を超えた。どの画像かを ZIP 内の名前で添える
                 modalFinish('dataupload.error_poi_image_too_large', { name: arg.errEntry ?? '' });
+            } else if (arg.err === 'PoiDocumentTooLarge') {
+                // POI の文書 1 件が 256 MiB の上限を超えた。どの文書かを ZIP 内の名前で添える
+                modalFinish('dataupload.error_poi_document_too_large', { name: arg.errEntry ?? '' });
             } else if (arg.err === 'PoiTooManyEntries') {
                 // POI の中身（POI データと画像）の件数が 512 の上限を超えた
                 modalFinish('dataupload.error_poi_too_many_entries');
             } else if (arg.err === 'Corrupt') {
-                // adm-zip・zlib の読み取りの例外。原文は出さない
+                // ZIP の読み取りの例外・zlib の例外。原文は出さない
                 modalFinish('dataupload.error_corrupt');
             } else if (arg.err === 'InvalidTinInput') {
                 // 対応点・必須エッジが三角網に合わない地図。どの層のどの対応点・どの必須エッジかを出す（MaplatEditor#375）
