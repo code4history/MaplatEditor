@@ -194,10 +194,12 @@ export function describeImportError(err: any): {
     return { message, errEntry, errIssue, errSpace };
 }
 
-/** 画面に出す大きさ（GiB・小数 1 桁。1 GiB 未満は MiB） */
+/** 画面に出す大きさ（GiB・小数 1 桁。1 GiB 未満は MiB、1 MiB 未満は KiB） */
 export function formatGiB(bytes: number): string {
     const gib = bytes / 1024 ** 3;
-    return gib >= 1 ? `${gib.toFixed(1)} GiB` : `${Math.round(bytes / 1024 ** 2)} MiB`;
+    if (gib >= 1) return `${gib.toFixed(1)} GiB`;
+    const mib = bytes / 1024 ** 2;
+    return mib >= 1 ? `${Math.round(mib)} MiB` : `${Math.ceil(bytes / 1024)} KiB`;
 }
 
 class DataUploadService {

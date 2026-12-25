@@ -5128,6 +5128,9 @@ const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { c
 };
 /** vueModal.progress(text, percent, progressText) 相当 — IPC progress イベントから呼ぶ */
 const modalProgress = (textKey: string, percent: number, progressText: string, params?: Record<string, unknown>) => {
+    // 結果（modalFinish）を出した後に届いた進み具合は捨てる。main からの進み具合と結果は届く順が決まっておらず、
+    // 小さい ZIP の取り込みでは後から届いて、結果の文を「展開しています」で上書きする
+    if (modalEnableClose.value) return;
     modalText.value = textKey;
     modalTextParams.value = params;
     modalPercent.value = percent;
