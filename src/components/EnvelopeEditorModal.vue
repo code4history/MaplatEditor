@@ -1435,16 +1435,21 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
 .envelope-vertex-rows {
   max-height: 9rem;
   overflow-y: auto;
+  /* 送りの棒の分をいつも空ける（見出しの行と列をそろえる） */
+  scrollbar-gutter: stable;
 }
 .envelope-vertex-row {
   position: relative;
   display: grid;
-  grid-template-columns: 2rem minmax(0, 8.5rem) minmax(0, 8.5rem) auto auto;
+  /* 削除のボタンと押せない理由の欄は幅を決める（auto だと余った幅へ伸び、見出しの行と列もずれる） */
+  grid-template-columns: 2rem minmax(0, 8.5rem) minmax(0, 8.5rem) 2rem 1.5rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0.125rem 0.25rem;
 }
 .envelope-vertex-head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
   padding-top: 0;
   padding-bottom: 0;
 }
