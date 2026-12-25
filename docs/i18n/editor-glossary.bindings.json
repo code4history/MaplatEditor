@@ -258,6 +258,18 @@
         "ja"
       ]
     },
+    "appimport.error.EntryTooLarge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.ExpandsTooLarge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.error.InvalidTinInput": {
       "by": [
         "en",
@@ -271,6 +283,18 @@
       ]
     },
     "appimport.error.NoJson": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.NoSpace": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appimport.error.PoiDocumentTooLarge": {
       "by": [
         "en",
         "ja"
@@ -378,7 +402,31 @@
         "ja"
       ]
     },
+    "dataupload.error_entry_too_large": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_expands_too_large": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "dataupload.error_no_json": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_no_space": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_poi_document_too_large": {
       "by": [
         "en",
         "ja"
@@ -1699,13 +1747,37 @@
         "ja"
       ]
     },
+    "dataupload.error_entry_too_large": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "dataupload.error_exist": {
       "by": [
         "en",
         "ja"
       ]
     },
+    "dataupload.error_expands_too_large": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "dataupload.error_no_json": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_no_space": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_poi_document_too_large": {
       "by": [
         "en",
         "ja"
@@ -1736,6 +1808,12 @@
       ]
     },
     "dataupload.error_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.extracting": {
       "by": [
         "en",
         "ja"
@@ -3369,6 +3447,12 @@
         "ja"
       ]
     },
+    "appimport.error.PoiDocumentTooLarge": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.error.PoiImageTooLarge": {
       "by": [
         "en",
@@ -3448,6 +3532,12 @@
       ]
     },
     "assetlist.delete_referenced": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_poi_document_too_large": {
       "by": [
         "en",
         "ja"

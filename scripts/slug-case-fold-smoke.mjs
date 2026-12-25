@@ -83,6 +83,7 @@ try {
     const { createPoiExternalizationContext, externalizePoisArray } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/poiReferenceResolver.ts'))});
     const { reservePoiFileBase } = await import(${JSON.stringify(path.join(projectRoot, 'src/utils/poiExportFileName.ts'))});
     const poiPackage = await import(${JSON.stringify(path.join(projectRoot, 'src/utils/poiPackage.ts'))});
+    const { openZipArchive } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))});
     const { Jimp } = await import('jimp');
 
     const failures = [];
@@ -169,7 +170,12 @@ try {
       const imgs = entryNames.filter((n) => n.startsWith('imgs/'));
       assert.equal(imgs.length, 2, JSON.stringify(entryNames));
       assertNamesPass(imgs, '(3)');
-      poiPackage.assertSafePoiPackageEntries(poiPackageService.zipEntryInfos(zip));
+      const archive = await openZipArchive(file, 'POI package');
+      try {
+        poiPackage.assertSafePoiPackageEntries(poiPackageService.zipEntryInfos(archive));
+      } finally {
+        await archive.close();
+      }
 
       // 取り込みに戻せる（以前は 'Duplicate POI package entry: imgs/…' で失敗した）
       const imported = await poiPackageService.importPoiZip(file);

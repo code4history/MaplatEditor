@@ -18,6 +18,11 @@ export const POI_PACKAGE_MAX_ENTRIES = 512;
 //   引くための上限である。
 export const POI_PACKAGE_MAX_EXPANDED_BYTES = 1024 * 1024 * 1024;
 export const POI_PACKAGE_MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+// POI の文書（pois/*.geojson）1 件の上限。画像（20 MiB）とは別に持つ。文書は JSON.parse でメモリに載るので上限が要る。
+// 256 MiB の根拠: リモートの POI ソースの登録の上限が 50 MiB（PoiSourceService の REMOTE_MAX_BYTES）で、手元のファイルの登録には
+// 上限が無く、Editor が書き出せる文書はそれより大きくなりうる。V8 の文字列の上限（約 512 MiB）の半分を取り、
+// 書き出せるものはすべて読み戻せ、解析で文字列の上限に届かないようにする。
+export const POI_PACKAGE_MAX_DOCUMENT_BYTES = 256 * 1024 * 1024;
 
 export interface PoiPackageEntryInfo {
   name: string;
@@ -81,13 +86,14 @@ export function entryNameKey(name: string): string {
 /**
  * ZIP の構造の検査。展開の前に呼ぶ。
  *
- * adm-zip は DEFLATED では宣言の展開後サイズで出力を打ち切るが、STORED では宣言を見ずに圧縮後の
- * サイズ分を書く。(A) STORED の宣言と実体の一致を求めることで、どちらの方式でも
- * 「書かれる量 ≤ Σ max(size, 1)」が成り立ち、宣言サイズに掛ける上限が意味を持つ。
- * (B) は複数の entry が同じデータを指す ZIP を早く落とすための保険で、上限の根拠は (A) にある。
+ * 展開は実際に出てきた byte を数え、宣言の展開後サイズを超えたら止める（electron/utils/zipArchive.ts の EntryVerifier）。
+ * ∴ どの方式でも「書かれる量 ≤ Σ 宣言の展開後サイズ」が成り立ち、宣言サイズに掛ける上限が意味を持つ。
+ * (A) STORED の宣言と実体の一致（size === compressedSize）は、STORED の entry が ZIP 自身の大きさを超えて
+ * 「膨らむ」宣言を持てないことを保証する。
+ * (B) は複数の entry が同じデータを指す ZIP を早く落とすための保険で、上限の根拠は (A) と EntryVerifier にある。
  *
  * 検査と展開は同じ中央ディレクトリの値を見るので、別の値を見せる隙は無い。
- * 依存の版が上がったら smoke の map-zip-limits がこの前提を見張る。
+ * 読み取りの部品や依存の版が上がったら smoke の map-zip-limits がこの前提を見張る。
  */
 export function assertArchiveStructure(
   entries: readonly PoiPackageEntryInfo[],
@@ -163,10 +169,11 @@ export function isPoiPayloadEntry(name: string): boolean {
  * message の字面から種別を読み取る実装は持たない（文面を直しただけで分岐が壊れるため）。
  *
  * - 'image-too-large'    1 枚の画像が POI_PACKAGE_MAX_IMAGE_BYTES を超えた（entryName がその entry）
+ * - 'document-too-large' POI の文書 1 件が POI_PACKAGE_MAX_DOCUMENT_BYTES を超えた（entryName がその entry）
  * - 'too-many-entries'   POI payload の件数が POI_PACKAGE_MAX_ENTRIES を超えた
  * - 'payload-too-large'  合計が POI_PACKAGE_MAX_EXPANDED_BYTES を超えた（POI 単体パッケージのみ）
  */
-export type PoiPayloadLimitKind = 'image-too-large' | 'too-many-entries' | 'payload-too-large';
+export type PoiPayloadLimitKind = 'image-too-large' | 'document-too-large' | 'too-many-entries' | 'payload-too-large';
 
 export class PoiPayloadLimitError extends Error {
   readonly kind: PoiPayloadLimitKind;
@@ -217,6 +224,9 @@ export function assertPoiPayloadLimits(
     total += entry.size;
     if (/^imgs\/.+[^/]$/i.test(name) && entry.size > POI_PACKAGE_MAX_IMAGE_BYTES) {
       throw new PoiPayloadLimitError('image-too-large', `Packaged image is too large: ${name}`, name);
+    }
+    if (/^pois\/.+[^/]$/i.test(name) && entry.size > POI_PACKAGE_MAX_DOCUMENT_BYTES) {
+      throw new PoiPayloadLimitError('document-too-large', `Packaged POI document is too large: ${name}`, name);
     }
     if (applyTotalLimit && total > POI_PACKAGE_MAX_EXPANDED_BYTES) {
       throw new PoiPayloadLimitError('payload-too-large', 'POI package is too large');

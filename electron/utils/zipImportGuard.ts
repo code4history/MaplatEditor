@@ -1,34 +1,54 @@
-// #98・#116: ZIP の取り込みの共通の検査と、読み取りの例外の判定。
+// #98・#116・#119: ZIP の取り込みの共通の検査と、読み取りの例外の判定。
 //
-// - assertZipImportSize: adm-zip は 2 GiB 超の zip を読めない（ERR_FS_FILE_TOO_LARGE）。
-//   new AdmZip の **前に** 呼び、決定的なエラー（ZipImportError 'too-large'）にする。
-//   地図（DataUploadService.extractZip）と POI 単体（PoiPackageService.importPoiZip）の両方が使う。
-// - assertZipImportable: 大きさに加え、ZIP の末尾（EOCD・ZIP64 EOCD）の件数と中央ディレクトリの大きさを
-//   new AdmZip の前に検査する（件数を細工した ZIP で new AdmZip がメモリを使い切るため）。
-//   new AdmZip を呼ぶ取り込みの 4 か所がすべてこれを通す。
+// - assertZipImportSize: ZIP ファイルそのものの大きさの上限。ストリーミングで読む（electron/utils/zipArchive.ts）ので
+//   全体をメモリへ載せない。上限は「実際に扱える大きさ」で決める（ZIP_IMPORT_MAX_BYTES の注釈）。
+//   超えたら決定的なエラー（ZipImportError 'too-large'）にする。
+// - inspectZipImportable: 大きさに加え、ZIP の末尾（EOCD・ZIP64 EOCD）の件数と中央ディレクトリの大きさを
+//   中央ディレクトリを読む前に検査する（件数を細工した ZIP でメモリが尽きるため）。
+//   ZIP を開く唯一の入口 openZipArchive（zipArchive.ts）がこれを通す。
+// - assertFreeSpaceForExtraction: 展開の前に、展開先の空きが展開後の宣言の合計に足りるかを確かめる。
 // - classifyZipReadError: 「ZIP が壊れている」ことを示す例外だけを判定し、利用者向けのコードへ写す材料にする。
-//   adm-zip の例外は util/errors.js の E() により必ず 'ADM-ZIP: ' で始まる。圧縮データの破損は
-//   zlib.inflateRawSync が Node の zlib の例外（code が 'Z_' で始まる、または ERR_ZLIB 系）として投げる。
+//   ZIP の読み取りの例外は zipArchive.ts が ZipImportError('corrupt') へ写す。圧縮データの破損は
+//   zlib の例外（code が 'Z_' で始まる、または ERR_ZLIB 系）。
 //   重複名は PoiPackageService.zipEntryInfos が `Duplicate <kind> entry` へ写したもの。
 //   利用者の操作による失敗（ENOENT・権限等）は判定しない（null）。「壊れた ZIP」と誤って出さない。
 //
-// 利用者に見せる文言は i18n の固定文で、例外の原文（ファイルのパスや adm-zip の `{0}` を含みうる）は
+// 利用者に見せる文言は i18n の固定文で、例外の原文（ファイルのパス等を含みうる）は
 // 呼び出し側が console.error／main のログへだけ出す。
 //
 // このモジュールは electron を import しない（smoke の vite バンドルでスタブを要さない）。
 import fs from 'fs-extra';
-import { open as openFile, type FileHandle } from 'fs/promises';
+import { open as openFile, statfs, type FileHandle } from 'fs/promises';
 
-export const ZIP_IMPORT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+// 地図 ZIP・アプリ ZIP の大きさの上限（#119）。
+//
+// 2 GiB だったのは adm-zip が ZIP 全体を 1 つの Buffer へ読むため。今は中央ディレクトリを先に読み、
+// entry ごとにストリームで展開する（zipArchive.ts）ので、ZIP の大きさでメモリは増えない。
+// 20 GiB の根拠（2026-12 実測・README の「取り込みの上限」）:
+// - 書き出しの側（zipWriter.ts）は ZIP64 で 2 GiB を超える ZIP を作れる（1 ファイルは 4 GiB 未満）。
+//   公開サンプルの地図（盛岡 3 枚・約 560 ファイル）の ZIP は数百 MB で、20 GiB はその数十倍、従来の上限の 10 倍。
+// - 展開後の合計は mapDeclaredBytesCap（下）。ZIP 1 GiB あたり約 5.5 GiB を上限とするので、20 GiB の ZIP は
+//   最大で約 110 GiB まで展開される。展開は作業フォルダ（設定の tmpFolder）へ書くため、
+//   空き容量は展開後の大きさ以上が要る（足りなければ書き込みの失敗で止まり、書いた分は消す）。
+//   作業フォルダと保存先が別のボリュームのときは、置くときのコピーのために最大でその倍が要る。
+export const ZIP_IMPORT_MAX_BYTES = 20 * 1024 * 1024 * 1024;
+
+// POI 単体のパッケージ（importPoiZip）の上限は従来のまま 2 GiB。展開後の合計が 1 GiB（POI_PACKAGE_MAX_EXPANDED_BYTES）を
+// 超えるものは受け付けないので、これより大きな ZIP を読めるようにしても使い道が無い。
+export const POI_ZIP_IMPORT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 
 // 地図 ZIP を展開する前の上限。どれも宣言サイズで判定する（宣言が書かれる量の上限であることは
-// src/utils/poiPackage.ts の assertArchiveStructure が保証する）。
+// src/utils/poiPackage.ts の assertArchiveStructure が保証する）。さらに展開では実際に書いた byte を数え、
+// 宣言を超えた時点で止める（zipArchive.ts の EntryVerifier）。∴ 宣言を偽っても、書かれる量は宣言の合計を超えない。
 //
 // - maxEntries: 受け付ける原画像の上限から求めた正当な最大 約 12,216 件の 4 倍を切り上げ
-// - maxDeclaredBytes: 正当な ZIP の最大（2 GiB × タイル主体の比 1.37 ≒ 2.74 GiB）の 4 倍を切り上げ
+// - maxDeclaredBytes: 展開後の合計の下限値。正当な ZIP の最大（2 GiB × タイル主体の比 1.37 ≒ 2.74 GiB）の
+//   4 倍を切り上げた値で、ZIP が大きいときは mapDeclaredBytesCap が ZIP の大きさに比例して引き上げる
 // - maxRatio: 実データの最大 19.85（JSON だけの ZIP）の 4 倍を切り上げ。
 //   宣言の総量が ratioFloorBytes 以上のときだけ見る（小さな ZIP が膨らんでも守るものが無い）
-// - maxEntryBytes: adm-zip は 1 entry を 1 回の writeSync で書くので、2 GiB 以上は書けない
+// - maxEntryBytes: 1 ファイルの上限。書き出しの側が書ける 1 ファイルの上限（4 GiB 未満。zipWriter.ts は
+//   0xFFFFFFFF バイト以上を拒む）に揃える。以前は 2 GiB 未満で、これは adm-zip が 1 entry を 1 回の
+//   writeSync で書く都合だった。ストリームで書く今は不要で、書き出せるのに読み戻せない大きさを無くす
 export type MapArchiveLimits = {
   maxEntries: number;
   maxDeclaredBytes: number;
@@ -42,38 +62,111 @@ export const MAP_ARCHIVE_LIMITS: Readonly<MapArchiveLimits> = {
   maxDeclaredBytes: 12 * 1024 ** 3,
   ratioFloorBytes: 1 * 1024 ** 3,
   maxRatio: 80,
-  maxEntryBytes: 2 * 1024 ** 3 - 1,
+  maxEntryBytes: 4 * 1024 ** 3 - 1,
 };
 
+// 展開後の合計の上限を ZIP の大きさに比例させる係数。正当な ZIP の展開後は ZIP の約 1.37 倍（タイル主体）で、
+// maxDeclaredBytes と同じく 4 倍の余裕を取って 5.5（= 4 × 1.37 を切り上げ）。
+// 2 GiB の ZIP では 11 GiB となり下限の 12 GiB が効くので、従来の上限（12 GiB）は ZIP が 2.2 GiB 以下の間は変わらない。
+export const MAP_ARCHIVE_DECLARED_BYTES_PER_ARCHIVE_BYTE = 5.5;
+
+/** ZIP の大きさ（byte）から決める、展開後の宣言サイズの合計の上限。下限は MAP_ARCHIVE_LIMITS.maxDeclaredBytes */
+export function mapDeclaredBytesCap(archiveBytes: number): number {
+  return Math.max(
+    MAP_ARCHIVE_LIMITS.maxDeclaredBytes,
+    Math.ceil(archiveBytes * MAP_ARCHIVE_DECLARED_BYTES_PER_ARCHIVE_BYTE),
+  );
+}
+
+// - too-large          ZIP ファイルそのものが上限（ZIP_IMPORT_MAX_BYTES）を超えた
+// - expands-too-large  展開後の宣言の合計・展開率が上限を超えた
+// - entry-too-large    1 ファイルが上限（maxEntryBytes）を超えた（読み出しの上限を超えた entry も）
+// - insufficient-space 展開先の空きが、展開後の宣言の合計に足りない（detail に必要な大きさと空き）
 export type ZipImportErrorKind =
   | 'too-large'
   | 'corrupt'
   | 'duplicate-entry'
   | 'too-many-entries'
-  | 'expands-too-large';
+  | 'expands-too-large'
+  | 'entry-too-large'
+  | 'insufficient-space';
 
 export class ZipImportError extends Error {
+  /** insufficient-space のときの、必要な大きさと空き（byte） */
+  detail?: { requiredBytes: number; freeBytes: number };
+
   constructor(public readonly kind: ZipImportErrorKind, message: string) {
     super(message);
     this.name = 'ZipImportError';
   }
 }
 
-// new AdmZip の前に呼ぶ。超えたら ZipImportError('too-large')。読んだ大きさを返す。
+// 展開先の空きの余裕。展開の途中で作る小さなファイル・ディレクトリの分
+const FREE_SPACE_MARGIN_BYTES = 64 * 1024 * 1024;
+
+/**
+ * 展開の前に、展開先（folder の置かれたボリューム）の空きが展開後の宣言の合計に足りるかを確かめる。
+ * 足りなければ ZipImportError('insufficient-space')（detail に必要な大きさと空き）。
+ * statfs が使えない環境では確かめずに進める（途中の書き込みの失敗は mapNoSpaceError が同じ種類へ写す）。
+ */
+export async function assertFreeSpaceForExtraction(folder: string, requiredBytes: number): Promise<void> {
+  let freeBytes: number;
+  try {
+    const stats = await statfs(folder);
+    freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    return;
+  }
+  if (!Number.isFinite(freeBytes)) return;
+  if (freeBytes < requiredBytes + FREE_SPACE_MARGIN_BYTES) {
+    throw insufficientSpace(requiredBytes, freeBytes);
+  }
+}
+
+function insufficientSpace(requiredBytes: number, freeBytes: number): ZipImportError {
+  const error = new ZipImportError(
+    'insufficient-space',
+    `Not enough free space to extract: ${requiredBytes} bytes needed, ${freeBytes} bytes free`,
+  );
+  error.detail = { requiredBytes, freeBytes };
+  return error;
+}
+
+/**
+ * 展開中のディスクの失敗（ENOSPC・EDQUOT）を、空き不足の ZipImportError へ写す。それ以外はそのまま。
+ * folder の空きを測り直して detail に入れる（測れなければ 0）。
+ */
+export async function mapNoSpaceError(error: unknown, folder: string, requiredBytes: number): Promise<unknown> {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code !== 'ENOSPC' && code !== 'EDQUOT') return error;
+  let freeBytes: number;
+  try {
+    const stats = await statfs(folder);
+    freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    freeBytes = 0;
+  }
+  return insufficientSpace(requiredBytes, Number.isFinite(freeBytes) ? freeBytes : 0);
+}
+
+// ZIP を開く前に呼ぶ。超えたら ZipImportError('too-large')。読んだ大きさを返す。
 // fs.stat の失敗（ENOENT 等）はそのまま投げる（壊れた ZIP ではない）。
-export async function assertZipImportSize(zipPath: string, label: string): Promise<number> {
+export async function assertZipImportSize(
+  zipPath: string,
+  label: string,
+  maxBytes: number = ZIP_IMPORT_MAX_BYTES,
+): Promise<number> {
   const size = (await fs.stat(zipPath)).size;
-  if (size > ZIP_IMPORT_MAX_BYTES) {
+  if (size > maxBytes) {
     throw new ZipImportError(
       'too-large',
-      `${label} is too large to import: ${size} bytes exceeds the 2 GiB limit ` +
-        '(>2 GiB streaming import is not yet supported)',
+      `${label} is too large to import: ${size} bytes exceeds the ${maxBytes} byte limit`,
     );
   }
   return size;
 }
 
-// 地図 ZIP の展開の前に呼ぶ。超えたら ZipImportError（'too-many-entries' か 'expands-too-large'）。
+// 地図 ZIP の展開の前に呼ぶ。超えたら ZipImportError（'too-many-entries'・'entry-too-large'・'expands-too-large'）。
 export function assertMapArchiveLimits(
   entries: readonly { size: number }[],
   archiveBytes: number,
@@ -89,7 +182,7 @@ export function assertMapArchiveLimits(
   for (const entry of entries) {
     if (entry.size > limits.maxEntryBytes) {
       throw new ZipImportError(
-        'expands-too-large',
+        'entry-too-large',
         `Map package entry is too large: ${entry.size} bytes exceeds ${limits.maxEntryBytes}`,
       );
     }
@@ -113,16 +206,19 @@ export function assertMapArchiveLimits(
   }
 }
 
-// ---- 中央ディレクトリの件数・大きさの検査（new AdmZip の前） ----
+// ---- 中央ディレクトリの件数・大きさの検査（中央ディレクトリを読む前） ----
 //
-// adm-zip は EOCD（ZIP64 なら ZIP64 EOCD）の件数を信じて、その数だけ entry の物を作る。
-// 件数を細工した ZIP（数十 MB で 100 万件）を渡すと、new AdmZip の中でメモリが尽きて
-// main が異常終了する。∴ ファイルの末尾だけを読み、件数と中央ディレクトリの大きさを上限と照らす。
+// ZIP を開く側は EOCD（ZIP64 なら ZIP64 EOCD）の件数を信じて、その数だけ entry の物を作る。
+// 件数を細工した ZIP（数十 MB で 100 万件）を渡すと、メモリが尽きて main が異常終了する
+// （2026-11 の adm-zip の実測。yauzl も件数のぶん読み進めるので同じ）。
+// ∴ ファイルの末尾だけを読み、件数と中央ディレクトリの大きさを上限と照らす。
+// 開いた後は zipArchive.ts が、ここで読んだ件数・位置と開いた側が読んだものの一致を確かめ、
+// 中央ディレクトリを宣言の大きさより先まで読み進めない。
 //
 // 上限の根拠（2026-11 実測）:
 // - 実物: 公開サンプルの地図（盛岡 3 枚）のタイルは最大 553 件で、地図 ZIP は JSON・サムネイルを足して
 //   約 560 件。アプリの書き出しは 17〜19 件。POI パッケージは 512 件が上限（POI_PACKAGE_MAX_ENTRIES）
-// - adm-zip の実測: 件数だけのメモリは 1 件あたり約 9 KB（600 件でヒープ 11 MB・5 万件で 459 MB・
+// - adm-zip の実測（旧実装）: 件数だけのメモリは 1 件あたり約 9 KB（600 件でヒープ 11 MB・5 万件で 459 MB・
 //   15 万件で 1.3 GB）。100 万件は 4 GB のヒープでもメモリ切れで落ちる
 // - maxEntries: 50,000。実物の最大（約 560 件）の約 90 倍で、正当な地図 ZIP の理論上の最大
 //   約 12,216 件（MAP_ARCHIVE_LIMITS の根拠）の約 4 倍。開いた後の MAP_ARCHIVE_LIMITS.maxEntries と同じ値に
@@ -159,16 +255,27 @@ export type ZipCentralDirectoryInfo = {
   zip64: boolean;
 };
 
-async function readAt(handle: FileHandle, position: number, length: number): Promise<Buffer> {
+/**
+ * position から length byte を読む。ファイルの終わりで止まったときは、読めた分だけの Buffer を返す。
+ * 読み取り元（FileHandle でも fd でも）は read(buffer, offset, length, position) → 読めた byte 数 で渡す。
+ */
+export async function readFullyAt(
+  read: (buffer: Buffer, offset: number, length: number, position: number) => Promise<number>,
+  position: number,
+  length: number,
+): Promise<Buffer> {
   const buffer = Buffer.alloc(length);
-  let read = 0;
-  while (read < length) {
-    const { bytesRead } = await handle.read(buffer, read, length - read, position + read);
+  let done = 0;
+  while (done < length) {
+    const bytesRead = await read(buffer, done, length - done, position + done);
     if (bytesRead === 0) break;
-    read += bytesRead;
+    done += bytesRead;
   }
-  return read === length ? buffer : buffer.subarray(0, read);
+  return done === length ? buffer : buffer.subarray(0, done);
 }
+
+const readAt = (handle: FileHandle, position: number, length: number): Promise<Buffer> =>
+  readFullyAt(async (buffer, offset, count, at) => (await handle.read(buffer, offset, count, at)).bytesRead, position, length);
 
 function corrupt(label: string, reason: string): ZipImportError {
   return new ZipImportError('corrupt', `${label} has a broken end of central directory: ${reason}`);
@@ -179,39 +286,8 @@ function toSafeNumber(value: bigint, label: string, field: string): number {
   return Number(value);
 }
 
-// adm-zip（0.6.1 の zipFile.js・readMainHeader）が末尾の記録を探す走査を、そのままなぞる。
-// 返すのは adm-zip が件数を読む記録の位置（tail の中）と種類。見つからなければ null。
-//
-// adm-zip は末尾から前へ 1 バイトずつ 3 種の署名を探す: EOCD を見つけても 20 バイト手前まで探し続け、
-// その間に locator の署名があれば探す範囲を末尾 64 KiB へ戻し、ZIP64 EOCD の署名があればそれを採る。
-// readZipCentralDirectoryInfo は「最初に見つかった EOCD」と「そのちょうど 20 バイト前の locator が指す記録」を
-// 読むので、署名の置き方によっては adm-zip と別の記録を読む。∴ 両者が同じ記録に着くことを確かめ、
-// 食い違う ZIP は開かない。正当な書き手は EOCD の直前 20 バイト・ZIP64 EOCD の中に署名を置かない。
-//
-// tail はファイルの末尾 EOCD_SEARCH_BYTES + ZIP64_LOCATOR_SIZE バイト（短いファイルは全体）。
-// adm-zip の走査の下限（末尾から 22 + 65,535 バイト）と、そこから 20 バイト手前までを含む。
-// adm-zip を上げるときは readMainHeader の差分を見て、この関数を合わせる。
-function locateAdmZipEndRecord(tail: Buffer): { at: number; zip64: boolean } | null {
-  const floor = Math.max(0, tail.length - EOCD_SEARCH_BYTES);
-  let lowest = floor;
-  let found: { at: number; zip64: boolean } | null = null;
-  for (let i = tail.length - EOCD_SIZE; i >= lowest && i >= 0; i--) {
-    if (tail[i] !== 0x50) continue;
-    const signature = tail.readUInt32LE(i);
-    if (signature === EOCD_SIG) {
-      found = { at: i, zip64: false };
-      lowest = i - ZIP64_LOCATOR_SIZE;
-    } else if (signature === ZIP64_LOCATOR_SIG) {
-      lowest = floor;
-    } else if (signature === ZIP64_EOCD_SIG) {
-      return { at: i, zip64: true };
-    }
-  }
-  return found;
-}
-
 // ZIP の末尾（EOCD・ZIP64 EOCD）だけを読み、中央ディレクトリの件数・大きさ・位置を返す。
-// 壊れた／矛盾した値と、adm-zip が別の記録を読む形は ZipImportError('corrupt')。ファイル全体はメモリに読まない。
+// 壊れた／矛盾した値は ZipImportError('corrupt')。ファイル全体はメモリに読まない。
 export async function readZipCentralDirectoryInfo(
   zipPath: string,
   label: string,
@@ -221,7 +297,8 @@ export async function readZipCentralDirectoryInfo(
     const fileSize = (await handle.stat()).size;
     if (fileSize < EOCD_SIZE) throw corrupt(label, 'file is too short');
 
-    // adm-zip と同じく、末尾から前へ向かって最初に見つかった EOCD の署名を使う
+    // 末尾から前へ向かって最初に見つかった EOCD の署名を使う（yauzl の走査と同じ。
+    // 開いた側が別の記録を読む形は、zipArchive.ts が件数と中央ディレクトリの位置の一致で止める）
     const tailLength = Math.min(fileSize, EOCD_SEARCH_BYTES + ZIP64_LOCATOR_SIZE);
     const tailStart = fileSize - tailLength;
     const tail = await readAt(handle, tailStart, tailLength);
@@ -282,13 +359,6 @@ export async function readZipCentralDirectoryInfo(
       throw corrupt(label, 'multi-disk ZIP is not supported');
     }
 
-    // adm-zip が読む記録が、ここで読んだ記録（ZIP64 なら ZIP64 EOCD、でなければ EOCD）と同じであること
-    const admZipRecord = locateAdmZipEndRecord(tail);
-    const expectedOffset = zip64 ? directoryEnd : eocdOffset;
-    if (!admZipRecord || admZipRecord.zip64 !== zip64 || tailStart + admZipRecord.at !== expectedOffset) {
-      throw corrupt(label, 'end records are ambiguous');
-    }
-
     if (centralDirectoryOffset + centralDirectoryBytes > directoryEnd) {
       throw corrupt(label, 'central directory overruns the end record');
     }
@@ -302,7 +372,7 @@ export async function readZipCentralDirectoryInfo(
   }
 }
 
-// new AdmZip の前に呼ぶ。件数か中央ディレクトリの大きさが上限を超えたら
+// 中央ディレクトリを読む前に呼ぶ。件数か中央ディレクトリの大きさが上限を超えたら
 // ZipImportError('too-many-entries')、末尾の記録が壊れていたら ZipImportError('corrupt')。
 export async function assertZipCentralDirectory(
   zipPath: string,
@@ -326,23 +396,20 @@ export async function assertZipCentralDirectory(
   return info;
 }
 
-// ZIP の取り込みの入口。new AdmZip を呼ぶ **すべての** 取り込み経路がこれを通す
-// （DataUploadService.extractZip・restoreManagedPois、PoiPackageService.importPoiZip・
-// importManagedPoiDocuments）。大きさ（2 GiB）→ 末尾の記録（件数・中央ディレクトリ）の順に見る。
-// 読んだ大きさを返す。
-export async function assertZipImportable(zipPath: string, label: string): Promise<number> {
-  const size = await assertZipImportSize(zipPath, label);
-  await assertZipCentralDirectory(zipPath, label);
-  return size;
+// ZIP の取り込みの入口の検査。ZIP を開く **すべての** 取り込み経路が openZipArchive（zipArchive.ts）を通り、
+// その中でこれを呼ぶ（DataUploadService.extractZip・restorePoiDocuments・AppImportService、
+// PoiPackageService.importPoiZip・importManagedPoiDocuments）。
+// 大きさ → 末尾の記録（件数・中央ディレクトリ）の順に見る。読んだ ZIP の大きさと末尾の記録を返す。
+export async function inspectZipImportable(
+  zipPath: string,
+  label: string,
+  maxBytes: number = ZIP_IMPORT_MAX_BYTES,
+): Promise<{ size: number; central: ZipCentralDirectoryInfo }> {
+  const size = await assertZipImportSize(zipPath, label, maxBytes);
+  const central = await assertZipCentralDirectory(zipPath, label);
+  return { size, central };
 }
 
-const ADM_ZIP_PREFIX = 'ADM-ZIP: ';
-// adm-zip の例外のうち、ZIP の中身ではなくファイルシステムの状態による失敗。壊れた ZIP と判定しない
-const ADM_ZIP_NOT_CORRUPT = [
-  /^ADM-ZIP: File not found/,
-  /^ADM-ZIP: There is a file in the way/,
-  /^ADM-ZIP: Target file already exists/,
-];
 const DUPLICATE_ENTRY = /^Duplicate .* entry(?:: .*)?$/s;
 
 export function classifyZipReadError(error: unknown): ZipImportError | null {
@@ -350,12 +417,8 @@ export function classifyZipReadError(error: unknown): ZipImportError | null {
   if (!(error instanceof Error)) return null;
   const message = error.message ?? '';
   if (DUPLICATE_ENTRY.test(message)) return new ZipImportError('duplicate-entry', message);
-  if (message.startsWith(ADM_ZIP_PREFIX)) {
-    if (ADM_ZIP_NOT_CORRUPT.some((re) => re.test(message))) return null;
-    return new ZipImportError('corrupt', message);
-  }
   const code = (error as { code?: unknown }).code;
-  // ERR_BUFFER_TOO_LARGE は、展開後サイズを小さく偽った DEFLATED の entry で zlib が投げる
+  // Z_ と ERR_ZLIB は zlib の例外（圧縮データの破損）。ERR_BUFFER_TOO_LARGE は展開後の大きさを偽った entry で出る
   if (
     typeof code === 'string' &&
     (code.startsWith('Z_') || code.startsWith('ERR_ZLIB') || code === 'ERR_BUFFER_TOO_LARGE')

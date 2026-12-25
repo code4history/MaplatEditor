@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import AdmZip from 'adm-zip';
 import fs from 'fs-extra';
 import type { FeatureCollection } from 'geojson';
 // #105: getFilePath は app://local を返すようになった。実体読取は app://local / file:// 双方を復号する
@@ -14,6 +13,8 @@ import {
   entryNameKey,
   findPoiDocumentEntry,
   isPoiPayloadEntry,
+  POI_PACKAGE_MAX_DOCUMENT_BYTES,
+  POI_PACKAGE_MAX_IMAGE_BYTES,
   rewritePoiMediaReferences,
   type PoiPackageEntryInfo,
 } from '../../src/utils/poiPackage';
@@ -23,7 +24,8 @@ import imageAssetService from './ImageAssetService';
 import { resolveAssetRefsForExport, resolvePoiFeatureCollection, type IconFile } from './poiReferenceResolver';
 import { createPackageImageNames } from '../../src/utils/poiExportFileName';
 import { writeZipStreaming, type ZipSourceEntry } from '../utils/zipWriter';
-import { assertZipImportable } from '../utils/zipImportGuard';
+import { POI_ZIP_IMPORT_MAX_BYTES } from '../utils/zipImportGuard';
+import { openZipArchive, type ZipArchive } from '../utils/zipArchive';
 
 export type PoiExportInspection = {
   kind: 'geojson' | 'zip';
@@ -67,51 +69,30 @@ function safeSlug(value: unknown): string {
   return String(value ?? 'poi').replace(/[^A-Za-z0-9_-]+/g, '-') || 'poi';
 }
 
-function isSymlinkEntry(entry: AdmZip.IZipEntry): boolean {
-  const mode = (Number(entry.header.attr) >>> 16) & 0o170000;
-  return mode === 0o120000;
-}
-
-/** adm-zip 0.6.1 の util/errors.js DUPLICATE_ENTRY の前置部分（{0} の置換は前置部分に影響しない） */
-const ADM_ZIP_DUPLICATE_ENTRY = /^ADM-ZIP: Duplicate entry name /;
-
 /**
- * AdmZip の entry を安全検証・容量検査の入力形へ変換する共通処理。
+ * 開いた ZIP の中央ディレクトリを、安全検証・容量検査の入力形へ変換する共通処理。
  *
- * 地図 ZIP 側（DataUploadService）も同じ変換を要するが、そこで組み直すと
- * **symlink 判定（上の isSymlinkEntry）が二重実装になる**。判定を1本に保つため
- * ここを唯一の変換点とする（恒久指示「同一扱い処理は共通実装へ徹底」）。
+ * 地図 ZIP 側（DataUploadService）・アプリ ZIP 側（AppImportService）も同じ変換を要するが、そこで組み直すと
+ * 重複名の判定が二重実装になる。判定を1本に保つためここを唯一の変換点とする（恒久指示「同一扱い処理は共通実装へ徹底」）。
+ * symlink の判定は ZipArchive が中央ディレクトリの属性から出す（isSymlink）。
  *
- * adm-zip 0.6.1 は重複した entry 名を `getEntries()` の中で
- * `ADM-ZIP: Duplicate entry name "<名前>"` として拒否する。この例外だけを製品のメッセージ
- * `Duplicate <kindLabel> entry` へ写し、それ以外の例外はそのまま投げ直す。
- * adm-zip の文言の entry 名は同一プロセスの 2 件目以降で古くなる（上流の不具合）ため使わない。
- * **重複名で投げた後は同じ AdmZip インスタンスを使わないこと**（0.6.1 の readEntries は例外の後に
- * 部分的な entry 一覧を残し、読み直すと重複名の ZIP を黙って展開してしまう）。呼び出し元でこの例外を
- * catch して同じ zip を使い続ける形にしない。
+ * 同じ名前の entry が 2 つ以上ある ZIP は `Duplicate <kindLabel> entry` で拒む。名前は ZIP に書かれたまま（大小・正規化の
+ * 違いは assertSafeArchiveEntries の entryNameKey が畳んで拒む）。中央ディレクトリと展開が別の内容を指す曖昧さを残さないため、
+ * 展開の前に必ずここを通る。
  */
-export function zipEntryInfos(zip: AdmZip, kindLabel = 'POI package'): PoiPackageEntryInfo[] {
-  let entries: AdmZip.IZipEntry[];
-  try {
-    entries = zip.getEntries();
-  } catch (error) {
-    if (error instanceof Error && ADM_ZIP_DUPLICATE_ENTRY.test(error.message)) {
-      // eslint-disable-next-line preserve-caught-error -- adm-zip の例外（entry 名が古くなる上流の不具合）を製品の例外へ持ち込まない（PoiPackageService.ts の 79〜85 行）
-      throw new Error(`Duplicate ${kindLabel} entry`);
-    }
-    throw error;
+export function zipEntryInfos(archive: ZipArchive, kindLabel = 'POI package'): PoiPackageEntryInfo[] {
+  const names = new Set<string>();
+  for (const entry of archive.entries) {
+    if (names.has(entry.name)) throw new Error(`Duplicate ${kindLabel} entry`);
+    names.add(entry.name);
   }
-  return entries.map((entry) => {
-    // adm-zip の型定義は header の size と attr しか書いていないが、実体は中央ディレクトリの全項目を持つ
-    const header = entry.header as unknown as { size: number; compressedSize: number; method: number };
-    return {
-      name: entry.entryName,
-      size: Number(header.size),
-      compressedSize: Number(header.compressedSize),
-      method: Number(header.method),
-      isSymlink: isSymlinkEntry(entry),
-    };
-  });
+  return archive.entries.map((entry) => ({
+    name: entry.name,
+    size: entry.size,
+    compressedSize: entry.compressedSize,
+    method: entry.method,
+    isSymlink: entry.isSymlink,
+  }));
 }
 
 // includeImages: false は画像のファイルを入れない。参照（アセットの UUID・アイコンセット・html の
@@ -251,14 +232,16 @@ function makeAssetCleanup(createdAssetUids: readonly string[]): PoiZipImportClea
   };
 }
 
+/**
+ * 開いた ZIP（openZipArchive）から、参照された dest の POI 文書と、それが参照する画像を読み、asset へ登録する。
+ * zip を閉じるのは呼び出し側。
+ */
 export async function importManagedPoiDocuments(
-  filePath: string,
+  zip: ZipArchive,
   dests: readonly string[],
   options: { applyTotalLimit?: boolean } = {},
 ): Promise<ManagedPoiDocumentsImport> {
-  // 件数を細工した ZIP で new AdmZip がメモリを使い切らないよう、大きさと末尾の記録を先に検査する
-  const archiveBytes = await assertZipImportable(filePath, 'POI package');
-  const zip = new AdmZip(filePath);
+  const archiveBytes = zip.size;
   const infos = zipEntryInfos(zip);
 
   assertArchiveStructure(infos, archiveBytes, 'POI package');
@@ -276,10 +259,10 @@ export async function importManagedPoiDocuments(
     applyTotalLimit: options.applyTotalLimit,
   });
 
-  const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
+  const entries = zip.entries.filter((entry) => !entry.isDirectory);
   // 参照と entry 名の突合も重複検査（entryNameKey）と同じ鍵で畳む（畳み方を揃える）。
   // 古い ZIP の大小違いの参照も同じ entry へ着地する。entry 名の重複検査は assertSafeArchiveEntries が済んでいる
-  const byName = new Map(entries.map((entry) => [entryNameKey(entry.entryName), entry]));
+  const byName = new Map(entries.map((entry) => [entryNameKey(entry.name), entry]));
 
   const createdAssetUids: string[] = [];
   // 全 document で共有する解決キャッシュ。同じ imgs/x.png を複数 document が参照しても
@@ -311,7 +294,8 @@ export async function importManagedPoiDocuments(
     if (!assetMatch) return value;
     const entry = byName.get(entryNameKey(value));
     if (!entry) throw new Error(`Packaged image is missing: ${value}`);
-    const bytes = entry.getData();
+    // 画像 1 枚の上限（20 MiB）は上の assertPoiPayloadLimits が検査済み。読む側も同じ上限を持つ
+    const bytes = await zip.readBuffer(entry, POI_PACKAGE_MAX_IMAGE_BYTES);
     const [, baseSlug, ext] = assetMatch;
     const reusedUid = await sameStoredBytes(baseSlug, bytes);
     if (reusedUid) {
@@ -382,10 +366,10 @@ export async function importManagedPoiDocuments(
       // 参照されているのに ZIP に無い → Error。黙って落とすと POI が欠けた地図が生まれる
       if (!entry) throw new Error(`Packaged POI document is missing: ${dest}`);
 
-      // getData の例外（CRC 不正・zlib の破損）は JSON の誤りと別物である。
+      // 展開の例外（CRC 不正・zlib の破損）は JSON の誤りと別物である。
       // try の外で読み、例外の原形のまま呼び出し側の classifyZipReadError へ届かせる
       // （try の中に置くと「GeoJSON is not valid JSON」に化けて、壊れた ZIP と判定できない）
-      const documentBytes = entry.getData();
+      const documentBytes = await zip.readBuffer(entry, POI_PACKAGE_MAX_DOCUMENT_BYTES);
       let fc: FeatureCollection;
       try {
         fc = JSON.parse(documentBytes.toString('utf8')) as FeatureCollection;
@@ -409,33 +393,32 @@ export async function importManagedPoiDocuments(
 }
 
 export async function importPoiZip(filePath: string): Promise<PoiZipImport> {
-  // 地図の取り込みと同じ 2 GiB の上限を new AdmZip の前に検査する。
-  // adm-zip は 2 GiB 超を ERR_FS_FILE_TOO_LARGE で読めず、展開後の合計の上限
-  // （POI_PACKAGE_MAX_EXPANDED_BYTES = 1 GiB、assertSafePoiPackageEntries）は
-  // ZIP を開けた後にしか効かない。
-  // 委譲先の importManagedPoiDocuments（2 回目の new AdmZip）は本関数の後にしか呼ばれない
-  // 末尾の記録（件数・中央ディレクトリの大きさ）も new AdmZip の前に見る（件数を細工した ZIP でメモリが尽きる）
-  const archiveBytes = await assertZipImportable(filePath, 'POI package');
-  const zip = new AdmZip(filePath);
+  // POI 単体のパッケージは、展開後の合計の上限（POI_PACKAGE_MAX_EXPANDED_BYTES = 1 GiB、assertSafePoiPackageEntries）が
+  // あるので、ZIP の大きさの上限は従来のまま 2 GiB（POI_ZIP_IMPORT_MAX_BYTES）。地図 ZIP の上限（20 GiB）は使わない。
+  // 末尾の記録（件数・中央ディレクトリの大きさ）も開く前に見る（openZipArchive）。
+  const zip = await openZipArchive(filePath, 'POI package', { maxBytes: POI_ZIP_IMPORT_MAX_BYTES });
+  try {
+    // POI 単体パッケージは **全 entry が payload** であるため、上限も全 entry へ掛ける。
+    // 委譲先の importManagedPoiDocuments は (b) を pois/+imgs/ へ絞るため、委譲だけに任せると
+    // **payload 外 entry（巨大 README・512 超の docs/ 等）による zip-bomb 検知が消える**。
+    // ∴ 委譲の前に合成関数を全 entry へ直接呼ぶ。
+    const infos = zipEntryInfos(zip);
+    assertArchiveStructure(infos, zip.size, 'POI package');
+    assertSafePoiPackageEntries(infos);
 
-  // POI 単体パッケージは **全 entry が payload** であるため、上限も全 entry へ掛ける。
-  // 委譲先の importManagedPoiDocuments は (b) を pois/+imgs/ へ絞るため、委譲だけに任せると
-  // **payload 外 entry（巨大 README・512 超の docs/ 等）による zip-bomb 検知が消える**。
-  // ∴ 委譲の前に合成関数を全 entry へ直接呼ぶ。
-  const infos = zipEntryInfos(zip);
-  assertArchiveStructure(infos, archiveBytes, 'POI package');
-  assertSafePoiPackageEntries(infos);
+    const entries = zip.entries.filter((entry) => !entry.isDirectory);
+    // 1件制約は POI 単体パッケージの入力検証として維持する（地図 ZIP の都合で緩めない）
+    const poiEntryName = findPoiDocumentEntry(entries.map((entry) => entry.name));
 
-  const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
-  // 1件制約は POI 単体パッケージの入力検証として維持する（地図 ZIP の都合で緩めない）
-  const poiEntryName = findPoiDocumentEntry(entries.map((entry) => entry.entryName));
-
-  // 合計の上限も掛ける（true を明示）。上の assertSafePoiPackageEntries と同じ方針であり、
-  // 委譲先の既定に任せても同じ結果になるが、**どちらの経路の呼び出しか**を呼び口で読めるようにする
-  const imported = await importManagedPoiDocuments(filePath, [poiEntryName], { applyTotalLimit: true });
-  return {
-    fc: imported.documents.get(poiEntryName)!,
-    createdAssetUids: imported.createdAssetUids,
-    cleanup: imported.cleanup,
-  };
+    // 合計の上限も掛ける（true を明示）。上の assertSafePoiPackageEntries と同じ方針であり、
+    // 委譲先の既定に任せても同じ結果になるが、**どちらの経路の呼び出しか**を呼び口で読めるようにする
+    const imported = await importManagedPoiDocuments(zip, [poiEntryName], { applyTotalLimit: true });
+    return {
+      fc: imported.documents.get(poiEntryName)!,
+      createdAssetUids: imported.createdAssetUids,
+      cleanup: imported.cleanup,
+    };
+  } finally {
+    await zip.close();
+  }
 }

@@ -98,9 +98,6 @@ importers:
       '@xmldom/xmldom':
         specifier: 0.8.15
         version: 0.8.15
-      adm-zip:
-        specifier: ^0.6.0
-        version: 0.6.1
       bootstrap:
         specifier: ^5.3.8
         version: 5.3.8(@popperjs/core@2.11.8)
@@ -170,6 +167,9 @@ importers:
       vue-router:
         specifier: ^4.6.4
         version: 4.6.4(vue@3.5.44(typescript@6.0.3))
+      yauzl:
+        specifier: ^3.4.0
+        version: 3.4.0
     devDependencies:
       '@electron/notarize':
         specifier: ^3.1.2
@@ -201,6 +201,9 @@ importers:
       '@vitejs/plugin-vue':
         specifier: ^6.0.5
         version: 6.0.10(vite@7.3.8(@types/node@26.6.5)(jiti@2.7.0)(sass@1.105.2))(vue@3.5.44(typescript@6.0.3))
+      adm-zip:
+        specifier: ^0.6.0
+        version: 0.6.1
       app-builder-bin:
         specifier: 4.0.0
         version: 4.0.0
@@ -227,7 +230,7 @@ importers:
         version: 4.3.2
       pwa-asset-generator:
         specifier: ^8.1.5
-        version: 8.1.7(@noble/hashes@1.8.0)(supports-color@7.2.0)
+        version: 8.1.7(@noble/hashes@1.8.0)(supports-color@7.2.0)(yauzl@3.4.0)
       sass:
         specifier: ^1.97.3
         version: 1.105.2
@@ -239,7 +242,7 @@ importers:
         version: 7.3.8(@types/node@26.6.5)(jiti@2.7.0)(sass@1.105.2)
       vite-plugin-electron:
         specifier: ^0.28.6
-        version: 0.28.8(vite-plugin-electron-renderer@0.14.7)
+        version: 0.28.8
       vue-tsc:
         specifier: ^2.0.26
         version: 2.2.12(typescript@6.0.3)
@@ -3156,6 +3159,9 @@ packages:
     resolution: {integrity: sha512-eRWB5LBz7PpDu4PUlwT0PhnQfTQJlDDdPa35urV4Osrm0t0AqQFGn+UIkU3klZvwJ8KPO3VbBFsXquA6p6kqZw==}
     engines: {node: '>=12', npm: '>=6'}
 
+  pend@1.2.0:
+    resolution: {integrity: sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -3741,9 +3747,6 @@ packages:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
 
-  vite-plugin-electron-renderer@0.14.7:
-    resolution: {integrity: sha512-hHBMKuZ24MB2SIxG7U7ix+DDEnvxou7Bgy/TdhYxNz3S5N3Yh7Hjvj9blfMeGEJ0oaZJn7y5z0V/RyDmJ5OuCA==}
-
   vite-plugin-electron@0.28.8:
     resolution: {integrity: sha512-ir+B21oSGK9j23OEvt4EXyco9xDCaF6OGFe0V/8Zc0yL2+HMyQ6mmNQEIhXsEsZCSfIowBpwQBeHH4wVsfraeg==}
     peerDependencies:
@@ -3972,6 +3975,10 @@ packages:
   yargs@18.2.0:
     resolution: {integrity: sha512-9OpKOLeaoNFecEp7P6iYbzze/5CqWoH7N3SMs/6y1XF4nMvFMspEGZzJ6uFi9MmQwXhyzqYoSEKO3tvA3Z/o2w==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
+
+  yauzl@3.4.0:
+    resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
+    engines: {node: '>=12'}
 
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
@@ -4729,10 +4736,12 @@ snapshots:
 
   '@popperjs/core@2.11.8': {}
 
-  '@puppeteer/browsers@3.2.5':
+  '@puppeteer/browsers@3.2.5(yauzl@3.4.0)':
     dependencies:
       modern-tar: 0.8.6
       yargs: 18.2.0
+    optionalDependencies:
+      yauzl: 3.4.0
 
   '@rolldown/pluginutils@1.0.1': {}
 
@@ -7904,6 +7913,8 @@ snapshots:
 
   pe-library@0.4.1: {}
 
+  pend@1.2.0: {}
+
   picocolors@1.1.1: {}
 
   picomatch@2.3.2: {}
@@ -8021,9 +8032,9 @@ snapshots:
 
   punycode@2.3.1: {}
 
-  puppeteer-core@25.14.0:
+  puppeteer-core@25.14.0(yauzl@3.4.0):
     dependencies:
-      '@puppeteer/browsers': 3.2.5
+      '@puppeteer/browsers': 3.2.5(yauzl@3.4.0)
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1696802)
       devtools-protocol: 0.0.1696802
       typed-query-selector: 2.12.3
@@ -8041,9 +8052,9 @@ snapshots:
 
   pvutils@1.2.0: {}
 
-  pwa-asset-generator@8.1.7(@noble/hashes@1.8.0)(supports-color@7.2.0):
+  pwa-asset-generator@8.1.7(@noble/hashes@1.8.0)(supports-color@7.2.0)(yauzl@3.4.0):
     dependencies:
-      '@puppeteer/browsers': 3.2.5
+      '@puppeteer/browsers': 3.2.5(yauzl@3.4.0)
       cheerio: 1.2.0(@noble/hashes@1.8.0)
       chrome-launcher: 1.2.2(supports-color@7.2.0)
       find-process: 2.1.1
@@ -8051,7 +8062,7 @@ snapshots:
       mime-types: 3.0.2
       picocolors: 1.1.1
       pretty: 2.0.0
-      puppeteer-core: 25.14.0
+      puppeteer-core: 25.14.0(yauzl@3.4.0)
       slash: 5.1.0
     transitivePeerDependencies:
       - '@noble/hashes'
@@ -8531,12 +8542,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vite-plugin-electron-renderer@0.14.7:
-    optional: true
-
-  vite-plugin-electron@0.28.8(vite-plugin-electron-renderer@0.14.7):
-    optionalDependencies:
-      vite-plugin-electron-renderer: 0.14.7
+  vite-plugin-electron@0.28.8: {}
 
   vite@7.3.8(@types/node@26.6.5)(jiti@2.7.0)(sass@1.105.2):
     dependencies:
@@ -8742,6 +8748,10 @@ snapshots:
       string-width: 8.3.0
       y18n: 5.0.8
       yargs-parser: 22.0.0
+
+  yauzl@3.4.0:
+    dependencies:
+      pend: 1.2.0
 
   yocto-queue@0.1.0: {}
 
