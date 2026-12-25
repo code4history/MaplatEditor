@@ -157,7 +157,7 @@ console.log("smoke MC3: OK（廃止呼称 5 文字列が ja locale / src / elect
 // ---------------------------------------------------------------------------
 // MC4 : ④のモーダルへ①のキーを渡す画面が BaseMapEdit.vue だけ
 // ---------------------------------------------------------------------------
-// EnvelopeEditorModal を使う 8 ホスト。
+// EnvelopeEditorModal を使う 9 ホスト（MapEdit.vue から切り出したベースマップのタブを含む）。
 const MODAL_HOSTS = [
   "src/components/AppSourceEditor.vue",
   "src/components/basemap/BaseMapEdit.vue",
@@ -166,6 +166,7 @@ const MODAL_HOSTS = [
   "src/views/BaseMapList.vue",
   "src/views/MapEdit.vue",
   "src/views/MapList.vue",
+  "src/views/mapedit/MapEditBaseMapTab.vue",
   "src/views/PoiSourceList.vue",
 ];
 const hostsFound = SRC_FILES.filter(
@@ -174,7 +175,7 @@ const hostsFound = SRC_FILES.filter(
     && SRC_TEXT.get(rel).includes("EnvelopeEditorModal"),
 ).sort();
 assert.deepEqual(hostsFound, [...MODAL_HOSTS].sort(),
-  "MC4: EnvelopeEditorModal のホスト集合が設計の C6 の 8 件と一致しない");
+  "MC4: EnvelopeEditorModal のホスト集合が 9 件（既存の 8 件と、切り出したタブ 1 件）と一致しない");
 const coverageModalHosts = MODAL_HOSTS.filter(
   (rel) => SRC_TEXT.get(rel).includes("basemap.coverage_modal_"),
 );

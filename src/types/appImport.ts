@@ -66,9 +66,15 @@ export interface AppImportDecisions {
   allowMissing?: boolean;
 }
 
+/** 展開先の空きが足りないとき、画面に出す大きさ（「12.3 GiB」の形の固定文字列） */
+export interface AppImportSpaceInfo {
+  required: string;
+  free: string;
+}
+
 export type AppImportInspectResult =
   | { result: 'Canceled' }
-  | { result: 'Error'; err: string; errEntry?: string }
+  | { result: 'Error'; err: string; errEntry?: string; errSpace?: AppImportSpaceInfo }
   | { result: 'Ready'; sessionId: string; plan: AppImportPlan; fileName: string };
 
 export interface AppImportSummaryItem {
@@ -94,5 +100,5 @@ export type AppImportRunResult =
       viewerSettings: 'restored' | 'defaulted';
     }
   | { result: 'Canceled'; residue?: unknown[] }
-  | { result: 'Error'; err: string; errEntry?: string; residue?: unknown[] };
+  | { result: 'Error'; err: string; errEntry?: string; errSpace?: AppImportSpaceInfo; residue?: unknown[] };
 

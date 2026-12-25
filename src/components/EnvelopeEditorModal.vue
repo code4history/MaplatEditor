@@ -728,7 +728,7 @@ function installInteractions() {
       source: vectorSource,
       type: "Circle",
       geometryFunction: createBox(),
-      // ui-map-overlay-proposal §5-7: 描画中の線を編集中の図形の色にそろえ、縁取りを付ける
+      // 描画中の線を編集中の図形の色にそろえ、縁取りを付ける
       style,
     });
     draw.on("drawstart", () => {
@@ -1317,9 +1317,12 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
               </div>
             </div>
             <!-- 形が無い間の案内（1 行）。置いた頂点が増えたら、形を閉じる方法を思い出せるよう描いている間も出す -->
-            <p v-if="!polygonRing && rows.length === 0" class="small text-muted mb-1" data-testid="envelope-polygon-draw-hint">
-              {{ t("appedit.envelope_polygon_draw_hint") }}
-            </p>
+            <DiagnosticFeedback
+              v-if="!polygonRing && rows.length === 0"
+              scope="field"
+              :items="[{ key: 'polygon-empty', severity: 'info', message: t('appedit.envelope_polygon_empty') }]"
+              data-testid="envelope-polygon-draw-hint"
+            />
             <!-- 経度・緯度の見出しは表の上に 1 行だけ置く（狭い画面でも、値が入ると列の見分けが付く） -->
             <div v-if="rows.length" class="envelope-vertex-row envelope-vertex-head small text-muted" aria-hidden="true">
               <span></span>
@@ -1435,16 +1438,21 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
 .envelope-vertex-rows {
   max-height: 9rem;
   overflow-y: auto;
+  /* 送りの棒の分をいつも空ける（見出しの行と列をそろえる） */
+  scrollbar-gutter: stable;
 }
 .envelope-vertex-row {
   position: relative;
   display: grid;
-  grid-template-columns: 2rem minmax(0, 8.5rem) minmax(0, 8.5rem) auto auto;
+  /* 削除のボタンと押せない理由の欄は幅を決める（auto だと余った幅へ伸び、見出しの行と列もずれる） */
+  grid-template-columns: 2rem minmax(0, 8.5rem) minmax(0, 8.5rem) 2rem 1.5rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0.125rem 0.25rem;
 }
 .envelope-vertex-head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
   padding-top: 0;
   padding-bottom: 0;
 }

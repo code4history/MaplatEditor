@@ -1,4 +1,4 @@
-// スモーク: adm-zip の使い方の恒久の断言（#102・#98）。
+// スモーク: ZIP の読み書きの部品の使い方の恒久の断言（#102・#98・#119）。
 //
 //   (a) electron/ に adm-zip の非同期の読み取り API（getDataAsync・extractAllToAsync・readFileAsync・
 //       readAsTextAsync）の呼び出しが 0 件。非同期版の inflater（createInflateRaw）は error リスナを
@@ -6,6 +6,10 @@
 //       同期版（extractAllTo・getData）は zlib.inflateRawSync で、例外は呼び出し元で捕まる
 //   (b) electron/ に adm-zip の書き出し API（addLocalFile・addFile・toBuffer・writeZip）の呼び出しが
 //       0 件（書き出しは electron/utils/zipWriter.ts の writeZipStreaming だけ。#98・#102）
+//
+//   (c) electron/ が adm-zip を import しない（読み取りは electron/utils/zipArchive.ts の yauzl だけ。#119）。
+//       adm-zip は試験・smoke の fixture を作る devDependency として残る
+//   (d) yauzl を import するのは electron/utils/zipArchive.ts だけ（ZIP を読む実装を二重に持たない）
 //
 // コメント行（`//` で始まる行）と型宣言（electron/vendor.d.ts）は数えない。
 // 実行方法: node scripts/zip-guards-smoke.mjs
@@ -59,4 +63,26 @@ if (hits.write.length > 0) {
   throw new Error('(b) adm-zip の書き出し API の呼び出しがある:\n  ' + hits.write.join('\n  '));
 }
 console.log(`ok (b): electron/ の ${files.length} ファイルに adm-zip の書き出し API の呼び出しが無い`);
+const importsOf = (name) => {
+  const re = new RegExp(`(?:from\\s+|require\\(\\s*|import\\(\\s*)['"]${name}['"]`);
+  const found = [];
+  return Promise.all(files.map(async (file) => {
+    const lines = (await readFile(file, 'utf8')).split('\n');
+    lines.forEach((line, i) => {
+      if (/^\s*\/\//.test(line)) return;
+      if (re.test(line)) found.push(`${path.relative(projectRoot, file)}:${i + 1}`);
+    });
+  })).then(() => found);
+};
+for (const sample of ["import AdmZip from 'adm-zip';", "const z = require('adm-zip')"]) {
+  if (!/(?:from\s+|require\(\s*|import\(\s*)['"]adm-zip['"]/.test(sample)) throw new Error(`(c) 検出式が ${sample} に当たらない`);
+}
+const admImports = await importsOf('adm-zip');
+if (admImports.length > 0) throw new Error('(c) electron/ が adm-zip を import している:\n  ' + admImports.join('\n  '));
+console.log('ok (c): electron/ に adm-zip の import が無い');
+const yauzlImports = await importsOf('yauzl');
+if (yauzlImports.length !== 1 || !yauzlImports[0].startsWith(path.join('electron', 'utils', 'zipArchive.ts') + ':')) {
+  throw new Error('(d) yauzl を import するのは electron/utils/zipArchive.ts だけのはず（実際: ' + JSON.stringify(yauzlImports) + '）');
+}
+console.log('ok (d): yauzl を import するのは electron/utils/zipArchive.ts だけ');
 console.log('zip guards smoke passed');

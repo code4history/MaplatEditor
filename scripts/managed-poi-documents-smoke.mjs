@@ -83,9 +83,15 @@ try {
     SettingsService.set('tmpFolder', tmpDir);
     const { default: SqliteDataService } = await import(${JSON.stringify(sqlitePath)});
     const {
-      importManagedPoiDocuments,
+      importManagedPoiDocuments: importManagedFromArchive,
       importPoiZip,
     } = await import(${JSON.stringify(packageServicePath)});
+    // 製品の口（開いた ZipArchive を渡す）を、path から開いて閉じる試験用の包み
+    const { openZipArchive } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))});
+    const importManagedPoiDocuments = async (filePath: string, dests: string[], options?: { applyTotalLimit?: boolean }) => {
+      const archive = await openZipArchive(filePath, 'POI package');
+      try { return await importManagedFromArchive(archive, dests, options); } finally { await archive.close(); }
+    };
 
     const fixtureDir = nodePath.join(workDir, 'fixtures');
     await fsMkdir(fixtureDir, { recursive: true });

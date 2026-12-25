@@ -7,11 +7,7 @@ import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
 import EnvelopeEditorModal from '../components/EnvelopeEditorModal.vue';
 import PoiReferenceEditor from '../components/PoiReferenceEditor.vue';
-import ResourceSelector from '../components/ResourceSelector.vue';
-import ResourceSelectorList from '../components/ResourceSelectorList.vue';
-import ResourceMasterRow from '../components/resource-list/ResourceMasterRow.vue';
 import ResourceRangeFilterButton from '../components/resource-list/ResourceRangeFilterButton.vue';
-import ResourceEmptyState from '../components/resource-list/ResourceEmptyState.vue';
 import DraftConflictDialog from '../components/editor-ui/DraftConflictDialog.vue';
 import EditorActionHeader from '../components/editor-ui/EditorActionHeader.vue';
 import EditorBusyOverlay from '../components/editor-ui/EditorBusyOverlay.vue';
@@ -42,6 +38,8 @@ import { createMapRuntime } from './mapedit/mapRuntime';
 import { applyIiifValues } from '../utils/iiifMetadataCopy';
 import { useMapEditMeta } from './mapedit/useMapEditMeta';
 import { useMapEditBaseMaps } from './mapedit/useMapEditBaseMaps';
+import { provideMapEdit } from './mapedit/context';
+import MapEditBaseMapTab from './mapedit/MapEditBaseMapTab.vue';
 import { isNonReferenceObjectEntry } from '../utils/poiReferenceUi';
 import { acceptDocumentPois, writeDocumentPois } from '../utils/appPoisFormat';
 import { usePoisFormatGuard } from '../composables/usePoisFormatGuard';
@@ -753,17 +751,15 @@ const {
     iiifCopyError, iiifRecopyPlan, onIiifBindingsChange, copyIiifFromManifest, compareIiifWithManifest, applyIiifRecopied,
     translationMode, setDocumentLanguage, onMapIDLiveInput,
 } = useMapEditMeta({ mapData, documentEdited });
-const {
-    baseMapVisibilityMapRef, applySwitchableBaseMapsForPhase, baseMapFilterRegion, refreshBaseMapLayers,
-    showBaseMapRegionModal, loadEditorGoogleKey, loadBaseMapVisibility, setupBaseMaps,
-    illstAttributions, baseMapSelectorListRef, baseMapSearchText, baseMapVisibilityListAdapter,
-    baseMapSpatialContext, baseMapRangeState, asResourceListRowFromVisibility, setBaseMapEnabled,
-    baseMapVisibilityLoading, baseMapVisibilityError, googleHiddenByMissingKey, googleBaseMapFailure,
-    enabledBaseMaps, baseMapThumbnail, baseMapTitleForSelected, baseMapRegionFallbackBbox,
-} = useMapEditBaseMaps({
+const baseMaps = useMapEditBaseMaps({
     rt, t, mapData, mapUid, mapID, currentLang, baseMapList, currentBaseMapID, gcpAutoRange,
     getBaseMapLayerCollection, alignPhase, alignTargetMapID, loadBaseMapShifts, applyBaseMapShifts,
 });
+const {
+    baseMapVisibilityMapRef, applySwitchableBaseMapsForPhase, baseMapFilterRegion, refreshBaseMapLayers,
+    showBaseMapRegionModal, loadEditorGoogleKey, loadBaseMapVisibility, setupBaseMaps, illstAttributions, baseMapRegionFallbackBbox,
+} = baseMaps;
+provideMapEdit({ t, activeTab, baseMaps });
 
 type MapEditHistoryState = {
     // 複製元UID (undefined=複製ではない)。保存時のタイル/サムネイル複製と
@@ -5128,6 +5124,9 @@ const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { c
 };
 /** vueModal.progress(text, percent, progressText) 相当 — IPC progress イベントから呼ぶ */
 const modalProgress = (textKey: string, percent: number, progressText: string, params?: Record<string, unknown>) => {
+    // 結果（modalFinish）を出した後に届いた進み具合は捨てる。main からの進み具合と結果は届く順が決まっておらず、
+    // 小さい ZIP の取り込みでは後から届いて、結果の文を「展開しています」で上書きする
+    if (modalEnableClose.value) return;
     modalText.value = textKey;
     modalTextParams.value = params;
     modalPercent.value = percent;
@@ -5778,19 +5777,31 @@ const importMap = async () => {
             } else if (arg.err === 'AttributionRequired') {
                 modalFinish('mapmodel.image_copyright');
             } else if (arg.err === 'TooLarge') {
-                // 2 GiB 超。理由の分かる固定文（原文は main のログ）
+                // ZIP ファイルそのものが上限（20 GiB）を超えた。理由の分かる固定文（原文は main のログ）
                 modalFinish('dataupload.error_too_large');
+            } else if (arg.err === 'ExpandsTooLarge') {
+                // 展開後の合計か展開率が上限を超えた
+                modalFinish('dataupload.error_expands_too_large');
+            } else if (arg.err === 'EntryTooLarge') {
+                // ZIP の中の 1 ファイルが上限（4 GiB 未満）を超えた
+                modalFinish('dataupload.error_entry_too_large');
+            } else if (arg.err === 'NoSpace') {
+                // 展開先の空きが足りない。必要な大きさと空きを出す
+                modalFinish('dataupload.error_no_space', { required: arg.errSpace?.required ?? '', free: arg.errSpace?.free ?? '' });
             } else if (arg.err === 'TooManyEntries') {
                 // 件数か中央ディレクトリの大きさが上限を超えた ZIP（末尾の記録で判定）
                 modalFinish('dataupload.error_too_many_entries');
             } else if (arg.err === 'PoiImageTooLarge') {
                 // POI の画像1枚が 20 MiB の上限を超えた。どの画像かを ZIP 内の名前で添える
                 modalFinish('dataupload.error_poi_image_too_large', { name: arg.errEntry ?? '' });
+            } else if (arg.err === 'PoiDocumentTooLarge') {
+                // POI の文書 1 件が 256 MiB の上限を超えた。どの文書かを ZIP 内の名前で添える
+                modalFinish('dataupload.error_poi_document_too_large', { name: arg.errEntry ?? '' });
             } else if (arg.err === 'PoiTooManyEntries') {
                 // POI の中身（POI データと画像）の件数が 512 の上限を超えた
                 modalFinish('dataupload.error_poi_too_many_entries');
             } else if (arg.err === 'Corrupt') {
-                // adm-zip・zlib の読み取りの例外。原文は出さない
+                // ZIP の読み取りの例外・zlib の例外。原文は出さない
                 modalFinish('dataupload.error_corrupt');
             } else if (arg.err === 'InvalidTinInput') {
                 // 対応点・必須エッジが三角網に合わない地図。どの層のどの対応点・どの必須エッジかを出す（MaplatEditor#375）
@@ -7383,126 +7394,7 @@ const goBack = async () => {
                 />
             </div>
 
-            <!-- Tab: Base map settings -->
-            <!-- NOTE: v-show を d-flex と同じ div に置くと Bootstrap の display:flex!important に負けて
-                 v-show が効かない (gcps タブと同じ罠。実害: settings ペインが常時表示になり、後続の
-                 POIデータタブを覆い隠していた — 2026-07-12 実機バグ)。v-show 専用ラッパーを挟む -->
-            <div v-show="activeTab === 'settings'" class="h-100">
-            <div class="h-100 p-4 d-flex flex-column">
-                <ResourceSelector class="flex-grow-1 min-h-0" data-testid="map-base-map-selector">
-                  <template #list>
-                    <ResourceSelectorList
-                      ref="baseMapSelectorListRef"
-                      v-model:query="baseMapSearchText"
-                      :adapter="baseMapVisibilityListAdapter"
-                      :placeholder="t('mapedit.base_map_search_placeholder')"
-                      :spatial-context="baseMapSpatialContext"
-                    >
-                      <template #range-filter>
-                        <ResourceRangeFilterButton
-                          :state="baseMapRangeState"
-                          :auto-label="t('range_filter.active_auto')"
-                          :manual-label="t('range_filter.active_manual')"
-                          :none-label="t('range_filter.button')"
-                          test-id="map-base-map-region-button"
-                          clear-test-id="map-base-map-region-clear"
-                          :clear-title="t('range_filter.clear')"
-                          @open="showBaseMapRegionModal = true"
-                          @clear="baseMapFilterRegion = null"
-                        />
-                      </template>
-                      <template #item="{ item }">
-                        <ResourceMasterRow
-                          :item="asResourceListRowFromVisibility(item)"
-                          kind="base-map"
-                          variant="selector"
-                          :disabled="item.locked"
-                          @select="setBaseMapEnabled(item, true)"
-                        />
-                      </template>
-                    </ResourceSelectorList>
-                    <div v-if="baseMapVisibilityLoading" class="small text-muted">
-                        {{ t("applist.loading") }}
-                    </div>
-                    <!-- section 診断へ移行 -->
-                    <DiagnosticFeedback
-                        v-else-if="baseMapVisibilityError"
-                        scope="section"
-                        :items="[{ key: 'basemap-visibility', severity: 'danger', message: baseMapVisibilityError }]"
-                    />
-                    <!-- google-editor-basemap : キーが無いために出していない google があるとき、
-                         出さない理由を添える（「出すが選べない」形へは戻さない） -->
-                    <DiagnosticFeedback
-                        v-else-if="googleHiddenByMissingKey"
-                        data-testid="base-map-google-key-missing"
-                        scope="section"
-                        :items="[{ key: 'basemap-google-key-missing', severity: 'info', message: t('mapedit.base_map_google_key_missing') }]"
-                    />
-                    <!-- google-editor-basemap 指示2: Google 源の読込失敗（createSession の非同期失敗）。
-                         getError() の文言は載せるが、キーと URL は sanitizeGoogleError で伏せている -->
-                    <DiagnosticFeedback
-                        v-if="googleBaseMapFailure"
-                        data-testid="base-map-google-failed"
-                        scope="section"
-                        :items="[{ key: 'basemap-google-failed', severity: 'danger', message: googleBaseMapFailure }]"
-                    />
-                  </template>
-
-                  <template #selected>
-                    <h5 class="d-flex align-items-center gap-1">{{ t("mapedit.base_map_visibility") }} <ContextHelp :text="t('mapedit.basemap_settings_note')" :ariaLabel="t('mapedit.basemap_settings_note')" /></h5>
-                    <ResourceEmptyState
-                      v-if="enabledBaseMaps.length === 0"
-                      icon-class="bi bi-layers"
-                      :message="t('mapedit.no_selected_base_maps')"
-                    />
-                    <div v-else class="selected-list">
-                        <div
-                            v-for="item in enabledBaseMaps"
-                            :key="`${item.scope}:${item.mapID}`"
-                            class="selected-source border rounded p-2 mb-2"
-                            :data-testid="`map-selected-basemap-${item.mapID}`"
-                        >
-                            <div class="d-flex align-items-center justify-content-between gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <img :src="baseMapThumbnail(item)" :alt="baseMapTitleForSelected(item)" class="selected-source-thumb" style="width: 48px; height: 48px; object-fit: contain; background: #f8f9fa; border: 1px solid var(--bs-border-color);">
-                                    <div class="min-width-0">
-                                        <div class="fw-bold text-truncate">
-                                            {{ baseMapTitleForSelected(item) }}
-                                        </div>
-                                        <small class="text-muted text-truncate">{{ item.mapID }} / {{ item.scope }}</small>
-                                    </div>
-                                </div>
-                                <div class="btn-group btn-group-sm">
-                                    <!-- locked は × ではなく lock アイコン -->
-                                    <span v-if="item.locked" class="text-secondary d-flex align-items-center px-2" :title="t('mapedit.base_map_always_visible')">
-                                        <i class="bi bi-lock-fill" aria-hidden="true"></i>
-                                    </span>
-                                    <button
-                                        v-else
-                                        type="button"
-                                        class="btn btn-outline-danger"
-                                        :data-testid="`map-remove-basemap-${item.mapID}`"
-                                        @click="setBaseMapEnabled(item, false)"
-                                    >×</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                  </template>
-                </ResourceSelector>
-                <!-- 絞り込み範囲の指定モーダル(Geocoder内蔵)。指定した範囲と存在範囲が重なるベースマップに絞り込む -->
-                <EnvelopeEditorModal
-                    v-if="showBaseMapRegionModal"
-                    :model-value="baseMapFilterRegion"
-                    title-key="range_filter.modal_title"
-                    help-key="range_filter.modal_help_basemap"
-                    range-label-key="range_filter.filter_area"
-                    :fallback-bbox="baseMapRegionFallbackBbox"
-                    @update:model-value="baseMapFilterRegion = $event"
-                    @close="showBaseMapRegionModal = false"
-                />
-            </div>
-            </div>
+            <MapEditBaseMapTab />
 
             <!-- Tab: POIデータ。器は mapData.pois 配列、履歴は onPoisChange が
                  documentEdited で積む -->

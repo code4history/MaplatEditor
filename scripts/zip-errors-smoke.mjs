@@ -6,7 +6,7 @@
 //       で返り、message を持たない（PoiEdit.vue は invalid-request のとき message をそのまま出すため）
 //   (b) detectImportLanguage が投げずに既定の言語を返す
 //   (c) 地図の取り込み（extractZip）の戻り値が { err: 'TooLarge' | 'Corrupt' }
-//   (d) どの戻り値の文字列にも 'ADM-ZIP'・'{0}'・'inflate'・fixture のパスが含まれない
+//   (d) どの戻り値の文字列にも 'ADM-ZIP'・'{0}'・'inflate'・fixture のパスが含まれない（旧実装の文言の再発防止）
 //   (e) どの呼び出しも 30 秒以内に settle する
 //   (f) 11 言語に 6 キーがあり、ja の値に '{0}' が無い
 //   (g) （設計レビューの申し送り）: MapEdit.vue が TooLarge／Corrupt／POI payload の上限
@@ -15,7 +15,7 @@
 //   (h) R1: 利用者の操作による失敗（ENOENT）を「壊れた ZIP」と判定しない
 //
 // 実行方法: node scripts/zip-errors-smoke.mjs（zip-residual-smoke と同じ vite SSR ビルド＋
-// electron／electron-store のスタブ方式）。2 GiB＋1 バイトの fixture はスパースファイルで、
+// electron／electron-store のスタブ方式）。上限＋1 バイトの fixture（POI は 2 GiB、地図は 20 GiB）はスパースファイルで、
 // .tmp-smoke/ 配下に作り、終わりに消す（実ディスクはほぼ使わない）。
 import { rm, mkdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -41,13 +41,23 @@ const bundled = path.join(outDir, 'entry.mjs');
 const MARKER = 'zip errors smoke passed';
 
 try {
-  // ---- (f) i18n: 11 言語に 6 キー ----
+  // ---- (f) i18n: 11 言語にキーが揃う ----
   const LANGS = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];
   const KEYS = [
     ['dataupload', 'error_too_large'],
     ['dataupload', 'error_corrupt'],
     ['dataupload', 'error_poi_image_too_large'],
     ['dataupload', 'error_poi_too_many_entries'],
+    // #119: 理由ごとの文（展開後の合計・1 ファイル・空き不足・POI の文書）と、展開の進捗の文
+    ['dataupload', 'error_expands_too_large'],
+    ['dataupload', 'error_entry_too_large'],
+    ['dataupload', 'error_no_space'],
+    ['dataupload', 'error_poi_document_too_large'],
+    ['dataupload', 'extracting'],
+    ['appimport', 'error', 'ExpandsTooLarge'],
+    ['appimport', 'error', 'EntryTooLarge'],
+    ['appimport', 'error', 'NoSpace'],
+    ['appimport', 'error', 'PoiDocumentTooLarge'],
     ['poisource', 'errors', 'zip_too_large'],
     ['poisource', 'errors', 'zip_corrupt'],
   ];
@@ -70,6 +80,16 @@ try {
   // {{name}}（ZIP 内の名前）を差し込む。差し込み先が無いと専用文言の意味が無い
   for (const lang of LANGS) {
     const json = JSON.parse(await readFile(path.join(projectRoot, 'public/locales', lang, 'translation.json'), 'utf8'));
+    for (const [value, placeholders, label] of [
+      [json.dataupload?.error_no_space, ['{{required}}', '{{free}}'], 'dataupload.error_no_space'],
+      [json.appimport?.error?.NoSpace, ['{{required}}', '{{free}}'], 'appimport.error.NoSpace'],
+      [json.dataupload?.error_poi_document_too_large, ['{{name}}'], 'dataupload.error_poi_document_too_large'],
+      [json.appimport?.error?.PoiDocumentTooLarge, ['{{entry}}'], 'appimport.error.PoiDocumentTooLarge'],
+    ]) {
+      for (const placeholder of placeholders) {
+        if (!String(value ?? '').includes(placeholder)) i18nFailures.push(`${lang}: ${label} に ${placeholder} が無い`);
+      }
+    }
     if (!String(json.dataupload?.error_poi_image_too_large ?? '').includes('{{name}}')) {
       i18nFailures.push(`${lang}: dataupload.error_poi_image_too_large に {{name}} が無い`);
     }
@@ -198,10 +218,11 @@ try {
       await fsWriteFile(p, buf);
       return p;
     };
-    const sparse = async (name) => {
+    // 上限 + 1 バイトのスパースファイル。POI パッケージの上限は 2 GiB、地図の上限は 20 GiB（#119）
+    const sparse = async (name, limitGiB) => {
       const p = nodePath.join(fixtureDir, name);
       const fh = await fsOpen(p, 'w');
-      await fh.truncate(2 * 1024 * 1024 * 1024 + 1); // 2 GiB + 1 バイトのスパースファイル
+      await fh.truncate(limitGiB * 1024 * 1024 * 1024 + 1);
       await fh.close();
       return p;
     };
@@ -230,7 +251,7 @@ try {
     };
 
     const poiFixtures = {
-      'too-large': [await sparse('poi-oversize.zip'), 'zip-too-large'],
+      'too-large': [await sparse('poi-oversize.zip', 2), 'zip-too-large'],
       'crc': [await writeFixture('poi-crc.zip', crcBroken(poiZipBuffer({ stored: true }), 'Sample', 'Sampla')), 'zip-corrupt'],
       'zlib': [await writeFixture('poi-zlib.zip', deflateBroken(poiZipBuffer(), 'pois/sample.geojson')), 'zip-corrupt'],
       'truncated': [await writeFixture('poi-truncated.zip', poiZipBuffer().subarray(0, 120)), 'zip-corrupt'],
@@ -281,7 +302,7 @@ try {
     // ---- (c)(d)(e): 地図の取り込み ----
     {
       const mapFixtures = {
-        'too-large': [await sparse('map-oversize.zip'), 'TooLarge'],
+        'too-large': [await sparse('map-oversize.zip', 20), 'TooLarge'],
         'crc': [await writeFixture('map-crc.zip', crcBroken(mapZipBuffer('fxcrc', { stored: true }), 'TILE-PAYLOAD:', 'TILE-PAYLOAX:')), 'Corrupt'],
         'zlib': [await writeFixture('map-zlib.zip', deflateBroken(mapZipBuffer('fxzlib'), 'tiles/fxzlib/0/0/0.jpg')), 'Corrupt'],
         'truncated': [await writeFixture('map-truncated.zip', mapZipBuffer('fxtrunc').subarray(0, 150)), 'Corrupt'],
@@ -311,14 +332,15 @@ try {
       const eacces = Object.assign(new Error("EACCES: permission denied, open 'x.zip'"), { code: 'EACCES' });
       assert.equal(guard.classifyZipReadError(enoent), null, '(h) ENOENT は null');
       assert.equal(guard.classifyZipReadError(eacces), null, '(h) EACCES は null');
-      assert.equal(guard.classifyZipReadError(new Error('ADM-ZIP: File not found: "x.zip"')), null, '(h) adm-zip の File not found は null');
+      assert.equal(guard.classifyZipReadError(new Error('File not found: "x.zip"')), null, '(h) code の無い一般の Error は null（読み取りの部品の例外は ZipImportError へ写してから投げる）');
       assert.equal(guard.classifyZipReadError('string'), null, '(h) 文字列は null');
-      assert.equal(guard.classifyZipReadError(new Error('ADM-ZIP: CRC32 checksum failed {0}'))?.kind, 'corrupt');
+      assert.equal(guard.classifyZipReadError(new guard.ZipImportError('corrupt', 'bad CRC-32'))?.kind, 'corrupt');
       assert.equal(guard.classifyZipReadError(Object.assign(new Error('invalid stored block lengths'), { code: 'Z_DATA_ERROR' }))?.kind, 'corrupt');
       assert.equal(guard.classifyZipReadError(new Error('Duplicate POI package entry'))?.kind, 'duplicate-entry');
       assert.equal(guard.classifyZipReadError(new guard.ZipImportError('too-large', 'x'))?.kind, 'too-large');
-      assert.equal(guard.ZIP_IMPORT_MAX_BYTES, 2 * 1024 * 1024 * 1024);
-      console.log('ok (h): ENOENT・EACCES・File not found は壊れた ZIP と判定しない');
+      assert.equal(guard.ZIP_IMPORT_MAX_BYTES, 20 * 1024 * 1024 * 1024, '地図・アプリの ZIP の上限は 20 GiB（#119）');
+      assert.equal(guard.POI_ZIP_IMPORT_MAX_BYTES, 2 * 1024 * 1024 * 1024, 'POI パッケージの ZIP の上限は 2 GiB のまま');
+      console.log('ok (h): ENOENT・EACCES・code の無い一般の Error は壊れた ZIP と判定しない');
     }
 
     console.log(${JSON.stringify(MARKER)});

@@ -15,6 +15,8 @@
 //   (B3) 外部 POI 文書を参照しない地図 zip でも、**展開の前の検査**で拒否される。
 //       一時展開先（tmpFolder/zip）にファイルが 1 件も書かれず、失敗後に何も残らない
 //   (B4) ディレクトリの entry（imgs/ など）は件数に数えない。ファイルちょうど 512 件＋imgs/ は通る
+//   (B6) 20 MiB を超える POI 文書（画像の上限は受けない）が地図 ZIP・POI 単体で往復できる
+//   (B7) 文書の上限（256 MiB）を超えたら専用のコード（PoiDocumentTooLarge）と文書の名前
 //   (B5) 並行した取り込みの一方が失敗しても、もう一方の展開物を消さない（展開先は取り込みごとに別）
 //   (C) POI 単体パッケージの合計の上限は 1 GiB。ちょうど 1 GiB は通る / 1 GiB + 1 は拒否される
 //   (C2) importManagedPoiDocuments は既定で合計を掛け、applyTotalLimit: false では掛けない
@@ -89,6 +91,13 @@ try {
     const { default: dataUploadService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/DataUploadService.ts'))});
     const { default: poiSourceService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiSourceService.ts'))});
     const poiPackageService = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiPackageService.ts'))});
+
+    // 製品の口（開いた ZipArchive を渡す）を、path から開いて閉じる試験用の包み
+    const { openZipArchive } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))});
+    const importFromPath = async (filePath: string, dests: string[], options?: { applyTotalLimit?: boolean }) => {
+      const archive = await openZipArchive(filePath, 'POI package');
+      try { return await poiPackageService.importManagedPoiDocuments(archive, dests, options); } finally { await archive.close(); }
+    };
     const poiPackage = await import(${JSON.stringify(path.join(projectRoot, 'src/utils/poiPackage.ts'))});
     await SqliteDataService.getDb();
 
@@ -290,7 +299,8 @@ try {
 
     // ---- (B3) 外部 POI 文書を参照しない地図 zip でも、展開の前の検査で拒否される ----
     // （展開後の restoreManagedPois の検査だけでは、参照が無いと検査ごと省略される）
-    // 観察: adm-zip は展開を node:fs の openSync（＋writeSync）で書く。一時展開先へのファイルの作成を数え、
+    // 観察: 展開は、1 MiB 以下の entry は fs.openSync（同期）、それより大きい entry は fs.promises.open でファイルを作る
+    // （#119。以前の adm-zip は openSync）。両方で一時展開先へのファイルの作成を数え、
     // 0 件であることで「展開の前に止まった」ことを直接確かめる（失敗後の後片付けで消えた、とは区別する）
     await check('(B3) POI 参照なしの地図 zip も展開前に拒否され一時フォルダに何も残らない', async () => {
       const imgs: Record<string, Buffer> = {};
@@ -302,9 +312,14 @@ try {
       }));
       const writesUnderWork: string[] = [];
       const originalOpen = nodeFs.openSync;
+      const originalPromisesOpen = nodeFs.promises.open;
       (nodeFs as any).openSync = function (target: any, ...rest: any[]) {
         if (String(target).startsWith(zipWorkRoot)) writesUnderWork.push(String(target));
         return (originalOpen as any).call(this, target, ...rest);
+      };
+      (nodeFs.promises as any).open = function (target: any, ...rest: any[]) {
+        if (String(target).startsWith(zipWorkRoot)) writesUnderWork.push(String(target));
+        return (originalPromisesOpen as any).call(this, target, ...rest);
       };
       try {
         const result = await dataUploadService.extractZip(zipPath);
@@ -317,6 +332,7 @@ try {
         forbidden('(B3)', result);
       } finally {
         (nodeFs as any).openSync = originalOpen;
+        (nodeFs.promises as any).open = originalPromisesOpen;
       }
     });
 
@@ -347,18 +363,27 @@ try {
       // 失敗する側の取り込みを始める。失敗する側の開始時の削除・失敗時の後片付けは、
       // 正常な側が展開物を読む前に走る（共有の展開先だと、ここで正常な側の展開物が消える）
       let badRun: Promise<any> | null = null;
-      const originalOpen = nodeFs.openSync;
-      (nodeFs as any).openSync = function (target: any, ...rest: any[]) {
-        if (!badRun && String(target).startsWith(zipWorkRoot)) {
-          badRun = dataUploadService.extractZip(missingPath);
-        }
+      // 展開の経路は 2 つ（1 MiB 以下は fs.openSync・それより大きいものは fs.promises.open）。どちらでも、
+      // 作業フォルダへの最初のファイル作成を捕まえる
+      const startBad = (target: any) => {
+        if (!badRun && String(target).startsWith(zipWorkRoot)) badRun = dataUploadService.extractZip(missingPath);
+      };
+      const originalOpen = nodeFs.promises.open;
+      const originalOpenSync = nodeFs.openSync;
+      (nodeFs.promises as any).open = function (target: any, ...rest: any[]) {
+        startBad(target);
         return (originalOpen as any).call(this, target, ...rest);
+      };
+      (nodeFs as any).openSync = function (target: any, ...rest: any[]) {
+        startBad(target);
+        return (originalOpenSync as any).call(this, target, ...rest);
       };
       let good: any;
       try {
         good = await dataUploadService.extractZip(goodPath);
       } finally {
-        (nodeFs as any).openSync = originalOpen;
+        (nodeFs.promises as any).open = originalOpen;
+        (nodeFs as any).openSync = originalOpenSync;
       }
       assert.ok(badRun, '正常な側の展開の途中で、失敗する側の取り込みが始まったこと');
       const bad = await badRun;
@@ -369,14 +394,54 @@ try {
       assert.equal(filesUnder(zipWorkRoot), 0, '両方が終わった後、一時展開先に何も残らないこと');
     });
 
+    // ---- (B6) POI の文書は画像の上限（20 MiB）を受けない。Editor が書き出せる大きな文書は読み戻せる（退行の固定）----
+    await check('(B6) 25 MiB の POI 文書を含む地図 zip と POI パッケージが取り込める', async () => {
+      const bigDoc = fc({ name: 'bigdoc' }) as any;
+      bigDoc.features[0].properties.memo = 'm'.repeat(25 * MiB);
+      const zipPath = await writeFixture('big-document.zip', mapZip({ slug: 'poibigdoc', docs: { 'pois/poi1.geojson': bigDoc } }));
+      const result = await dataUploadService.extractZip(zipPath);
+      assert.equal(result.err, undefined, '大きな文書の地図が取り込めること（実際: ' + JSON.stringify(result).slice(0, 300) + '）');
+      assert.ok(result.mapData, 'mapData が返ること');
+      const pois = (result.mapData as any).pois;
+      const detail = await poiSourceService.get(pois[0].poiUid);
+      assert.equal(detail.fc.features[0].properties.memo.length, 25 * MiB, '25 MiB の本文が往復で欠けない');
+      // POI 単体のパッケージ（pois/ に文書 1 件）
+      const zip = new AdmZip();
+      zip.addFile('pois/one.geojson', Buffer.from(JSON.stringify(bigDoc)));
+      const poiPath = await writeFixture('big-document-poi.zip', zip.toBuffer());
+      const imported = await poiPackageService.importPoiZip(poiPath);
+      assert.equal((imported.fc as any).features[0].properties.memo.length, 25 * MiB);
+      await imported.cleanup();
+    });
+
+    // ---- (B7) 文書の上限（256 MiB）を超えたら、専用のコードと文書の名前（地図）／事実に合う文（POI 単体）----
+    await check('(B7) 256 MiB を超える POI 文書 → PoiDocumentTooLarge と entry 名・展開の前に止まる', async () => {
+      const zipPath = await writeFixture('huge-document.zip', mapZip({ slug: 'poihugedoc', docs: { 'pois/poi1.geojson': fc({ name: 'huge' }) } }));
+      await patchDeclaredSize(zipPath, 'pois/poi1.geojson', 256 * MiB + 1);
+      const result = await dataUploadService.extractZip(zipPath);
+      assert.equal(result.err, 'PoiDocumentTooLarge', '専用のコードになること（実際: ' + JSON.stringify(result).slice(0, 300) + '）');
+      assert.equal(result.errEntry, 'pois/poi1.geojson', 'どの文書かが entry 名で分かること');
+      assert.equal(result.residue, undefined, '補償が完結していること（residue が無い）');
+      assert.equal(filesUnder(zipWorkRoot), 0, '一時展開先に何も残らないこと');
+      forbidden('(B7)', result);
+      const single = new AdmZip();
+      single.addFile('pois/one.geojson', Buffer.from(JSON.stringify(fc())));
+      const singlePath = await writeFixture('huge-document-poi.zip', single.toBuffer());
+      await patchDeclaredSize(singlePath, 'pois/one.geojson', 256 * MiB + 1);
+      await assert.rejects(() => poiPackageService.importPoiZip(singlePath),
+        (e: any) => e.name === 'PoiPayloadLimitError' && e.kind === 'document-too-large' && e.entryName === 'pois/one.geojson'
+          && e.message === 'Packaged POI document is too large: pois/one.geojson',
+        'POI 単体は事実に合う message で拒否されること');
+    });
+
     // ---- (C) POI 単体パッケージの合計の上限は 1 GiB ----
     await check('(C) POI 単体パッケージは合計 1 GiB 超で拒否される（境界と製品経路）', async () => {
       // 純関数の境界: ちょうど 1 GiB は通る / 1 GiB + 1 は拒否される
       assert.doesNotThrow(
-        () => poiPackage.assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: GiB }]),
+        () => poiPackage.assertSafePoiPackageEntries([{ name: 'docs/a.bin', size: GiB }]),
         'ちょうど 1 GiB は通ること');
       try {
-        poiPackage.assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: GiB + 1 }]);
+        poiPackage.assertSafePoiPackageEntries([{ name: 'docs/a.bin', size: GiB + 1 }]);
         assert.fail('1 GiB + 1 が拒否されなかった');
       } catch (e: any) {
         assert.equal(e.name, 'PoiPayloadLimitError', '例外の型が PoiPayloadLimitError であること');
@@ -399,23 +464,24 @@ try {
 
     // ---- (C2) 経路差の配線: 既定で合計を掛け、地図 zip 経路（applyTotalLimit: false）では掛けない ----
     await check('(C2) importManagedPoiDocuments の合計の上限は applyTotalLimit で外せる', async () => {
-      // pois/unused.geojson の宣言だけを 1 GiB + 1 にした zip（実データは小さい）。
-      // dests に挙げない entry なので getData されない（宣言サイズだけの fixture で安全）
+      // pois/ の文書 5 件の宣言だけを 256 MiB（文書 1 件の上限ちょうど）にした zip（合計 1.25 GiB。実データは小さい）。
+      // 文書 1 件の上限（256 MiB）は合計の上限（1 GiB）より小さいので、合計の試験は複数の文書で行う。
+      // dests に挙げない entry なので読まれない（宣言サイズだけの fixture で安全）
       const z = new AdmZip();
       z.addFile('pois/one.geojson', Buffer.from(JSON.stringify(fc())));
-      z.addFile('pois/unused.geojson', Buffer.from(JSON.stringify(fc())));
+      for (let i = 0; i < 5; i += 1) z.addFile('pois/unused' + i + '.geojson', Buffer.from(JSON.stringify(fc())));
       const p = nodePath.join(fixtureDir, 'poi-heavy-declared.zip');
       await fsWriteFile(p, z.toBuffer());
-      await patchDeclaredSize(p, 'pois/unused.geojson', GiB + 1);
+      for (let i = 0; i < 5; i += 1) await patchDeclaredSize(p, 'pois/unused' + i + '.geojson', 256 * MiB);
 
       // 既定（POI 単体パッケージと同じ）では payload の合計で拒否される
       await assert.rejects(
-        () => poiPackageService.importManagedPoiDocuments(p, ['pois/one.geojson']),
+        () => importFromPath(p, ['pois/one.geojson']),
         /POI package is too large/,
         '既定では payload の合計の上限が掛かること');
 
       // 地図 zip 経路が渡す applyTotalLimit: false では掛けない
-      const r = await poiPackageService.importManagedPoiDocuments(p, ['pois/one.geojson'], { applyTotalLimit: false });
+      const r = await importFromPath(p, ['pois/one.geojson'], { applyTotalLimit: false });
       assert.equal(r.documents.size, 1, '合計の上限を外すと dests の document が読めること');
       assert.equal(r.documents.get('pois/one.geojson')!.type, 'FeatureCollection');
       await r.cleanup();

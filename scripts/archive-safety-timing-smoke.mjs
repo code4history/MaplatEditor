@@ -7,14 +7,14 @@
 //   case 3(a-3)   完全ロールバックとして residue を持たない { err } が返る
 //
 // 【なぜ「範囲」だけでなく「時点」を固定するのか】
-// DataUploadService.extractZip は `new AdmZip(zipFile)` の直後に
-// `zip.extractAllTo(dataTmpFolder, true)` で **全 entry を無検証のままファイルシステムへ展開**し、
+// DataUploadService.extractZip は ZIP を開いた（openImportableZip）直後に
+// `zip.extractAll(dataTmpFolder)` で **全 entry を名前のままファイルシステムへ展開**し、
 // その **後** で maps/ を読む。∴ map JSON から dests を決めた後にしか呼べない API の内側に
 // 検証を置くと、危険 entry の書き込みに構造的に間に合わない。さらに外部 POI 参照を持たない
 // 地図では dests が空になり、検証ごと省略され得る。
 //
-// adm-zip 自身の zip-slip 対策には依存しない。ライブラリ更新で暗黙に安全性が変わることを
-// 避けるため、呼び出し側で明示的に検証する。
+// 読み取りの部品（yauzl・zipArchive.ts）の名前の検査には依存しない（部品は名前を検査せずに返す）。
+// ライブラリ更新で暗黙に安全性が変わることを避けるため、呼び出し側で明示的に検証する。
 import { rm, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -168,10 +168,10 @@ try {
     await writeFile(path.join(fixtureDirOuter, c.file), rawZip(c.entries));
   }
   await writeFile(path.join(fixtureDirOuter, 'safe.zip'), rawZip(MAP_SKELETON));
-  // adm-zip 0.6.1 で重複名の拒否が getEntries() の中へ移ったことに対する追加 fixture
+  // 重複名の拒否が ZIP を開いた後の entry 一覧の検査（zipEntryInfos）にあることに対する追加 fixture
   //   evil-duplicate-2.zip   同じプロセスで読む 2 件目の重複名（0.6.1 の例外文言は entry 名が古くなる）
   //   evil-poi-duplicate.zip POI パッケージ側の重複名
-  //   bad-cen.zip            central directory の署名を壊した ZIP（重複名以外の adm-zip の例外）
+  //   bad-cen.zip            central directory の署名を壊した ZIP（重複名以外の読み取りの例外）
   await writeFile(path.join(fixtureDirOuter, 'evil-duplicate-2.zip'), rawZip([
     ...MAP_SKELETON,
     { name: 'tiles/himeji/0/0/2.jpg', data: 'a' },
@@ -193,7 +193,7 @@ try {
     import { mkdir as fsMkdir, writeFile as fsWriteFile, readdir as fsReaddir } from 'node:fs/promises';
     import { existsSync } from 'node:fs';
     import nodePath from 'node:path';
-    import AdmZip from 'adm-zip';
+    import { openZipArchive } from ${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))};
 
     const workDir = ${JSON.stringify(workDir)};
     const dataDir = ${JSON.stringify(dataDir)};
@@ -283,7 +283,9 @@ try {
     // -----------------------------------------------------------------------
     {
       const zipPath = nodePath.join(${JSON.stringify(fixtureDirOuter)}, 'safe.zip');
-      const infos = zipEntryInfos(new AdmZip(zipPath));
+      const archive = await openZipArchive(zipPath, 'map package');
+      const infos = zipEntryInfos(archive);
+      await archive.close();
       for (const i of infos) {
         assert.equal(typeof i.name, 'string');
         assert.equal(Number.isSafeInteger(i.size), true, 'size は安全整数であること: ' + i.name);
@@ -331,14 +333,17 @@ try {
       );
       console.log('ok: (ii) POI パッケージの重複名');
 
-      // (iii) 重複名以外の adm-zip の例外は写さない
+      // (iii) 重複名以外の読み取りの例外（中央ディレクトリの署名の破損）は、重複名と取り違えず、
+      // 壊れた ZIP（ZipImportError 'corrupt'）として投げる
       const badCen = nodePath.join(${JSON.stringify(fixtureDirOuter)}, 'bad-cen.zip');
-      assert.throws(
-        () => zipEntryInfos(new AdmZip(badCen), 'map package'),
-        /^Error: ADM-ZIP: Invalid CEN header/,
-        '重複名以外の adm-zip の例外は写さずにそのまま投げること',
+      await assert.rejects(
+        () => openZipArchive(badCen, 'map package'),
+        (e: any) => e?.name === 'ZipImportError' && e.kind === 'corrupt' && !String(e.message).startsWith('Duplicate'),
+        '重複名以外の例外は壊れた ZIP として投げること',
       );
-      console.log('ok: (iii) 重複名以外の adm-zip の例外は素通し');
+      const badCenResult = await dataUploadService.extractZip(badCen);
+      assert.equal(badCenResult.err, 'Corrupt', '壊れた中央ディレクトリは Corrupt（実際: ' + JSON.stringify(badCenResult) + '）');
+      console.log('ok: (iii) 重複名以外の読み取りの例外は corrupt');
     }
 
     console.log('archive safety timing OK');
