@@ -6765,5 +6765,7 @@
         "ja"
       ]
     }
-  }
+  },
+  "envelope-vertex": {},
+  "envelope-polygon": {}
 }
