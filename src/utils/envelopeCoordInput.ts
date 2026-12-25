@@ -218,3 +218,56 @@ export function evaluateCoordInputs(
   }
   return { kind: "apply", entered, cropped, wasCropped: !bboxEquals(cropped, entered) };
 }
+
+/** 頂点 1 つ（経度・緯度の 2 欄）の検査の結果 */
+export type VertexOutcome =
+  | { kind: "blank" }
+  | { kind: "invalid"; diagnostics: CoordDiagnostic[]; invalid: { lng: boolean; lat: boolean } }
+  | { kind: "apply"; point: [number, number] };
+
+/**
+ * 多角形の頂点 1 つ分の欄（経度・緯度）を検査する。4 欄の検査（evaluateCoordInputs）と同じ段取りで、
+ * 数字でない値・経緯度の範囲外を理由つきで返す。2 欄とも空は blank、片方だけ空は未完成として invalid
+ */
+export function evaluateVertexInput(lngText: string, latText: string, t: TranslateFn): VertexOutcome {
+  const lng = parseCoordInput(lngText);
+  const lat = parseCoordInput(latText);
+  if (lng.blank && lat.blank) return { kind: "blank" };
+  const invalid = { lng: false, lat: false };
+  const diagnostics: CoordDiagnostic[] = [];
+  const entries: Array<["lng" | "lat", ParsedCoord, string, CoordField]> = [
+    ["lng", lng, t("mapedit.longitude"), "west"],
+    ["lat", lat, t("mapedit.latitude"), "south"],
+  ];
+  for (const [axis, parsed, name] of entries) {
+    if (!parsed.blank && parsed.value === null) {
+      invalid[axis] = true;
+      diagnostics.push({ key: `number-${axis}`, severity: "danger", message: t("appedit.envelope_coord_error_number", { name }) });
+    }
+  }
+  let outOfRange = false;
+  for (const [axis, parsed, , field] of entries) {
+    if (parsed.blank || parsed.value === null) continue;
+    const [min, max] = coordRange(field);
+    if (parsed.value < min || parsed.value > max) {
+      invalid[axis] = true;
+      outOfRange = true;
+    }
+  }
+  if (outOfRange) diagnostics.push({ key: "coord-range", severity: "danger", message: t("poisource.errors.coord_range") });
+  if (diagnostics.length) return { kind: "invalid", diagnostics, invalid };
+  if (lng.blank || lat.blank) {
+    // 片方だけ空: 空の欄を「数字で入力してください」と指す（もう片方は入っているので値は消さない）
+    const axis = lng.blank ? "lng" : "lat";
+    return {
+      kind: "invalid",
+      diagnostics: [{
+        key: `number-${axis}`,
+        severity: "danger",
+        message: t("appedit.envelope_coord_error_number", { name: axis === "lng" ? t("mapedit.longitude") : t("mapedit.latitude") }),
+      }],
+      invalid: { lng: lng.blank, lat: lat.blank },
+    };
+  }
+  return { kind: "apply", point: [round6(lng.value!), round6(lat.value!)] };
+}

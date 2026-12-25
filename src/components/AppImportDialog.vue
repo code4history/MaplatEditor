@@ -108,6 +108,7 @@ function submit(): void {
                   <div v-if="item.notes.includes('tiles-missing')" class="text-muted">{{ t('appimport.note_tiles_missing') }}</div>
                   <div v-if="item.notes.includes('thumbnail-missing')" class="text-muted" data-testid="app-import-note-thumbnail">{{ t('appimport.note_thumbnail_missing') }}</div>
                 </div>
+                <DiagnosticFeedback v-if="item.notes.includes('envelope-dropped')" class="app-import-row__warning" scope="field" :items="[{ key: 'envelope-dropped', severity: 'warning', message: t('appimport.note_envelope_dropped') }]" :data-testid="`app-import-note-envelope-dropped-${item.key}`" />
                 <DiagnosticFeedback v-if="itemChoices[item.key] === 'overwrite'" class="app-import-row__warning" scope="field" :items="[{ key: 'overwrite', severity: 'warning', message: t(item.kind === 'map' ? 'appimport.warn_overwrite_map' : 'appimport.warn_overwrite_basemap') }]" :data-testid="`app-import-overwrite-warning-${item.key}`" />
               </li>
             </ul>

@@ -342,6 +342,12 @@
         "ja"
       ]
     },
+    "appimport.note_envelope_dropped": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.progress": {
       "by": [
         "en",
@@ -1418,6 +1424,24 @@
       ]
     },
     "appedit.envelope_pick": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_empty": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_warn_pullback": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_shape_broken": {
       "by": [
         "en",
         "ja"
@@ -4775,6 +4799,12 @@
         "ja"
       ]
     },
+    "appedit.envelope_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.provider_source_note": {
       "by": [
         "en",
@@ -5673,6 +5703,12 @@
       ]
     },
     "appedit.builtin_source_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_warn_pullback": {
       "by": [
         "en",
         "ja"
@@ -7109,6 +7145,116 @@
       ]
     }
   },
-  "envelope-vertex": {},
-  "envelope-polygon": {}
+  "envelope-vertex": {
+    "appedit.envelope_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_modal_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_empty": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_area": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_incomplete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_summary": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_add": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_menu_remove": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_remove": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_remove_min_reason": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertices": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
+  "envelope-polygon": {
+    "appedit.envelope_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_summary": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_to_rect_notice": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_shape_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_remove_min_reason": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  }
 }

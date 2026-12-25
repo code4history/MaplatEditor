@@ -284,7 +284,9 @@ class AppImportService {
         // ベースマップの役割（base・overlay）は、ZIP の maps/<名前>.json の maptype で決まる（書き出しの読み方と同じ: appSourceModel の composeBaseMapSettingFile）
         if (inZip) baseMapRoles.set(ref.slug, settingJson?.maptype === 'overlay' ? 'overlay' : 'base');
         const title = inZip ? localizedText(settingJson?.title, parsed.lang) : (local ? localizedText(local.data?.title, parsed.lang) : '');
-        items.push(this.makeItem('basemap', ref, title, inZip, local ? { builtin: local.scope === 'builtin' } : null, []));
+        // 利用範囲の形が正しくなく、取り込まずに落としたものは、確認の画面の注記に出す
+        const droppedNote: AppImportItem['notes'] = parsed.droppedEnvelopes.includes(ref.slug) ? ['envelope-dropped'] : [];
+        items.push(this.makeItem('basemap', ref, title, inZip, local ? { builtin: local.scope === 'builtin' } : null, droppedNote));
       }
       if (items[items.length - 1].status === 'missing') {
         missing.push({ kind: ref.kind, name: ref.slug });
@@ -344,16 +346,18 @@ class AppImportService {
     notes: AppImportItem['notes'],
   ): AppImportItem {
     const key = `${kind}:${ref.slug}`;
+    // 手元のものを使う・欠けている、のときも、利用範囲を落とした注記だけは残す（ほかの注記は ZIP の中身の話なので出さない）
+    const kept = notes.filter((note) => note === 'envelope-dropped');
     if (local?.builtin) {
       // 組み込みのベースマップは上書きも別名もできない（ZIP が定義を持っていても、手元のものを使う）
-      return { key, kind, slug: ref.slug, title, status: 'local', choices: [], notes: [], builtin: true };
+      return { key, kind, slug: ref.slug, title, status: 'local', choices: [], notes: kept, builtin: true };
     }
     if (inZip && local) {
       return { key, kind, slug: ref.slug, title, status: 'conflict', choices: ['alias', 'overwrite', 'existing'], defaultChoice: 'alias', notes };
     }
     if (inZip) return { key, kind, slug: ref.slug, title, status: 'new', choices: [], notes };
-    if (local) return { key, kind, slug: ref.slug, title, status: 'local', choices: [], notes: [] };
-    return { key, kind, slug: ref.slug, title, status: 'missing', choices: [], notes: [] };
+    if (local) return { key, kind, slug: ref.slug, title, status: 'local', choices: [], notes: kept };
+    return { key, kind, slug: ref.slug, title, status: 'missing', choices: [], notes: kept };
   }
 
   // ---------------------------------------------------------------------------

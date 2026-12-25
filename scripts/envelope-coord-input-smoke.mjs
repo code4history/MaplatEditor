@@ -36,7 +36,7 @@ try {
   const module = await import(pathToFileURL(path.join(outDir, "envelopeCoordInput.mjs")).href);
   const {
     parseCoordInput, coordRange, outOfRangeFields, orderViolations, missingFields,
-    cropToCoverage, bboxEquals, round6, evaluateCoordInputs, COORD_FIELDS,
+    cropToCoverage, bboxEquals, round6, evaluateCoordInputs, evaluateVertexInput, COORD_FIELDS,
   } = module;
 
   // t の代わり: 文言キーと補語をそのまま記録する（文言そのものではなく段取りを見る）
@@ -199,6 +199,30 @@ try {
     const fullWidth = evaluateCoordInputs(texts("１３０．４５", "３２．６", "131,5", "３３．５"), coverage, t);
     assert.equal(fullWidth.kind, "apply");
     assert.deepEqual(fullWidth.cropped, [130.45, 32.6, 131.5, 33.5]);
+  }
+
+  // ---- evaluateVertexInput: 多角形の頂点 1 つ（経度・緯度の 2 欄） ----
+  {
+    assert.deepEqual(evaluateVertexInput("", "", t), { kind: "blank" });
+    assert.deepEqual(evaluateVertexInput("139.123456789", "35.5", t), { kind: "apply", point: [139.123457, 35.5] });
+    // 全角の数字・小数点のコンマも受け付ける
+    assert.deepEqual(evaluateVertexInput("１３９．５", "35,25", t), { kind: "apply", point: [139.5, 35.25] });
+    // 数でない値・範囲外は理由つき。値は消さず、欄ごとに赤を付ける
+    const bad = evaluateVertexInput("abc", "35", t);
+    assert.equal(bad.kind, "invalid");
+    assert.deepEqual(bad.invalid, { lng: true, lat: false });
+    assert.deepEqual(bad.diagnostics.map((d) => d.key), ["number-lng"]);
+    const range = evaluateVertexInput("181", "91", t);
+    assert.equal(range.kind, "invalid");
+    assert.deepEqual(range.invalid, { lng: true, lat: true });
+    assert.deepEqual(range.diagnostics.map((d) => d.key), ["coord-range"]);
+    // 片方だけ空: 空の欄を指す
+    const half = evaluateVertexInput("139", "", t);
+    assert.equal(half.kind, "invalid");
+    assert.deepEqual(half.invalid, { lng: false, lat: true });
+    assert.deepEqual(half.diagnostics.map((d) => d.key), ["number-lat"]);
+    // ±180・±90 ちょうどは通る
+    assert.deepEqual(evaluateVertexInput("-180", "90", t), { kind: "apply", point: [-180, 90] });
   }
 
   // COORD_FIELDS は 4 欄（西・南・東・北）

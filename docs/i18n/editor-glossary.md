@@ -7,18 +7,18 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 55・結び付いたキー 768・例外 292（anchorExclusion 11・omission 100・untranslated 181）
+概念 55・結び付いたキー 785・例外 292（anchorExclusion 11・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
 | [asset](#asset) | 管理対象の画像・アイコン等。財務資産ではない | `navbar.assets` | 18 |
 | [canvas](#canvas) | IIIF Manifest 内の canvas（コマ）。HTML canvas とは別 | `iiif_metadata.from_canvas` | 6 |
 | [manifest](#manifest) | IIIF Presentation の Manifest。PWA の Web App Manifest は除外語で外す | `iiif_metadata.from_manifest` | 13 |
-| [import](#import) | 外部データを取り込む操作 | `resource_list.import_map` | 89 |
+| [import](#import) | 外部データを取り込む操作 | `resource_list.import_map` | 90 |
 | [export](#export) | 配布・交換用データを出す操作 | `editor_ui.export_button` | 55 |
 | [configure](#configure) | 振る舞いを指定する画面・項目。データ主体の名詞にはしない（2026-10-21）。役割 screen（strict）と item（weak）に分ける | `navbar.settings` | 35 |
 | [settings-file](#settings-file) | 地図・アプリ等の定義データを保持する主体（設定ファイル） | `appedit.source_advanced` | 7 |
-| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 195 |
+| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 198 |
 | [basemap](#basemap) | 古地図の下に敷く地図（ベースマップ） | `navbar.add_basemap` | 74 |
 | [app](#app) | 地図と POI をまとめて公開するアプリ | `navbar.edit_app` | 72 |
 | [poi](#poi) | 地図上の地点情報 | `navbar.edit_poi` | 74 |
@@ -27,12 +27,12 @@
 | [attribution](#attribution) | 地図画像・データの帰属（著作権表示） | `mapedit.map_copyright_pf` | 22 |
 | [gcp](#gcp) | 地図画像と地理座標の対応点 | `editor_ui.tabs.gcps` | 69 |
 | [bibliography](#bibliography) | IIIF 等から写す書誌情報。Maplat の地図メタデータ（editor_ui.tabs.metadata）とは別。代表語は ja・en だけ | `iiif_metadata.heading` | 9 |
-| [tile](#tile) | 地図画像を分割した配信用画像。スタイル・TileJSON の tiles 配列・ベクタータイルセットは除外 | `editor_ui.tabs.merc` | 57 |
+| [tile](#tile) | 地図画像を分割した配信用画像。スタイル・TileJSON の tiles 配列・ベクタータイルセットは除外 | `editor_ui.tabs.merc` | 58 |
 | [save](#save) | 編集内容を永続化する操作。エクスポート・端末キャッシュとは区別 | `common.save` | 68 |
 | [overwrite](#overwrite) | 既存値の置換。POI import では同一 ID を更新し、無ければ追加 | `common.overwrite` | 14 |
 | [override](#override) | 参照先を変えずに表示属性（タイトル・アイコン・非表示）だけを差し替える | `poiref.add_override` | 6 |
 | [append](#append) | 既存 POI を置換せず全行を新規 POI として足す | `poiio.import_mode_append` | 1 |
-| [viewer](#viewer) | エクスポートしたアプリの表示部（Maplat UI） | `appedit.border_ui_note` | 19 |
+| [viewer](#viewer) | エクスポートしたアプリの表示部（Maplat UI） | `appedit.border_ui_note` | 20 |
 | [layer](#layer) | 地図のレイヤー・POI のレイヤー | `mapedit.edit_layer` | 19 |
 | [preview](#preview) | エクスポートする前の確認表示 | `editor_ui.tabs.preview` | 20 |
 | [publish-key](#publish-key) | エクスポートしたアプリが使う API キー（公開用キー） | `settings.default_publish_api_key_heading` | 5 |
@@ -64,8 +64,8 @@
 | [transform-test](#transform-test) | 地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない | `mapedit.testerror_too_short` | 6 |
 | [map-outline](#map-outline) | 地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない | `mapedit.legend_map_outline` | 2 |
 | [plugin-panel](#plugin-panel) | プラグインが提供して地図編集画面に開く埋め込みの表示領域。CRS の推定結果の表示や POI 一覧など、編集画面に元からある領域とは区別する。単独の「パネル」や “panel” には結び付けない | `plugin_panel.choose` | 1 |
-| [envelope-vertex](#envelope-vertex) | 利用範囲の多角形を作る点（頂点）。経度・緯度の組で、表の 1 行・地図の取っ手 1 つに当たる。三角網の補助頂点（システムが置く）とは別 | `appedit.envelope_vertices` | 0 |
-| [envelope-polygon](#envelope-polygon) | 利用範囲を矩形ではなく 3 点以上の頂点で囲んだ形（多角形）。矩形（4 隅）と区別する | `appedit.envelope_shape_polygon` | 0 |
+| [envelope-vertex](#envelope-vertex) | 利用範囲の多角形を作る点（頂点）。経度・緯度の組で、表の 1 行・地図の取っ手 1 つに当たる。三角網の補助頂点（システムが置く）とは別 | `appedit.envelope_vertices` | 12 |
+| [envelope-polygon](#envelope-polygon) | 利用範囲を矩形ではなく 3 点以上の頂点で囲んだ形（多角形）。矩形（4 隅）と区別する | `appedit.envelope_shape_polygon` | 6 |
 
 ## asset
 

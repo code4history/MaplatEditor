@@ -23,7 +23,8 @@ export interface AppImportItem {
   choices: ImportChoice[];
   defaultChoice?: ImportChoice;
   /** ZIP にタイル・サムネイルが同梱されていない（登録はできるが、表示に使えない） */
-  notes: Array<'tiles-missing' | 'thumbnail-missing'>;
+  /** envelope-dropped … ZIP の利用範囲の形が正しくない（頂点 3〜256・経緯度の範囲内でない）ため、利用範囲は取り込まない。手元のものを使う場合でも、ZIP 側に落とした値があったことを知らせる */
+  notes: Array<'tiles-missing' | 'thumbnail-missing' | 'envelope-dropped'>;
   /** 組み込みのベースマップ（ZIP が定義を持っていても、既存のものを使う） */
   builtin?: true;
 }

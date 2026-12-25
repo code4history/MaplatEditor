@@ -155,11 +155,25 @@ export function pointInRing(point: readonly number[], ring: readonly EnvelopePoi
 }
 
 const MERCATOR_MAX_LAT = 89.999999;
+const MERCATOR_R = 20037508.342789244;
 function toMercator([lng, lat]: readonly number[]): EnvelopePoint {
   const clamped = Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat));
-  const x = (lng * 20037508.342789244) / 180;
-  const y = Math.log(Math.tan(((90 + clamped) * Math.PI) / 360)) * (20037508.342789244 / Math.PI);
+  const x = (lng * MERCATOR_R) / 180;
+  const y = Math.log(Math.tan(((90 + clamped) * Math.PI) / 360)) * (MERCATOR_R / Math.PI);
   return [x, y];
+}
+function fromMercator([x, y]: readonly number[]): EnvelopePoint {
+  const lng = (x / MERCATOR_R) * 180;
+  const lat = (Math.atan(Math.exp((y / MERCATOR_R) * Math.PI)) * 360) / Math.PI - 90;
+  return [lng, lat];
+}
+
+/** 経緯度の 2 点の中点（EPSG:3857 での中点。MaplatCore が辺を結ぶ座標系と同じ）。小数 6 桁に丸める */
+export function midpointMercator(a: readonly number[], b: readonly number[]): EnvelopePoint {
+  const [ax, ay] = toMercator(a);
+  const [bx, by] = toMercator(b);
+  const [lng, lat] = fromMercator([(ax + bx) / 2, (ay + by) / 2]);
+  return [round6(lng), round6(lat)];
 }
 
 /**
@@ -181,15 +195,19 @@ export function meanVertexInside(ring: readonly EnvelopePoint[]): boolean {
  * へこんだ形では、切り口に沿った重なる辺ができることがある（ringSelfIntersects が検出する）
  */
 export function clipRingToBbox(ring: readonly EnvelopePoint[], bbox: EnvelopeBbox): EnvelopeRing | null {
+  // MaplatCore は輪の辺を EPSG:3857 で直線として扱う。切り口もそこで求める（経緯度で直線のまま切ると、南北に長い辺で位置がずれる）。
+  // 矩形の辺（経度線・緯度線）は EPSG:3857 でも軸に平行なので、そのまま切り取りの枠にできる
   const [west, south, east, north] = bbox;
+  const [minX, minY] = toMercator([west, south]);
+  const [maxX, maxY] = toMercator([east, north]);
   type Edge = { inside: (p: EnvelopePoint) => boolean; cut: (a: EnvelopePoint, b: EnvelopePoint) => EnvelopePoint };
   const edges: Edge[] = [
-    { inside: (p) => p[0] >= west, cut: (a, b) => [west, a[1] + ((b[1] - a[1]) * (west - a[0])) / (b[0] - a[0])] },
-    { inside: (p) => p[0] <= east, cut: (a, b) => [east, a[1] + ((b[1] - a[1]) * (east - a[0])) / (b[0] - a[0])] },
-    { inside: (p) => p[1] >= south, cut: (a, b) => [a[0] + ((b[0] - a[0]) * (south - a[1])) / (b[1] - a[1]), south] },
-    { inside: (p) => p[1] <= north, cut: (a, b) => [a[0] + ((b[0] - a[0]) * (north - a[1])) / (b[1] - a[1]), north] },
+    { inside: (p) => p[0] >= minX, cut: (a, b) => [minX, a[1] + ((b[1] - a[1]) * (minX - a[0])) / (b[0] - a[0])] },
+    { inside: (p) => p[0] <= maxX, cut: (a, b) => [maxX, a[1] + ((b[1] - a[1]) * (maxX - a[0])) / (b[0] - a[0])] },
+    { inside: (p) => p[1] >= minY, cut: (a, b) => [a[0] + ((b[0] - a[0]) * (minY - a[1])) / (b[1] - a[1]), minY] },
+    { inside: (p) => p[1] <= maxY, cut: (a, b) => [a[0] + ((b[0] - a[0]) * (maxY - a[1])) / (b[1] - a[1]), maxY] },
   ];
-  let output: EnvelopeRing = ring.map((p) => [p[0], p[1]]);
+  let output: EnvelopeRing = ring.map(toMercator);
   for (const edge of edges) {
     const input = output;
     output = [];
@@ -208,8 +226,13 @@ export function clipRingToBbox(ring: readonly EnvelopePoint[], bbox: EnvelopeBbo
     if (output.length === 0) return null;
   }
   const rounded: EnvelopeRing = [];
-  for (const [lng, lat] of output) {
-    const point: EnvelopePoint = [round6(lng), round6(lat)];
+  for (const merc of output) {
+    const [lng, lat] = fromMercator(merc);
+    // 枠の上にある点は、戻した値の誤差で枠を出ないよう、枠の値へ寄せる
+    const point: EnvelopePoint = [
+      round6(Math.min(Math.max(lng, west), east)),
+      round6(Math.min(Math.max(lat, south), north)),
+    ];
     if (rounded.length > 0 && samePoint(rounded[rounded.length - 1], point)) continue;
     rounded.push(point);
   }

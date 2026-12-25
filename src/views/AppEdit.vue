@@ -59,6 +59,7 @@ import {
 import type { SlugFieldState } from "../composables/useSlugAvailability";
 import { runEditorExportDecision } from "../composables/useEditorExportDecision";
 import { isEditableElement } from "../utils/nativeTextUndo";
+import { isModalUndoScopeActive } from "../utils/modalUndoScope";
 import { tinInputIssueMessage, tinInputIssuesFromError, tinInputLayerLabel } from "../utils/tinInputValidation";
 import { isTranslationMode } from "../utils/editorLanguageMode";
 import { navigateBackToList } from "../utils/listBackNavigation";
@@ -998,7 +999,10 @@ function markHistorySaved() {
   originalAppData.value = cloneDocument(appData.value);
 }
 
+// 取り消しを持つ小窓（利用範囲の多角形）が開いている間は、小窓の取り消しに任せる。
+// キー・メニュー・ヘッダーのボタンのどこから来ても止まるよう、入口の 2 つの関数で見る
 function performUndo() {
+  if (isModalUndoScopeActive()) return;
   if (!historyStack.value?.canUndo()) return;
   historyApplying.value = true;
   historyStack.value.undo();
@@ -1009,6 +1013,7 @@ function performUndo() {
 }
 
 function performRedo() {
+  if (isModalUndoScopeActive()) return;
   if (!historyStack.value?.canRedo()) return;
   historyApplying.value = true;
   historyStack.value.redo();

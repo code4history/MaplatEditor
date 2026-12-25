@@ -50,6 +50,7 @@ import {
   envelopeToBbox,
   type AppSource,
 } from "../utils/appSourceModel";
+import { isAxisAlignedRect, meanVertexInside, normalizeEnvelopeRing } from "../utils/envelopeShape";
 import {
   bboxEquals,
   COORD_FIELDS,
@@ -213,6 +214,22 @@ function setNumber(key: string, raw: string) {
 
 const bbox = computed(() => envelopeToBbox(overrides.value.envelopeLngLats));
 
+// 利用範囲の形。保存済みの値を整えた輪（頂点 3〜256）で見分ける。
+// - envelopeRing: 整えられた輪。値が壊れている（頂点 3 未満・数でない・範囲外）と null
+// - envelopeBroken: 値はあるが輪にならない（赤の診断を出し、書き出しでは落ちる）
+// - envelopePolygon: 矩形ではない輪。4 欄は出さず（1 欄を直しただけで矩形に置き換わってしまう）、要約と外接の矩形を読み取り専用で出す
+const hasEnvelopeValue = computed(() => {
+  const value = overrides.value.envelopeLngLats;
+  return Array.isArray(value) && value.length > 0;
+});
+const envelopeRing = computed(() => normalizeEnvelopeRing(overrides.value.envelopeLngLats));
+const envelopeBroken = computed(() => hasEnvelopeValue.value && envelopeRing.value === null);
+const envelopePolygon = computed(() => envelopeRing.value !== null && !isAxisAlignedRect(envelopeRing.value));
+const polygonBboxText = computed(() => {
+  const value = envelopePolygon.value ? bbox.value : null;
+  return value ? value.map((n) => String(round6(n))) : null;
+});
+
 // 利用範囲の 4 欄（西・南・東・北）。小窓（EnvelopeEditorModal）と同じ検査・同じ並びで扱う。
 // 入力途中の文字列を失わないよう、反映は Enter か欄から離れたときだけに限る
 const coordTexts = ref<Record<CoordField, string>>({ west: "", south: "", east: "", north: "" });
@@ -318,6 +335,11 @@ function roundBbox(value: [number, number, number, number]): [number, number, nu
 }
 
 const diagnosticItems = computed<DiagnosticItem[]>(() => [
+  ...(envelopeBroken.value ? [{ key: "shape-broken", severity: "danger" as const, message: t("appedit.envelope_shape_broken") }] : []),
+  // 頂点の平均の点が形の外にある形は、Viewer で範囲の外へ動かしたとき中へ戻らない向きがある
+  ...(envelopePolygon.value && envelopeRing.value && !meanVertexInside(envelopeRing.value)
+    ? [{ key: "pullback", severity: "warning" as const, message: t("appedit.envelope_polygon_warn_pullback") }]
+    : []),
   ...coordDiagnostics.value,
   ...(cropNotice.value ? [{ key: "cropped", severity: "warning" as const, message: t("appedit.envelope_coord_cropped") }] : []),
 ]);
@@ -327,6 +349,12 @@ function clearEnvelope() {
   cropNotice.value = false;
   setCoordFeedback([], NO_COORD_INVALID);
   clearOverride("envelopeLngLats");
+}
+
+// 小窓を閉じたとき（確定・キャンセル）。値を変えずに閉じても、欄を範囲から同期し直し、残っていた理由と通知を消す
+function onEnvelopeClose() {
+  showEnvelopeModal.value = false;
+  resetCoordFieldsTo(overrides.value.envelopeLngLats ?? null);
 }
 
 function onEnvelopeUpdate(value: [number, number][] | null) {
@@ -463,14 +491,25 @@ function copyCoverageToEnvelope() {
           <ContextHelp
             data-testid="app-source-envelope-help"
             :title="t('appedit.envelope')"
-            :text="t('appedit.envelope_help')"
-            :ariaLabel="t('appedit.envelope_help')"
+            :text="`${t('appedit.envelope_help')} ${t('appedit.envelope_help_polygon')}`"
+            :ariaLabel="`${t('appedit.envelope_help')} ${t('appedit.envelope_help_polygon')}`"
           />
         </label>
         <!-- 経緯度の直接入力。並び・検査・理由の出し方は小窓（EnvelopeEditorModal）と同じ:
              経度（西・東）と緯度（南・北）の 2 組、反映は Enter か欄から離れたときだけ。
              正しくない値は保存せず理由を出し、存在範囲があれば内側へ切り詰めて知らせる -->
         <div class="d-flex align-items-end gap-3 flex-wrap" data-testid="app-source-override-envelopeLngLats">
+          <!-- 矩形以外の形（多角形）: 4 欄の代わりに、頂点の数と外接の矩形を読み取り専用で出す。直すのは「地図で指定」から -->
+          <div v-if="envelopePolygon && envelopeRing" class="small py-1" data-testid="app-source-envelope-polygon-summary">
+            <span class="fw-semibold">{{ t("appedit.envelope_polygon_summary", { count: envelopeRing.length }) }}</span>
+            <span v-if="polygonBboxText" class="font-monospace text-muted ms-2" data-testid="app-source-envelope-polygon-bbox">
+              {{ t("appedit.envelope_west") }} {{ polygonBboxText[0] }}
+              {{ t("appedit.envelope_south") }} {{ polygonBboxText[1] }}
+              {{ t("appedit.envelope_east") }} {{ polygonBboxText[2] }}
+              {{ t("appedit.envelope_north") }} {{ polygonBboxText[3] }}
+            </span>
+          </div>
+          <template v-else-if="!envelopeBroken">
           <div>
             <div class="form-label small mb-1">{{ t("mapedit.longitude") }}</div>
             <div class="d-flex gap-2">
@@ -537,7 +576,8 @@ function copyCoverageToEnvelope() {
               </div>
             </div>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-primary" :disabled="translationMode" @click="showEnvelopeModal = true">
+          </template>
+          <button type="button" class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0" :disabled="translationMode" data-testid="app-source-envelope-pick" @click="showEnvelopeModal = true">
             {{ t("appedit.envelope_pick") }}
           </button>
           <!-- マスタの存在範囲を利用範囲へ写す。存在範囲が未登録でもボタンは見せ、
@@ -546,14 +586,14 @@ function copyCoverageToEnvelope() {
                操作子と定数の照合の集合（app-source-override-*）へは混入させない -->
           <button
             type="button"
-            class="btn btn-sm btn-outline-primary"
+            class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0"
             :disabled="translationMode || !coverageAvailable"
             data-testid="app-source-copy-coverage-envelopeLngLats"
             @click="copyCoverageToEnvelope"
           >
             {{ t("appedit.envelope_copy_coverage") }}
           </button>
-          <button v-if="bbox" type="button" class="btn btn-outline-secondary btn-sm" :disabled="translationMode" :title="t('appedit.envelope_clear')" :aria-label="t('appedit.envelope_clear')" data-testid="app-source-clear-envelopeLngLats" @click="clearEnvelope">
+          <button v-if="bbox || hasEnvelopeValue" type="button" class="btn btn-outline-secondary btn-sm" :disabled="translationMode" :title="t('appedit.envelope_clear')" :aria-label="t('appedit.envelope_clear')" data-testid="app-source-clear-envelopeLngLats" @click="clearEnvelope">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
@@ -601,8 +641,9 @@ function copyCoverageToEnvelope() {
       :coverage-lng-lats="master.coverageLngLats ?? null"
       :app-coverage-lng-lats="appCoverageLngLats ?? null"
       :fallback-center="fallbackCenter"
+      allow-polygon
       @update:model-value="onEnvelopeUpdate"
-      @close="showEnvelopeModal = false"
+      @close="onEnvelopeClose"
     />
   </div>
 </template>

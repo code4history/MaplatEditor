@@ -25,7 +25,7 @@ await build({
   },
 });
 const m = await import(pathToFileURL(path.join(outDir, "envelopeShape.mjs")).href);
-const { normalizeEnvelopeRing, isAxisAlignedRect, ringSelfIntersects, ringArea, pointInRing, meanVertexInside, clipRingToBbox, ringBbox } = m;
+const { normalizeEnvelopeRing, isAxisAlignedRect, ringSelfIntersects, ringArea, pointInRing, meanVertexInside, clipRingToBbox, ringBbox, midpointMercator } = m;
 
 const rect = [[139.1, 35.2], [139.9, 35.2], [139.9, 35.9], [139.1, 35.9]];
 const pentagon = [[139.1, 35.2], [139.9, 35.2], [139.9, 35.6], [139.5, 35.9], [139.1, 35.9]];
@@ -144,5 +144,28 @@ assert.equal(meanVertexInside([[0, 0], [30, 0], [30, 30], [20, 30], [20, 25], [1
   // 辺で接するだけ（面積 0）
   assert.equal(clipRingToBbox(rect, [139.9, 35.2, 140.5, 35.9]), null, "clip: 接するだけは null");
 }
+
+// ---- EPSG:3857 での中点・切り口（MaplatCore は辺を EPSG:3857 で直線として扱う） ----
+{
+  const my = (lat) => Math.log(Math.tan(((90 + lat) * Math.PI) / 360));
+  // 南北 60° の辺の中点は、緯度の平均（30°）ではなく EPSG:3857 の中点（約 35.5°）
+  const mid = midpointMercator([0, 0], [0, 60]);
+  assert.equal(mid[0], 0, "midpoint: 経度");
+  assert.ok(Math.abs(mid[1] - 35.4) < 0.3, `midpoint: 緯度 ${mid[1]}`);
+  // 斜めの辺を緯度 30° の線で切った切り口は、EPSG:3857 の直線の上にある
+  const tri = [[0, 0], [10, 60], [0, 60]];
+  const cut = clipRingToBbox(tri, [-1, -1, 11, 30]);
+  assert.ok(cut, "clip: 三角形を切る");
+  const expectedX = (10 * my(30)) / my(60);
+  const onEdge = cut.find(([x, y]) => Math.abs(y - 30) < 1e-6 && x > 0.5);
+  assert.ok(onEdge, "clip: 緯度 30° の切り口がある");
+  assert.ok(Math.abs(onEdge[0] - expectedX) < 1e-5, `clip: 切り口の経度 ${onEdge[0]} ≒ ${expectedX}`);
+}
+// ---- 一直線の形: 面積は 0 で、辺は重なる（検査の順は呼び出し側で面積が先） ----
+assert.equal(ringArea([[0, 0], [1, 1], [2, 2]]), 0, "一直線は面積 0");
+assert.equal(ringSelfIntersects([[0, 0], [1, 1], [2, 2]]), true, "一直線の 3 点は辺が重なる（画面は面積の検査を先にして、広さが無いことを伝える）");
+assert.equal(ringArea([[130, 33], [131, 33], [132, 33]]), 0, "緯度が同じ 3 点は面積 0");
+// 257 頂点は使えない（切り取り後の上限の検査に使う）
+assert.equal(normalizeEnvelopeRing(manyPoints(257)), null, "257 頂点");
 
 console.log("envelope-shape-smoke: ok");
