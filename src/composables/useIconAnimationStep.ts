@@ -31,6 +31,9 @@ function release(): void {
   }
 }
 
+/** 「動きを減らす」設定か。見本（useIconAnimationStep）が 1 つでも出ている間だけ最新。これだけを読む側は時計を回さない */
+export const iconAnimationStill: Readonly<Ref<boolean>> = still;
+
 /** いまの段（1 秒 20 段）と、「動きを減らす」設定かどうか。使う側が外れたら自動で数から抜ける。 */
 export function useIconAnimationStep(): { step: Ref<number>; still: Ref<boolean> } {
   acquire();

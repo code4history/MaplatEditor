@@ -241,12 +241,13 @@ test.describe('POI のピンの動き', () => {
       await rows.nth(0).click();
       const layer = layerField(page);
       await layer.scrollIntoViewIfNeeded();
-      await expect(layer.getByTestId('icon-animation-option-inherit')).toHaveCount(0);
-      await expect(option(layer, 'off')).toBeChecked();
       // レイヤの欄は、値が無いあいだは閉じている。開いて選ぶ
       await expect(layer.getByTestId('icon-animation-summary')).toContainText('動かさない');
-      await expect(layer.getByTestId('icon-animation-option-pulse')).toBeHidden();
+      // 閉じている間は、見えない見本のために時計を回さないよう、中身を作らない
+      await expect(layer.locator('.icon-anim-preview')).toHaveCount(0);
       await layer.getByTestId('icon-animation-summary').click();
+      await expect(layer.getByTestId('icon-animation-option-inherit')).toHaveCount(0);
+      await expect(option(layer, 'off')).toBeChecked();
       await layer.getByTestId('icon-animation-option-pulse').click();
       await save(page);
       expect((await savedFc(page, uid)).iconAnimation).toBe('pulse'); // レイヤの値は FC の layer metadata
@@ -314,7 +315,8 @@ test.describe('POI のピンの動き', () => {
       await expect(field.getByTestId('icon-animation-sprite-reason')).toContainText('フレーム送りには画像が要ります');
       // 動かすだけの種類は画像が無くても選べる
       await expect(option(field, 'bounce')).toBeEnabled();
-      // レイヤの欄も同じ
+      // レイヤの欄も同じ（開いて見る）
+      await layerField(page).getByTestId('icon-animation-summary').click();
       await expect(option(layerField(page), 'sprite')).toBeDisabled();
       await expect(layerField(page).getByTestId('icon-animation-sprite-reason')).toContainText('レイヤ アイコン');
 

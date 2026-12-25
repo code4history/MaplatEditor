@@ -12,7 +12,7 @@
       />
     </legend>
 
-    <!-- レイヤの欄は、最初は閉じておく（地図の高さを取りすぎない）。値があるときは開いて出す -->
+    <!-- レイヤの欄は、最初は閉じておく（地図の高さを取りすぎない）。いまの値は見出しの行に出す -->
     <component
       :is="mode === 'layer' ? 'details' : 'div'"
       class="icon-anim-body"
@@ -20,7 +20,8 @@
       @toggle="onToggle"
     >
     <summary v-if="mode === 'layer'" class="small mb-1" data-testid="icon-animation-summary">{{ describe(modelValue) }}</summary>
-    <div :class="{ 'icon-anim-scroll': mode === 'layer' }">
+    <!-- 閉じている間は中身を作らない（見えない見本のために時計を回さない） -->
+    <div v-if="mode !== 'layer' || layerOpen" :class="{ 'icon-anim-scroll': mode === 'layer' }">
     <div class="icon-anim-options" role="radiogroup" :aria-label="t('poiedit.icon_anim_label')">
       <label
         v-for="option in options"
@@ -173,7 +174,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import { ICON_ANIMATION } from "@maplat/core/common";
-import { useIconAnimationStep } from "../composables/useIconAnimationStep";
+import { iconAnimationStill as still } from "../composables/useIconAnimationStep";
 import { useIconImage } from "../composables/useIconImage";
 import ContextHelp from "./editor-ui/ContextHelp.vue";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
@@ -219,7 +220,6 @@ const props = withDefaults(
 const emit = defineEmits<{ "update:modelValue": [value: unknown] }>();
 
 const { t } = useTranslation();
-const { still } = useIconAnimationStep();
 const iconImage = useIconImage(() => props.iconRef);
 
 const groupName = computed(() => `icon-anim-${props.idBase || props.mode}`);
