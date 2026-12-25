@@ -155,11 +155,12 @@ function changeDelimiter(value: GcpCsvDelimiter): void {
 }
 
 /** 自動で判定した文字コードが違っていたときに、選び直して読み直す。その文字コードで読めなければ元のまま */
-function changeEncoding(value: 'utf-8' | 'shift_jis'): void {
+function changeEncoding(select: HTMLSelectElement): void {
   if (!props.bytes) return;
+  const value = select.value as 'utf-8' | 'shift_jis';
   const text = decodePoiCsvBytesAs(props.bytes, value);
   encodingUnreadable.value = text === null;
-  if (text === null) return;
+  if (text === null) { select.value = encodingChoice.value; return; } // 読めない文字コードは選べない（選択欄を元に戻す）
   encodingChoice.value = value;
   decodedText.value = text;
   const detected = detectDelimiter(text);
@@ -286,7 +287,7 @@ const epsgList = computed(() => gcpCsvEpsgListText());
             <label class="d-flex align-items-center gap-1 mb-0">
               <span class="fw-bold">{{ t('gcpcsv.encoding_label') }}:</span>
               <select class="form-select form-select-sm w-auto" data-testid="gcp-csv-encoding" :value="encodingChoice" :disabled="!bytes"
-                      @change="changeEncoding(($event.target as HTMLSelectElement).value as 'utf-8' | 'shift_jis')">
+                      @change="changeEncoding($event.target as HTMLSelectElement)">
                 <option value="utf-8">{{ utf8Label }}</option>
                 <option value="shift_jis">{{ t('gcpcsv.enc_shift_jis') }}</option>
               </select>
