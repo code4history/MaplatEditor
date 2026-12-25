@@ -253,6 +253,7 @@ import fs from 'fs-extra'
 import AssetDraftService, { keepDraftHistory } from './services/AssetDraftService'
 import { draftTileRoot, resolveDraftTileDir } from './services/draftTilePaths'
 import { recoverRetiredFolder } from './services/importWorkFolder'
+import { cleanupMercWorkFolders } from './services/WmtsGeneratorService'
 
 // 下書きタイル staging 領域 (<draftTileRoot>/*) のうち、対応する
 // draft envelope が存在しない孤児 dir を起動時に回収する。ウィンドウ生成前に完了させるため、
@@ -356,6 +357,7 @@ app.whenReady().then(async () => {
   mcpController = registerMcpHandlers()
   // 孤児 staging の回収はウィンドウ生成前に完了させる（save と並行させない）
   await gcOrphanDraftTiles()
+  await cleanupMercWorkFolders(path.join(SettingsService.get('saveFolder') as string, 'merc'))
   createWindow()
   setupMenu()
   // 起動の少し後に 1 回だけ更新を確かめる（設定がオフなら何もしない）
