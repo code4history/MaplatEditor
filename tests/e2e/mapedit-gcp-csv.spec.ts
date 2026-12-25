@@ -736,7 +736,7 @@ test.describe('対応点の CSV の読み込み', () => {
       await startImport(page);
       await page.getByTestId('gcp-csv-submit').click();
       const rows = ['pixel_x,pixel_y,lng,lat,name,memo,extra1,extra2,extra3'];
-      for (let i = 0; i < 12; i += 1) rows.push(`${20 + i * 8},${30 + i * 5},${139.71 + i * 0.001},${35.61 + i * 0.001},点${i + 1},メモ,a,b,c`);
+      for (let i = 0; i < 12; i += 1) rows.push(`${20 + i * 8},${30 + i * 5},${139.72 + i * 0.001},${35.62 + i * 0.001},点${i + 1},メモ,a,b,c`);
       rows.push('100,200,139.70,35.60,重なる行,,,,', '9999,200,139.7,35.6,画像の外,,,,', '100,abc,139.7,35.6,壊れた行,,,,');
       await stubPick(app, dir, 'second.csv', rows.join('\n'));
       await startImport(page);
