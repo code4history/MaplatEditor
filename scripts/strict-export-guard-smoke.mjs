@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
@@ -331,7 +332,7 @@ try {
   // --- case 4: export/upload/WMTS 進捗は i18n key 契約で統一され、ProgressModal の
   //     missingKey を出さない。MapEdit.vue ファイル全体で modalShow(t(/modalFinish(t( が
   //     ゼロ件であることを静的 grep で検証する ---
-  const mapEditSource = await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+  const mapEditSource = readMapEditBundle(projectRoot).text;
   assert.doesNotMatch(
     mapEditSource, /modalShow\(t\(/,
     'MapEdit.vue に modalShow(t(... という二重翻訳 call site が残存している (case 4)'

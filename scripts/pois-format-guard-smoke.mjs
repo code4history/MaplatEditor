@@ -19,6 +19,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
@@ -190,7 +191,7 @@ try {
 
   // ================= Part C: 実装同一性と関所の実効性=================
   const appEdit = await readFile(path.join(projectRoot, 'src/views/AppEdit.vue'), 'utf8');
-  const mapEdit = await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+  const mapEdit = readMapEditBundle(projectRoot).text;
   const appPoisFormat = await readFile(appPoisFormatPath, 'utf8');
 
   // 受け入れ関所は appPoisFormat.ts の1本のみ（判定関数と同居）

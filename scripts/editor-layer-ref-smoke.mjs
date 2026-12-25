@@ -17,6 +17,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 // 純関数層のみを vite SSR で束ねて読む（他 smoke と同じ作法。extensionless import を解決するため）
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
@@ -239,7 +240,7 @@ const URL_A = 'pois/a.geojson';
 // ============================================================
 {
   for (const name of ['AppEdit', 'MapEdit']) {
-    const src = await readFile(path.join(projectRoot, `src/views/${name}.vue`), 'utf8');
+    const src = readViewSource(`src/views/${name}.vue`, projectRoot);
     assert.match(
       src,
       /import \{[^}]*writeDocumentPois[^}]*\} from ['"]\.\.\/utils\/appPoisFormat['"]/,

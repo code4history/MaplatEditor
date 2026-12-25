@@ -1079,7 +1079,7 @@
     "tab_title": "Conjunto de teselas de Mercator",
     "tab_description": "Genere un conjunto de teselas de Mercator a partir de los puntos de control (GCP) de este mapa y regístrelo como mapa base.",
     "generate": "Generar teselas de Mercator",
-    "generate_not_ready": "No se puede ejecutar porque los puntos de control (GCP) están incompletos o las teselas ya están actualizadas.",
+    "generate_not_ready": "No se puede ejecutar porque los puntos de control (GCP) están incompletos.",
     "generating_tile": "Generando teselas de Mercator.",
     "success_generation": "Las teselas de Mercator se generaron correctamente.",
     "error_generation": "Se ha producido un error al generar las teselas de Mercator.",
@@ -1088,7 +1088,8 @@
     "modal_select_description": "Se encontraron conjuntos de teselas de Mercator ya generados a partir de este mapa. Elija uno para actualizarlo o cree uno nuevo.",
     "modal_create_new": "Crear nuevo",
     "modal_create_confirm": "Crear",
-    "modal_attr_help": "Atribución del nuevo mapa base. Se copia la atribución del mapa de origen si está disponible; de lo contrario, introdúcela aquí. El visor no añade atribuciones."
+    "modal_attr_help": "Atribución del nuevo mapa base. Se copia la atribución del mapa de origen si está disponible; de lo contrario, introdúcela aquí. El visor no añade atribuciones.",
+    "generate_up_to_date": "Las teselas ya están actualizadas. Cambie el mapa para generarlas de nuevo."
   },
   "menu": {
     "quit": "Salir de MaplatEditor",
@@ -1760,5 +1761,34 @@
     "result_poi_dropped_one": "Se omitió el documento de POI que faltaba.",
     "result_poi_dropped_many": "Se omitieron {{count}} documentos de POI que faltaban.",
     "result_poi_dropped_other": "Se omitieron {{count}} documentos de POI que faltaban."
+  },
+  "mbtiles": {
+    "format_label": "Formato del archivo",
+    "format_zip": "ZIP (datos del mapa y teselas)",
+    "format_mbtiles": "MBTiles (teselas de Mercator en un archivo)",
+    "format_mbtiles_help": "Reúne las teselas convertidas a Web Mercator y metadatos como el nombre, la extensión, el rango de zoom y la atribución en un único archivo MBTiles. Ese archivo basta por sí solo para servir el mapa desde un servidor de teselas. No se incluyen las teselas de la imagen original del mapa antiguo.",
+    "checking": "Comprobando las teselas de Mercator…",
+    "source_label": "Teselas para exportar",
+    "no_tiles": "Este mapa aún no tiene teselas de Mercator. Genere primero las teselas en «Teselas de Mercator».",
+    "go_make_tiles": "Generar teselas de Mercator",
+    "attribution_missing": "El mapa base de estas teselas de Mercator no tiene atribución. Introdúzcala en la edición del mapa base y vuelva a exportar.",
+    "tiles_stale": "Las teselas de Mercator no se han vuelto a generar desde que cambió el mapa. Para exportar se usan las teselas generadas antes.",
+    "writing_tiles": "Escribiendo las teselas en MBTiles.",
+    "finishing": "Terminando el archivo MBTiles.",
+    "success_one": "Exportado a MBTiles ({{count}} tesela).",
+    "success_many": "Exportado a MBTiles ({{count}} de teselas).",
+    "success_other": "Exportado a MBTiles ({{count}} teselas).",
+    "interrupted": "Se detuvo la exportación a MBTiles. No se creó ningún archivo.",
+    "options_title": "Formato y contenido de la exportación",
+    "attribution_data_prefix": "Datos:",
+    "go_fix_attribution": "Abrir la edición del mapa base",
+    "error_tiles_incomplete": "Las teselas de Mercator están incompletas (el zoom {{zoom}} solo tiene {{found}} de {{expected}} teselas). Vuelva a generarlas en «Teselas de Mercator» y exporte de nuevo.",
+    "error_tiles_bad_tilejson": "No se puede leer el archivo de información de las teselas de Mercator (tilejson.json). Vuelva a generar las teselas en «Teselas de Mercator» y exporte de nuevo.",
+    "error_tiles_invalid": "Las teselas de Mercator no se pueden empaquetar en MBTiles tal como están ({{detail}}). Vuelva a generarlas en «Teselas de Mercator» y exporte de nuevo.",
+    "error_tile_broken": "La tesela {{tile}} está dañada (archivo vacío o contenido que no es una imagen). Vuelva a generar las teselas en «Teselas de Mercator» y exporte de nuevo.",
+    "error_disk_full": "No hay suficiente espacio libre en el disco. Libere espacio o elija otra ubicación y vuelva a exportar. No se ha creado ningún archivo.",
+    "error_not_writable": "No se puede guardar en la carpeta de destino porque no se puede escribir en ella. Elija una ubicación en la que pueda escribir y vuelva a exportar. No se ha creado ningún archivo.",
+    "error_target_busy": "No se pudo guardar: no se puede reemplazar el archivo de destino. Si otra aplicación lo tiene abierto, ciérrelo y vuelva a exportar. El archivo anterior queda como estaba.",
+    "error_unknown": "Se ha producido un error al exportar a MBTiles. No se ha creado ningún archivo. Detalles: {{detail}}"
   }
 }

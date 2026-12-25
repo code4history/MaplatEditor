@@ -20,6 +20,7 @@ import { plainPreviewContext } from '../src/utils/crsPreviewTin.ts';
 import { deriveIntentFromStoredLayer } from '../src/utils/layerTransformIntent.ts';
 import { useLayerTransformState } from '../src/composables/useLayerTransformState.ts';
 import { crsToMercator, geodesicDistanceMeters, lonLatToCrs, reprojectLayerCoords } from '../src/utils/crsProjection.ts';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const LANGS = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];
@@ -522,7 +523,7 @@ test('推奨のまま採用は履歴に 1 件だけ積み、Undo 1 回で採用�
 
 // ---- 静的検査（画面の接続・文言キー） ----
 test('静的: GCP タブの推定ボタン・無効理由・左ペイン切替・T4 診断が接続されている', async () => {
-  const mapEdit = await readFile(path.join(root, 'src/views/MapEdit.vue'), 'utf8');
+  const mapEdit = readMapEditBundle(root).text;
   for (const needle of [
     'data-testid="map-edit-estimate-crs"',
     // 推定のボタンは副機能選択の「CRS の推定」の行に置く（専用の 1 行を取らない。人間の指摘 2026-12-11）
@@ -616,7 +617,7 @@ test('静的: 数値の意味の説明・推奨の採用先・最良候補と比
 });
 
 test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消・中止通知・不透明度分離が接続されている', async () => {
-  const mapEdit = await readFile(path.join(root, 'src/views/MapEdit.vue'), 'utf8');
+  const mapEdit = readMapEditBundle(root).text;
   for (const needle of [
     'estimateGcpsFromLayer(gcps.value, activeLayerCrs.value)',
     '|| !crsGcpsForEstimate.value',
@@ -655,7 +656,7 @@ test('静的: WGS84 換算の推定入力・対応線の内部軸・競合解消
 
 test('静的: 画面から参照する mapedit.crs_* キーが 11 言語すべてに存在する', async () => {
   const sources = [
-    await readFile(path.join(root, 'src/views/MapEdit.vue'), 'utf8'),
+    readMapEditBundle(root).text,
     await readFile(path.join(root, 'src/components/mapedit/CrsEstimationPanel.vue'), 'utf8'),
     await readFile(path.join(root, 'src/utils/crsEstimationPanel.ts'), 'utf8'),
   ].join('\n');

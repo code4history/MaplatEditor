@@ -17,6 +17,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, '.tmp-smoke');
@@ -70,7 +71,7 @@ try {
   ];
 
   for (const f of editorFiles) {
-    const source = await readFile(path.join(projectRoot, f.relative), 'utf8');
+    const source = readViewSource(f.relative, projectRoot);
     // コメント行（行頭が // または空白+//）を除外してから検索する。
     // これにより、rebase をコメントアウトしただけで smoke が通る偽陽性を防ぐ。
     const activeSource = source

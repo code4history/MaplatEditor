@@ -1065,7 +1065,7 @@
     "tab_title": "Bộ tile Mercator",
     "tab_description": "Tạo bộ tile Mercator từ điểm tương ứng (GCP) của bản đồ này và đăng ký làm bản đồ nền.",
     "generate": "Tạo tile Mercator",
-    "generate_not_ready": "Không thể thực hiện vì điểm tương ứng (GCP) chưa hoàn tất, hoặc tile đã được cập nhật mới nhất.",
+    "generate_not_ready": "Không thể thực hiện vì điểm tương ứng (GCP) chưa hoàn tất.",
     "generating_tile": "Đang tạo tile Mercator.",
     "success_generation": "Tạo tile Mercator thành công.",
     "error_generation": "Đã xảy ra lỗi khi tạo tile Mercator.",
@@ -1074,7 +1074,8 @@
     "modal_select_description": "Đã tìm thấy các bộ tile Mercator được tạo từ bản đồ này. Hãy chọn một bộ để cập nhật, hoặc tạo mới.",
     "modal_create_new": "Tạo mới",
     "modal_create_confirm": "Tạo",
-    "modal_attr_help": "Ghi công của bản đồ nền mới. Ghi công từ bản đồ gốc sẽ được sao chép nếu có; nếu không, hãy nhập tại đây. Trình xem không tự thêm ghi công."
+    "modal_attr_help": "Ghi công của bản đồ nền mới. Ghi công từ bản đồ gốc sẽ được sao chép nếu có; nếu không, hãy nhập tại đây. Trình xem không tự thêm ghi công.",
+    "generate_up_to_date": "Tile đã được cập nhật mới nhất. Hãy thay đổi bản đồ để tạo lại."
   },
   "menu": {
     "quit": "Thoát MaplatEditor",
@@ -1720,5 +1721,32 @@
     "list_separator": ", ",
     "progress_committed": "Đang đăng ký ứng dụng. Ở giai đoạn này không thể dừng được nữa.",
     "result_poi_dropped_other": "Đã bỏ qua {{count}} tài liệu POI bị thiếu."
+  },
+  "mbtiles": {
+    "format_label": "Định dạng tệp",
+    "format_zip": "ZIP (dữ liệu bản đồ và tile)",
+    "format_mbtiles": "MBTiles (tile Mercator trong một tệp)",
+    "format_mbtiles_help": "Gộp các tile đã chuyển sang Web Mercator và siêu dữ liệu như tên, phạm vi, mức thu phóng và ghi công vào một tệp MBTiles duy nhất. Chỉ cần tệp này là có thể phân phối bản đồ từ máy chủ tile. Tile của ảnh gốc bản đồ cổ không được đưa vào.",
+    "checking": "Đang kiểm tra tile Mercator…",
+    "source_label": "Tile sẽ xuất",
+    "no_tiles": "Bản đồ này chưa có tile Mercator. Hãy tạo tile trong \"Bộ tile Mercator\" trước.",
+    "go_make_tiles": "Tạo tile Mercator",
+    "attribution_missing": "Bản đồ nền của tile Mercator này chưa có ghi công. Hãy nhập ghi công trong phần chỉnh sửa bản đồ nền rồi xuất.",
+    "tiles_stale": "Tile Mercator chưa được tạo lại kể từ khi bản đồ thay đổi. Các tile đã tạo trước đó sẽ được xuất.",
+    "writing_tiles": "Đang ghi tile vào MBTiles.",
+    "finishing": "Đang hoàn tất tệp MBTiles.",
+    "success_other": "Đã xuất sang MBTiles ({{count}} tile).",
+    "interrupted": "Việc xuất sang MBTiles đã bị dừng. Chưa có tệp nào được tạo.",
+    "options_title": "Định dạng và nội dung xuất",
+    "attribution_data_prefix": "Dữ liệu:",
+    "go_fix_attribution": "Mở phần chỉnh sửa bản đồ nền",
+    "error_tiles_incomplete": "Tile Mercator chưa đầy đủ (mức thu phóng {{zoom}} chỉ có {{found}}/{{expected}} tile). Hãy tạo lại trong \"Tile Mercator\" rồi xuất.",
+    "error_tiles_bad_tilejson": "Không đọc được tệp thông tin của tile Mercator (tilejson.json). Hãy tạo lại tile trong \"Tile Mercator\" rồi xuất.",
+    "error_tiles_invalid": "Không thể gói tile Mercator thành MBTiles ở trạng thái này ({{detail}}). Hãy tạo lại trong \"Tile Mercator\" rồi xuất.",
+    "error_tile_broken": "Tile {{tile}} bị hỏng (tệp rỗng hoặc nội dung không phải ảnh). Hãy tạo lại tile trong \"Tile Mercator\" rồi xuất.",
+    "error_disk_full": "Dung lượng trống trên ổ đĩa không đủ. Hãy giải phóng dung lượng hoặc chọn vị trí khác rồi xuất lại. Chưa tạo tệp nào.",
+    "error_not_writable": "Không lưu được vào thư mục đích vì không ghi được. Hãy chọn vị trí có thể ghi rồi xuất lại. Chưa tạo tệp nào.",
+    "error_target_busy": "Không lưu được: không thay thế được tệp đích. Nếu tệp đang mở trong ứng dụng khác, hãy đóng rồi xuất lại. Tệp trước đó được giữ nguyên.",
+    "error_unknown": "Đã xảy ra lỗi khi xuất sang MBTiles. Chưa tạo tệp nào. Chi tiết: {{detail}}"
   }
 }

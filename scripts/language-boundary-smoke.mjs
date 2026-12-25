@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, '.tmp-smoke');
@@ -71,7 +72,7 @@ assert.equal(resolveAppLocalizedMetadata({
   manifestSettings: { name: {}, shortName: {} },
 }).manifestName, 'Fallback App');
 
-const mapEdit = await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+const mapEdit = readMapEditBundle(projectRoot).text;
 assert.match(mapEdit, /const label = createLangComputed\(['"]label['"]\)/);
 assert.match(mapEdit, /data-testid="map-label"[^>]*v-model="label"/);
 assert.match(

@@ -18,10 +18,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { arrowFunctionSource, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
-const read = (rel) => readFile(path.join(projectRoot, rel), 'utf8');
+const read = async (rel) => readViewSource(rel, projectRoot);
 const countOf = (haystack, needle) => haystack.split(needle).length - 1;
 
 const LANGS = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];
@@ -248,11 +249,7 @@ try {
   {
     const defs = mapEdit.match(/const leaveAlignEditPhases\s*=/g) || [];
     assert.equal(defs.length, 1, 'case 7: leaveAlignEditPhases の定義が 1 本でない');
-    const fnOf = (name) => {
-      const start = mapEdit.indexOf('const ' + name);
-      assert.ok(start >= 0, name + ' が定義されていない');
-      return mapEdit.slice(start, mapEdit.indexOf('\nconst ', start + 1));
-    };
+    const fnOf = (name) => arrowFunctionSource(mapEdit, name);
     const finishBody = fnOf('finishGroundTruthPhase');
     const cancelBody = fnOf('cancelBasemapAlign');
     assert.ok(countOf(finishBody, 'leaveAlignEditPhases(') >= 1,
@@ -288,9 +285,7 @@ try {
     assert.equal((between.match(/col-md-/g) || []).length, 1,
       'case 1: 第 2 ボタンと相ボタンの間に別のカラムが挟まっている（一つ左隣でない）');
     // 書込 site: setBaseMapShiftForMapID は persistBaseMapShift の中だけ・呼び出しは確定とリセットの 2 箇所
-    const persistStart = mapEdit.indexOf('const persistBaseMapShift');
-    assert.ok(persistStart >= 0, 'persistBaseMapShift が定義されていない');
-    const persistBody = mapEdit.slice(persistStart, mapEdit.indexOf('\nconst ', persistStart + 1));
+    const persistBody = arrowFunctionSource(mapEdit, 'persistBaseMapShift');
     assert.equal(countOf(mapEdit, 'setBaseMapShiftForMapID'), countOf(persistBody, 'setBaseMapShiftForMapID'),
       '書込 IPC が persistBaseMapShift の外から呼ばれている');
     // 定義は「const persistBaseMapShift = (…」で呼び出しトークンに一致しない ∴ 出現 = 呼び出しの数

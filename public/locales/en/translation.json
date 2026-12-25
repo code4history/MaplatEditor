@@ -1052,7 +1052,7 @@
     "tab_title": "Mercator Tile Set",
     "tab_description": "Generate a Mercator tile set from this map's control points (GCP) and register it as a base map.",
     "generate": "Generate Mercator Tiles",
-    "generate_not_ready": "Cannot run because the control points (GCP) are incomplete, or tiles are already up to date.",
+    "generate_not_ready": "Cannot run because the control points (GCP) are incomplete.",
     "generating_tile": "Mercator tiles are being generated.",
     "success_generation": "Mercator tile generation succeeded.",
     "error_generation": "Error in Mercator tile generation.",
@@ -1061,7 +1061,8 @@
     "modal_select_description": "Existing Mercator tile sets generated from this map were found. Choose one to update, or create a new one.",
     "modal_create_new": "Create New",
     "modal_create_confirm": "Create",
-    "modal_attr_help": "Attribution for the new base map. The original map attribution is copied when available; otherwise, enter it here. The viewer does not add attribution."
+    "modal_attr_help": "Attribution for the new base map. The original map attribution is copied when available; otherwise, enter it here. The viewer does not add attribution.",
+    "generate_up_to_date": "The tiles are already up to date. Change the map to generate them again."
   },
   "menu": {
     "quit": "Quit MaplatEditor",
@@ -1740,5 +1741,33 @@
     "progress_committed": "Registering the app. It can no longer be stopped at this stage.",
     "result_poi_dropped_one": "The missing POI document was left out.",
     "result_poi_dropped_other": "{{count}} missing POI documents were left out."
+  },
+  "mbtiles": {
+    "format_label": "File format",
+    "format_zip": "ZIP (map data and tiles)",
+    "format_mbtiles": "MBTiles (Mercator tiles in one file)",
+    "format_mbtiles_help": "Packs the tiles converted to Web Mercator and metadata such as the name, extent, zoom range and attribution into a single MBTiles file. That file alone is enough to serve the map from a tile server. Tiles of the original old-map image are not included.",
+    "checking": "Checking the Mercator tiles…",
+    "source_label": "Tiles to export",
+    "no_tiles": "This map has no Mercator tiles yet. Generate the tiles in \"Mercator Tiles\" first.",
+    "go_make_tiles": "Generate Mercator tiles",
+    "attribution_missing": "The base map of these Mercator tiles has no attribution. Add one in the base map editor, then export.",
+    "tiles_stale": "The Mercator tiles have not been regenerated since you changed the map. The tiles generated earlier will be exported.",
+    "writing_tiles": "Writing tiles to MBTiles.",
+    "finishing": "Finishing the MBTiles file.",
+    "success_one": "Exported to MBTiles ({{count}} tile).",
+    "success_other": "Exported to MBTiles ({{count}} tiles).",
+    "interrupted": "Exporting to MBTiles was stopped. No file was created.",
+    "options_title": "Export format and contents",
+    "attribution_data_prefix": "Data:",
+    "go_fix_attribution": "Open the base map editor",
+    "error_tiles_incomplete": "The Mercator tiles are incomplete (zoom {{zoom}} has only {{found}} of {{expected}} tiles). Generate them again in \"Mercator Tiles\", then export.",
+    "error_tiles_bad_tilejson": "The info file of the Mercator tiles (tilejson.json) cannot be read. Generate the tiles again in \"Mercator Tiles\", then export.",
+    "error_tiles_invalid": "The Mercator tiles cannot be packed into MBTiles as they are ({{detail}}). Generate them again in \"Mercator Tiles\", then export.",
+    "error_tile_broken": "Tile {{tile}} is broken (an empty file, or content that is not an image). Generate the tiles again in \"Mercator Tiles\", then export.",
+    "error_disk_full": "There is not enough free disk space. Free up space or choose another location, then export again. No file was created.",
+    "error_not_writable": "Cannot save to the destination folder because it cannot be written to. Choose a location you can write to, then export again. No file was created.",
+    "error_target_busy": "Cannot save over the destination file. If another app has it open, close it, then export again. The previous file is left as it was.",
+    "error_unknown": "An error occurred while exporting to MBTiles. No file was created. Details: {{detail}}"
   }
 }

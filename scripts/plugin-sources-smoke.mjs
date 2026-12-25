@@ -13,9 +13,10 @@ import { pathToFileURL } from 'node:url';
 import { mock } from 'node:test';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const read = (file) => readViewSource(file, root);
 
 function extract(source, startText, endText, label) {
   const start = source.indexOf(startText);
