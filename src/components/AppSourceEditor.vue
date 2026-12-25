@@ -597,8 +597,9 @@ function copyCoverageToEnvelope() {
             </div>
           </div>
           </template>
-          <!-- ボタンと解除の × は 1 組で折り返す（× だけが次の行へ落ちない） -->
-          <div class="d-flex align-items-end gap-2 flex-shrink-0">
+          <!-- ボタンと解除の × は 1 組で折り返す（× だけが次の行へ落ちない）。組そのものが幅より広い言語・幅（ドイツ語の
+               「Aus Abdeckungsbereich kopieren」など）では、組の中でも折り返して、右へはみ出さない -->
+          <div class="d-flex align-items-end gap-2 flex-shrink-0 flex-wrap mw-100">
             <button type="button" class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0" :disabled="translationMode" data-testid="app-source-envelope-pick" @click="showEnvelopeModal = true">
               {{ t("appedit.envelope_pick") }}
             </button>
