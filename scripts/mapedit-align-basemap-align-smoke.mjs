@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
-import { readViewSource } from './lib/mapedit-bundle.mjs';
+import { arrowFunctionSource, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const read = async (rel) => readViewSource(rel, projectRoot);
@@ -121,11 +121,7 @@ try {
   {
     const assignX = mapEdit.match(/mercatorXShift\s*=[^=]/g) || [];
     const assignY = mapEdit.match(/mercatorYShift\s*=[^=]/g) || [];
-    const fnStart = mapEdit.indexOf('const applyBaseMapShifts');
-    assert.ok(fnStart >= 0, 'case 16: applyBaseMapShifts が定義されていない');
-    // 定義本体を関数末尾（次の const 宣言）まで切り出す
-    const fnEnd = mapEdit.indexOf('\nconst ', fnStart + 1);
-    const fnBody = mapEdit.slice(fnStart, fnEnd);
+    const fnBody = arrowFunctionSource(mapEdit, 'applyBaseMapShifts');
     assert.equal(assignX.length, countOf(fnBody, 'mercatorXShift ='),
       'case 16: mercatorXShift への代入が applyBaseMapShifts の外にある（C-4 違反）');
     assert.equal(assignY.length, countOf(fnBody, 'mercatorYShift ='),
@@ -141,17 +137,12 @@ try {
   // ---------------------------------------------------------------- [5/7]
   // 設計レビューの処方: setupBaseMaps 末尾で setSwitchableBaseMaps を呼び直す
   {
-    const fnStart = mapEdit.indexOf('const setupBaseMaps');
-    assert.ok(fnStart >= 0, 'setupBaseMaps が見つからない');
-    const fnEnd = mapEdit.indexOf('\nconst ', fnStart + 1);
-    const fnBody = mapEdit.slice(fnStart, fnEnd);
+    const fnBody = arrowFunctionSource(mapEdit, 'setupBaseMaps');
     assert.ok(countOf(fnBody, 'applySwitchableBaseMapsForPhase(') >= 1,
       'setupBaseMaps がレイヤ再構築後に切替候補を相に応じて呼び直していない'
       + '（P1/P2 中の再構築で title 退避が失われ切替禁止が解ける）');
     // 相ラッパー自身が単一機構 setSwitchableBaseMaps を通していること
-    const wrapStart = mapEdit.indexOf('const applySwitchableBaseMapsForPhase');
-    assert.ok(wrapStart >= 0, 'applySwitchableBaseMapsForPhase が定義されていない');
-    const wrapBody = mapEdit.slice(wrapStart, mapEdit.indexOf('\nconst ', wrapStart + 1));
+    const wrapBody = arrowFunctionSource(mapEdit, 'applySwitchableBaseMapsForPhase');
     assert.ok(countOf(wrapBody, 'setSwitchableBaseMaps(') >= 1,
       '相ラッパーが setSwitchableBaseMaps を通していない');
     assert.ok(countOf(fnBody, 'applyBaseMapShifts(') >= 1,

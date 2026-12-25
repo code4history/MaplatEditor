@@ -83,3 +83,19 @@ export function readViewSource(relative, root = defaultRoot) {
   if (normalized === MAPEDIT_VIEW) return readMapEditBundle(root).text;
   return readFileSync(path.join(root, normalized), 'utf8');
 }
+
+// `const <name> = (…) => { … }` の、定義から本体の閉じ括弧までを切り出す。
+// 「次の行頭の const まで」では、字下げの付く composable の中で切り出しが後ろへ伸び、
+// 「この関数の中だけ」の確かめが効かなくなるので、括弧の対応で取る。
+export function arrowFunctionSource(source, name) {
+  const start = source.search(new RegExp(`\\bconst ${name}\\s*=`));
+  if (start < 0) throw new Error(`${name} が定義されていない`);
+  const arrow = source.indexOf('=> {', start);
+  if (arrow < 0) throw new Error(`${name} の本体が無い`);
+  let depth = 0;
+  for (let i = arrow + '=> '.length; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}' && (depth -= 1) === 0) return source.slice(start, i + 1);
+  }
+  throw new Error(`${name} の本体の括弧が閉じていない`);
+}
