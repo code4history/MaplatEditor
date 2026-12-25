@@ -252,7 +252,14 @@ try {
     const fnOf = (name) => {
       const start = mapEdit.indexOf('const ' + name);
       assert.ok(start >= 0, name + ' が定義されていない');
-      return mapEdit.slice(start, mapEdit.indexOf('\nconst ', start + 1));
+      // 本体は `=> {` の波括弧から、対応する閉じ括弧まで（字下げ・並びに頼らない）
+      const open = mapEdit.indexOf('=> {', start) + '=> '.length;
+      let depth = 0;
+      for (let i = open; i < mapEdit.length; i += 1) {
+        if (mapEdit[i] === '{') depth += 1;
+        else if (mapEdit[i] === '}' && (depth -= 1) === 0) return mapEdit.slice(start, i + 1);
+      }
+      throw new Error(name + ' の本体の括弧が閉じていない');
     };
     const finishBody = fnOf('finishGroundTruthPhase');
     const cancelBody = fnOf('cancelBasemapAlign');
