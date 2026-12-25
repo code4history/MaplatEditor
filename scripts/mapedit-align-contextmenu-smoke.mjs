@@ -212,7 +212,7 @@ try {
   assert.match(pairing[0], /mercView\.setCenter\(/, 'pairingMarker が地理面をセンタリングしていない');
   assert.match(
     pairing[0],
-    /illstView\.setZoom\(illstSource\.maxZoom - 1\)/,
+    /illstView\.setZoom\(rt\.illstSource\.maxZoom - 1\)/,
     'pairingMarker の地図面ズームが旧実装 parity（maxZoom - 1）でない',
   );
   assert.match(

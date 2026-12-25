@@ -265,7 +265,7 @@ try {
   }
   assert.match(
     mapView,
-    /onBeforeUnmount\([\s\S]*illstMap\?\.setTarget\(undefined\)[\s\S]*mercMap\?\.setTarget\(undefined\)[\s\S]*illstSource\s*=\s*null[\s\S]*illstMap\s*=\s*null[\s\S]*mercMap\s*=\s*null/,
+    /onBeforeUnmount\([\s\S]*rt\.illstMap\?\.setTarget\(undefined\)[\s\S]*rt\.mercMap\?\.setTarget\(undefined\)[\s\S]*rt\.illstSource\s*=\s*null[\s\S]*rt\.illstMap\s*=\s*null[\s\S]*rt\.mercMap\s*=\s*null/,
     'MapEdit must detach and clear module-scoped map runtime before draft restore on reopen',
   );
   // 復元後のタイル・マーカーの描画は syncRestoredTiles が担う（restoreHistoryState から移った）。
@@ -273,7 +273,7 @@ try {
   assert.ok(syncRestoredTiles, 'MapEdit.vue の syncRestoredTiles が見つからない');
   assert.match(
     syncRestoredTiles,
-    /if\s*\(!illstMap\s*\|\|\s*!mercMap\s*\|\|\s*!illstSource\)\s*return;/,
+    /if\s*\(!rt\.illstMap\s*\|\|\s*!rt\.mercMap\s*\|\|\s*!rt\.illstSource\)\s*return;/,
     'MapEdit draft restore must not draw GCP edges before the map source is initialized',
   );
   const poiSession = await readFile(

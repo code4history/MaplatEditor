@@ -542,7 +542,7 @@ test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 
   }
   const show = mapEdit.match(/const showHomePosition = [\s\S]*?\n\};/)?.[0] ?? '';
   const set = mapEdit.match(/const setHomeIllst = [\s\S]*?\n\};/)?.[0] ?? '';
-  assert.match(show, /imageViewFromHome\(map, \{ center: merc, zoom \}, mercMap\.getSize\(\)\)/);
+  assert.match(show, /imageViewFromHome\(map, \{ center: merc, zoom \}, rt\.mercMap\.getSize\(\)\)/);
   assert.match(show, /mercView\.setRotation\(-view\.rotation\)/);
   assert.match(set, /homeFromImageView\(map, view, size\)/);
   for (const body of [show, set]) assert.match(body, /settleHomeTin\(\)/, '作り直しと清書を待つ');

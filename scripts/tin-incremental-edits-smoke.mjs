@@ -1115,7 +1115,7 @@ test('配線: 特例の網の印は、清書の結果が文書へ入ったとき
 test('配線: 編集が止まって 1 秒後・保存の前・層を消したとき・地図を開き直したときの後始末が、MapEdit につながっている', async () => {
   const mapEdit = readMapEditBundle().text;
   assert.match(mapEdit, /const INCREMENTAL_FINALIZE_IDLE_MS = 1000;/);
-  assert.match(mapEdit, /createIdleRunner\(\(\) => \{\n\s+if \(!isUnmounted\) void layerTransformState\.value\.finalizeAll\(\);\n\}, INCREMENTAL_FINALIZE_IDLE_MS\)/);
+  assert.match(mapEdit, /createIdleRunner\(\(\) => \{\n\s+if \(!rt\.unmounted\) void layerTransformState\.value\.finalizeAll\(\);\n\}, INCREMENTAL_FINALIZE_IDLE_MS\)/);
   assert.match(mapEdit, /watch\(\[tinStates, editGeneration\], scheduleIncrementalFinalize\)/, '三角網の状態・文書が変わるたびに延ばす');
   assert.match(mapEdit, /finalize: \(\{ layer, layerId, isCurrent \}\) => finalizeIncrementalLayer\(layer, layerId, isCurrent\)/);
   assert.match(mapEdit, /onLayerRemoved: \(layerId\) => releaseLayerTin\(layerId\)/);

@@ -3286,12 +3286,12 @@ check('the map editing screen is wired to the header place', async () => {
   // 読み直せた時は rebase して "reloaded"
   assert.match(
     setup,
-    /refresh: async \(uid\) => \{\s*\/\/[^\n]*\n\s*if \(isUnmounted\) return 'kept';/,
+    /refresh: async \(uid\) => \{\s*\/\/[^\n]*\n\s*if \(rt\.unmounted\) return 'kept';/,
     'the screen that left does not reload',
   );
   assert.match(
     setup,
-    /const canInsert = \(\) => \{\s*if \(isUnmounted \|\| mapUid\.value !== uid\) return false;\s*(?:\/\/[^\n]*\n\s*)?commitHistorySnapshot\(\);\s*(?:\/\/[^\n]*\n\s*)?if \(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(newGcp\.value !== undefined \|\| newlyAddEdge\.value !== undefined\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(activeMapGestures\.size > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(pendingTileUrlCommits\.value > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?return !hasPendingFieldEntry\(document\.activeElement, committedFieldText\);\s*\};/,
+    /const canInsert = \(\) => \{\s*if \(rt\.unmounted \|\| mapUid\.value !== uid\) return false;\s*(?:\/\/[^\n]*\n\s*)?commitHistorySnapshot\(\);\s*(?:\/\/[^\n]*\n\s*)?if \(isDirty\.value \|\| saving\.value \|\| preparingSave\.value \|\| documentEditsBlocked\.value\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(newGcp\.value !== undefined \|\| newlyAddEdge\.value !== undefined\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(activeMapGestures\.size > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?if \(pendingTileUrlCommits\.value > 0\) return false;\s*(?:\/\/[^\n]*\n\s*)?return !hasPendingFieldEntry\(document\.activeElement, committedFieldText\);\s*\};/,
     'the question for the re-read commits pending edits first, then refuses while the view is being edited, a point or line is half-placed, a tile URL is still landing, or a field is still being typed in',
   );
   assert.match(
@@ -3301,7 +3301,7 @@ check('the map editing screen is wired to the header place', async () => {
   );
   assert.match(
     setup,
-    /if \(result === 'kept'\) \{\s*keptSinceAction = true;\s*(?:\/\/[^\n]*\n\s*)*setTimeout\(\(\) => \{\s*const focused = document\.activeElement;\s*if \(!isUnmounted && isEditableElement\(focused\)\) revealInScroller\(focused\);\s*\}, 0\);\s*return 'kept';/,
+    /if \(result === 'kept'\) \{\s*keptSinceAction = true;\s*(?:\/\/[^\n]*\n\s*)*setTimeout\(\(\) => \{\s*const focused = document\.activeElement;\s*if \(!rt\.unmounted && isEditableElement\(focused\)\) revealInScroller\(focused\);\s*\}, 0\);\s*return 'kept';/,
     'a kept view scrolls the focused field back into view after the notice is painted, and is told apart from a reloaded one',
   );
   // scrollIntoView は overflow: hidden の祖先まで送ってしまう。道具と画面のどちらにも置かない
@@ -3313,7 +3313,7 @@ check('the map editing screen is wired to the header place', async () => {
   // 無い時は flush しない（その時の flush は下書きの後始末で、「やり直す」が使う画像の一時の置き場まで消す）
   assert.match(
     setup,
-    /if \(isUnmounted \|\| mapUid\.value !== uid\) return 'reloaded';\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*(?:\/\/[^\n]*\n\s*)*if \(isDirty\.value\) await draftLifecycle\.flush\(\);\s*return 'reloaded';\s*\},/,
+    /if \(rt\.unmounted \|\| mapUid\.value !== uid\) return 'reloaded';\s*draftLifecycle\.rebase\(uid, revision\.value \?\? null\);\s*(?:\/\/[^\n]*\n\s*)*if \(isDirty\.value\) await draftLifecycle\.flush\(\);\s*return 'reloaded';\s*\},/,
     'the draft base moves only when the view was reloaded, and the draft is written again on that base only when there are unsaved changes',
   );
   // 保存済みの地図（uid がある）だけを聞く
@@ -3341,7 +3341,7 @@ check('the map editing screen is wired to the header place', async () => {
   );
   assert.match(
     reloadFromStore,
-    /if \(canInsert && !canInsert\(\)\) return 'kept';\s*const data = await \(window as any\)\.mapedit\.request\(mapUid\.value\);\s*if \(!data \|\| isUnmounted\) return false;\s*\/\/[^\n]*\n\s*if \(canInsert && !canInsert\(\)\) return 'kept';/,
+    /if \(canInsert && !canInsert\(\)\) return 'kept';\s*const data = await \(window as any\)\.mapedit\.request\(mapUid\.value\);\s*if \(!data \|\| rt\.unmounted\) return false;\s*\/\/[^\n]*\n\s*if \(canInsert && !canInsert\(\)\) return 'kept';/,
     'the question is asked before the fetch and again right after the saved version arrives',
   );
   assert.match(reloadFromStore, /tinResultUpdate\(\);\s*return 'reloaded';\s*\} catch \(e\) \{\s*console\.error\([^)]*\);\s*return false;/, 'reloadFromStore tells whether it reloaded');
@@ -3478,7 +3478,7 @@ check('a save marks as saved only what was sent, and a reload redraws the marker
   const reload = extract(mapEdit, 'const reloadFromStore = async (', '// compiled 種付け済みなら再計算せず描画のみ', 'reloadFromStore');
   assert.match(
     reload,
-    /resetHistoryBase\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(illstSource\) gcpsToMarkers\(\);\s*await nextTick\(\);/,
+    /resetHistoryBase\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(rt\.illstSource\) gcpsToMarkers\(\);\s*await nextTick\(\);/,
     'the reload redraws the markers before its first await after adopting the document',
   );
 });
@@ -3559,7 +3559,7 @@ check('a reload that asks first prepares another image before adopting the docum
   // 作れなければ読み直せなかったと返し、作っている間に編集が始まっていれば残す
   assert.match(
     mapEdit,
-    /let prepared: any = null;\s*if \(canInsert && illstMap && illstSource && \(data\.url_ \|\| delivery\) && tileIdentityKey\(data\) !== illstSourceKey\) \{\s*prepared = await exchangeTileSource\(data\);\s*if \(!prepared \|\| isUnmounted\) return false;\s*if \(!canInsert\(\)\) return 'kept';\s*\}/,
+    /let prepared: any = null;\s*if \(canInsert && rt\.illstMap && rt\.illstSource && \(data\.url_ \|\| delivery\) && tileIdentityKey\(data\) !== illstSourceKey\) \{\s*prepared = await exchangeTileSource\(data\);\s*if \(!prepared \|\| rt\.unmounted\) return false;\s*if \(!canInsert\(\)\) return 'kept';\s*\}/,
     'the image source is prepared before the document is adopted, and the question is asked again after the wait',
   );
   // 最後に尋ねてから、文書を入れて源を入れるまでの間に、await を置かない
@@ -3572,7 +3572,7 @@ check('a reload that asks first prepares another image before adopting the docum
   assert.match(mapEdit, /const loadMapTiles = async \(installed\?: any\) => \{\s*(?:\/\/[^\n]*\n\s*)*const source = installed \?\? await exchangeTileSource\(\);/);
   // 源を作る所と、地図に入れる所は 1 つずつ。文書を渡した時は、作るだけで入れない
   assert.equal((mapEdit.match(/await mapSourceFactory\(options, \{\}\)/g) ?? []).length, 1, 'the image source is built in one place');
-  assert.equal((mapEdit.match(/illstMap\.exchangeSource\(source\);/g) ?? []).length, 1, 'the image source is installed in one place');
+  assert.equal((mapEdit.match(/rt\.illstMap\.exchangeSource\(source\);/g) ?? []).length, 1, 'the image source is installed in one place');
   assert.match(
     mapEdit,
     /const source = await mapSourceFactory\(options, \{\}\);\s*if \(!prepareFor\) installIllstSource\(source\);\s*return source;/,
@@ -3590,7 +3590,7 @@ check('map input begun before the document or the image coordinates were swapped
   // 無効にする口: 開いたままの右クリックのメニューを閉じて項目を消し、掴んだままの操作に印を付ける
   assert.match(
     mapEdit,
-    /const invalidateMapInput = \(face: 'both' \| 'illst'\) => \{\s*for \(const menu of face === 'illst' \? \[illstContextMenu\] : \[illstContextMenu, mercContextMenu\]\) \{\s*if \(!menu\) continue;\s*menu\.closeMenu\(\);\s*menu\.clear\(\);\s*\}\s*for \(const gesture of activeMapGestures\) \{\s*if \(face === 'both' \|\| \(gesture as any\)\.getMap\?\.\(\) === illstMap\) staleMapGestures\.add\(gesture\);\s*\}\s*\};/,
+    /const invalidateMapInput = \(face: 'both' \| 'illst'\) => \{\s*for \(const menu of face === 'illst' \? \[rt\.illstContextMenu\] : \[rt\.illstContextMenu, rt\.mercContextMenu\]\) \{\s*if \(!menu\) continue;\s*menu\.closeMenu\(\);\s*menu\.clear\(\);\s*\}\s*for \(const gesture of activeMapGestures\) \{\s*if \(face === 'both' \|\| \(gesture as any\)\.getMap\?\.\(\) === rt\.illstMap\) staleMapGestures\.add\(gesture\);\s*\}\s*\};/,
     'the invalidation closes and empties the open menus and marks the held gestures',
   );
   // 呼ぶ所は 3 つ: 文書を丸ごと受け入れた所（両面）・履歴や下書きから文書を戻した所（両面）・
@@ -3608,7 +3608,7 @@ check('map input begun before the document or the image coordinates were swapped
   );
   assert.match(
     mapEdit,
-    /if \(illstSource && !sameIllstCoords\(illstSource, source\)\) invalidateMapInput\('illst'\);\s*illstSource = source;/,
+    /if \(rt\.illstSource && !sameIllstCoords\(rt\.illstSource, source\)\) invalidateMapInput\('illst'\);\s*rt\.illstSource = source;/,
     'swapping in a source with other image coordinates invalidates the input on the image side, before the swap',
   );
   assert.match(
@@ -3617,7 +3617,7 @@ check('map input begun before the document or the image coordinates were swapped
     'two sources are compared by how they map two image points',
   );
   // 地図の側のメニューも、閉じられるように持っておく
-  assert.match(mapEdit, /mercContextMenu = createContextMenu\(mercMap\);\s*mercMap\.addControl\(mercContextMenu\);/, 'the menu of the other map is kept so it can be closed');
+  assert.match(mapEdit, /rt\.mercContextMenu = createContextMenu\(rt\.mercMap\);\s*rt\.mercMap\.addControl\(rt\.mercContextMenu\);/, 'the menu of the other map is kept so it can be closed');
   // マーカーを離した時: 印が在れば、何も書かずに描き直す（印は、ここと、次に掴んだ時に外す）
   assert.match(
     mapEdit,
