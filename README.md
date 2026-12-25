@@ -760,8 +760,10 @@ on exceptions, on `process.exit()`, and on SIGINT/SIGTERM.
 | Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y | Redo |
 | Cmd/Ctrl+X / C / V | Cut / Copy / Paste (GCPs on the map editor's GCP tab; text elsewhere) |
 | Cmd/Ctrl+A | Select All (all GCPs of the layer on the GCP tab; text elsewhere) |
+| Esc | Close the open window (export choices, import confirmation, range dialog, and so on) wherever the focus is. With two windows stacked, only the front one closes. A progress window stays until the work is done |
+| Tab / Shift+Tab | While a window is open, focus cycles inside it and never reaches the screen behind. Closing the window returns focus to the button that opened it |
 
-The Map/App/POI editors and the POI-on-map editing pane share this set.
+The Map/App/POI editors and the POI-on-map editing pane share this set. While a window is open, the screen behind it does not respond to the keyboard or the mouse (buttons, fields, and the menu's Undo included).
 
 <!-- SECTION 6: Prerequisites -->
 ## Prerequisites

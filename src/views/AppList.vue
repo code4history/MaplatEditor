@@ -188,7 +188,8 @@ function importErrorMessage(code: string, entry?: string, space?: { required: st
   return i18next.exists(key) ? t(key, { entry: entry ?? "", required: space?.required ?? "", free: space?.free ?? "" }) : t("appimport.error.Unknown");
 }
 async function onImportApp(): Promise<void> {
-  if (importBusy.value) return;
+  // 調べている間・確認の画面が出ている間・取り込み中（進み具合の窓が出ている間）は、2 つ目を始めない（入口でも守る）
+  if (importBusy.value || importDialog.visible || importRun.visible) return;
   clearOperationNotice();
   importBusy.value = true;
   try {
@@ -256,6 +257,7 @@ function missingKindLabel(kind: "map" | "basemap" | "poi" | "image"): string {
   return t("appimport.missing_kind_image");
 }
 async function submitImport(decisions: AppImportDecisions): Promise<void> {
+  if (importRun.visible) return; // 取り込み中は、2 つ目を始めない
   const sessionId = importDialog.sessionId;
   importDialog.visible = false;
   clearOperationNotice();

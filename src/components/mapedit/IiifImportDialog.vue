@@ -1,7 +1,7 @@
 <template>
-  <div class="iiif-import-backdrop" data-testid="iiif-import-dialog">
-    <div class="card shadow-sm p-3 iiif-import-dialog" role="dialog" aria-modal="true">
-      <h2 class="h5 mb-2">{{ t("iiif_import.title") }}</h2>
+  <div ref="dialogRoot" class="iiif-import-backdrop" data-testid="iiif-import-dialog" tabindex="-1">
+    <div class="card shadow-sm p-3 iiif-import-dialog" role="dialog" aria-modal="true" aria-labelledby="iiif-import-title">
+      <h2 id="iiif-import-title" class="h5 mb-2">{{ t("iiif_import.title") }}</h2>
       <label class="form-label" for="iiif-import-url">{{ t("iiif_import.url_label") }}</label>
       <div class="d-flex gap-2">
         <input
@@ -111,6 +111,7 @@ import DiagnosticFeedback from "../editor-ui/DiagnosticFeedback.vue";
 import ExternalItemPickerDialog from "../ExternalItemPickerDialog.vue";
 import { computed, ref, watch } from 'vue';
 import { usePluginSources } from '../../composables/usePluginSources';
+import { useModalDialog } from '../../composables/useModalDialog';
 import { useRouter } from 'vue-router';
 import { useTranslation } from 'i18next-vue';
 import i18next from 'i18next';
@@ -428,6 +429,10 @@ async function applyExternalPick(id: string): Promise<void> {
 }
 
 /** やめる。預けたものがあれば捨てる。 */
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品。調べている間は、Esc でも閉じない（「やめる」と同じ）
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, onEscape: () => { if (!busy.value) void cancel(); } });
+
 async function cancel(): Promise<void> {
   pluginSources.close();
   externalPickerVisible.value = false;
@@ -442,6 +447,7 @@ async function cancel(): Promise<void> {
 
 <style scoped>
 .iiif-import-backdrop {
+  outline: 0;
   position: fixed;
   inset: 0;
   z-index: 1050;

@@ -2,6 +2,7 @@
   <!-- プラグインの選び元から 1 件を選ぶ画面。一覧は ExternalItemBrowser と共通。
        題は、呼び出し側が渡す選び元の名前（宣言の題を今の言語にした文）をそのまま使う -->
   <div
+    ref="dialogRoot"
     data-testid="external-item-picker-dialog"
     class="modal show d-block external-item-picker"
     tabindex="-1"
@@ -33,10 +34,11 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from "vue";
+import { ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import type { SourceListPort } from "../composables/usePluginSources";
 import ExternalItemBrowser from "./ExternalItemBrowser.vue";
+import { useModalDialog } from "../composables/useModalDialog";
 
 defineProps<{
   title: string;
@@ -65,15 +67,10 @@ function onClose(): void {
   emit("close");
 }
 
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.isComposing || event.keyCode === 229) return;
-  // window の listener なので、伝播を止めても他の window の listener には効かない（止めない）。呼び出し元の IIIF から取り込む画面は
-  // Escape で閉じないので、ここで閉じるのは選ぶ画面だけ
-  if (event.key === "Escape") onClose();
-}
-
-onMounted(() => window.addEventListener("keydown", onKeyDown));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品。
+// 手前の窓だけに Esc が届くので、呼び出し元の IIIF から取り込む画面は、この画面を閉じるまで Esc に反応しない
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, onEscape: onClose });
 </script>
 
 <style scoped>

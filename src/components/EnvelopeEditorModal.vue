@@ -25,6 +25,7 @@ import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
 import { containsExtent } from "ol/extent";
 // @ts-ignore ジオコーディングコントロール(MapEditベースマップ側と同一のバンドル同梱ライブラリ)
 import Geocoder from "../libs/ol-geocoder/base";
+import { useModalDialog } from "../composables/useModalDialog";
 import { bboxToEnvelope, envelopeToBbox } from "../utils/appSourceModel";
 import {
   bboxEquals,
@@ -158,8 +159,10 @@ const titleId = `envelope-modal-title-${Math.random().toString(36).slice(2, 8)}`
 const drawingActive = ref(false);
 // 描いている途中に置いた頂点の数（3 つ未満の間は「確定」を押せない）
 const sketchCount = ref(0);
-let openerElement: HTMLElement | null = null;
 const shapeFirstButton = ref<HTMLButtonElement | null>(null);
+// キーボードに対してモーダル（開いたら中へフォーカス・Tab は中で回る・Esc・閉じたら開いた所へ戻る）は共通の部品。
+// 多角形を使える呼び出しは、最初に形の切り替えへフォーカスを置く
+useModalDialog({ root: dialogRoot, onEscape, initialFocus: () => shapeFirstButton.value });
 let removeMainMessageListener: (() => void) | undefined;
 // 頂点の取っ手を、ポインタが近づく前から見えるようにする（Modify は近くへ寄るまで取っ手を出さない）。
 // 多角形の輪の頂点（閉じる点は除く）に、取っ手と同じ様式の小さな点を打つ
@@ -216,9 +219,6 @@ onMounted(async () => {
     history = new UndoStack<EnvelopeState>(currentState());
     refreshHistoryFlags();
     leaveUndoScope = enterModalUndoScope();
-    // キーボードだけで使えるよう、開いたら小窓の中（形の切り替え）へフォーカスを移し、閉じたら開いた所へ戻す
-    openerElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    shapeFirstButton.value?.focus();
     document.addEventListener("keydown", onDocumentKeydown);
     document.addEventListener("pointerdown", onDocumentPointerDown, true);
     removeMainMessageListener = window.appEvents?.onMainProcessMessage?.(onMainProcessMessage);
@@ -375,8 +375,6 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onDocumentKeydown);
   document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   removeMainMessageListener?.();
-  if (openerElement?.isConnected) openerElement.focus();
-  openerElement = null;
   mapElement.value?.removeEventListener("contextmenu", onMapContextMenu);
   map?.setTarget(undefined);
   map = null;
@@ -490,44 +488,24 @@ function onDocumentKeydown(event: KeyboardEvent) {
     else redo();
     return;
   }
-  if (event.key === "Escape" && vertexMenu.value) {
-    vertexMenu.value = null;
-    event.stopPropagation();
-    return;
-  }
-  if (drawingActive.value && draw && !isEditableElement(target)) {
-    if (event.key === "Escape") {
-      draw.abortDrawing();
-      event.stopPropagation();
-    } else if (event.key === "Backspace") {
-      draw.removeLastPoint();
-      event.preventDefault();
-    }
+  if (drawingActive.value && draw && !isEditableElement(target) && event.key === "Backspace") {
+    draw.removeLastPoint();
+    event.preventDefault();
   }
 }
 
-// 小窓の中で Tab が回る（最後の次は最初、最初の前は最後）。背後のカードへ出ない
-function onDialogKeydown(event: KeyboardEvent) {
-  if (!props.allowPolygon || event.key !== "Tab") return;
-  const root = dialogRoot.value;
-  if (!root) return;
-  const focusable = Array.from(
-    root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'),
-  ).filter((el) => el.offsetParent !== null || el === document.activeElement);
-  if (focusable.length === 0) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  const active = document.activeElement;
-  if (!(active instanceof Element) || !root.contains(active)) {
-    event.preventDefault();
-    first.focus();
-  } else if (event.shiftKey && active === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault();
-    first.focus();
+// Esc: 頂点のメニューが開いていたらメニューだけ閉じ、描いている最中なら描画を中止し、どちらでもなければ小窓を閉じる（確定しない）。
+// 受け取りは共通の部品（手前の窓にだけ、どこにフォーカスがあっても届く）
+function onEscape() {
+  if (vertexMenu.value) {
+    vertexMenu.value = null;
+    return;
   }
+  if (drawingActive.value && draw) {
+    draw.abortDrawing();
+    return;
+  }
+  emit("close");
 }
 
 // メニューの外を押したら閉じる
@@ -1133,7 +1111,6 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
     :role="allowPolygon ? 'dialog' : undefined"
     :aria-modal="allowPolygon ? 'true' : undefined"
     :aria-labelledby="allowPolygon ? titleId : undefined"
-    @keydown="onDialogKeydown"
   >
     <div class="modal-dialog modal-xl">
       <div class="modal-content">

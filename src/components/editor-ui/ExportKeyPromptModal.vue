@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
+import { useModalDialog } from '../../composables/useModalDialog';
 
 // 書き出し時、鍵が2段（アプリ単位→設定ページ既定公開用）とも解決できない
 // provider があるとき、一時的な値の入力を求める。値はどのストアにも書き込まない
@@ -39,10 +40,14 @@ function submit(): void {
 function cancel(): void {
   emit('submit', null);
 }
+
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, open: () => props.visible, onEscape: cancel });
 </script>
 
 <template>
-  <div v-if="visible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" data-testid="export-key-prompt-modal">
+  <div v-if="visible" ref="dialogRoot" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" data-testid="export-key-prompt-modal">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">

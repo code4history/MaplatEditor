@@ -1154,8 +1154,8 @@ try {
   // Escape で close、二重 emit 防止
   assert.match(
     assetPicker,
-    /['"]Escape['"]/,
-    'AssetPicker に Escape ハンドリングがない'
+    /useModalDialog\(\{ root: dialogRoot, open: \(\) => props\.visible, onEscape: onCancel \}\)/,
+    'AssetPicker に Esc ハンドリング（共通の窓の部品）がない'
   );
   assert.match(
     assetPicker,
