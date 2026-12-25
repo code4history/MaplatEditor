@@ -10,10 +10,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (file) => JSON.stringify(path.join(root, 'src', file));
-const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const read = (file) => readViewSource(file, root);
 
 // ---------------------------------------------------------------------------
 // 道具
@@ -3688,10 +3689,8 @@ check('the host guide states the values a host maker cannot read from the types'
 
 check('the fields that commit on leaving are marked, and the tile URL field commits on change', async () => {
   const mapEdit = read('src/views/MapEdit.vue');
-  const templateStart = mapEdit.indexOf('\n<template>');
-  const templateEnd = mapEdit.lastIndexOf('</template>');
-  assert.ok(templateStart >= 0 && templateEnd > templateStart, 'the template block is found');
-  const templateSource = mapEdit.slice(templateStart, templateEnd);
+  const templateSource = readMapEditBundle(root).template;
+  assert.ok(templateSource.startsWith('\n<template>'), 'the template block is found');
   // 欄を出た時に確定する欄: v-model.lazy を持つか、「:value= と @change= の両方を持ち、
   // チェックボックス・ラジオでない」input/textarea の開始タグを全部挙げる
   const startTags = [...templateSource.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map((match) => match[0]);

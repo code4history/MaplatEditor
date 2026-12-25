@@ -2,6 +2,7 @@ import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const workDir = await makeSmokeScratch('maplat-editor-task-progress-');
@@ -37,10 +38,7 @@ try {
   console.log('  [1/3] preload.ts mapedit.onProgress 定義: PASS');
 
   // --- Part 2: MapEdit.vue 移行確認 ---
-  const mapeditSource = await readFile(
-    path.join(projectRoot, 'src/views/MapEdit.vue'),
-    'utf8'
-  );
+  const mapeditSource = readMapEditBundle(projectRoot).text;
 
   // MapEdit.vue が window.mapedit.onProgress を使っていることを確認
   assert.match(

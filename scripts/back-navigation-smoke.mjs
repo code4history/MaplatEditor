@@ -10,6 +10,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -81,7 +82,7 @@ const views = [
   { file: path.join(srcDir, 'views/PoiEdit.vue'), listPath: '/poisources' },
 ];
 for (const { file, listPath } of views) {
-  const src = await readFile(file, 'utf8');
+  const src = readViewSource(path.relative(projectRoot, file), projectRoot);
   assert.match(
     src,
     /from\s+["']\.\.\/utils\/listBackNavigation["']/,

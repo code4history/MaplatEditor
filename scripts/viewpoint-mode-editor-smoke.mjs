@@ -28,8 +28,9 @@ import {
   combineViewpointModes, panelViewpointRecommendation, viewpointRecommendationView,
   VIEWPOINT_ROTATION_THRESHOLD_DEG, VIEWPOINT_SCALE_THRESHOLD_PERCENT,
 } from '../src/utils/viewpointRecommendation.ts';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
-const source = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
+const source = async (file) => readViewSource(file);
 const planeVi = {
   epsg: 6674, authority: 'EPSG', code: '6674',
   proj4: '+proj=tmerc +lat_0=36 +lon_0=136 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs',

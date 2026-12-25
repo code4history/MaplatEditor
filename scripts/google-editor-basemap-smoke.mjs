@@ -17,6 +17,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, ".tmp-smoke");
@@ -157,7 +158,7 @@ const {
   }
 }
 
-const mapedit = await readFile(path.join(projectRoot, "src/views/MapEdit.vue"), "utf8");
+const mapedit = readMapEditBundle(projectRoot).text;
 const appSourceEditor = await readFile(path.join(projectRoot, "src/components/AppSourceEditor.vue"), "utf8");
 const baseMapEdit = await readFile(path.join(projectRoot, "src/components/basemap/BaseMapEdit.vue"), "utf8");
 

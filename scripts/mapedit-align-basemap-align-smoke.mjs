@@ -21,9 +21,10 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
-const read = (rel) => readFile(path.join(projectRoot, rel), 'utf8');
+const read = async (rel) => readViewSource(rel, projectRoot);
 const countOf = (haystack, needle) => haystack.split(needle).length - 1;
 
 const LANGS = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const root = new URL('../', import.meta.url);
-const read = (path) => fs.readFileSync(new URL(path, root), 'utf8');
+const read = (path) => readViewSource(path, fileURLToPath(root));
 const view = read('src/views/MapEdit.vue');
 const picker = read('src/components/MapImagePicker.vue');
 const browser = read('src/components/ExternalItemBrowser.vue');

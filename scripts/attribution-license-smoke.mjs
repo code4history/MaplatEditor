@@ -23,6 +23,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { build } from "vite";
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
@@ -225,7 +226,7 @@ try {
   // (MapEdit.vue には strictMode/defaultLang など他の正当な <option> があるため、
   //   ライセンス語彙の保存値が option value として直接書かれていないことだけを見張る)
   for (const vueFile of ["src/views/MapEdit.vue", "src/components/basemap/BaseMapEdit.vue"]) {
-    const text = await readFile(path.join(projectRoot, vueFile), "utf8");
+    const text = readViewSource(vueFile, projectRoot);
     for (const option of LICENSE_VOCABULARY) {
       assert.ok(
         !text.includes(`<option value="${option.value}"`),

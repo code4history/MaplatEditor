@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import Tin from '@maplat/tin';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const { TinWorkerSession, snapshotFromTin } = await import('../src/workers/tinWorkerSession.ts');
 const { TinDisplayMesh } = await import('../src/utils/tinDisplayMesh.ts');
@@ -1098,7 +1099,7 @@ test('特例の網の層の印: 特例の保存で付き、次の清書が全部
 });
 
 test('配線: 特例の網の印は、清書の結果が文書へ入ったときだけ動く。特例が無くなったら知らせも消す', async () => {
-  const mapEdit = await readFile(new URL('../src/views/MapEdit.vue', import.meta.url), 'utf8');
+  const mapEdit = readMapEditBundle().text;
   assert.match(mapEdit, /const specialMeshLayers = createSpecialMeshLayers\(\);/);
   assert.match(mapEdit, /finalizeDecisions\.set\(layerId, decision\)/);
   assert.match(mapEdit, /onFinalized: \(layerId\) => \{[\s\S]*?specialMeshLayers\.observeFinalize\(layerId, decision\)/, '失効して捨てた結果では動かさない');
@@ -1112,7 +1113,7 @@ test('配線: 特例の網の印は、清書の結果が文書へ入ったとき
 
 // ---------------- 6. 保存される地図（設定が切のとき今と同じ・入のときの保存）----------------
 test('配線: 編集が止まって 1 秒後・保存の前・層を消したとき・地図を開き直したときの後始末が、MapEdit につながっている', async () => {
-  const mapEdit = await readFile(new URL('../src/views/MapEdit.vue', import.meta.url), 'utf8');
+  const mapEdit = readMapEditBundle().text;
   assert.match(mapEdit, /const INCREMENTAL_FINALIZE_IDLE_MS = 1000;/);
   assert.match(mapEdit, /createIdleRunner\(\(\) => \{\n\s+if \(!isUnmounted\) void layerTransformState\.value\.finalizeAll\(\);\n\}, INCREMENTAL_FINALIZE_IDLE_MS\)/);
   assert.match(mapEdit, /watch\(\[tinStates, editGeneration\], scheduleIncrementalFinalize\)/, '三角網の状態・文書が変わるたびに延ばす');

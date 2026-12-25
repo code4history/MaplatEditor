@@ -18,10 +18,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
-const read = (rel) => readFile(path.join(projectRoot, rel), 'utf8');
+const read = async (rel) => readViewSource(rel, projectRoot);
 const countOf = (haystack, needle) => haystack.split(needle).length - 1;
 
 const LANGS = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];

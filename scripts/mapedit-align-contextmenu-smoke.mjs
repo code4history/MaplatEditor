@@ -17,9 +17,10 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
-const read = (rel) => readFile(path.join(projectRoot, rel), 'utf8');
+const read = async (rel) => readViewSource(rel, projectRoot);
 
 /** 文字列 needle の出現回数 */
 const countOf = (haystack, needle) => haystack.split(needle).length - 1;

@@ -14,8 +14,9 @@ import {
 import { toRegistryKind, toDraftKind } from "../electron/services/slugReservationKind.ts";
 import { createResettableSingleFlight } from "../electron/services/ResettableSingleFlight.ts";
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
-const readSrc = (rel) => readFile(new URL(`../${rel}`, import.meta.url), "utf8");
+const readSrc = async (rel) => readViewSource(rel);
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, ".tmp-smoke");

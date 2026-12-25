@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, '.tmp-smoke');
@@ -228,7 +229,7 @@ try {
   assert.match(conflictDialog, /emit\('apply'\)/);
   assert.match(conflictDialog, /editor_ui\.draft_conflict/);
   for (const viewName of ['MapEdit.vue', 'AppEdit.vue', 'PoiEdit.vue']) {
-    const source = await readFile(path.join(projectRoot, 'src/views', viewName), 'utf8');
+    const source = readViewSource(`src/views/${viewName}`, projectRoot);
     assert.match(source, /useAssetDraftLifecycle/, `${viewName}: draft lifecycle missing`);
     assert.match(source, /DraftConflictDialog/, `${viewName}: conflict dialog missing`);
     assert.match(source, /draftLifecycle\.open/, `${viewName}: draft open missing`);
@@ -248,11 +249,11 @@ try {
     { name: 'AssetEdit.vue', relative: 'src/components/assets/AssetEdit.vue' },
   ];
   for (const v of cleanupViewFiles) {
-    const source = await readFile(path.join(projectRoot, v.relative), 'utf8');
+    const source = readViewSource(v.relative, projectRoot);
     assert.match(source, /draftLifecycle\.markSaved\(\)/, `${v.name}: save cleanup (markSaved) missing`);
     assert.match(source, /draftLifecycle\.rebase\(/, `${v.name}: save cleanup (rebase) missing `);
   }
-  const mapView = await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+  const mapView = readMapEditBundle(projectRoot).text;
   const appView = await readFile(path.join(projectRoot, 'src/views/AppEdit.vue'), 'utf8');
   const poiView = await readFile(path.join(projectRoot, 'src/views/PoiEdit.vue'), 'utf8');
   for (const [name, source] of [['MapEdit', mapView], ['AppEdit', appView], ['PoiEdit', poiView]]) {

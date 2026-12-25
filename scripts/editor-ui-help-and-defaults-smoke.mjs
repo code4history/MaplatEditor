@@ -20,9 +20,10 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { readViewSource } from "./lib/mapedit-bundle.mjs";
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
-const readSrc = (rel) => readFile(path.join(projectRoot, rel), "utf8");
+const readSrc = async (rel) => readViewSource(rel, projectRoot);
 const count = (haystack, needle) => haystack.split(needle).length - 1;
 
 // 凍結属性名（range-vocabulary-smoke の走査に引っかからないよう断片から組み立てる。上のコメント参照）
