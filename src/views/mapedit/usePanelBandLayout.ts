@@ -486,7 +486,7 @@ export function watchPanelBandLayout({
                             return actions;
                         }
                         return band.querySelector<HTMLElement>('[data-testid="gcp-status-bar"] .editor-diagnostic')
-                            ?? band.querySelector<HTMLElement>('[data-testid="gcp-status-bar"] .gcp-error-actions > button')
+                            ?? band.querySelector<HTMLElement>('[data-testid="gcp-status-bar"] .gcp-error-actions button')
                             ?? actions;
                     });
                 }

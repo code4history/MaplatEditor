@@ -7281,11 +7281,13 @@ const goBack = async () => {
                              <!-- Column 4: Error status and its action share one flexible column. -->
                              <div class="col-md-3 gcp-error-actions">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" data-testid="gcp-error-status" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                                 <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
-                                     {{ t('mapedit.map_error_next') }}
-                                 </button>
-                                 <!-- 今のエラーの番号と件数（交差もつぶれた三角形も同じ） -->
-                                 <span v-if="errorStatus === 'strict_error' && strictErrorCounter" class="gcp-error-counter small text-nowrap" role="status" data-testid="gcp-error-counter">{{ strictErrorCounter }}</span>
+                                 <!-- ボタンと、今のエラーの番号と件数（交差もつぶれた三角形も同じ）は、折り返しても離さない -->
+                                 <span class="gcp-error-next-group">
+                                     <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
+                                         {{ t('mapedit.map_error_next') }}
+                                     </button>
+                                     <span v-if="errorStatus === 'strict_error' && strictErrorCounter" class="gcp-error-counter small text-nowrap" role="status" data-testid="gcp-error-counter">{{ strictErrorCounter }}</span>
+                                 </span>
                              </div>
                           </div>
                      </div>
@@ -7699,8 +7701,10 @@ const goBack = async () => {
         min-width: 0;
         margin: 0;
     }
-    .gcp-error-actions > button,
-    .gcp-error-actions > .gcp-error-counter {
+    .gcp-error-actions > .gcp-error-next-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
         flex: 0 0 auto;
     }
 }

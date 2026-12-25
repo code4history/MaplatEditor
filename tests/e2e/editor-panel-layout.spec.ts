@@ -1998,10 +1998,10 @@ test('エラーモードの切替で下帯に厳格エラーが出たら、帯�
   const before = await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="gcp-status-bar"] .editor-diagnostic');
   expect(before.inside).toBe(false);
 
-  // エラーモードを「厳格」に切り替える（下帯内の診断が「エラーN件」と「次のエラー表示」に変わる）
+  // エラーモードを「厳格」に切り替える（下帯内の診断が「N か所で交差」と「次のエラー表示」に変わる）
   await page.getByTestId('map-error-mode-strict').click();
-  await expect(page.locator('[data-testid="gcp-status-bar"] .editor-diagnostic')).toContainText(/エラー\d+件/, { timeout: 20_000 });
-  await expect(page.locator('[data-testid="gcp-status-bar"] .gcp-error-actions > button')).toBeVisible();
+  await expect(page.locator('[data-testid="gcp-status-bar"] .editor-diagnostic')).toContainText(/三角形が \d+ か所で交差しています/, { timeout: 20_000 });
+  await expect(page.locator('[data-testid="gcp-status-bar"] .gcp-error-actions [data-testid="gcp-error-next"]')).toBeVisible();
 
   // 試験側で帯を送る前に、診断と「次のエラー表示」ボタンの矩形全体が下帯の内側に見えていること
   await expect
@@ -2011,14 +2011,14 @@ test('エラーモードの切替で下帯に厳格エラーが出たら、帯�
     .toBe(true);
   await expect
     .poll(async () =>
-      (await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="gcp-status-bar"] .gcp-error-actions > button')).inside,
+      (await rectInsideBand(page, '.mapedit-gcp-band--bottom', '[data-testid="gcp-status-bar"] .gcp-error-actions [data-testid="gcp-error-next"]')).inside,
       '下帯の「次のエラー表示」ボタンが帯の中に見えるまで待ったが、隠れたまま')
     .toBe(true);
 
   const afterState = await page.evaluate(() => {
     const band = document.querySelector('.mapedit-gcp-band--bottom') as HTMLElement;
     const diag = document.querySelector('[data-testid="gcp-status-bar"] .editor-diagnostic')!.getBoundingClientRect();
-    const btn = document.querySelector('[data-testid="gcp-status-bar"] .gcp-error-actions > button')!.getBoundingClientRect();
+    const btn = document.querySelector('[data-testid="gcp-status-bar"] .gcp-error-actions [data-testid="gcp-error-next"]')!.getBoundingClientRect();
     const active = document.activeElement?.getAttribute('data-testid') ?? null;
     return {
       scrollTop: band.scrollTop,
