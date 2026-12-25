@@ -196,10 +196,10 @@ class WmtsGeneratorService {
             const tileRoot  = resolveWorkFolder(finalRoot);
             workToClean = [tileRoot, finalRoot];
 
-            // 実装レビュー M-2: デコードもタイル化も始める前に判定する（MapUploadService.imageCutter
-            // と同じ順序）。ここで戻る経路はタイル生成に一切着手していないため後始末は不要
             // 前の失敗・異常終了で残った作業用の置き場は、中身を引き継がずに捨てる
             await removeWorkFolder(tileRoot, finalRoot);
+
+            // デコードもタイル化も始める前に判定する（MapUploadService.imageCutter と同じ順序）
             const imageBufferSource = await fs.readFile(imagePath);
             const decodeOptions = resolveMercDecodeOptions(
                 imageBufferSource,
