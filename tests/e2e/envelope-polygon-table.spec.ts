@@ -135,11 +135,11 @@ test('文字欄の Ctrl+Z は文字の取り消し。メニューの取り消し
     await openModal(page, card);
     await page.getByTestId('envelope-vertex-add').click();
     await expect(vertexRowCount(page)).toHaveCount(6);
-    // 文字欄で打った文字は、Ctrl+Z で文字として取り消される（小窓の取り消しは動かない）
+    // 文字欄で打った文字は、Ctrl+Z（Mac は ⌘Z）で文字として取り消される（小窓の取り消しは動かない）
     const field = page.getByTestId('envelope-vertex-lng-0');
     await field.focus();
     await page.keyboard.type('9');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     expect((await currentRing(page))!.length, '小窓の取り消しは動かない').toBe(6);
     // メニューの取り消し（欄の外）→ 小窓の手が 1 つ戻る。背後のアプリ編集は戻らない
     await page.getByTestId('envelope-shape-bar').click({ position: { x: 5, y: 5 } });
