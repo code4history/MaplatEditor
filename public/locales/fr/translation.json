@@ -1068,7 +1068,7 @@
     "tab_title": "Jeu de tuiles Mercator",
     "tab_description": "Générez un jeu de tuiles Mercator à partir des points de contrôle (GCP) de cette carte et enregistrez-le comme fond de carte.",
     "generate": "Générer les tuiles Mercator",
-    "generate_not_ready": "Impossible d'exécuter : les points de contrôle (GCP) sont incomplets ou les tuiles sont déjà à jour.",
+    "generate_not_ready": "Impossible d'exécuter : les points de contrôle (GCP) sont incomplets.",
     "generating_tile": "Génération des tuiles Mercator en cours.",
     "success_generation": "La génération des tuiles Mercator a réussi.",
     "error_generation": "Une erreur s'est produite lors de la génération des tuiles Mercator.",
@@ -1077,7 +1077,8 @@
     "modal_select_description": "Des jeux de tuiles Mercator déjà générés à partir de cette carte ont été trouvés. Choisissez-en un à mettre à jour, ou créez-en un nouveau.",
     "modal_create_new": "Créer un nouveau",
     "modal_create_confirm": "Créer",
-    "modal_attr_help": "Attribution du nouveau fond de carte. L’attribution de la carte d’origine est reprise si elle existe ; sinon, saisissez-la ici. La visionneuse n’ajoute pas d’attribution."
+    "modal_attr_help": "Attribution du nouveau fond de carte. L’attribution de la carte d’origine est reprise si elle existe ; sinon, saisissez-la ici. La visionneuse n’ajoute pas d’attribution.",
+    "generate_up_to_date": "Les tuiles sont déjà à jour. Modifiez la carte pour les régénérer."
   },
   "menu": {
     "quit": "Quitter MaplatEditor",
@@ -1753,5 +1754,34 @@
     "result_poi_dropped_one": "Le document POI manquant a été écarté.",
     "result_poi_dropped_many": "{{count}} documents POI manquants ont été écartés.",
     "result_poi_dropped_other": "{{count}} documents POI manquants ont été écartés."
+  },
+  "mbtiles": {
+    "format_label": "Format du fichier",
+    "format_zip": "ZIP (données de la carte et tuiles)",
+    "format_mbtiles": "MBTiles (tuiles Mercator dans un fichier)",
+    "format_mbtiles_help": "Regroupe les tuiles converties en Web Mercator et des métadonnées (nom, étendue, niveaux de zoom, attribution, etc.) dans un seul fichier MBTiles. Ce fichier suffit à lui seul pour diffuser la carte depuis un serveur de tuiles. Les tuiles de l'image d'origine de la carte ancienne n'y figurent pas.",
+    "checking": "Vérification des tuiles Mercator…",
+    "source_label": "Tuiles à exporter",
+    "no_tiles": "Cette carte n'a pas encore de tuiles Mercator. Générez d'abord les tuiles dans « Tuiles Mercator ».",
+    "go_make_tiles": "Générer les tuiles Mercator",
+    "attribution_missing": "Le fond de carte de ces tuiles Mercator n'a pas d'attribution. Saisissez-en une dans l'édition du fond de carte, puis exportez.",
+    "tiles_stale": "Les tuiles Mercator n'ont pas été régénérées depuis la modification de la carte. Les tuiles générées précédemment seront exportées.",
+    "writing_tiles": "Écriture des tuiles dans le MBTiles.",
+    "finishing": "Finalisation du fichier MBTiles.",
+    "success_one": "Export vers MBTiles réussi ({{count}} tuile).",
+    "success_many": "Export vers MBTiles réussi ({{count}} de tuiles).",
+    "success_other": "Export vers MBTiles réussi ({{count}} tuiles).",
+    "interrupted": "L'export vers MBTiles a été interrompu. Aucun fichier n'a été créé.",
+    "options_title": "Format et contenu de l'export",
+    "attribution_data_prefix": "Données :",
+    "go_fix_attribution": "Ouvrir l'édition du fond de carte",
+    "error_tiles_incomplete": "Les tuiles Mercator sont incomplètes (le zoom {{zoom}} n'a que {{found}} tuiles sur {{expected}}). Régénérez-les dans « Tuiles Mercator », puis exportez.",
+    "error_tiles_bad_tilejson": "Le fichier d'informations des tuiles Mercator (tilejson.json) est illisible. Régénérez les tuiles dans « Tuiles Mercator », puis exportez.",
+    "error_tiles_invalid": "Les tuiles Mercator ne peuvent pas être regroupées en MBTiles en l'état ({{detail}}). Régénérez-les dans « Tuiles Mercator », puis exportez.",
+    "error_tile_broken": "La tuile {{tile}} est corrompue (fichier vide ou contenu qui n'est pas une image). Régénérez les tuiles dans « Tuiles Mercator », puis exportez.",
+    "error_disk_full": "L'espace disque libre est insuffisant. Libérez de l'espace ou choisissez un autre emplacement, puis exportez à nouveau. Aucun fichier n'a été créé.",
+    "error_not_writable": "Impossible d'enregistrer dans le dossier de destination : il n'est pas accessible en écriture. Choisissez un emplacement accessible en écriture, puis exportez à nouveau. Aucun fichier n'a été créé.",
+    "error_target_busy": "Impossible d'enregistrer : le fichier de destination ne peut pas être remplacé. S'il est ouvert dans une autre application, fermez-le, puis exportez à nouveau. Le fichier précédent reste inchangé.",
+    "error_unknown": "Une erreur s'est produite pendant l'export vers MBTiles. Aucun fichier n'a été créé. Détails : {{detail}}"
   }
 }

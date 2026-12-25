@@ -1054,7 +1054,7 @@
     "tab_title": "麥卡托圖磚集",
     "tab_description": "根據此地圖的對應點（GCP）產生麥卡托圖磚集，並將其註冊為底圖。",
     "generate": "產生麥卡托圖磚",
-    "generate_not_ready": "由於對應點（GCP）未完成，或圖磚已是最新狀態，無法執行。",
+    "generate_not_ready": "由於對應點（GCP）未完成，無法執行。",
     "generating_tile": "正在產生麥卡托圖磚。",
     "success_generation": "麥卡托圖磚產生成功。",
     "error_generation": "產生麥卡托圖磚時發生錯誤。",
@@ -1063,7 +1063,8 @@
     "modal_select_description": "找到了由此地圖產生的麥卡托圖磚集。請選擇要更新的項目，或新增一個。",
     "modal_create_new": "新增",
     "modal_create_confirm": "建立",
-    "modal_attr_help": "新底圖的署名。原地圖有署名時會複製過來；否則請在此輸入。檢視器不會補上署名。"
+    "modal_attr_help": "新底圖的署名。原地圖有署名時會複製過來；否則請在此輸入。檢視器不會補上署名。",
+    "generate_up_to_date": "圖磚已是最新狀態。修改地圖後即可重新產生。"
   },
   "menu": {
     "quit": "結束MaplatEditor",
@@ -1713,5 +1714,32 @@
     "list_separator": "、",
     "progress_committed": "正在登錄應用程式。此階段已無法中斷。",
     "result_poi_dropped_other": "已略過缺少的 POI 文件 {{count}} 份。"
+  },
+  "mbtiles": {
+    "format_label": "檔案格式",
+    "format_zip": "ZIP（地圖資料和圖磚）",
+    "format_mbtiles": "MBTiles（麥卡托圖磚合為 1 個檔案）",
+    "format_mbtiles_help": "將轉換為 Web 麥卡托的圖磚，以及名稱、範圍、縮放級別、署名等中繼資料，合併為一個 MBTiles 檔案。只需這一個檔案，就能從圖磚伺服器等發布。不包含古地圖原始影像的圖磚。",
+    "checking": "正在檢查麥卡托圖磚…",
+    "source_label": "要匯出的圖磚",
+    "no_tiles": "此地圖尚未產生麥卡托圖磚。請先在「麥卡托圖磚」中產生圖磚。",
+    "go_make_tiles": "產生麥卡托圖磚",
+    "attribution_missing": "此麥卡托圖磚的底圖沒有署名。請在底圖編輯中填寫後再匯出。",
+    "tiles_stale": "變更地圖後尚未重新產生麥卡托圖磚。將匯出先前產生的圖磚。",
+    "writing_tiles": "正在將圖磚寫入 MBTiles。",
+    "finishing": "正在完成 MBTiles 檔案。",
+    "success_other": "已匯出為 MBTiles（{{count}} 個圖磚）。",
+    "interrupted": "已停止匯出為 MBTiles。未建立檔案。",
+    "options_title": "匯出格式與內容",
+    "attribution_data_prefix": "資料：",
+    "go_fix_attribution": "開啟底圖編輯",
+    "error_tiles_incomplete": "麥卡托圖磚不完整（縮放級別 {{zoom}} 的圖磚 {{expected}} 塊中只有 {{found}} 塊）。請在「麥卡托圖磚」中重新產生後再匯出。",
+    "error_tiles_bad_tilejson": "無法讀取麥卡托圖磚的資訊檔（tilejson.json）。請在「麥卡托圖磚」中重新產生後再匯出。",
+    "error_tiles_invalid": "麥卡托圖磚目前的狀態無法打包為 MBTiles（{{detail}}）。請在「麥卡托圖磚」中重新產生後再匯出。",
+    "error_tile_broken": "圖磚 {{tile}} 已損毀（為空檔案，或內容不是影像）。請在「麥卡托圖磚」中重新產生後再匯出。",
+    "error_disk_full": "磁碟可用空間不足。請騰出空間或選擇其他位置，然後重新匯出。未建立檔案。",
+    "error_not_writable": "無法寫入儲存位置的資料夾。請選擇可寫入的位置，然後重新匯出。未建立檔案。",
+    "error_target_busy": "無法儲存：目標檔案無法取代。如果它正被其他應用程式開啟，請先關閉，然後重新匯出。原有檔案保持不變。",
+    "error_unknown": "匯出為 MBTiles 時發生錯誤。未建立檔案。詳細資訊：{{detail}}"
   }
 }

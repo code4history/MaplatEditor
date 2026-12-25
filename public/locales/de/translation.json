@@ -1061,7 +1061,7 @@
     "tab_title": "Mercator-Kachelsatz",
     "tab_description": "Erzeugen Sie aus den Passpunkten (GCP) dieser Karte einen Mercator-Kachelsatz und registrieren Sie ihn als Basiskarte.",
     "generate": "Mercator-Kacheln erzeugen",
-    "generate_not_ready": "Kann nicht ausgeführt werden, da die Passpunkte (GCP) unvollständig sind oder die Kacheln bereits aktuell sind.",
+    "generate_not_ready": "Kann nicht ausgeführt werden, da die Passpunkte (GCP) unvollständig sind.",
     "generating_tile": "Mercator-Kacheln werden erzeugt.",
     "success_generation": "Die Mercator-Kacheln wurden erfolgreich erzeugt.",
     "error_generation": "Bei der Erzeugung der Mercator-Kacheln ist ein Fehler aufgetreten.",
@@ -1070,7 +1070,8 @@
     "modal_select_description": "Für diese Karte wurden bereits erzeugte Mercator-Kachelsätze gefunden. Wählen Sie einen zum Aktualisieren aus oder erstellen Sie einen neuen.",
     "modal_create_new": "Neu erstellen",
     "modal_create_confirm": "Erstellen",
-    "modal_attr_help": "Quellenangabe der neuen Basiskarte. Die Quellenangabe der Ausgangskarte wird übernommen, sofern vorhanden. Andernfalls geben Sie sie hier ein. Der Viewer ergänzt keine Quellenangabe."
+    "modal_attr_help": "Quellenangabe der neuen Basiskarte. Die Quellenangabe der Ausgangskarte wird übernommen, sofern vorhanden. Andernfalls geben Sie sie hier ein. Der Viewer ergänzt keine Quellenangabe.",
+    "generate_up_to_date": "Die Kacheln sind bereits aktuell. Ändern Sie die Karte, um sie erneut zu erzeugen."
   },
   "menu": {
     "quit": "MaplatEditor beenden",
@@ -1733,5 +1734,33 @@
     "progress_committed": "Die App wird registriert. In diesem Schritt kann nicht mehr abgebrochen werden.",
     "result_poi_dropped_one": "Das fehlende POI-Dokument wurde weggelassen.",
     "result_poi_dropped_other": "{{count}} fehlende POI-Dokumente wurden weggelassen."
+  },
+  "mbtiles": {
+    "format_label": "Dateiformat",
+    "format_zip": "ZIP (Kartendaten und Kacheln)",
+    "format_mbtiles": "MBTiles (Mercator-Kacheln in einer Datei)",
+    "format_mbtiles_help": "Fasst die in Web Mercator umgerechneten Kacheln und Metadaten wie Name, Ausdehnung, Zoomstufen und Quellenangabe in einer einzigen MBTiles-Datei zusammen. Diese Datei allein genügt, um die Karte über einen Kachelserver bereitzustellen. Kacheln des ursprünglichen Bilds der alten Karte sind nicht enthalten.",
+    "checking": "Mercator-Kacheln werden geprüft…",
+    "source_label": "Zu exportierende Kacheln",
+    "no_tiles": "Für diese Karte gibt es noch keine Mercator-Kacheln. Erzeugen Sie die Kacheln zuerst unter „Mercator-Kacheln“.",
+    "go_make_tiles": "Mercator-Kacheln erzeugen",
+    "attribution_missing": "Die Basiskarte dieser Mercator-Kacheln hat keine Quellenangabe. Tragen Sie sie in der Bearbeitung der Basiskarte ein und exportieren Sie dann.",
+    "tiles_stale": "Die Mercator-Kacheln wurden seit der Änderung der Karte nicht neu erzeugt. Exportiert werden die zuvor erzeugten Kacheln.",
+    "writing_tiles": "Kacheln werden in MBTiles geschrieben.",
+    "finishing": "Die MBTiles-Datei wird abgeschlossen.",
+    "success_one": "Nach MBTiles exportiert ({{count}} Kachel).",
+    "success_other": "Nach MBTiles exportiert ({{count}} Kacheln).",
+    "interrupted": "Der Export nach MBTiles wurde abgebrochen. Es wurde keine Datei erstellt.",
+    "options_title": "Exportformat und Inhalte",
+    "attribution_data_prefix": "Daten:",
+    "go_fix_attribution": "Bearbeitung der Basiskarte öffnen",
+    "error_tiles_incomplete": "Die Mercator-Kacheln sind unvollständig (bei Zoomstufe {{zoom}} sind nur {{found}} von {{expected}} Kacheln vorhanden). Erzeugen Sie sie unter „Mercator-Kacheln“ neu und exportieren Sie dann.",
+    "error_tiles_bad_tilejson": "Die Infodatei der Mercator-Kacheln (tilejson.json) kann nicht gelesen werden. Erzeugen Sie die Kacheln unter „Mercator-Kacheln“ neu und exportieren Sie dann.",
+    "error_tiles_invalid": "Die Mercator-Kacheln lassen sich so nicht in MBTiles packen ({{detail}}). Erzeugen Sie sie unter „Mercator-Kacheln“ neu und exportieren Sie dann.",
+    "error_tile_broken": "Die Kachel {{tile}} ist beschädigt (leere Datei oder kein Bildinhalt). Erzeugen Sie die Kacheln unter „Mercator-Kacheln“ neu und exportieren Sie dann.",
+    "error_disk_full": "Es ist nicht genug Speicherplatz frei. Schaffen Sie Platz oder wählen Sie einen anderen Speicherort und exportieren Sie erneut. Es wurde keine Datei erstellt.",
+    "error_not_writable": "Im Zielordner kann nicht gespeichert werden, da er nicht beschreibbar ist. Wählen Sie einen beschreibbaren Speicherort und exportieren Sie erneut. Es wurde keine Datei erstellt.",
+    "error_target_busy": "Es konnte nicht gespeichert werden: Die Zieldatei lässt sich nicht ersetzen. Falls eine andere App sie geöffnet hat, schließen Sie sie und exportieren Sie erneut. Die vorherige Datei bleibt unverändert.",
+    "error_unknown": "Beim Export nach MBTiles ist ein Fehler aufgetreten. Es wurde keine Datei erstellt. Details: {{detail}}"
   }
 }
