@@ -199,6 +199,7 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
   // CRS 推定パネルの結論の行に、推定の内訳（件数の流れ・単位・y の向きなど）の i を足した ∴ 97
   // 補完点で代わりがきく対応点の検査の説明で +1 ∴ 98（MapEdit・#322）
   // プラグインのパネルの選択欄の、押せない行の理由で +1 ∴ 99
+  // アプリの一覧の、プラグインの操作を押せない理由で +1 ∴ 100（AppList）
   // CRS 推定・数値説明・視点モード・地図画像選択・外部移行・一覧の説明を含む
   let total = 0;
   const walk = async (dir) => {
@@ -209,8 +210,8 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
     }
   };
   await walk(path.join(projectRoot, "src"));
-  assert.equal(total, 99, `S3-S5: src 全体の <ContextHelp タグ数は 99 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネルの説明を含む） (got ${total})`);
-  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 29 / BaseMapEdit 13 / src 計 99: PASS");
+  assert.equal(total, 100, `S3-S5: src 全体の <ContextHelp タグ数は 100 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネルの説明を含む） (got ${total})`);
+  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 29 / BaseMapEdit 13 / src 計 100: PASS");
 }
 
 // S4 続き: 旧 <p class="text-muted small"> の merc.tab_description が残っていない
