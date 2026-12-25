@@ -30,7 +30,7 @@ const mapUploadCode = code(mapUpload);
 const applyExternalPickCode = code(applyExternalPick);
 const pickExternal = extract(picker, 'function pickExternal(id: string): void {', '\n}\n\nwatch(', 'pickExternal');
 const pickLocal = extract(picker, 'function pickLocal(): void {', '\n}\n\nfunction pickExternal', 'pickLocal');
-const pickerVisibilityWatch = extract(picker, 'watch(\n  () => props.visible', 'function onKeyDown', 'picker visibility watch');
+const pickerVisibilityWatch = extract(picker, 'watch(\n  () => props.visible', '// キーボードに対してモーダル', 'picker visibility watch');
 const deliveryBranch = applyMapImageResult.indexOf('mapData.value.delivery = arg.delivery');
 const localBranch = applyMapImageResult.indexOf('mapData.value.url_ = arg.url');
 const deliveryBranchEnd = applyMapImageResult.indexOf('} else {', deliveryBranch);
@@ -50,15 +50,15 @@ assert.match(view, /if \(mapUploadBlocked\.value\) return/);
 assert.match(view, /:disabled="translationMode \|\| mapUploadBlocked"/);
 assert.match(view, /v-if="mapUploadBlocked"[\s\S]*?map-upload-image-iiif-reason/);
 // 入口を判断する前に、表を同期に読み直す。その前に、編集を止めている間と、選んでいる最中は戻る
-assert.match(mapUploadCode, /^const mapUpload = async \(\) => \{\s*if \(documentEditsBlocked\.value\) return;\s*if \(mapImageSources\.picking\.value\) return;\s*mapImageSources\.open\(\);\s*if \(mapUploadBlocked\.value\) return;/);
+assert.match(mapUploadCode, /^const mapUpload = async \(\) => \{\s*if \(documentEditsBlocked\.value \|\| progressBusy\(\)\) return;\s*if \(mapImageSources\.picking\.value\) return;\s*mapImageSources\.open\(\);\s*if \(mapUploadBlocked\.value\) return;/);
 assert.doesNotMatch(mapUpload, /refreshExternalSource/);
 // 確かめの後: 編集を止めている間・離れた後・やめた時は戻り、選んでいる最中も戻り、もう一度読み直してから入口を見る
-assert.match(mapUploadCode, /if \(confirm\.response === 1 \|\| rt\.unmounted \|\| documentEditsBlocked\.value\) return;\s*\}\s*if \(mapImageSources\.picking\.value\) return;\s*if \(mapImageSources\.open\(\)\) \{\s*mapImagePickerVisible\.value = true;\s*return;\s*\}\s*if \(mapUploadBlocked\.value\) return;\s*await runLocalUpload\(\);\s*\};\s*$/);
+assert.match(mapUploadCode, /if \(confirm\.response === 1 \|\| rt\.unmounted \|\| documentEditsBlocked\.value\) return;\s*\}\s*if \(mapImageSources\.picking\.value \|\| progressBusy\(\)\) return;\s*if \(mapImageSources\.open\(\)\) \{\s*mapImagePickerVisible\.value = true;\s*return;\s*\}\s*if \(mapUploadBlocked\.value\) return;\s*await runLocalUpload\(\);\s*\};\s*$/);
 assert.equal((mapUploadCode.match(/\bopen\(/g) ?? []).length, 2, 'two re-reads: the head and after the confirmation');
 assert.equal((mapUploadCode.match(/if \(mapUploadBlocked\.value\) return;/g) ?? []).length, 2, 'two judgements of the entrance');
-assert.ok(mapUploadCode.indexOf('documentEditsBlocked.value) return;') < mapUploadCode.indexOf('open('), 'the edit stop comes before any re-read');
+assert.ok(mapUploadCode.indexOf('documentEditsBlocked.value || progressBusy()) return;') < mapUploadCode.indexOf('open('), 'the edit stop comes before any re-read');
 // 選ぶ画面の「パソコンから」: 選んでいる最中は戻り、表を読み直してから入口を見て、手元の選択を始める。編集を止める番人は、手元の選択の側が持つ
-assert.match(code(onPickLocal), /^const onPickLocal = \(\): void => \{\s*if \(mapImageSources\.picking\.value\) return;\s*mapImageSources\.open\(\);\s*if \(mapUploadBlocked\.value\) return;\s*void runLocalUpload\(\);\s*\};\s*$/);
+assert.match(code(onPickLocal), /^const onPickLocal = \(\): void => \{\s*if \(mapImageSources\.picking\.value \|\| progressBusy\(\)\) return;\s*mapImageSources\.open\(\);\s*if \(mapUploadBlocked\.value\) return;\s*void runLocalUpload\(\);\s*\};\s*$/);
 assert.doesNotMatch(onPickLocal, /documentEditsBlocked/);
 // 選ぶ画面を閉じた時: 選んだ時には合成部品を閉じず（選択が走っている）、やめた時・手元を選んだ時にだけ閉じる
 assert.match(code(onMapImagePickerClose), /mapImagePickerVisible\.value = false;\s*if \(!mapImageSources\.picking\.value\) mapImageSources\.close\(\);/);
@@ -112,7 +112,7 @@ assert.match(urlElseBranchSource, /^\s+mapData\.value\.height = arg\.height;\s*$
 // 選び元の呼び出しは合成部品を通す（画面が呼ぶのは pick(id) だけ。地図の uid は、画面が関数で渡す）
 assert.match(applyExternalPickCode, /const outcome = await mapImageSources\.pick\(id\);/);
 // 入口の番人: 最初の文は編集を止めている間の戻り、その次が選んでいる最中・選び元が無い時の戻り。進み具合の画面を出すのは、その後
-assert.match(applyExternalPickCode, /^const applyExternalPick = async \(id: string\): Promise<void> => \{\s*if \(rt\.unmounted \|\| documentEditsBlocked\.value\) return;\s*if \(mapImageSources\.picking\.value \|\| !mapImageSources\.selected\.value\) return;\s*const target = mapUid\.value \|\| newMapUid;\s*modalShow\('mapedit\.image_uploading'\);\s*const outcome = /);
+assert.match(applyExternalPickCode, /^const applyExternalPick = async \(id: string\): Promise<void> => \{\s*if \(rt\.unmounted \|\| documentEditsBlocked\.value\) return;\s*if \(progressBusy\(\)\) return;\s*if \(mapImageSources\.picking\.value \|\| !mapImageSources\.selected\.value\) return;\s*const target = mapUid\.value \|\| newMapUid;\s*modalShow\('mapedit\.image_uploading'\);\s*const outcome = /);
 // 答えが届いた後の見直しの順: 編集を止めている間（知らせない）→ 捨てた答え → 呼んだ時の地図との比べ → 取りやめ → 失敗 → 書く
 const afterPick = applyExternalPickCode.slice(applyExternalPickCode.indexOf('await mapImageSources.pick(id)'));
 const marks = [
@@ -137,7 +137,7 @@ assert.match(runLocalUpload, /modalFinish\('mapedit\.success_image_upload'\);\s*
 assert.match(view, /<MapImagePicker\s+v-if="mapImagePickerVisible"\s+:visible="mapImagePickerVisible"\s+:sources="mapImageSources"\s+@local="onPickLocal"\s+@external="applyExternalPick"\s+@close="onMapImagePickerClose"\s*\/>/);
 // 手元の選択は、編集を止めている間に始めない。番人は 3 つで、関数は変えない
 assert.equal((runLocalUpload.match(/documentEditsBlocked\.value/g) ?? []).length, 3);
-assert.match(code(runLocalUpload), /^const runLocalUpload = async \(\): Promise<void> => \{\s*if \(rt\.unmounted \|\| documentEditsBlocked\.value\) return;/);
+assert.match(code(runLocalUpload), /^const runLocalUpload = async \(\): Promise<void> => \{\s*if \(rt\.unmounted \|\| documentEditsBlocked\.value \|\| progressBusy\(\)\) return;/);
 assert.match(runLocalUpload, /if \(confirmLong\.response === 1 \|\| rt\.unmounted \|\| documentEditsBlocked\.value\) \{\s*modalHide\(\);\s*return;\s*\}/);
 assert.match(runLocalUpload, /arg = await invokeUpload\(true\);\s*\}\s*if \(rt\.unmounted \|\| documentEditsBlocked\.value\) \{\s*modalHide\(\);\s*return;\s*\}/);
 
@@ -158,7 +158,7 @@ assert.match(browser, /item\.publishable === false[\s\S]*?mapedit\.picker\.not_p
 assert.match(browser, /v-if="truncated"[\s\S]*?t\("mapedit\.picker\.truncated"\)/);
 assert.match(pickExternal, /^function pickExternal\(id: string\): void \{\s*if \(picked\) return;[\s\S]*?picked = true;[\s\S]*?^\s+emit\("external", id\);\s*$/m);
 assert.match(pickLocal, /^function pickLocal\(\): void \{\s*if \(picked\) return;[\s\S]*?picked = true;[\s\S]*?^\s+emit\("local"\);\s*$/m);
-assert.match(picker, /function onKeyDown\(event: KeyboardEvent\): void \{[\s\S]*?event\.key === "Escape" && props\.visible\) onClose\(\)/);
+assert.match(picker, /useModalDialog\(\{ root: dialogRoot, open: \(\) => props\.visible, onEscape: onClose \}\)/);
 assert.match(picker, /function onClose\(\): void \{\s*closeOnce\(\);/);
 assert.match(browser, /items\.value = options\.append \? \[\.\.\.items\.value, \.\.\.result\.items\] : result\.items/);
 assert.match(browser, /catch \{[\s\S]*?error\.value = props\.loadFailedMessage/);

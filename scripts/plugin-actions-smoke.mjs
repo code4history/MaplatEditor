@@ -3211,7 +3211,8 @@ check('the progress dialog: an optional text row, and a close label that default
     /<div v-if="message" class="row mb-2">\s*<div class="col-12" data-testid="operation-progress-message">\{\{ message \}\}<\/div>\s*<\/div>/,
     'the text row is rendered only when a text is given, as text',
   );
-  assert.match(modal, /:disabled="!enableClose"\s*@click="\$emit\('close'\)"\s*>\{\{ closeLabel \}\}<\/button>/);
+  // 「OK」は終わってから出す（終わるまで押せない青いボタンを出さない）
+  assert.match(modal, /v-if="enableClose"[\s\S]*?@click="\$emit\('close'\)"\s*>\{\{ closeLabel \}\}<\/button>/);
   assert.match(modal, /message\?: string;/);
   assert.match(modal, /closeLabel\?: string;/);
   assert.match(modal, /message: '',\s*closeLabel: 'OK',/);

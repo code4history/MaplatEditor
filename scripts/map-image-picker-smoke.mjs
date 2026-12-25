@@ -10,7 +10,7 @@ const picker = read('src/components/MapImagePicker.vue');
 const browser = read('src/components/ExternalItemBrowser.vue');
 const externalLoad = browser.slice(browser.indexOf('async function loadItems'), browser.indexOf('function loadMore'));
 const activeWatch = browser.slice(browser.indexOf('watch(\n  () => props.active'), browser.indexOf('onBeforeUnmount('));
-const visibilityWatch = picker.slice(picker.indexOf('watch(\n  () => props.visible'), picker.indexOf('function onKeyDown'));
+const visibilityWatch = picker.slice(picker.indexOf('watch(\n  () => props.visible'), picker.indexOf('// キーボードに対してモーダル'));
 const types = read('src/electron.d.ts');
 const packageJson = JSON.parse(read('package.json'));
 
@@ -64,13 +64,14 @@ assert.doesNotMatch(externalLoad, /catch \{[\s\S]*?items\.value\s*=\s*\[\]/, 'fa
 assert.match(browser, /@click="emit\('pick', item\.id\)"/);
 assert.match(picker, /function pickExternal\(id: string\): void \{\s*if \(picked\) return;[\s\S]*?emit\("external", id\)/);
 assert.match(picker, /function pickLocal\(\): void \{\s*if \(picked\) return;[\s\S]*?emit\("local"\)/);
-assert.match(picker, /function onKeyDown\(event: KeyboardEvent\): void \{[\s\S]*?event\.key === "Escape" && props\.visible\) onClose\(\)/);
+assert.match(picker, /useModalDialog\(\{ root: dialogRoot, open: \(\) => props\.visible, onEscape: onClose \}\)/);
 assert.match(picker, /function onClose\(\): void \{\s*closeOnce\(\);/);
 assert.match(picker, /watch\([\s\S]*?\(\) => props\.visible[\s\S]*?if \(!visible\) return/);
 assert.doesNotMatch(visibilityWatch, /loadItems\(/, 'opening must not load until the external tab opens');
 assert.match(picker, /<button type="button" class="btn btn-primary" @click="pickLocal">[\s\S]*?local_button[\s\S]*?<\/button>[\s\S]*?<ContextHelp/);
-assert.match(picker, /event\.isComposing \|\| event\.keyCode === 229/);
-assert.match(picker, /event\.key === "Escape" && props\.visible/);
+// Esc の受け取り（IME の変換取り消しの Esc を除く）は共通の部品が持つ
+assert.doesNotMatch(picker, /addEventListener\("keydown"/, 'the picker does not keep its own key handler');
+assert.match(read('src/composables/useModalDialog.ts'), /event\.isComposing \|\| event\.keyCode === 229/);
 assert.match(picker, /emit\("close"\)/);
 assert.doesNotMatch(types, /MapImageExternalSource|MapImageExternalItem|MapImageDeliveryResult|ExternalItemList/, 'the types of the old port are gone');
 assert.doesNotMatch(types, /externalSource\?: /);

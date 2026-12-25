@@ -18,6 +18,7 @@ import type { BaseMapSwitcher } from "../utils/mapOverlayTools";
 import { createOverlayBaseMaps } from "../utils/overlayBaseMaps";
 import type { OverlayBaseMapItem } from "../utils/overlayBaseMaps";
 import ContextHelp from "./editor-ui/ContextHelp.vue";
+import { useModalDialog } from "../composables/useModalDialog";
 
 const props = defineProps<{
   modelValue: [number, number] | null;
@@ -146,10 +147,14 @@ function confirm() {
   emit("update:modelValue", currentPosition.value);
   emit("close");
 }
+
+// キーボードに対してモーダル（フォーカス・Tab・Esc で閉じる・閉じたら戻る）は共通の部品
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, onEscape: () => emit("close") });
 </script>
 
 <template>
-  <div data-testid="home-position-dialog" class="modal show d-block home-position-modal" tabindex="-1">
+  <div ref="dialogRoot" data-testid="home-position-dialog" class="modal show d-block home-position-modal" tabindex="-1">
     <div class="modal-dialog modal-xl">
       <div class="modal-content">
         <div class="modal-header">

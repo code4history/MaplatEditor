@@ -2,10 +2,11 @@
 // 対応点（GCP）の CSV を取り込む前の確認の画面（Editor#78）。
 // ファイルの文字コード・区切り・見出し・列の対応付け・地理の座標系を、先頭の数行の見本を見ながら確かめて直し、
 // 取り込める行数と飛ばす行（行番号と理由）をその場で見せる。「取り込む」を押すまで文書は変わらない。
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import type { CrsObject } from '@maplat/transform';
 import DiagnosticFeedback from '../editor-ui/DiagnosticFeedback.vue';
+import { useModalDialog } from '../../composables/useModalDialog';
 import {
   GCP_CSV_FIELDS, GCP_CSV_PREVIEW_COLUMNS, GCP_CSV_PREVIEW_ROWS, GCP_CSV_SKIPPED_LISTED, buildGcpRows, columnCountOf, detectDelimiter,
   guessMapping, isUnclosedQuoteRecord, looksLikeHeader, resolveGcpProj, readGcpCsvTable, suggestReverseY,
@@ -88,42 +89,10 @@ function load(): void {
 watch(() => [props.visible, props.text] as const, ([visible]) => {
   if (!visible) return;
   load();
-  void nextTick(() => dialogRoot.value?.focus());
 }, { immediate: true });
 
-// キーボードに対してモーダル: Tab は画面の中で回り、フォーカスがどこにあっても Esc で閉じる
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-function onDocumentKeydown(event: KeyboardEvent): void {
-  const root = dialogRoot.value;
-  if (!root) return;
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    event.stopPropagation();
-    emit('cancel');
-    return;
-  }
-  if (event.key !== 'Tab') return;
-  const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null);
-  if (items.length === 0) { event.preventDefault(); return; }
-  const first = items[0];
-  const last = items[items.length - 1];
-  const active = document.activeElement;
-  if (!root.contains(active) || active === root) {
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  } else if (event.shiftKey && active === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-watch(() => props.visible, (visible) => {
-  if (visible) document.addEventListener('keydown', onDocumentKeydown, true);
-  else document.removeEventListener('keydown', onDocumentKeydown, true);
-}, { immediate: true });
-onBeforeUnmount(() => document.removeEventListener('keydown', onDocumentKeydown, true));
+// キーボードに対してモーダル（開いたら中へフォーカス・Tab は中で回る・どこにいても Esc で閉じる・閉じたら押した所へ戻る）は共通の部品
+useModalDialog({ root: dialogRoot, open: () => props.visible, onEscape: () => emit('cancel') });
 
 function changeDelimiter(value: GcpCsvDelimiter): void {
   delimiter.value = value;
