@@ -1714,6 +1714,7 @@
     "reason_local": "Tidak ada di ZIP. Yang ada di komputer ini dipakai.",
     "reason_builtin": "Bawaan. Selalu memakai yang ada di komputer ini.",
     "note_thumbnail_missing": "ZIP tidak menyertakan gambar mini",
+    "note_envelope_dropped": "Bentuk cakupan penggunaan tidak valid, sehingga cakupan penggunaan tidak diimpor.",
     "warn_overwrite_app": "Penimpaan tidak dapat dibatalkan. Kunci API, pengaturan manifes, kata kunci, dan area cakupan aplikasi yang ada kembali ke nilai bawaan, sedangkan URL situs dan pengaturan penampil diganti dengan nilai dari index.html di dalam ZIP. Sumber POI yang hanya dipakai aplikasi ini juga dihapus.",
     "warn_overwrite_map": "Penimpaan tidak dapat dibatalkan. Gambar asli yang ada, serta ubin dan gambar mini yang tidak ada di ZIP, akan hilang. Sumber POI yang hanya dipakai peta ini juga dihapus.",
     "warn_overwrite_basemap": "Penimpaan tidak dapat dibatalkan. Definisi, gambar mini, dan ubin Mercator yang ada diganti dengan yang ada di ZIP.",

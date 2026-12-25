@@ -38,6 +38,13 @@ assert.ok(service.includes('dataUploadService.placeExtractedMap(') && service.in
 assert.ok(service.includes('SqliteDataService.restoreUserBaseMapData('), '(e) ベースマップの上書きの戻しは、保存の検査を通さない経路');
 assert.ok(service.includes('analysis.baseMapRoles.get('), '(e) 既存のベースマップの役割は ZIP の maptype から');
 assert.ok(service.includes('dataUploadService.restorePoiDocuments('), '(e) POI の復元は共通の実装');
+// 利用範囲の形が正しくなく落としたベースマップは、確認の画面の注記に出す（落とした名前を計画の注記へ渡し、手元のものを使うときも残す）
+assert.ok(service.includes("parsed.droppedEnvelopes.includes(ref.slug)"), '(e) 落とした利用範囲の名前を計画の注記へ渡す');
+assert.ok(service.includes("note === 'envelope-dropped'"), '(e) 手元のものを使う・欠けているときも、この注記だけは残す');
+const dialog = await readFile(path.join(projectRoot, 'src/components/AppImportDialog.vue'), 'utf8');
+assert.ok(dialog.includes("item.notes.includes('envelope-dropped')") && dialog.includes('appimport.note_envelope_dropped'), '(e) 確認の画面が注記を出す');
+const importTypes = await readFile(path.join(projectRoot, 'src/types/appImport.ts'), 'utf8');
+assert.ok(importTypes.includes("'envelope-dropped'"), '(e) 注記の型に envelope-dropped がある');
 console.log('ok (e): AppImportService は共通の入口・補償・中断の札を使う');
 
 await writeFile(entryFile, `

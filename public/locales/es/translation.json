@@ -1752,6 +1752,7 @@
     "reason_local": "No está en el ZIP. Se usa el que hay en este equipo.",
     "reason_builtin": "Es un elemento integrado. Siempre se usa el que hay en este equipo.",
     "note_thumbnail_missing": "El ZIP no incluye la miniatura",
+    "note_envelope_dropped": "La forma del área de uso no es válida, por lo que el área de uso no se importa.",
     "warn_overwrite_app": "Sobrescribir no se puede deshacer. Las claves de API, los ajustes del manifiesto, las palabras clave y el área de cobertura de la aplicación existente vuelven a sus valores predeterminados, y la URL del sitio y los ajustes del visor se sustituyen por los valores del index.html del ZIP. También se eliminan las fuentes de POI que solo usaba esta aplicación.",
     "warn_overwrite_map": "Sobrescribir no se puede deshacer. Se pierden la imagen original existente y las teselas y miniaturas que no están en el ZIP. También se eliminan las fuentes de POI que solo usaba este mapa.",
     "warn_overwrite_basemap": "Sobrescribir no se puede deshacer. La definición, la miniatura y las teselas Mercator existentes se sustituyen por las del ZIP.",

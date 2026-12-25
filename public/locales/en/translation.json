@@ -1733,6 +1733,7 @@
     "reason_local": "Not in the ZIP. The one on this computer is used.",
     "reason_builtin": "Built in. The one on this computer is always used.",
     "note_thumbnail_missing": "No thumbnail in the ZIP",
+    "note_envelope_dropped": "The shape of the usage extent is invalid, so the usage extent is not imported.",
     "warn_overwrite_app": "Overwriting cannot be undone. The API keys, manifest settings, keywords and coverage area of the existing app return to their defaults, and the site URL and viewer settings are replaced by the values in the ZIP’s index.html. POI sources that only this app used are deleted as well.",
     "warn_overwrite_map": "Overwriting cannot be undone. The existing original image, and any tiles and thumbnails that are not in the ZIP, are lost. POI sources that only this map used are deleted as well.",
     "warn_overwrite_basemap": "Overwriting cannot be undone. The existing definition, thumbnail and Mercator tiles are replaced by those in the ZIP.",

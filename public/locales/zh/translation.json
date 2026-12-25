@@ -1714,6 +1714,7 @@
     "reason_local": "ZIP 中没有。使用本机已有的。",
     "reason_builtin": "内置项。始终使用本机已有的。",
     "note_thumbnail_missing": "ZIP 中没有缩略图",
+    "note_envelope_dropped": "使用范围的形状不正确，因此不导入使用范围。",
     "warn_overwrite_app": "覆盖后无法恢复。已有应用的 API 密钥、清单设置、关键词和覆盖范围会恢复为默认值，网站 URL 和查看器设置会替换为 ZIP 的 index.html 中的值。只有此应用使用的 POI 源也会被删除。",
     "warn_overwrite_map": "覆盖后无法恢复。已有的原始图像，以及 ZIP 中没有的瓦片和缩略图都会丢失。只有此地图使用的 POI 源也会被删除。",
     "warn_overwrite_basemap": "覆盖后无法恢复。已有的定义、缩略图和墨卡托瓦片会替换为 ZIP 中的内容。",

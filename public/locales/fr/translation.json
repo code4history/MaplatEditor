@@ -1752,6 +1752,7 @@
     "reason_local": "Absent du ZIP. Celui de cet ordinateur est utilisé.",
     "reason_builtin": "Élément intégré. Celui de cet ordinateur est toujours utilisé.",
     "note_thumbnail_missing": "Aucune vignette dans le ZIP",
+    "note_envelope_dropped": "La forme de la zone d'utilisation n'est pas valide ; la zone d'utilisation n'est donc pas importée.",
     "warn_overwrite_app": "L’écrasement est irréversible. Les clés d’API, les réglages du manifeste, les mots-clés et la zone de couverture de l’application existante reviennent à leurs valeurs par défaut, et l’URL du site et les réglages de la visionneuse sont remplacés par les valeurs de l’index.html du ZIP. Les sources POI utilisées uniquement par cette application sont également supprimées.",
     "warn_overwrite_map": "L’écrasement est irréversible. L’image d’origine existante, ainsi que les tuiles et vignettes absentes du ZIP, sont perdues. Les sources POI utilisées uniquement par cette carte sont également supprimées.",
     "warn_overwrite_basemap": "L’écrasement est irréversible. La définition, la vignette et les tuiles Mercator existantes sont remplacées par celles du ZIP.",

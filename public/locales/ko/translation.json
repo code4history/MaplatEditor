@@ -1714,6 +1714,7 @@
     "reason_local": "ZIP에는 없습니다. 이 컴퓨터에 있는 것을 사용합니다.",
     "reason_builtin": "기본 제공 항목입니다. 항상 이 컴퓨터에 있는 것을 사용합니다.",
     "note_thumbnail_missing": "ZIP에 썸네일이 들어 있지 않습니다",
+    "note_envelope_dropped": "이용 범위의 모양이 올바르지 않아 이용 범위는 가져오지 않습니다.",
     "warn_overwrite_app": "덮어쓰면 되돌릴 수 없습니다. 기존 앱의 API 키·매니페스트 설정·키워드·대상 범위는 기본값으로 돌아가고, 사이트 URL과 뷰어 설정은 ZIP의 index.html에 있는 값으로 바뀝니다. 이 앱만 사용하던 POI 소스도 삭제됩니다.",
     "warn_overwrite_map": "덮어쓰면 되돌릴 수 없습니다. 기존 원본 이미지와 ZIP에 없는 타일·썸네일은 사라집니다. 이 지도만 사용하던 POI 소스도 삭제됩니다.",
     "warn_overwrite_basemap": "덮어쓰면 되돌릴 수 없습니다. 기존 정의·썸네일·메르카토르 타일이 ZIP의 것으로 바뀝니다.",

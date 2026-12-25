@@ -1733,6 +1733,7 @@
     "reason_local": "Nicht im ZIP enthalten. Die Version auf diesem Computer wird verwendet.",
     "reason_builtin": "Integriert. Es wird immer die Version auf diesem Computer verwendet.",
     "note_thumbnail_missing": "Im ZIP ist keine Vorschau enthalten",
+    "note_envelope_dropped": "Die Form des Nutzungsbereichs ist ungültig, daher wird der Nutzungsbereich nicht importiert.",
     "warn_overwrite_app": "Das Überschreiben lässt sich nicht rückgängig machen. API-Schlüssel, Manifest-Einstellungen, Schlüsselwörter und Abdeckungsbereich der vorhandenen App werden auf die Standardwerte zurückgesetzt; Website-URL und Viewer-Einstellungen werden durch die Werte aus der index.html des ZIP ersetzt. POI-Quellen, die nur diese App verwendet hat, werden ebenfalls gelöscht.",
     "warn_overwrite_map": "Das Überschreiben lässt sich nicht rückgängig machen. Das vorhandene Originalbild sowie Kacheln und Vorschaubilder, die nicht im ZIP enthalten sind, gehen verloren. POI-Quellen, die nur diese Karte verwendet hat, werden ebenfalls gelöscht.",
     "warn_overwrite_basemap": "Das Überschreiben lässt sich nicht rückgängig machen. Die vorhandene Definition, die Vorschau und die Mercator-Kacheln werden durch die aus dem ZIP ersetzt.",

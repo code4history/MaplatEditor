@@ -1714,6 +1714,7 @@
     "reason_local": "Không có trong ZIP. Dùng bản có trên máy này.",
     "reason_builtin": "Là mục tích hợp sẵn. Luôn dùng bản có trên máy này.",
     "note_thumbnail_missing": "ZIP không có ảnh thu nhỏ",
+    "note_envelope_dropped": "Hình dạng của phạm vi sử dụng không hợp lệ nên phạm vi sử dụng không được nhập.",
     "warn_overwrite_app": "Ghi đè không thể hoàn tác. Khóa API, cài đặt manifest, từ khóa và vùng phủ của ứng dụng hiện có trở về mặc định, còn URL trang web và cài đặt trình xem được thay bằng giá trị trong index.html của ZIP. Các nguồn POI chỉ ứng dụng này dùng cũng bị xóa.",
     "warn_overwrite_map": "Ghi đè không thể hoàn tác. Ảnh gốc hiện có, cùng tile và ảnh thu nhỏ không có trong ZIP, sẽ mất. Các nguồn POI chỉ bản đồ này dùng cũng bị xóa.",
     "warn_overwrite_basemap": "Ghi đè không thể hoàn tác. Định nghĩa, ảnh thu nhỏ và các tile Mercator hiện có được thay bằng bản trong ZIP.",
