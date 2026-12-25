@@ -20,6 +20,10 @@ import type Interaction from "ol/interaction/Interaction";
 import { createBox } from "ol/interaction/Draw";
 import Polygon, { fromExtent } from "ol/geom/Polygon";
 import Point from "ol/geom/Point";
+import LineString from "ol/geom/LineString";
+import Overlay from "ol/Overlay";
+import { Circle as CircleStyle, Fill, Stroke, Style } from "ol/style";
+import type { StyleFunction } from "ol/style/Style";
 import i18next from "i18next";
 import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
 import { containsExtent } from "ol/extent";
@@ -665,6 +669,46 @@ function commitRing(entered: EnvelopeRing | null, prev: EnvelopeRing | null, opt
   return true;
 }
 
+// ---- 閉じる所（最初の頂点）の目印 ----
+// 描いている間、最初に置いた頂点を、ほかの頂点（小さい点）より大きい丸で描く。3 つ置いたら、その丸のそばに閉じ方を出す
+const firstVertexStyle = new Style({
+  image: new CircleStyle({
+    radius: 12,
+    fill: new Fill({ color: "rgba(255, 255, 255, 0.75)" }),
+    stroke: new Stroke({ color: "#dc3545", width: 3 }),
+  }),
+  geometry: (feature) => {
+    const geometry = feature.getGeometry();
+    const first = geometry instanceof Polygon ? geometry.getCoordinates()[0]?.[0] : geometry instanceof LineString ? geometry.getCoordinates()[0] : undefined;
+    return first ? new Point(first) : undefined;
+  },
+});
+function drawStyleWithFirstVertex(base: StyleFunction): StyleFunction {
+  return (feature, resolution) => {
+    const styles = base(feature, resolution);
+    const type = feature.getGeometry()?.getType();
+    if (type !== "Polygon" && type !== "LineString") return styles;
+    return [...(Array.isArray(styles) ? styles : styles ? [styles] : []), firstVertexStyle];
+  };
+}
+let closeHint: Overlay | null = null;
+function showCloseHint(coordinate: number[]) {
+  if (!map) return;
+  if (!closeHint) {
+    const element = document.createElement("div");
+    element.className = "envelope-close-hint";
+    element.setAttribute("data-testid", "envelope-polygon-close-hint");
+    element.setAttribute("role", "note");
+    closeHint = new Overlay({ element, positioning: "bottom-center", offset: [0, -18], stopEvent: false });
+    map.addOverlay(closeHint);
+  }
+  closeHint.getElement()!.textContent = t("appedit.envelope_polygon_close_here");
+  closeHint.setPosition(coordinate);
+}
+function hideCloseHint() {
+  closeHint?.setPosition(undefined);
+}
+
 // ---- 地図の操作（描く・直す・吸いつく） ----
 function installInteractions() {
   if (!map) return;
@@ -678,6 +722,7 @@ function installInteractions() {
   drawingActive.value = false;
   sketchCount.value = 0;
   const style = editSketchStyleFunction("#dc3545");
+  hideCloseHint();
   if (polygonMode.value && polygonRing.value) {
     // 形を持っているときは Draw を止めて Modify だけを働かせる（「クリア」で Draw に戻る）。辺をドラッグすると頂点が増え、Alt＋クリックで頂点を消す
     modify = new Modify({ source: vectorSource, style });
@@ -691,7 +736,7 @@ function installInteractions() {
     installed.push(modify);
   } else if (polygonMode.value) {
     // Shift＋ドラッグの手描き（freehand）は使わない。頂点は 1 つずつ置く
-    draw = new Draw({ source: vectorSource, type: "Polygon", style, freehandCondition: never });
+    draw = new Draw({ source: vectorSource, type: "Polygon", style: drawStyleWithFirstVertex(style), freehandCondition: never });
     draw.on("drawstart", (event) => {
       drawingActive.value = true;
       sketchCount.value = 0;
@@ -700,6 +745,10 @@ function installInteractions() {
       if (sketch instanceof Polygon) {
         sketch.on("change", () => {
           sketchCount.value = Math.max(0, (sketch.getCoordinates()[0]?.length ?? 0) - 2);
+          // 3 つ置いたら、閉じる所（最初の頂点）のそばに「ここを押すと閉じます」を出す
+          const first = sketch.getCoordinates()[0]?.[0];
+          if (sketchCount.value >= ENVELOPE_MIN_VERTICES && first) showCloseHint(first);
+          else hideCloseHint();
         });
       }
       vectorSource.clear();
@@ -709,10 +758,11 @@ function installInteractions() {
       cropNotice.value = false;
       toRectNotice.value = false;
     });
-    draw.on("drawabort", () => { drawingActive.value = false; sketchCount.value = 0; });
+    draw.on("drawabort", () => { drawingActive.value = false; sketchCount.value = 0; hideCloseHint(); });
     draw.on("drawend", (event) => {
       drawingActive.value = false;
       sketchCount.value = 0;
+      hideCloseHint();
       const entered = ringFromGeometry(event.feature.getGeometry());
       const sketchGeometry = event.feature.getGeometry();
       const count = sketchGeometry instanceof Polygon ? (sketchGeometry.getCoordinates()[0]?.length ?? 1) - 1 : 0;
@@ -1114,6 +1164,8 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
       return pixel ? [rect.left + pixel[0], rect.top + pixel[1]] : null;
     },
     isGuide: () => isGuide.value,
+    // 対象のタイルを重ねる地図（オーバーレイ）の URL（無ければ null）
+    overlayUrl: () => props.overlayTms?.url ?? null,
     fieldTexts: () => ({ ...coordTexts.value }),
     viewExtent4326: () =>
       map ? transformExtent(map.getView().calculateExtent(map.getSize()), "EPSG:3857", "EPSG:4326") : null,
@@ -1296,25 +1348,24 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
           <!-- 多角形: 頂点の表（経度・緯度の欄・追加・削除）。キーボードだけで頂点を作る・直す道。
                反映は Enter か欄から離れたとき。高さは 10rem で、中だけ送る -->
           <div v-else class="mt-2" data-testid="envelope-vertex-table">
-            <div class="d-flex align-items-center justify-content-between mb-1">
+            <!-- 「頂点を追加」は、頂点の欄（表）のすぐ上の見出しの隣に置く（続けて足すとき、欄とボタンを往復しない） -->
+            <div class="d-flex align-items-center gap-2 mb-1">
               <div class="form-label small mb-0">{{ t("appedit.envelope_vertices") }}</div>
-              <div class="d-flex align-items-center gap-1">
-                <ContextHelp
-                  v-if="vertexLimitReached"
-                  data-testid="envelope-vertex-add-reason"
-                  :text="t('appedit.envelope_polygon_error_too_many')"
-                  :ariaLabel="t('appedit.envelope_polygon_error_too_many')"
-                />
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-primary"
-                  :disabled="vertexLimitReached"
-                  data-testid="envelope-vertex-add"
-                  @click="addVertex"
-                >
-                  <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t("appedit.envelope_vertex_add") }}
-                </button>
-              </div>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary"
+                :disabled="vertexLimitReached"
+                data-testid="envelope-vertex-add"
+                @click="addVertex"
+              >
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t("appedit.envelope_vertex_add") }}
+              </button>
+              <ContextHelp
+                v-if="vertexLimitReached"
+                data-testid="envelope-vertex-add-reason"
+                :text="t('appedit.envelope_polygon_error_too_many')"
+                :ariaLabel="t('appedit.envelope_polygon_error_too_many')"
+              />
             </div>
             <!-- 形が無い間の案内（1 行）。置いた頂点が増えたら、形を閉じる方法を思い出せるよう描いている間も出す -->
             <DiagnosticFeedback
@@ -1411,19 +1462,42 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
   background: rgba(0, 0, 0, 0.4);
   z-index: 1080;
 }
+/* 小窓は画面の高さを超えない。中身が高いときは、見出しと「確定」の帯を残して、中だけ送る */
+.envelope-modal .modal-content {
+  max-height: calc(100vh - 3.5rem);
+}
+.envelope-modal .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 地図の高さは、画面の高さから、見出し・欄・「確定」の帯の分を引いた残りで決める（最小の窓では低くなり、広い窓では 55vh） */
 .envelope-map {
   position: relative;
   width: 100%;
-  height: 55vh;
+  height: max(11rem, min(55vh, calc(100vh - 24rem)));
   border: 1px solid var(--bs-border-color);
 }
-/* 多角形のときは、頂点の表のぶん地図を低くして、「確定」がページを送らずに届くようにする */
+/* 多角形のときは、頂点の表のぶん地図を低くして、「確定」と頂点の欄がページを送らずに届くようにする */
 .envelope-map--polygon {
-  height: 38vh;
+  height: max(9rem, min(38vh, calc(100vh - 31rem)));
 }
 /* 凡例は見るだけの部品。狭い画面で地図の隅の上に重なっても、その下の頂点を置く・動かす操作を邪魔しない */
 .envelope-map--polygon :deep(.map-overlay-legend) {
   pointer-events: none;
+}
+/* 閉じる所（最初の頂点）のそばの案内。OpenLayers が地図の中へ移す要素なので :global で当てる */
+:global(.envelope-close-hint) {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #fff;
+  background: #dc3545;
+  border-radius: 0.25rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* 矩形の 4 欄（西・東・南・北）は、最小の窓でも 1 行に並ぶ幅にする（ソースのカードの欄と同じ 8.5rem） */
+.envelope-coord-field {
+  width: 8.5rem;
 }
 .envelope-vertex-menu {
   position: absolute;

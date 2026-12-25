@@ -37,7 +37,8 @@
 // 上書き可能フィールドの正本は appSourceModel の APP_SOURCE_OVERRIDABLE_KEYS /
 // APP_SOURCE_OWNED_KEYS。各操作子に data-testid="app-source-override-<key>" を付け、
 // smokeが宣言テーブルとの一致を機械照合する。
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { localFileUrl } from "../utils/appUrl";
 import { useTranslation } from "i18next-vue";
 import EnvelopeEditorModal from "./EnvelopeEditorModal.vue";
 import LangResourceInput from "./LangResourceInput.vue";
@@ -75,6 +76,8 @@ const props = defineProps<{
   // マスタの生 data。**プレースホルダ（上書きしなかった場合に効く値）専用**であり、
   // マージ結果ではない。null = マスタ欠落（で欠落表示になる）
   masterData?: Record<string, any> | null;
+  // マスタ（ベースマップ）の uid。利用範囲の小窓に、メルカトルタイルの置き場を重ねるために使う
+  masterUid?: string;
   // #85: アプリのオフライン表示（キャッシュ）が働くか。判定は親（AppEdit の cacheUsable）の 1 か所だけ。
   // 偽のとき「オフライン表示から外す」は不活性にし、理由を i で出す（値は消さない）
   cacheEnabled?: boolean;
@@ -94,6 +97,23 @@ const showEnvelopeModal = ref(false);
 // 書き込み側（writeOverride / clearOverride）が overrides を必ず持つ新しいオブジェクトを渡すので、
 // 保存される形（overrides が空なら {} を残す）は変わらない
 const overrides = computed(() => (props.source.overrides ?? {}) as Record<string, any>);
+
+// 利用範囲の小窓に重ねる、このソースのタイル（ベースマップの存在範囲の小窓と同じ。タイルの有る所が見える）。
+// タイルの URL を持たないソース（内蔵の地図・Google・Mapbox・地図そのもの）は重ねない
+const dataFolder = ref("");
+onMounted(async () => { dataFolder.value = String((await window.settings.get("saveFolder")) || ""); });
+const envelopeOverlayTms = computed(() => {
+  if (props.source.sourceType !== "tms" || props.masterData == null) return null;
+  const data = props.masterData;
+  const zooms = { minZoom: data.minZoom ?? undefined, maxZoom: data.maxZoom ?? undefined };
+  // merc は url が保存されていない。置き場（保存先/merc/<uid>）から都度導く
+  if (data.kind === "merc") {
+    if (!props.masterUid || !dataFolder.value) return null;
+    return { url: `${localFileUrl(`${dataFolder.value}/merc/${props.masterUid}`)}/{z}/{x}/{y}.png`, ...zooms };
+  }
+  const url = String(data.url ?? "").trim();
+  return url.includes("{z}") && url.includes("{x}") && (url.includes("{y}") || url.includes("{-y}")) ? { url, ...zooms } : null;
+});
 
 const masterMissing = computed(() => props.masterData === null);
 const master = computed(() => props.masterData ?? {});
@@ -504,8 +524,8 @@ function copyCoverageToEnvelope() {
             <span class="fw-semibold">{{ t("appedit.envelope_polygon_summary", { count: envelopeRing.length }) }}</span>
             <span v-if="polygonBboxText" class="font-monospace text-muted ms-2" data-testid="app-source-envelope-polygon-bbox">
               {{ t("appedit.envelope_west") }} {{ polygonBboxText[0] }}
-              {{ t("appedit.envelope_south") }} {{ polygonBboxText[1] }}
               {{ t("appedit.envelope_east") }} {{ polygonBboxText[2] }}
+              {{ t("appedit.envelope_south") }} {{ polygonBboxText[1] }}
               {{ t("appedit.envelope_north") }} {{ polygonBboxText[3] }}
             </span>
           </div>
@@ -577,25 +597,28 @@ function copyCoverageToEnvelope() {
             </div>
           </div>
           </template>
-          <button type="button" class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0" :disabled="translationMode" data-testid="app-source-envelope-pick" @click="showEnvelopeModal = true">
-            {{ t("appedit.envelope_pick") }}
-          </button>
-          <!-- マスタの存在範囲を利用範囲へ写す。存在範囲が未登録でもボタンは見せ、
-               :disabled で不活性にする（BaseMapEdit の「存在範囲から生成」と同じ形）。
-               接頭辞は app-source-copy- — envelopeLngLats の補助操作であって独立キーではないため、
-               操作子と定数の照合の集合（app-source-override-*）へは混入させない -->
-          <button
-            type="button"
-            class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0"
-            :disabled="translationMode || !coverageAvailable"
-            data-testid="app-source-copy-coverage-envelopeLngLats"
-            @click="copyCoverageToEnvelope"
-          >
-            {{ t("appedit.envelope_copy_coverage") }}
-          </button>
-          <button v-if="bbox || hasEnvelopeValue" type="button" class="btn btn-outline-secondary btn-sm" :disabled="translationMode" :title="t('appedit.envelope_clear')" :aria-label="t('appedit.envelope_clear')" data-testid="app-source-clear-envelopeLngLats" @click="clearEnvelope">
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
-          </button>
+          <!-- ボタンと解除の × は 1 組で折り返す（× だけが次の行へ落ちない） -->
+          <div class="d-flex align-items-end gap-2 flex-shrink-0">
+            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0" :disabled="translationMode" data-testid="app-source-envelope-pick" @click="showEnvelopeModal = true">
+              {{ t("appedit.envelope_pick") }}
+            </button>
+            <!-- マスタの存在範囲を利用範囲へ写す。存在範囲が未登録でもボタンは見せ、
+                 :disabled で不活性にする（BaseMapEdit の「存在範囲から生成」と同じ形）。
+                 接頭辞は app-source-copy- — envelopeLngLats の補助操作であって独立キーではないため、
+                 操作子と定数の照合の集合（app-source-override-*）へは混入させない -->
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0"
+              :disabled="translationMode || !coverageAvailable"
+              data-testid="app-source-copy-coverage-envelopeLngLats"
+              @click="copyCoverageToEnvelope"
+            >
+              {{ t("appedit.envelope_copy_coverage") }}
+            </button>
+            <button v-if="bbox || hasEnvelopeValue" type="button" class="btn btn-outline-secondary btn-sm" :disabled="translationMode" :title="t('appedit.envelope_clear')" :aria-label="t('appedit.envelope_clear')" data-testid="app-source-clear-envelopeLngLats" @click="clearEnvelope">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <DiagnosticFeedback v-if="diagnosticItems.length" scope="field" :items="diagnosticItems" data-testid="app-source-envelope-diagnostics" />
       </div>
@@ -640,6 +663,7 @@ function copyCoverageToEnvelope() {
       :model-value="overrides.envelopeLngLats ?? null"
       :coverage-lng-lats="master.coverageLngLats ?? null"
       :app-coverage-lng-lats="appCoverageLngLats ?? null"
+      :overlay-tms="envelopeOverlayTms"
       :fallback-center="fallbackCenter"
       allow-polygon
       @update:model-value="onEnvelopeUpdate"

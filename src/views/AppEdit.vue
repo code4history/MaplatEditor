@@ -595,6 +595,13 @@ function masterDataOf(source: AppSource): Record<string, any> | null {
   return resolved.ok ? resolved.master.data : null;
 }
 
+// ソースのマスタ（ベースマップ）の uid。マスタ欠落・maplat は undefined
+function masterUidOf(source: AppSource): string | undefined {
+  if (source.sourceType === "maplat") return undefined;
+  const resolved = resolveAppSource(source, baseMapLookup.value);
+  return resolved.ok ? resolved.master.uid : undefined;
+}
+
 onMounted(async () => {
   await refreshBaseMapMasters();
   // アプリ編集はuid正準で開く (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): /appedit?uid=<uid>。uid未指定は新規作成
@@ -1949,6 +1956,7 @@ function onPoisChange(next: unknown[]) {
                 :fallback-center="homePosition ?? undefined"
                 :app-coverage-lng-lats="appData.coverageLngLats ?? null"
                 :master-data="masterDataOf(source)"
+                :master-uid="masterUidOf(source)"
                 :cache-enabled="cacheUsable"
                 @update:source="appData.sources[index] = $event"
                 @select-language="selectEditorLanguage"
