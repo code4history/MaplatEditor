@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { resolveTmpFolder } from '../../electron/utils/tmpFolder';
 import { launch, openHash, saveFolderOf, seedFullMap, stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 type Launched = Awaited<ReturnType<typeof launch>>;
@@ -43,9 +44,12 @@ async function listedSlugs(page: Page): Promise<string[]> {
 }
 
 /** 取り込みの作業用の置き場（tmpFolder/zip）に残っているもの */
-async function workFolderLeftovers(page: Page): Promise<string[]> {
-  const tmpFolder = await page.evaluate(() => window.settings.get('tmpFolder'));
-  const dir = path.join(tmpFolder, 'zip');
+async function tmpFolderOf(app: Launched['app']): Promise<string> {
+  const userData = await evalMain(app, ({ app: electronApp }) => electronApp.getPath('userData'));
+  return resolveTmpFolder({ platform: process.platform, getPath: (name) => (name === 'userData' ? userData : os.tmpdir()), appName: 'MaplatEditor' });
+}
+async function workFolderLeftovers(app: Launched['app']): Promise<string[]> {
+  const dir = path.join(await tmpFolderOf(app), 'zip');
   return existsSync(dir) ? readdir(dir) : [];
 }
 
@@ -118,7 +122,7 @@ test.describe('地図データの ZIP のインポート（一覧から）', () 
       await expect(page.getByTestId('operation-notice')).toContainText('壊れている', { timeout: 30000 });
       expect(await page.evaluate(() => location.hash)).toContain('#/maplist');
       expect(await listedSlugs(page)).toEqual(slugsBefore);
-      expect(await workFolderLeftovers(page)).toEqual([]);
+      expect(await workFolderLeftovers(app)).toEqual([]);
 
       // ---- (3) 中断: 小さなファイルを大量に含む ZIP（展開に時間がかかる）で、進み具合の「中断」を押す ----
       const many = new AdmZip(zipPath);
@@ -139,7 +143,7 @@ test.describe('地図データの ZIP のインポート（一覧から）', () 
       await expect(page.getByTestId('map-title')).toHaveCount(0);
       expect(await listedSlugs(page)).toEqual(slugsBefore);
       expect(await readdir(path.join(saveFolder, 'tiles')).catch(() => [] as string[])).toEqual(tilesBefore);
-      expect(await workFolderLeftovers(page)).toEqual([]);
+      expect(await workFolderLeftovers(app)).toEqual([]);
       await shot('3-interrupted');
 
       // ---- (4) 同じ ID: 別の ID で登録し、元の ID と新しい ID を結果に書く。成功したときだけ編集画面へ移る ----
@@ -154,7 +158,7 @@ test.describe('地図データの ZIP のインポート（一覧から）', () 
       await expect(page.getByText(SUCCESS)).toBeVisible();
       expect(await page.evaluate(() => location.hash)).toContain('#/mapedit?uid=');
       expect(await listedSlugs(page)).toEqual([seeded.mapSlug, expectedSlug].sort());
-      expect(await workFolderLeftovers(page)).toEqual([]);
+      expect(await workFolderLeftovers(app)).toEqual([]);
       await shot('4-imported');
     } finally {
       await quitElectronApplication(app);
@@ -198,7 +202,7 @@ test.describe('地図データの ZIP のインポート（一覧から）', () 
       await expect(dialog.locator('.bi-exclamation-octagon')).toHaveCount(1);
       await shot('5-zip-export-not-writable');
       // 作業用の置き場に、完成した ZIP を残さない
-      const tmpFolder = await page.evaluate(() => window.settings.get('tmpFolder'));
+      const tmpFolder = await tmpFolderOf(app);
       expect((await readdir(tmpFolder)).filter((name) => name.endsWith('.zip'))).toEqual([]);
       await dialog.getByRole('button', { name: 'OK' }).click();
       await expect(page.locator('.modal.d-block')).toHaveCount(0, { timeout: 20000 });

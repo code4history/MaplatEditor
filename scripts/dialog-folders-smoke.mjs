@@ -9,7 +9,7 @@ import { makeSmokeScratch } from './smoke-scratch.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const files = ['electron/ipc/assets-images.ts', 'electron/ipc/mapedit.ts', 'electron/ipc/poisource.ts',
  'electron/services/AppAssetService.ts', 'electron/services/AppExportService.ts', 'electron/services/AppImportService.ts', 'electron/services/DataUploadService.ts',
- 'electron/services/MapPurposeService.ts', 'electron/services/MapUploadService.ts', 'electron/services/MbtilesExportService.ts', 'electron/services/SettingsService.ts'];
+ 'electron/services/MapPurposeService.ts', 'electron/services/MapUploadService.ts', 'electron/services/MapZipImportService.ts', 'electron/services/MbtilesExportService.ts', 'electron/services/SettingsService.ts'];
 const raw = execFileSync('git', ['grep', '-n', '-E', 'show(Open|Save)Dialog', '--', 'electron'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
 const live = raw.filter(line => !line.split(':').slice(2).join(':').trimStart().startsWith('//'));
 const sites = new Set();
@@ -33,7 +33,7 @@ for (const line of live) {
  } else assert.match(near, /dialogDefaultPath\(['"]saveFolder['"]\)/);
 }
 assert.equal(raw.length - live.length, 1);
-assert.equal(sites.size, 15); // アプリの ZIP の取り込みの選択ダイアログ (開く)・MBTiles の書き出しの保存ダイアログ（書き出し）を 1 つずつ追加したため
+assert.equal(sites.size, 16); // アプリの ZIP の取り込みの選択ダイアログ (開く)・MBTiles の書き出しの保存ダイアログ（書き出し）・地図の ZIP の取り込み（一覧から）の選択ダイアログ（開く）を 1 つずつ追加したため
 console.log(`生ヒット ${raw.length}・コメント除外 ${raw.length-live.length}・採用 ${live.length}・場所 ${sites.size}`);
 
 const fixtureParent = path.join(root, '.tmp-smoke');
