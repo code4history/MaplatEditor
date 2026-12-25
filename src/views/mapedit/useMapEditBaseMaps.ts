@@ -11,6 +11,7 @@ import { resolveSourceThumbnail } from '../../utils/sourceThumbnail';
 import type { SelectorSpatialContextView, ResourceListItemViewModel } from '../../components/resource-list/resourceListTypes';
 import { createBaseMapVisibilityListAdapter } from '../../views/resource-adapters/baseMapVisibilityListAdapter';
 import type { BaseMapVisibilityItem } from '../../../electron/services/SqliteDataService';
+// @ts-ignore
 import { mapSourceFactory } from '@maplat/core/src/source_ex';
 import { escapeHtmlText, textAttributions } from '../../utils/mapOverlayTools';
 import GoogleSource from 'ol/source/Google';
