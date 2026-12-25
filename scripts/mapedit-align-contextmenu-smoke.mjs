@@ -17,7 +17,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { functionSource, readViewSource } from './lib/mapedit-bundle.mjs';
+import { functionSource, readMapEditBundle, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const read = async (rel) => readViewSource(rel, projectRoot);
@@ -282,8 +282,10 @@ try {
     assert.equal(methods.length, 1, `${className}.${methodName} が一意でない`);
     return methods[0];
   };
-  const vueScripts = [...mapEdit.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
-  assert.equal(vueScripts.length, 1, 'MapEdit の script が一意でない');
+  // MapEdit.vue 自身の <script> が 1 つであること。Drag は束（MapEdit.vue と mapedit/）の script から取る
+  const ownScripts = [...(await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8')).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
+  assert.equal(ownScripts.length, 1, 'MapEdit の script が一意でない');
+  const vueScripts = [[null, readMapEditBundle(projectRoot).script]];
   const sourceMethods = {
     setMap: extractMethod(ctxMain, 'ContextMenu', 'setMap'),
     removeListeners: extractMethod(ctxMain, 'ContextMenu', 'removeListeners'),
