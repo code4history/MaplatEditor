@@ -726,7 +726,10 @@
     "gcp_paste_shifted_view": "This layer has too few GCPs to derive a local scale, so the pasted ones were shifted in the map view by the current display scale.",
     "gcp_paste_bends_dropped": "Corresponding lines whose bend points would fall outside the image or could not be shifted were pasted as straight lines.",
     "gcp_paste_too_many": "{{total}} GCPs were copied, which is more than the limit of {{max}} per paste, so none were pasted. Copy fewer GCPs",
-    "previous_tile_backup_failed": "The map image was saved, but the previous image could not be backed up. Undo history now starts from this saved version."
+    "previous_tile_backup_failed": "The map image was saved, but the previous image could not be backed up. Undo history now starts from this saved version.",
+    "map_error_crossings_one": "Triangles cross at {{count}} place (the red dot on the map). Move the GCPs near the red dot to the right position, or set Error Mode to Auto.",
+    "map_error_crossings_other": "Triangles cross at {{count}} places (the red dots on the map). Move the GCPs near a red dot to the right position, or set Error Mode to Auto.",
+    "gcp_pending_guide": "On the other map, right-click the same place and choose “{{menu}}”."
   },
   "mapupload": {
     "map_image": "Map Image",
@@ -970,6 +973,7 @@
     "envelope_vertex_remove_min_reason": "A polygon needs at least 3 vertices.",
     "envelope_modal_help_polygon": "Click to place vertices, then click the first vertex or double-click to close the shape. While drawing, press Esc to cancel or Backspace to remove the last vertex. Drag a vertex to move it; drag an edge to add a vertex. To delete a vertex, press × in the table below, Alt+click the vertex, or right-click it and choose “Delete vertex”.",
     "envelope_polygon_empty": "Click the map to place vertices, then click the first vertex to close the shape.",
+    "envelope_polygon_close_here": "Click here to close the shape",
     "envelope_polygon_error_too_many": "A polygon can have at most 256 vertices.",
     "envelope_help_polygon": "The extent can also be a polygon (3 to 256 vertices). Switching to “Rectangle” replaces a polygon with its bounding rectangle. The tile cache and bulk download cover the bounding rectangle, even for a polygon. Fixing this extent in an older version of the Editor replaces it with a rectangle.",
     "envelope_polygon_error_incomplete": "Enter at least 3 vertices.",
@@ -1042,7 +1046,8 @@
     "export_blocked_missing_attribution": "Export was stopped because some maps have no attribution. Add an attribution to the following maps, then export again.",
     "source_attribution_missing_map": "This map has no attribution. The viewer does not fill one in, so the app cannot be exported as it is. Add an attribution in the map editor.",
     "source_attribution_missing_base_map": "This base map has no attribution. The viewer does not fill one in, so the app cannot be exported as it is. Add an attribution in the base map editor.",
-    "source_no_cache_iiif_reason": "The viewer never keeps the tiles of a map delivered from IIIF on the device; it always loads them from the IIIF image service. There is no need to exclude it here."
+    "source_no_cache_iiif_reason": "The viewer never keeps the tiles of a map delivered from IIIF on the device; it always loads them from the IIIF image service. There is no need to exclude it here.",
+    "envelope_copy_coverage_reason_basemap": "This base map has no coverage. Set one in the base map's editor to use this button."
   },
   "mapmodel": {
     "untitled": "Untitled",
@@ -1618,7 +1623,7 @@
     "crs_label": "How to read the geographic coordinates",
     "crs_wgs84": "WGS84 longitude/latitude (EPSG:4326)",
     "crs_mercator": "Spherical Mercator (EPSG:3857)",
-    "crs_other": "PROJ string",
+    "crs_other": "Other (EPSG number or PROJ string)",
     "proj_text_invalid": "This coordinate system cannot be read. Enter a PROJ string such as +proj=tmerc ….",
     "reverse_y": "Flip the sign of image Y",
     "reverse_y_suggested": "All image Y values are 0 or below, so this looks like the QGIS format and the sign is flipped.",
@@ -1651,8 +1656,8 @@
     "done_other": "Imported {{count}} GCPs from the CSV (numbers {{numbers}}).",
     "done_replace_one": "Replaced the GCPs with {{count}} from the CSV (number {{numbers}}).",
     "done_replace_other": "Replaced the GCPs with {{count}} from the CSV (numbers {{numbers}}).",
-    "skipped_notice_one": "{{count}} row could not be imported.",
-    "skipped_notice_other": "{{count}} rows could not be imported.",
+    "skipped_notice_one": "{{count}} row was skipped.",
+    "skipped_notice_other": "{{count}} rows were skipped.",
     "err_file_too_large": "The file is too large (limit {{max}} MB).",
     "err_read": "The file could not be read.",
     "err_not_text": "This is not a text file.",
@@ -1662,11 +1667,23 @@
     "columns_more_one": "and {{count}} more column",
     "columns_more_other": "and {{count}} more columns",
     "err_too_many_columns": "There are more columns than the limit ({{max}}). This does not look like a GCP CSV file.",
-    "proj_epsg_unsupported": "This EPSG number is not supported. Write it as a PROJ string (+proj=…).",
+    "proj_epsg_unsupported": "This EPSG number is not supported. Usable numbers: {{named}}, plane rectangular {{plane}}. For anything else, write a PROJ string (+proj=…).",
     "proj_grid_unsupported": "Coordinate systems that need an external grid (such as +nadgrids=) are not supported. Write a PROJ string without a grid.",
     "reason_lnglat_swapped": "longitude and latitude look swapped ({{x}}, {{y}}); check the column mapping",
     "reason_lat_mercator": "the latitude is outside the spherical Mercator range (about ±85.05°) ({{x}}, {{y}})",
-    "reason_unclosed_quote": "a quotation mark (\") is not closed"
+    "reason_unclosed_quote": "a quotation mark (\") is not closed",
+    "encoding_unreadable": "This encoding cannot read the file. Choose the other one.",
+    "crs_other_help": "Give a number such as EPSG:6674 or a PROJ string (+proj=…). Numbers accepted by name: {{named}}. Japan plane rectangular (zones I–XIX) numbers: {{plane}}.",
+    "preview_line": "Row",
+    "preview_bad_rows": "Examples of rows that cannot be imported",
+    "skip_same": "Skip rows at the same position",
+    "same_existing": "Rows at the same position as the current GCPs: {{n}}",
+    "same_in_file": "Rows that overlap each other in the file: {{n}}",
+    "reason_same_existing": "same position as the current GCP (number {{number}})",
+    "reason_same_in_file": "same position as row {{line}}",
+    "see_reasons": "See reasons",
+    "view_skipped": "View skipped rows",
+    "hide_skipped": "Hide skipped rows"
   },
   "plugin_panel": {
     "choose": "Choose a plugin panel",
@@ -1766,6 +1783,7 @@
     "go_make_tiles": "Generate Mercator tiles",
     "attribution_missing": "The base map of these Mercator tiles has no attribution. Add one in the base map editor, then export.",
     "tiles_stale": "The Mercator tiles have not been regenerated since you changed the map. The tiles generated earlier will be exported.",
+    "tiles_unknown": "We cannot tell whether the map changed after these tiles were generated (generated: {{date}}). The tiles generated earlier will be exported.",
     "writing_tiles": "Writing tiles to MBTiles.",
     "finishing": "Finishing the MBTiles file.",
     "success_one": "Exported to MBTiles ({{count}} tile).",

@@ -89,6 +89,21 @@ export function decodePoiCsvBytes(bytes: Uint8Array): PoiCsvDecodeResult {
   }
 }
 
+/**
+ * 文字コードを指定して読み直す（自動の判定が違っていたときに画面で選び直す）。UTF-8 は BOM の有無を問わない。
+ * その文字コードで読めないバイトがあれば null（文字化けのまま見せない）。
+ */
+export function decodePoiCsvBytesAs(bytes: Uint8Array, encoding: 'utf-8' | 'shift_jis'): string | null {
+  if (bytes.includes(0)) return null;
+  try {
+    if (encoding === 'shift_jis') return new TextDecoder('shift_jis', { fatal: true }).decode(bytes);
+    const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(hasBom ? bytes.subarray(3) : bytes);
+  } catch {
+    return null;
+  }
+}
+
 export interface PoiCsvRecord {
   cells: string[];
   /** レコードの開始行 (物理行・1 始まり。見出しの行 = 1) */

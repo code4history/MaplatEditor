@@ -690,3 +690,23 @@ $map-tool-focus: var(--bs-primary, #0d6efd);
   text-overflow: ellipsis;
   pointer-events: none;
 }
+
+// 1 つ目の対応点を置いたあとの案内（もう一方の地図の下端の中央）。長い文は折り返し、地図の操作を奪わない
+.map-gcp-guide {
+  position: absolute;
+  bottom: $map-tool-gap * 6;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  width: max-content;
+  max-width: calc(100% - #{$map-tool-gap * 16});
+  padding: .3rem .7rem;
+  background-color: rgba(255, 255, 255, .92);
+  border: 1px solid rgba(0, 0, 0, .15);
+  border-radius: $map-tool-radius;
+  color: #333;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}

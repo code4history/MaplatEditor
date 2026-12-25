@@ -739,7 +739,9 @@
     "gcp_paste_shifted_view": "このレイヤでは GCP が少なく局所の縮尺が決められないため、貼った GCP は地図の面の表示の縮尺でずらしました。",
     "gcp_paste_bends_dropped": "画像の外へ出る・ずらせない折れ点がある対応線は、折れ点なしの直線で貼りました。",
     "gcp_paste_too_many": "コピーした対応点が {{total}} 点あり、1 回に貼れる上限 {{max}} 点を超えるため、貼り付けませんでした。点を減らしてコピーしてください",
-    "previous_tile_backup_failed": "地図画像は保存しましたが、以前の画像を残せなかったため、今回の保存より前の状態には元に戻せません（やり直しもできません）。"
+    "previous_tile_backup_failed": "地図画像は保存しましたが、以前の画像を残せなかったため、今回の保存より前の状態には元に戻せません（やり直しもできません）。",
+    "map_error_crossings_other": "三角形が {{count}} か所で交差しています（地図の赤い点）。赤い点の近くの対応点を正しい位置へ動かすか、エラーモードを「自動」にしてください。",
+    "gcp_pending_guide": "もう一方の地図で、同じ場所を右クリックして「{{menu}}」を選んでください。"
   },
   "mapupload": {
     "map_image": "地図画像",
@@ -983,6 +985,7 @@
     "envelope_vertex_remove_min_reason": "多角形には頂点が 3 つ以上必要です。",
     "envelope_modal_help_polygon": "クリックで頂点を置き、最初の頂点をクリックするかダブルクリックで形を閉じます。描いている途中は Esc で中止、Backspace で 1 点戻せます。頂点はドラッグで動かせ、辺をドラッグすると頂点が増えます。頂点を削除するには、下の表の × を押すか、Alt を押しながら頂点をクリックするか、頂点を右クリックして「頂点を削除」を選びます。",
     "envelope_polygon_empty": "地図をクリックして頂点を置き、最初の頂点をクリックすると形が閉じます。",
+    "envelope_polygon_close_here": "ここを押すと形が閉じます",
     "envelope_polygon_error_too_many": "多角形の頂点は 256 個までです。",
     "envelope_help_polygon": "多角形（頂点 3〜256）でも指定できます。「矩形」に切り替えると、多角形は外接の矩形に置き換わります。タイルのキャッシュと一括ダウンロードの対象は、多角形でも外接の矩形です。古い版の Editor でこの範囲を直すと、矩形に置き換わります。",
     "envelope_polygon_error_incomplete": "頂点を 3 つ以上入力してください。",
@@ -1055,7 +1058,8 @@
     "export_blocked_missing_attribution": "帰属表記が無い地図があるため、エクスポートを止めました。次の地図に帰属表記を入れてから、もう一度エクスポートしてください。",
     "source_attribution_missing_map": "この地図には帰属表記がありません。ビューアは帰属表記を補わないため、このままではアプリをエクスポートできません。地図の編集画面で帰属表記を入れてください。",
     "source_attribution_missing_base_map": "このベースマップには帰属表記がありません。ビューアは帰属表記を補わないため、このままではアプリをエクスポートできません。ベースマップの編集画面で帰属表記を入れてください。",
-    "source_no_cache_iiif_reason": "IIIF から配信する地図は、ビューアがもともと端末にタイルを残さず、毎回配信元から読み込みます。そのため、ここで外す必要はありません。"
+    "source_no_cache_iiif_reason": "IIIF から配信する地図は、ビューアがもともと端末にタイルを残さず、毎回配信元から読み込みます。そのため、ここで外す必要はありません。",
+    "envelope_copy_coverage_reason_basemap": "このベースマップには存在範囲がありません。ベースマップの編集で指定すると使えます。"
   },
   "mapmodel": {
     "untitled": "タイトル未設定",
@@ -1611,7 +1615,7 @@
     "crs_label": "地理の座標の読み方",
     "crs_wgs84": "WGS84 経緯度（EPSG:4326）",
     "crs_mercator": "球面メルカトル（EPSG:3857）",
-    "crs_other": "PROJ 文字列で指定",
+    "crs_other": "その他（EPSG の番号か PROJ 文字列）",
     "proj_text_invalid": "この座標系は読めません。+proj=tmerc … の形の PROJ 文字列で入れてください。",
     "reverse_y": "紙の Y の正負を反転する",
     "reverse_y_suggested": "紙の Y がすべて 0 以下なので、QGIS の形式とみなして反転にしました。",
@@ -1636,7 +1640,7 @@
     "format_help": "列は 4 つ（紙の X・Y、地理の X・Y）。区切りはカンマかタブ、文字コードは UTF-8 か Shift_JIS。見出しの有無は問いません。ファイルを選ぶと、列の対応付けを確かめる画面が開きます。",
     "done_other": "CSV から対応点 {{count}} 点をインポートしました（番号 {{numbers}}）。",
     "done_replace_other": "対応点を CSV の {{count}} 点に置き換えました（番号 {{numbers}}）。",
-    "skipped_notice_other": "{{count}} 行はインポートできませんでした。",
+    "skipped_notice_other": "{{count}} 行は飛ばしました。",
     "err_file_too_large": "ファイルが大きすぎます（上限 {{max}} MB）。",
     "err_read": "ファイルを読めませんでした。",
     "err_not_text": "テキストのファイルではありません。",
@@ -1645,11 +1649,23 @@
     "err_too_many_rows": "行数が上限（{{max}} 行）を超えています。分けてインポートしてください。",
     "columns_more_other": "ほか {{count}} 列",
     "err_too_many_columns": "列数が上限（{{max}} 列）を超えています。対応点の CSV ではないようです。",
-    "proj_epsg_unsupported": "この EPSG の番号は使えません。PROJ 文字列（+proj=… の形）で書いてください。",
+    "proj_epsg_unsupported": "この EPSG の番号は使えません。使える番号: {{named}}、平面直角座標系 {{plane}}。それ以外は PROJ 文字列（+proj=… の形）で書いてください。",
     "proj_grid_unsupported": "外部の格子（+nadgrids= など）を要する座標系は使えません。格子を使わない PROJ 文字列で書いてください。",
     "reason_lnglat_swapped": "経度と緯度が逆のようです（{{x}}, {{y}}）。列の対応付けを確かめてください",
     "reason_lat_mercator": "緯度が球面メルカトルの範囲（約 ±85.05 度）の外です（{{x}}, {{y}}）",
-    "reason_unclosed_quote": "引用符（\"）が閉じていません"
+    "reason_unclosed_quote": "引用符（\"）が閉じていません",
+    "encoding_unreadable": "この文字コードでは読めません。もう一方を選んでください。",
+    "crs_other_help": "EPSG:6674 のような番号か、+proj=… の形の PROJ 文字列で指定します。名前で書ける番号: {{named}}。平面直角座標系（I〜XIX 系）の番号: {{plane}}。",
+    "preview_line": "行",
+    "preview_bad_rows": "インポートできない行の例",
+    "skip_same": "同じ位置の行は飛ばす",
+    "same_existing": "いまの対応点と同じ位置の行: {{n}}",
+    "same_in_file": "ファイルの中で同じ位置が重なる行: {{n}}",
+    "reason_same_existing": "いまの対応点（番号 {{number}}）と同じ位置です",
+    "reason_same_in_file": "行 {{line}} と同じ位置です",
+    "see_reasons": "理由を見る",
+    "view_skipped": "飛ばした行を見る",
+    "hide_skipped": "飛ばした行を閉じる"
   },
   "plugin_panel": {
     "choose": "プラグインのパネルを選ぶ",
@@ -1746,6 +1762,7 @@
     "go_make_tiles": "メルカトルタイルを作る",
     "attribution_missing": "このメルカトルタイルのベースマップに帰属表記がありません。ベースマップの編集で入れてから、エクスポートしてください。",
     "tiles_stale": "地図を変えたあと、メルカトルタイルを作り直していません。前に作ったタイルをエクスポートします。",
+    "tiles_unknown": "このタイルを作った後に、地図を変えたかどうかは分かりません（作った日時: {{date}}）。前に作ったタイルをエクスポートします。",
     "writing_tiles": "MBTiles にタイルを書いています。",
     "finishing": "MBTiles を仕上げています。",
     "success_other": "MBTiles にエクスポートしました（タイル {{count}} 枚）。",

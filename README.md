@@ -67,11 +67,24 @@ binaries are distributed via GitHub Releases.
   (the notice says how many). At most 500 GCPs can be pasted at once. Cut and
   Paste are one Undo step each. While a text field has focus, and while text
   on the screen is selected, Copy and Cut still act on text
+- After the first GCP of a pair is placed on one map, the other map shows what
+  to do next (right-click the same place and choose "Add Marker"); the hint goes
+  away when the second one is placed or the pending one is cancelled
+- When the error mode is Strict and the map cannot be made strict, the bottom
+  band says why and where, for crossing triangles as well as collapsed ones:
+  the reason with the fix, the count next to **Next error** (for example
+  `3 / 13`), and the button moves both maps to the place (the two triangles whose
+  edges cross, on the ground map and the paper map), highlights the current one
+  and fits the view to it instead of a fixed zoom. Only the crossings on the
+  geographic face are listed, because that is what the saved triangulation
+  carries
 - The dialogs for drawing a rectangular extent (usage extent, coverage, and
   so on) also accept the west, south, east, and north longitude/latitude
   typed directly; the rectangle follows the values, an invalid value shows
   the reason next to the fields, and a value outside the coverage is cropped
   to it (with a notice)
+- In an app source, **Copy from coverage** explains why it is disabled (the
+  base map has no coverage) in the ⓘ beside it
 - The app editor's usage extent of a source can also be a polygon (3 to 256
   vertices) instead of a rectangle. In its dialog, switch between "Rectangle"
   and "Polygon", click to place vertices and click the first vertex to close
@@ -153,7 +166,9 @@ cannot (with row numbers and reasons). Press **Import N GCPs** to import them.
 
 - **Encoding**: UTF-8 (with or without BOM) and Shift_JIS (Windows-31J, the
   default of Excel's CSV) are detected automatically. UTF-16 and binary files
-  are refused.
+  are refused. If the detection is wrong, pick the other encoding in the
+  **Encoding** list on the confirmation screen; the file is read again with it
+  (an encoding that cannot read the file is refused with a message).
 - **Delimiter**: comma or tab, detected from the first lines (changeable on the
   screen). Cells may be quoted with `"` (RFC 4180). A row with an unclosed
   quotation mark is skipped on its own, with the reason and its row number; the
@@ -182,7 +197,9 @@ cannot (with row numbers and reasons). Press **Import N GCPs** to import them.
   geographic Y; the screen says so, and you can change each assignment. The
   same column cannot be used twice.
 - **Geographic coordinates**: WGS84 longitude/latitude (default), spherical
-  Mercator (EPSG:3857), or a PROJ string (`+proj=…`). They are converted to the
+  Mercator (EPSG:3857), or "Other (EPSG number or PROJ string)" (type
+  `EPSG:6674` or a `+proj=…` string; the ⓘ next to it lists the usable
+  numbers, built from the same table the import uses). They are converted to the
   CRS of the layer being edited. `EPSG:xxxx` (any case) can be typed as a name
   only for the numbers the Editor defines: 4326, 4269, 3857 (also 900913 and
   3785), 4612, 6668, and the Japanese plane rectangular systems I–XIX
@@ -204,6 +221,23 @@ cannot (with row numbers and reasons). Press **Import N GCPs** to import them.
   import.
 - **Existing GCPs**: add after them (default) or replace them (the layer's
   correspondence lines are removed too). The import is one Undo/Redo step.
+- **Rows at the same position**: when a row sits at the same position as a
+  current GCP (image position or geographic position within 2 screen pixels —
+  the same test Paste uses to avoid stacking GCPs), the screen counts them and
+  **Skip rows at the same position** is on by default, so importing the same CSV
+  twice adds nothing. Rows that overlap each other inside the file are handled
+  the same way: the first one is kept and the later ones are skipped. When you
+  replace the current GCPs, only overlaps inside the file are counted. Turn the
+  option off to import them anyway.
+- **Reading the screen**: the sample table puts the four assigned columns on
+  the left (so they are visible without scrolling sideways), marks every row
+  that cannot be imported with a short reason under it, and adds examples of
+  such rows from further down the file. **See reasons** next to the counts
+  jumps to the full list of skipped rows.
+- **After the import**: a one- or two-line notice says how many GCPs were
+  imported (with their numbers) and how many rows were skipped; **View skipped
+  rows** opens the list. Both maps move to the extent of the imported GCPs
+  (Undo removes the GCPs; the view stays where it is).
 - **Limits**: file size 5 MiB, 10,000 data rows and 64 columns (a GCP CSV has no
   use for more). A file over a limit is refused as a whole, never partly
   imported. The sample table shows the first 8 columns (plus any column you

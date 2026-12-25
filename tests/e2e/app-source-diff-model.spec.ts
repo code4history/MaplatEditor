@@ -218,6 +218,11 @@ test('差分保持フォーム（プレースホルダ・×による解除・url
     const copyButton = card.getByTestId('app-source-copy-coverage-envelopeLngLats');
     await expect(copyButton, 'コピー(b): 存在範囲が無くてもボタンは見える（v-if ではない）').toBeVisible();
     await expect(copyButton, 'コピー(b): 存在範囲が無いので非活性').toBeDisabled();
+    // 押せない理由は、ボタンの横の ⓘ に出る（灰色になるだけで探させない）
+    const copyReason = card.getByTestId('app-source-copy-coverage-reason');
+    await expect(copyReason, 'コピー(b): 押せない理由の ⓘ が出る').toBeVisible();
+    await copyReason.focus();
+    await expect(page.locator('.popover'), 'コピー(b): 理由の文').toContainText('このベースマップには存在範囲がありません。ベースマップの編集で指定すると使えます。');
     // 利用範囲が未設定なので × も出ない
     await expect(card.getByTestId('app-source-clear-envelopeLngLats')).toHaveCount(0);
 
@@ -245,6 +250,7 @@ test('差分保持フォーム（プレースホルダ・×による解除・url
 
     const covCopy = covCard.getByTestId('app-source-copy-coverage-envelopeLngLats');
     await expect(covCopy, 'コピー(a): 存在範囲があるので活性').toBeEnabled();
+    await expect(covCard.getByTestId('app-source-copy-coverage-reason'), 'コピー(a): 押せるときは理由を出さない').toHaveCount(0);
     const envelopeInputs = covCard
       .getByTestId('app-source-override-envelopeLngLats')
       .locator('.envelope-input input');

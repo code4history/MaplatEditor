@@ -24,9 +24,7 @@ import { hasPendingFieldEntry, watchFieldEntries } from '../utils/pendingFieldEn
 import { revealInScroller } from '../utils/revealInScroller';
 import MercTileSetModal, { type MercExistingEntry } from '../components/mapedit/MercTileSetModal.vue';
 import GcpCsvImportDialog, { type GcpCsvImportPayload } from '../components/mapedit/GcpCsvImportDialog.vue';
-import { GCP_CSV_MAX_BYTES, GCP_CSV_SKIPPED_IN_NOTICE, readGcpCsvTable } from '../utils/gcpCsvImport';
-import { skipLineText } from '../utils/gcpCsvMessages';
-import type { PoiCsvEncoding } from '../utils/poiTableCodec';
+import { GCP_CSV_ORIGIN, useGcpCsvImport } from './mapedit/useGcpCsvImport';
 import IiifBindingPanel from '../components/mapedit/IiifBindingPanel.vue';
 import IiifMetadataTable from '../components/mapedit/IiifMetadataTable.vue';
 import PluginPanelChooser from '../components/mapedit/PluginPanelChooser.vue';
@@ -39,6 +37,7 @@ import { usePanelBandLayout, watchPanelBandLayout } from './mapedit/usePanelBand
 import { createMapRuntime } from './mapedit/mapRuntime';
 import { applyIiifValues } from '../utils/iiifMetadataCopy';
 import { useMapEditMeta } from './mapedit/useMapEditMeta';
+import { tileStampOf } from './mapedit/tileStamp';
 import { useMapEditBaseMaps } from './mapedit/useMapEditBaseMaps';
 import { provideMapEdit } from './mapedit/context';
 import MapEditBaseMapTab from './mapedit/MapEditBaseMapTab.vue';
@@ -49,13 +48,14 @@ import { computeBboxAndCentroid, estimateZoomForBbox, expandBboxByRatio } from '
 import { resolveBaseMapLayerMetadata } from '../utils/baseMapEditorDocument';
 import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
 import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
+import { useStrictErrorGuide } from './mapedit/strictErrorGuide';
 import { gcpMarkerStyle, getTextWidth, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
 import { editCommandOfKey, leavesToNative, type EditCommand } from '../utils/editCommands';
 import {
     GCP_PASTE_MAX_POINTS, GCP_PASTE_STEP_PX, buildGcpPayload, findPasteStep, formatGcpNumbers, isUsableLonLat,
-    localDelta, normalizeIndices, parseGcpPayload, removeGcpsAt, serializeGcpPayload, type GcpRefPair, type GcpSpot,
+    localDelta, normalizeIndices, parseGcpPayload, removeGcpsAt, serializeGcpPayload, type GcpOverlapTolerance, type GcpRefPair, type GcpSpot,
 } from '../utils/gcpClipboard';
 // Source 生成時に MaplatCore へ渡す thumbnail の単一解決実装（契約表）。
 // 未指定だと mixin が相対仮置き fetch を行い file:// 配布物で必ず死ぬため
@@ -669,6 +669,14 @@ const crsCurrentStateText = computed(() => t('mapedit.crs_current_state', {
 }));
 const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
+/** 1 つ目の対応点を片方の地図に置いたあと、次の操作を案内する地図（もう一方）。2 つ目を置くか取り消すと null に戻る */
+const pendingGcpGuideSide = computed<'illst' | 'merc' | null>(() => {
+    const pending = newGcp.value;
+    if (!pending) return null;
+    if (pending[0] && !pending[1]) return 'merc';
+    if (pending[1] && !pending[0]) return 'illst';
+    return null;
+});
 const homePosition = ref<any>(undefined);
 const mercZoom = ref<number | undefined>(undefined);
 const edges = ref<any[]>([]);
@@ -690,7 +698,7 @@ const errorStatus = computed(() => {
     return tin.strict_status as string | undefined;
 });
 
-// kinksCount: kinks のエラー点数（strict_error 時に使用）
+// kinksCount: kinks のエラー点数（strict_error 時に使用。「次のエラー表示」の「3 / 13」の 13 と同じ数）
 const kinksCount = computed(() => {
     const tin = tinObject.value;
     if (!tin || typeof tin !== 'object') return 0;
@@ -721,7 +729,9 @@ const gcpErrorStatusMessage = computed(() => {
         case 'strict_error':
             return isCollapsedStrictError.value
                 ? t('mapedit.map_error_collapsed')
-                : t('mapedit.map_error_number', { num: kinksCount.value });
+                : kinksCount.value > 0
+                    ? t('mapedit.map_error_crossings', { count: kinksCount.value })
+                    : t('mapedit.map_error_number', { num: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
     }
@@ -2038,6 +2048,8 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
             forw: forw ? [...forw.getGeometry().getExtent()] : null,
             bakw: bakw ? [...bakw.getGeometry().getExtent()] : null,
         })),
+        // 「次のエラー表示」で強調している図形の範囲（交差の三角形と点。両面）
+        strictErrorHighlights: () => strictErrorHighlights(),
         mercMapInfo: () => ({ map: rt.mercMap, source: rt.illstSource }),
         // url_ を E2E 側で設定した後に illstSource を初期化するための再実行口
         loadMapTiles: async () => loadMapTiles(),
@@ -2450,8 +2462,7 @@ const mainLayerHash = computed(() => {
     }
 });
 
-// 旧実装 map.js L.211-213
-// 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
+// 旧実装 map.js L.211-213。印が無い（作った記録が無い）ときも true。「古い」と言い切れるかは tileStampOf（mapedit/tileStamp.ts）が分ける
 const wmtsDirty = computed(() => mapData.value.wmtsHash !== mainLayerHash.value);
 
 // 対応点（GCP）から、生成に使える三角網ができているか（生成できない理由の 1 つめ）
@@ -3044,6 +3055,18 @@ const shiftIllstXy = (xy: number[], px: number): [number, number] => {
     const moved = rt.illstSource.sysCoord2Xy([sys[0] + px * res, sys[1] - px * res]);
     return Number.isFinite(moved[0]) && Number.isFinite(moved[1]) ? arrayRoundTo(moved, 2) as [number, number] : [xy[0], xy[1]];
 };
+/** 同じ位置の判定に使う、今の層の対応点の位置（番号の順）。貼り付けと CSV の取り込みで同じ */
+const gcpSpotsOfLayer = (): GcpSpot[] => gcps.value.map((gcp): GcpSpot => {
+    const merc = crsToMercator(gcp[1], activeLayerCrs.value);
+    return { pixel: gcp[0] as [number, number], geo: merc === false ? null : merc as [number, number] };
+});
+/** 同じ位置とみなす許容。画面で 2px 分（紙の座標は画像の px、地理の座標は地図の面の単位）。貼り付けと CSV の取り込みで同じ */
+const gcpOverlapToleranceAt = (pixel: [number, number]): GcpOverlapTolerance => {
+    const probe = shiftIllstXy(pixel, 2);
+    return { pixel: Math.max(0.5, Math.abs(probe[0] - pixel[0]), Math.abs(probe[1] - pixel[1])), geo: 2 * (rt.mercMap?.getView().getResolution() || 1) };
+};
+/** CSV の確認の画面を開いている間の、いまの対応点の位置（開いている間は文書が変わらないので 1 回だけ作る） */
+const gcpCsvExistingSpots = computed(() => (gcpCsvDialog.value ? gcpSpotsOfLayer() : undefined));
 /** 貼った点が今の表示範囲に 1 つも入らないとき、両方の地図を貼った点の真ん中へ動かして見えるようにする（文書は変えない） */
 const revealPastedGcps = (indices: number[]) => {
     if (!rt.illstMap || !rt.mercMap || !rt.illstSource || indices.length === 0) return;
@@ -3147,19 +3170,9 @@ const pasteGcps = async (): Promise<void> => {
         return placed.every((item) => item !== null) ? placed as NonNullable<(typeof placed)[number]>[] : null;
     };
 
-    // 同じ位置（紙・地理のどちらでも）に既存の対応点が無い段を決める。重なりの許容は画面で 2px 分
-    const probe = shiftIllstXy(pastable[0].pixel, 2);
-    const mercResolution = rt.mercMap?.getView().getResolution() || 1;
+    // 同じ位置（紙・地理のどちらでも）に既存の対応点が無い段を決める。重なりの許容は画面で 2px 分（CSV の取り込みと同じ判定）
     const spotsOf = (item: { pixel: [number, number]; merc: [number, number] | null }): GcpSpot => ({ pixel: item.pixel, geo: item.merc });
-    const step = findPasteStep(
-        gcps.value.map((gcp): GcpSpot => ({ pixel: gcp[0] as [number, number], geo: mercOfNative(gcp[1]) })),
-        (n) => placeAt(n)?.map(spotsOf) ?? null,
-        {
-            pixel: Math.max(0.5, Math.abs(probe[0] - pastable[0].pixel[0]), Math.abs(probe[1] - pastable[0].pixel[1])),
-            geo: 2 * mercResolution,
-        },
-        insideImage,
-    );
+    const step = findPasteStep(gcpSpotsOfLayer(), (n) => placeAt(n)?.map(spotsOf) ?? null, gcpOverlapToleranceAt(pastable[0].pixel), insideImage);
     const shift = step * GCP_PASTE_STEP_PX;
     usedViewScale = false;
     const placed = placeAt(step) ?? placeAt(0)!;
@@ -3990,6 +4003,7 @@ const tinResultUpdate = () => {
     }
     boundsClear();
     checkClear();
+    clearStrictErrorHighlight();
     errorNumber.value = null;
 
     const forProj = `ZOOM:${rt.illstSource.maxZoom}`;
@@ -4133,6 +4147,11 @@ const collapsedTriangleStyle = new Style({
     fill: new Fill({ color: COLLAPSED_TRIANGLE_FILL }),
     // 三角網の辺（後から差分で描き直される）の下に隠れないようにする
     zIndex: 10,
+});
+// 「次のエラー表示」と「3 / 13」。交差とつぶれた三角形で同じ手順（mapedit/strictErrorGuide.ts）
+const { counterText: strictErrorCounter, next: viewError, clearHighlight: clearStrictErrorHighlight, highlightExtents: strictErrorHighlights } = useStrictErrorGuide({
+    rt, tin: () => tinObject.value, crs: () => activeLayerCrs.value, errorNumber,
+    collapsedMarks: () => collapsedTriangleFeatures, collapsedStyle: collapsedTriangleStyle,
 });
 
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
@@ -5609,47 +5628,6 @@ const discardRestoredDraft = async () => {
     draftLifecycle.endDiscardGuard();
 };
 
-// A-3: エラー点の順送り表示
-// 旧実装 mapedit.js L.1686-1700 に準拠
-const viewError = () => {
-    const tin = tinObject.value;
-    if (!tin || typeof tin !== 'object') return;
-    const kinks = tin.kinks?.bakw?.features;
-    // 交差が 0 件の strict_error は、つぶれた三角形の残り（MaplatTin#132）。印の順送りで、両面の地図を
-    // その三角形へ寄せる（つぶれた面では線分に見えるので、面積のある面も一緒に見せる）
-    if (!kinks || kinks.length === 0) {
-        const marks = collapsedTriangleFeatures;
-        if (marks.length === 0) return;
-        if (errorNumber.value === null) {
-            errorNumber.value = 0;
-        } else {
-            errorNumber.value = (errorNumber.value + 1) % marks.length;
-        }
-        const mark = marks[errorNumber.value];
-        const fitOptions = { padding: [80, 80, 80, 80], duration: 0 };
-        if (mark.forw && rt.illstMap) {
-            rt.illstMap.getView().fit(mark.forw.getGeometry().getExtent(), fitOptions);
-        }
-        if (mark.bakw && rt.mercMap) {
-            rt.mercMap.getView().fit(mark.bakw.getGeometry().getExtent(), { ...fitOptions, maxZoom: 19 });
-        }
-        return;
-    }
-    if (errorNumber.value === null) {
-        errorNumber.value = 0;
-    } else {
-        errorNumber.value = (errorNumber.value + 1) % kinks.length;
-    }
-    const errorPoint = kinks[errorNumber.value].geometry.coordinates;
-    const converted = compiledGeoJsonToMercator({
-        type: 'Feature', geometry: { type: 'Point', coordinates: errorPoint }, properties: {},
-    }, tin.yaxisMode, activeLayerCrs.value);
-    if (converted === false) return;
-    const view = rt.mercMap.getView();
-    view.setCenter(converted.geometry.coordinates);
-    view.setZoom(17);
-};
-
 // --- サブマップ操作メソッド ---
 const addSubMap = () => {
     if (documentEditsBlocked.value) return;
@@ -5899,7 +5877,7 @@ const mbtilesFailureMessage = (failure: MbtilesFailureInfo): string => t(MBTILES
 const mapExportConfirmable = computed(() =>
     mapExportFormat.value === 'zip' ? mapExportOptionsSelectable.value : mbtilesReady.value);
 // 地図を変えたあとにタイルを作り直していない（書き出すのは前に作ったタイル）
-const mbtilesTilesStale = computed(() => !!mbtilesSelected.value?.hasTiles && wmtsDirty.value);
+const mbtilesStamp = computed(() => tileStampOf(!!mbtilesSelected.value?.hasTiles, mapData.value.wmtsHash, mainLayerHash.value, mbtilesSelected.value?.createdAt, t, i18next.language));
 let mapExportOptionsResolve: ((value: MapExportChoice | null) => void) | null = null;
 
 const loadMbtilesSources = async (): Promise<void> => {
@@ -6283,82 +6261,12 @@ async function onMercCreateNew(payload: { uid: string; slug: string; title: stri
     await generateMercTileSet({ mode: 'new', ...payload });
 }
 
-// --- 対応点の CSV の読み込み（Editor#78） ---
-// 流れ: ファイルを選ぶ（main が文字コードを判定して本文を返す）→ 確認の画面（列の対応付け・見本・取り込める行と飛ばす行）→ 取り込む。
-// 取り込みは層の編集 1 回（syncLayerData）＝ Undo/Redo 1 段。不正な行は飛ばし、取り込んだ件数と飛ばした行（行番号と理由）を知らせる。
-const GCP_CSV_ORIGIN = 'gcp-csv';
-const gcpCsvNotice = (type: 'info' | 'success' | 'warning' | 'error', message: string, detail?: string) =>
-    notifyOperation({ origin: GCP_CSV_ORIGIN, type, message, detail });
-const gcpCsvDialog = ref<{ fileName: string; text: string; encoding: PoiCsvEncoding } | null>(null);
-const gcpCsvBusy = ref(false);
-
-const pickGcpCsv = async (): Promise<void> => {
-    if (documentEditsBlocked.value || gcpCsvBusy.value) return;
-    if (gcpCommandBusyReason()) {
-        gcpCsvNotice('warning', t('mapedit.gcp_clipboard_busy'));
-        return;
-    }
-    // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように）
-    clearOperationNotice();
-    gcpCsvBusy.value = true;
-    try {
-        const picked = await window.mapedit.pickGcpCsv(t('gcpcsv.file_filter'));
-        if (rt.unmounted || documentEditsBlocked.value) return;
-        if (picked.result === 'Canceled') {
-            gcpCsvNotice('info', t('mapedit.imexport_canceled'));
-            return;
-        }
-        if (picked.result === 'Error') {
-            const key = { 'file-too-large': 'err_file_too_large', 'read-failed': 'err_read', 'not-text': 'err_not_text', 'encoding-unsupported': 'err_encoding' }[picked.code];
-            gcpCsvNotice('error', t(`gcpcsv.${key}`, { max: GCP_CSV_MAX_BYTES / (1024 * 1024) }));
-            return;
-        }
-        const read = readGcpCsvTable(picked.text);
-        if (!read.ok) {
-            gcpCsvNotice('error', read.code === 'csv-too-many-rows' ? t('gcpcsv.err_too_many_rows', { max: read.max })
-                : read.code === 'csv-too-many-columns' ? t('gcpcsv.err_too_many_columns', { max: read.max }) : t('gcpcsv.err_empty'));
-            return;
-        }
-        gcpCsvDialog.value = { fileName: picked.fileName, text: picked.text, encoding: picked.encoding };
-    } finally {
-        gcpCsvBusy.value = false;
-    }
-};
-
-const onGcpCsvImport = (payload: GcpCsvImportPayload): void => {
-    if (documentEditsBlocked.value) { gcpCsvDialog.value = null; return; }
-    gcpCsvDialog.value = null;
-    // 確認の画面を開いている間に、画面が外れた場合は取り込まない
-    if (rt.unmounted || payload.rows.length === 0) return;
-    const layerIndex = currentEditingLayer.value;
-    const replace = payload.mode === 'replace';
-    const before = replace ? 0 : gcps.value.length;
-    if (replace) {
-        gcps.value = [];
-        edges.value = [];
-    }
-    for (const row of payload.rows) gcps.value.push([row.pixel, row.native, layerIndex]);
-    const importedIndices = payload.rows.map((_, k) => before + k);
-    editingID.value = '';
-    multiSelectedGcps.value = importedIndices.length === 1 ? null : importedIndices;
-    if (importedIndices.length === 1) editingID.value = String(importedIndices[0] + 1);
-    gcpsToMarkers();
-    syncLayerData();
-    revealPastedGcps(importedIndices);
-    const numbers = formatGcpNumbers(importedIndices.map((index) => index + 1));
-    const skippedShown = payload.skipped.slice(0, GCP_CSV_SKIPPED_IN_NOTICE).map((skip) => skipLineText(skip, t as never));
-    const skippedRest = payload.skipped.length - skippedShown.length;
-    const detail = payload.skipped.length === 0 ? undefined : [
-        t('gcpcsv.skipped_notice', { count: payload.skipped.length }),
-        ...skippedShown,
-        ...(skippedRest > 0 ? [t('gcpcsv.skipped_more', { count: skippedRest })] : []),
-    ].join('\n');
-    gcpCsvNotice(
-        payload.skipped.length > 0 ? 'warning' : 'success',
-        t(replace ? 'gcpcsv.done_replace' : 'gcpcsv.done', { count: importedIndices.length, numbers }),
-        detail,
-    );
-};
+// --- 対応点の CSV の読み込み（Editor#78）。流れ・知らせ・地図の寄せ方は mapedit/useGcpCsvImport.ts ---
+const { gcpCsvDialog, gcpCsvBusy, pickGcpCsv, onGcpCsvImport } = useGcpCsvImport({
+    t, rt, documentEditsBlocked, gcpCommandBusy: gcpCommandBusyReason, notifyOperation, clearOperationNotice,
+    gcps, edges, currentEditingLayer, editingID, multiSelectedGcps, crs: () => activeLayerCrs.value,
+    gcpsToMarkers: () => gcpsToMarkers(), syncLayerData: () => syncLayerData(),
+});
 
 const goBack = async () => {
     if (documentEditsBlocked.value) return;
@@ -6415,6 +6323,8 @@ const goBack = async () => {
             :width="Number(mapData.width)"
             :height="Number(mapData.height)"
             :existing-count="gcps.length"
+            :bytes="gcpCsvDialog.bytes"
+            :existing-spots="gcpCsvExistingSpots"
             @import="onGcpCsvImport"
             @cancel="gcpCsvDialog = null"
         />
@@ -6483,8 +6393,8 @@ const goBack = async () => {
                                     <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-testid="map-export-mbtiles-fix-attribution"
                                             @click="goFixMbtilesAttribution">{{ t('mbtiles.go_fix_attribution') }}</button>
                                 </template>
-                                <DiagnosticFeedback v-else-if="mbtilesTilesStale" scope="field" data-testid="map-export-mbtiles-stale"
-                                                    :items="[{ key: 'mbtiles-stale', severity: 'warning', message: t('mbtiles.tiles_stale') }]" />
+                                <DiagnosticFeedback v-else-if="mbtilesStamp.items.length" scope="field" data-testid="map-export-mbtiles-stale"
+                                                    :data-tile-stamp="mbtilesStamp.state" :items="mbtilesStamp.items" />
                             </template>
                         </div>
                         <div v-show="mapExportFormat === 'zip'">
@@ -7109,6 +7019,10 @@ const goBack = async () => {
                             <div v-if="selectedGcpIndices.length && !illstMenuOpen" class="map-gcp-selection" role="status" data-testid="map-gcp-selection">
                                 {{ t('mapedit.gcp_selection_label', { count: selectedGcpIndices.length, numbers: selectedGcpNumbers }) }}
                             </div>
+                            <!-- 1 つ目の対応点を置いたあとの案内（もう一方の地図の上）。2 つ目を置くか取り消すと消える -->
+                            <div v-if="pendingGcpGuideSide === 'illst'" class="map-gcp-guide" role="status" data-testid="map-pending-gcp-guide-illst">
+                                {{ t('mapedit.gcp_pending_guide', { menu: t('mapedit.context_add_marker') }) }}
+                            </div>
                             <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                             <div v-if="supplementTip?.side === 'illst'" class="map-overlay-tip" data-testid="map-supplement-tip-illst"
                                  :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
@@ -7131,6 +7045,9 @@ const goBack = async () => {
                         </div>
                         <!-- 地図の凡例（MaplatEditor#321 の三角網の印に、人が置く印を足した。普段は畳み、押すと開く） -->
                         <MapLegend side="merc" v-model:open="legendOpen" :show-tin="tinLegendVisible" />
+                        <div v-if="pendingGcpGuideSide === 'merc'" class="map-gcp-guide" role="status" data-testid="map-pending-gcp-guide-merc">
+                            {{ t('mapedit.gcp_pending_guide', { menu: t('mapedit.context_add_marker') }) }}
+                        </div>
                         <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                         <div v-if="supplementTip?.side === 'merc'" class="map-overlay-tip" data-testid="map-supplement-tip-merc"
                              :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
@@ -7293,9 +7210,13 @@ const goBack = async () => {
                              <!-- Column 4: Error status and its action share one flexible column. -->
                              <div class="col-md-3 gcp-error-actions">
                                  <DiagnosticFeedback v-if="gcpErrorStatusMessage" scope="section" data-testid="gcp-error-status" :items="[{ key: 'gcp-error', severity: 'danger', message: gcpErrorStatusMessage }]" />
-                                 <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
-                                     {{ t('mapedit.map_error_next') }}
-                                 </button>
+                                 <!-- ボタンと、今のエラーの番号と件数（交差もつぶれた三角形も同じ）は、折り返しても離さない -->
+                                 <span class="gcp-error-next-group">
+                                     <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
+                                         {{ t('mapedit.map_error_next') }}
+                                     </button>
+                                     <span v-if="errorStatus === 'strict_error' && strictErrorCounter" class="gcp-error-counter small text-nowrap" role="status" data-testid="gcp-error-counter">{{ strictErrorCounter }}</span>
+                                 </span>
                              </div>
                           </div>
                      </div>
@@ -7709,7 +7630,10 @@ const goBack = async () => {
         min-width: 0;
         margin: 0;
     }
-    .gcp-error-actions > button {
+    .gcp-error-actions > .gcp-error-next-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
         flex: 0 0 auto;
     }
 }

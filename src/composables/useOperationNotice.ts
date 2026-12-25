@@ -18,6 +18,11 @@ export interface OperationNoticeInput {
   detail?: string;
   /** 次の画面遷移を 1 回だけ越えて残す。通知の直後に別の画面へ移る操作だけが付ける */
   keepAcrossNavigation?: boolean;
+  /**
+   * message・detail の後ろに足す行。行ごとに種類（成功・警告など）と、文の後ろの押せる語（action）を付けられる
+   * （成功の行と、飛ばした行の警告を別の印で出すため）
+   */
+  lines?: Array<{ type: 'info' | 'success' | 'warning' | 'error'; message: string; action?: { label: string; run: () => void }; overlay?: boolean }>;
   /** 出どころ。付けると clearOperationNotice(同じ値) でだけ消える（地図の試しのクリックなど、繰り返す操作が自分の通知だけを消すため） */
   origin?: string;
 }
@@ -26,9 +31,13 @@ export function useOperationNotice() {
   function notifyOperation(notice: OperationNoticeInput): void {
     const severity = notice.type === 'error' ? 'danger' : notice.type;
     // detail は警告の並び（1 行 1 件）のことがあるので、行ごとに分けて箇条にする
-    operationNotices.value = [notice.message, ...(notice.detail ?? '').split('\n')]
+    const own = [notice.message, ...(notice.detail ?? '').split('\n')]
       .filter((message) => message.trim())
-      .map((message, index) => ({ key: `operation-notice-${index}`, severity, message }));
+      .map((message, index): DiagnosticItem => ({ key: `operation-notice-${index}`, severity, message }));
+    const extra = (notice.lines ?? []).filter((line) => line.message.trim()).map((line, index): DiagnosticItem => ({
+      key: `operation-notice-line-${index}`, severity: line.type === 'error' ? 'danger' : line.type, message: line.message, action: line.action, overlay: line.overlay,
+    }));
+    operationNotices.value = [...own, ...extra];
     navigationsToKeep = notice.keepAcrossNavigation ? 1 : 0;
     currentOrigin = notice.origin;
   }

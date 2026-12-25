@@ -739,7 +739,9 @@
     "gcp_paste_shifted_view": "该图层的 GCP 太少，无法确定局部比例尺，因此粘贴的 GCP 按地图视图当前的显示比例尺做了偏移。",
     "gcp_paste_bends_dropped": "折点会落到图像之外或无法偏移的对应线，已粘贴为直线。",
     "gcp_paste_too_many": "复制的 GCP 有 {{total}} 个，超过单次粘贴上限 {{max}} 个，因此未粘贴。请减少复制的 GCP",
-    "previous_tile_backup_failed": "地图图像已保存，但无法备份以前的图像。撤销历史将从本次保存的版本开始。"
+    "previous_tile_backup_failed": "地图图像已保存，但无法备份以前的图像。撤销历史将从本次保存的版本开始。",
+    "map_error_crossings_other": "三角形在 {{count}} 处交叉（地图上的红点）。请把红点附近的 GCP 移到正确位置，或将错误模式设为「自动」。",
+    "gcp_pending_guide": "请在另一张地图上，右键点击同一位置并选择「{{menu}}」。"
   },
   "mapupload": {
     "map_image": "地图图像",
@@ -983,6 +985,7 @@
     "envelope_vertex_remove_min_reason": "多边形至少需要 3 个顶点。",
     "envelope_modal_help_polygon": "点击放置顶点，点击第一个顶点或双击即可闭合形状。绘制过程中，按 Esc 中止，按 Backspace 退回一个点。拖动顶点可移动它，拖动边可增加顶点。要删除顶点，可点击下方表格中的 ×，按住 Alt 点击该顶点，或右键点击该顶点并选择“删除顶点”。",
     "envelope_polygon_empty": "点击地图放置顶点，点击第一个顶点即可闭合形状。",
+    "envelope_polygon_close_here": "点击此处闭合形状",
     "envelope_polygon_error_too_many": "多边形最多有 256 个顶点。",
     "envelope_help_polygon": "范围也可以是多边形（3 到 256 个顶点）。切换为“矩形”后，多边形会被其外接矩形取代。瓦片缓存和批量下载的对象，即使是多边形也是外接矩形。在旧版 Editor 中修改此范围，会被替换为矩形。",
     "envelope_polygon_error_incomplete": "请至少输入 3 个顶点。",
@@ -1055,7 +1058,8 @@
     "export_blocked_missing_attribution": "由于部分地图没有署名，已停止导出。请为以下地图填写署名后再导出。",
     "source_attribution_missing_map": "此地图没有署名。查看器不会补充署名，因此无法按现状导出应用。请在地图编辑界面填写署名。",
     "source_attribution_missing_base_map": "此底图没有署名。查看器不会补充署名，因此无法按现状导出应用。请在底图编辑界面填写署名。",
-    "source_no_cache_iiif_reason": "查看器从不在设备上保留从 IIIF 提供的地图的瓦片，而是始终从 IIIF 图像服务读取。因此无需在此排除。"
+    "source_no_cache_iiif_reason": "查看器从不在设备上保留从 IIIF 提供的地图的瓦片，而是始终从 IIIF 图像服务读取。因此无需在此排除。",
+    "envelope_copy_coverage_reason_basemap": "此底图没有覆盖范围。在底图的编辑中指定后即可使用。"
   },
   "mapmodel": {
     "untitled": "标题未设置",
@@ -1611,7 +1615,7 @@
     "crs_label": "地理坐标的读取方式",
     "crs_wgs84": "WGS84 经纬度（EPSG:4326）",
     "crs_mercator": "球面墨卡托（EPSG:3857）",
-    "crs_other": "PROJ 字符串",
+    "crs_other": "其他（EPSG 编号或 PROJ 字符串）",
     "proj_text_invalid": "无法读取该坐标系。请输入 +proj=tmerc … 形式的 PROJ 字符串。",
     "reverse_y": "反转图像 Y 的正负号",
     "reverse_y_suggested": "图像 Y 全部小于等于 0，视为 QGIS 的格式，已反转正负号。",
@@ -1636,7 +1640,7 @@
     "format_help": "共 4 列（图像 X・Y、地理 X・Y）。分隔符为逗号或制表符，字符编码为 UTF-8 或 Shift_JIS，有无表头均可。选择文件后，会打开确认列对应的界面。",
     "done_other": "已从 CSV 导入 {{count}} 个 GCP（编号 {{numbers}}）。",
     "done_replace_other": "已将 GCP 替换为 CSV 中的 {{count}} 个（编号 {{numbers}}）。",
-    "skipped_notice_other": "有 {{count}} 行未能导入。",
+    "skipped_notice_other": "已跳过 {{count}} 行。",
     "err_file_too_large": "文件过大（上限 {{max}} MB）。",
     "err_read": "无法读取文件。",
     "err_not_text": "不是文本文件。",
@@ -1645,11 +1649,23 @@
     "err_too_many_rows": "行数超过上限（{{max}} 行）。请分开导入。",
     "columns_more_other": "另有 {{count}} 列",
     "err_too_many_columns": "列数超过上限（{{max}} 列）。这似乎不是控制点的 CSV。",
-    "proj_epsg_unsupported": "不支持该 EPSG 编号。请改用 PROJ 字符串（+proj=…）。",
+    "proj_epsg_unsupported": "不支持该 EPSG 编号。可用的编号：{{named}}，平面直角坐标系 {{plane}}。其他情况请改用 PROJ 字符串（+proj=…）。",
     "proj_grid_unsupported": "不支持需要外部网格（如 +nadgrids=）的坐标系。请改用不含网格的 PROJ 字符串。",
     "reason_lnglat_swapped": "经度与纬度似乎颠倒了（{{x}}, {{y}}）；请检查列的对应",
     "reason_lat_mercator": "纬度超出球面墨卡托的范围（约 ±85.05 度）（{{x}}, {{y}}）",
-    "reason_unclosed_quote": "引号（\"）未闭合"
+    "reason_unclosed_quote": "引号（\"）未闭合",
+    "encoding_unreadable": "该字符编码无法读取此文件。请选择另一种。",
+    "crs_other_help": "可用 EPSG:6674 这样的编号，或 +proj=… 形式的 PROJ 字符串指定。可按名称书写的编号：{{named}}。日本平面直角坐标系（I～XIX 系）的编号：{{plane}}。",
+    "preview_line": "行",
+    "preview_bad_rows": "无法导入的行示例",
+    "skip_same": "跳过位置相同的行",
+    "same_existing": "与现有 GCP 位置相同的行：{{n}}",
+    "same_in_file": "文件内位置重叠的行：{{n}}",
+    "reason_same_existing": "与现有 GCP（编号 {{number}}）位置相同",
+    "reason_same_in_file": "与第 {{line}} 行位置相同",
+    "see_reasons": "查看原因",
+    "view_skipped": "查看跳过的行",
+    "hide_skipped": "收起跳过的行"
   },
   "plugin_panel": {
     "choose": "选择插件面板",
@@ -1746,6 +1762,7 @@
     "go_make_tiles": "生成墨卡托瓦片",
     "attribution_missing": "此墨卡托瓦片的底图没有署名。请在底图编辑中填写后再导出。",
     "tiles_stale": "更改地图后尚未重新生成墨卡托瓦片。将导出之前生成的瓦片。",
+    "tiles_unknown": "无法确认生成这些瓦片之后地图是否有更改（生成时间：{{date}}）。将导出之前生成的瓦片。",
     "writing_tiles": "正在将瓦片写入 MBTiles。",
     "finishing": "正在完成 MBTiles 文件。",
     "success_other": "已导出为 MBTiles（{{count}} 个瓦片）。",

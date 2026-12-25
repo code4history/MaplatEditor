@@ -739,7 +739,9 @@
     "gcp_paste_shifted_view": "此圖層的 GCP 太少，無法決定局部比例尺，因此貼上的 GCP 依地圖檢視目前的顯示比例尺做了位移。",
     "gcp_paste_bends_dropped": "折點會落到影像之外或無法位移的對應線，已貼上為直線。",
     "gcp_paste_too_many": "複製的 GCP 有 {{total}} 個，超過單次貼上上限 {{max}} 個，因此未貼上。請減少複製的 GCP",
-    "previous_tile_backup_failed": "地圖影像已儲存，但無法備份先前的影像。復原歷程將從本次儲存的版本開始。"
+    "previous_tile_backup_failed": "地圖影像已儲存，但無法備份先前的影像。復原歷程將從本次儲存的版本開始。",
+    "map_error_crossings_other": "三角形在 {{count}} 處交叉（地圖上的紅點）。請把紅點附近的 GCP 移到正確位置，或將錯誤模式設為「自動」。",
+    "gcp_pending_guide": "請在另一張地圖上，對同一位置按右鍵並選擇「{{menu}}」。"
   },
   "mapupload": {
     "map_image": "地圖圖像",
@@ -983,6 +985,7 @@
     "envelope_vertex_remove_min_reason": "多邊形至少需要 3 個頂點。",
     "envelope_modal_help_polygon": "點擊放置頂點，點擊第一個頂點或雙擊即可閉合形狀。繪製過程中，按 Esc 中止，按 Backspace 退回一個點。拖曳頂點可移動它，拖曳邊可增加頂點。要刪除頂點，可點擊下方表格中的 ×，按住 Alt 點擊該頂點，或在該頂點上按右鍵並選擇「刪除頂點」。",
     "envelope_polygon_empty": "點擊地圖放置頂點，點擊第一個頂點即可閉合形狀。",
+    "envelope_polygon_close_here": "點擊此處即可閉合形狀",
     "envelope_polygon_error_too_many": "多邊形最多有 256 個頂點。",
     "envelope_help_polygon": "範圍也可以是多邊形（3 到 256 個頂點）。切換為「矩形」後，多邊形會被其外接矩形取代。圖磚快取和批次下載的對象，即使是多邊形也是外接矩形。在舊版 Editor 中修改此範圍，會被替換為矩形。",
     "envelope_polygon_error_incomplete": "請至少輸入 3 個頂點。",
@@ -1055,7 +1058,8 @@
     "export_blocked_missing_attribution": "由於部分地圖沒有署名，已停止匯出。請為以下地圖填寫署名後再匯出。",
     "source_attribution_missing_map": "此地圖沒有署名。檢視器不會補上署名，因此無法依現狀匯出應用程式。請在地圖編輯畫面填寫署名。",
     "source_attribution_missing_base_map": "此底圖沒有署名。檢視器不會補上署名，因此無法依現狀匯出應用程式。請在底圖編輯畫面填寫署名。",
-    "source_no_cache_iiif_reason": "檢視器從不在裝置上保留從 IIIF 提供的地圖圖磚，而是一律從 IIIF 圖像服務讀取。因此不需要在此排除。"
+    "source_no_cache_iiif_reason": "檢視器從不在裝置上保留從 IIIF 提供的地圖圖磚，而是一律從 IIIF 圖像服務讀取。因此不需要在此排除。",
+    "envelope_copy_coverage_reason_basemap": "此底圖沒有涵蓋範圍。在底圖的編輯中指定後即可使用。"
   },
   "mapmodel": {
     "untitled": "標題未設定",
@@ -1611,7 +1615,7 @@
     "crs_label": "地理座標的讀取方式",
     "crs_wgs84": "WGS84 經緯度（EPSG:4326）",
     "crs_mercator": "球面麥卡托（EPSG:3857）",
-    "crs_other": "PROJ 字串",
+    "crs_other": "其他（EPSG 編號或 PROJ 字串）",
     "proj_text_invalid": "無法讀取此座標系。請輸入 +proj=tmerc … 形式的 PROJ 字串。",
     "reverse_y": "反轉圖像 Y 的正負號",
     "reverse_y_suggested": "圖像 Y 全部小於等於 0，視為 QGIS 的格式，已反轉正負號。",
@@ -1636,7 +1640,7 @@
     "format_help": "共 4 欄（圖像 X・Y、地理 X・Y）。分隔符號為逗號或 Tab，字元編碼為 UTF-8 或 Shift_JIS，有無標題皆可。選擇檔案後，會開啟確認欄位對應的畫面。",
     "done_other": "已從 CSV 匯入 {{count}} 個 GCP（編號 {{numbers}}）。",
     "done_replace_other": "已將 GCP 取代為 CSV 中的 {{count}} 個（編號 {{numbers}}）。",
-    "skipped_notice_other": "有 {{count}} 列未能匯入。",
+    "skipped_notice_other": "已略過 {{count}} 列。",
     "err_file_too_large": "檔案過大（上限 {{max}} MB）。",
     "err_read": "無法讀取檔案。",
     "err_not_text": "不是文字檔。",
@@ -1645,11 +1649,23 @@
     "err_too_many_rows": "列數超過上限（{{max}} 列）。請分開匯入。",
     "columns_more_other": "另有 {{count}} 欄",
     "err_too_many_columns": "欄數超過上限（{{max}} 欄）。這似乎不是控制點的 CSV。",
-    "proj_epsg_unsupported": "不支援此 EPSG 編號。請改用 PROJ 字串（+proj=…）。",
+    "proj_epsg_unsupported": "不支援此 EPSG 編號。可用的編號：{{named}}，平面直角座標系 {{plane}}。其他情況請改用 PROJ 字串（+proj=…）。",
     "proj_grid_unsupported": "不支援需要外部網格（如 +nadgrids=）的座標系。請改用不含網格的 PROJ 字串。",
     "reason_lnglat_swapped": "經度與緯度似乎顛倒了（{{x}}, {{y}}）；請確認欄位對應",
     "reason_lat_mercator": "緯度超出球面麥卡托的範圍（約 ±85.05 度）（{{x}}, {{y}}）",
-    "reason_unclosed_quote": "引號（\"）未閉合"
+    "reason_unclosed_quote": "引號（\"）未閉合",
+    "encoding_unreadable": "此字元編碼無法讀取該檔案。請選擇另一種。",
+    "crs_other_help": "可用 EPSG:6674 這樣的編號，或 +proj=… 形式的 PROJ 字串指定。可依名稱書寫的編號：{{named}}。日本平面直角座標系（I～XIX 系）的編號：{{plane}}。",
+    "preview_line": "列",
+    "preview_bad_rows": "無法匯入的列範例",
+    "skip_same": "略過位置相同的列",
+    "same_existing": "與現有 GCP 位置相同的列：{{n}}",
+    "same_in_file": "檔案內位置重疊的列：{{n}}",
+    "reason_same_existing": "與現有 GCP（編號 {{number}}）位置相同",
+    "reason_same_in_file": "與第 {{line}} 列位置相同",
+    "see_reasons": "查看原因",
+    "view_skipped": "查看略過的列",
+    "hide_skipped": "收合略過的列"
   },
   "plugin_panel": {
     "choose": "選擇外掛面板",
@@ -1746,6 +1762,7 @@
     "go_make_tiles": "產生麥卡托圖磚",
     "attribution_missing": "此麥卡托圖磚的底圖沒有署名。請在底圖編輯中填寫後再匯出。",
     "tiles_stale": "變更地圖後尚未重新產生麥卡托圖磚。將匯出先前產生的圖磚。",
+    "tiles_unknown": "無法確認產生這些圖磚之後地圖是否有變更（產生時間：{{date}}）。將匯出先前產生的圖磚。",
     "writing_tiles": "正在將圖磚寫入 MBTiles。",
     "finishing": "正在完成 MBTiles 檔案。",
     "success_other": "已匯出為 MBTiles（{{count}} 個圖磚）。",

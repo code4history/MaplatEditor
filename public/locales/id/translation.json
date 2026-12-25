@@ -739,7 +739,9 @@
     "gcp_paste_shifted_view": "Lapisan ini memiliki terlalu sedikit GCP untuk menentukan skala lokal, sehingga yang ditempel digeser di tampilan peta sesuai skala tampilan saat ini.",
     "gcp_paste_bends_dropped": "Garis korespondensi yang titik tekuknya akan keluar dari gambar atau tidak dapat digeser ditempel sebagai garis lurus.",
     "gcp_paste_too_many": "{{total}} GCP disalin, melebihi batas {{max}} per tempel, sehingga tidak ada yang ditempel. Salin lebih sedikit GCP",
-    "previous_tile_backup_failed": "Gambar peta berhasil disimpan, tetapi gambar sebelumnya tidak dapat dicadangkan. Riwayat urungkan dimulai dari versi yang disimpan ini."
+    "previous_tile_backup_failed": "Gambar peta berhasil disimpan, tetapi gambar sebelumnya tidak dapat dicadangkan. Riwayat urungkan dimulai dari versi yang disimpan ini.",
+    "map_error_crossings_other": "Segitiga bersilangan di {{count}} tempat (titik merah pada peta). Geser GCP di dekat titik merah ke posisi yang benar, atau atur mode kesalahan ke «Otomatis».",
+    "gcp_pending_guide": "Pada peta yang lain, klik kanan di tempat yang sama lalu pilih «{{menu}}»."
   },
   "mapupload": {
     "map_image": "Gambar peta",
@@ -983,6 +985,7 @@
     "envelope_vertex_remove_min_reason": "Poligon memerlukan minimal 3 titik sudut.",
     "envelope_modal_help_polygon": "Klik untuk menempatkan titik sudut, lalu klik titik sudut pertama atau klik dua kali untuk menutup bentuk. Saat menggambar, tekan Esc untuk membatalkan atau Backspace untuk menghapus titik terakhir. Seret titik sudut untuk memindahkannya; seret sisi untuk menambah titik sudut. Untuk menghapus titik sudut, tekan × pada tabel di bawah, klik titik sudut sambil menahan Alt, atau klik kanan lalu pilih “Hapus titik sudut”.",
     "envelope_polygon_empty": "Klik peta untuk menempatkan titik sudut, lalu klik titik sudut pertama untuk menutup bentuk.",
+    "envelope_polygon_close_here": "Klik di sini untuk menutup bentuk",
     "envelope_polygon_error_too_many": "Poligon dapat memiliki paling banyak 256 titik sudut.",
     "envelope_help_polygon": "Cakupan juga dapat berupa poligon (3 sampai 256 titik sudut). Beralih ke “Persegi panjang” mengganti poligon dengan persegi panjang pembatasnya. Cache ubin dan unduhan massal mencakup persegi panjang pembatas, juga untuk poligon. Memperbaiki cakupan ini di Editor versi lama akan menggantinya dengan persegi panjang.",
     "envelope_polygon_error_incomplete": "Masukkan minimal 3 titik sudut.",
@@ -1055,7 +1058,8 @@
     "export_blocked_missing_attribution": "Ekspor dihentikan karena ada peta tanpa atribusi. Tambahkan atribusi pada peta berikut, lalu ekspor lagi.",
     "source_attribution_missing_map": "Peta ini tidak memiliki atribusi. Penampil tidak menambahkannya, sehingga aplikasi tidak dapat diekspor apa adanya. Tambahkan atribusi di editor peta.",
     "source_attribution_missing_base_map": "Peta dasar ini tidak memiliki atribusi. Penampil tidak menambahkannya, sehingga aplikasi tidak dapat diekspor apa adanya. Tambahkan atribusi di editor peta dasar.",
-    "source_no_cache_iiif_reason": "Penampil tidak pernah menyimpan tile peta yang disajikan dari IIIF di perangkat; tile selalu dimuat dari layanan gambar IIIF. Tidak perlu dikecualikan di sini."
+    "source_no_cache_iiif_reason": "Penampil tidak pernah menyimpan tile peta yang disajikan dari IIIF di perangkat; tile selalu dimuat dari layanan gambar IIIF. Tidak perlu dikecualikan di sini.",
+    "envelope_copy_coverage_reason_basemap": "Peta dasar ini tidak memiliki cakupan wilayah. Tentukan di pengeditan peta dasar agar tombol ini dapat dipakai."
   },
   "mapmodel": {
     "untitled": "Belum berjudul",
@@ -1611,7 +1615,7 @@
     "crs_label": "Cara membaca koordinat geografis",
     "crs_wgs84": "WGS84 bujur/lintang (EPSG:4326)",
     "crs_mercator": "Mercator bola (EPSG:3857)",
-    "crs_other": "String PROJ",
+    "crs_other": "Lainnya (nomor EPSG atau string PROJ)",
     "proj_text_invalid": "Sistem koordinat ini tidak dapat dibaca. Masukkan string PROJ seperti +proj=tmerc ….",
     "reverse_y": "Balik tanda Y gambar",
     "reverse_y_suggested": "Semua nilai Y gambar bernilai 0 atau kurang, jadi ini tampak seperti format QGIS dan tandanya dibalik.",
@@ -1636,7 +1640,7 @@
     "format_help": "Empat kolom: X dan Y gambar, X dan Y geografis. Dipisahkan koma atau tab, UTF-8 atau Shift_JIS, dengan atau tanpa header. Setelah memilih berkas, layar untuk memeriksa pemetaan kolom akan terbuka.",
     "done_other": "{{count}} GCP diimpor dari CSV (nomor {{numbers}}).",
     "done_replace_other": "GCP diganti dengan {{count}} dari CSV (nomor {{numbers}}).",
-    "skipped_notice_other": "{{count}} baris tidak dapat diimpor.",
+    "skipped_notice_other": "{{count}} baris dilewati.",
     "err_file_too_large": "Berkas terlalu besar (batas {{max}} MB).",
     "err_read": "Berkas tidak dapat dibaca.",
     "err_not_text": "Ini bukan berkas teks.",
@@ -1645,11 +1649,23 @@
     "err_too_many_rows": "Jumlah baris melebihi batas ({{max}}). Bagi berkas dan impor secara bertahap.",
     "columns_more_other": "dan {{count}} kolom lainnya",
     "err_too_many_columns": "Jumlah kolom melebihi batas ({{max}}). Ini tampaknya bukan CSV GCP.",
-    "proj_epsg_unsupported": "Nomor EPSG ini tidak didukung. Tulis sebagai string PROJ (+proj=…).",
+    "proj_epsg_unsupported": "Nomor EPSG ini tidak didukung. Nomor yang dapat dipakai: {{named}}, sistem koordinat bidang datar {{plane}}. Untuk yang lain, tulis sebagai string PROJ (+proj=…).",
     "proj_grid_unsupported": "Sistem koordinat yang memerlukan grid eksternal (seperti +nadgrids=) tidak didukung. Tulis string PROJ tanpa grid.",
     "reason_lnglat_swapped": "bujur dan lintang tampak tertukar ({{x}}, {{y}}); periksa pemetaan kolom",
     "reason_lat_mercator": "lintang berada di luar rentang Mercator bola (sekitar ±85,05°) ({{x}}, {{y}})",
-    "reason_unclosed_quote": "tanda kutip (\") tidak ditutup"
+    "reason_unclosed_quote": "tanda kutip (\") tidak ditutup",
+    "encoding_unreadable": "Penyandian ini tidak dapat membaca berkas. Pilih yang lain.",
+    "crs_other_help": "Tulis nomor seperti EPSG:6674 atau string PROJ (+proj=…). Nomor yang dapat ditulis dengan nama: {{named}}. Nomor sistem koordinat bidang datar Jepang (zona I–XIX): {{plane}}.",
+    "preview_line": "Baris",
+    "preview_bad_rows": "Contoh baris yang tidak dapat diimpor",
+    "skip_same": "Lewati baris di posisi yang sama",
+    "same_existing": "Baris di posisi yang sama dengan GCP saat ini: {{n}}",
+    "same_in_file": "Baris yang saling tumpang tindih di dalam berkas: {{n}}",
+    "reason_same_existing": "posisi sama dengan GCP saat ini (nomor {{number}})",
+    "reason_same_in_file": "posisi sama dengan baris {{line}}",
+    "see_reasons": "Lihat alasan",
+    "view_skipped": "Lihat baris yang dilewati",
+    "hide_skipped": "Sembunyikan baris yang dilewati"
   },
   "plugin_panel": {
     "choose": "Pilih panel plugin",
@@ -1746,6 +1762,7 @@
     "go_make_tiles": "Buat tile Mercator",
     "attribution_missing": "Peta dasar dari tile Mercator ini belum memiliki atribusi. Isi atribusi di pengeditan peta dasar, lalu ekspor.",
     "tiles_stale": "Tile Mercator belum dibuat ulang sejak peta diubah. Tile yang dibuat sebelumnya akan diekspor.",
+    "tiles_unknown": "Tidak diketahui apakah peta berubah setelah tile ini dibuat (dibuat: {{date}}). Tile yang dibuat sebelumnya akan diekspor.",
     "writing_tiles": "Menulis tile ke MBTiles.",
     "finishing": "Menyelesaikan berkas MBTiles.",
     "success_other": "Berhasil diekspor ke MBTiles ({{count}} tile).",

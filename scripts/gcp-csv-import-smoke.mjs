@@ -246,3 +246,86 @@ test('壊れた中身で固まらない: 巨大なセル・大量の列・列の
   assert.deepEqual(csv.readGcpCsvTable(','.repeat(csv.GCP_CSV_MAX_BYTES - 1)), { ok: false, code: 'csv-too-many-columns', max: 64 });
   assert.ok(Date.now() - started < 5000, '壊れた中身の読みに時間がかかりすぎる');
 });
+
+// ---- 同じ位置の行（今の対応点・ファイルの中） ----
+const { spotsOverlap } = await import('../src/utils/gcpClipboard.ts');
+const rowAt = (line, pixel, native) => ({ line, pixel, native });
+// 地理の座標は、取り込む層の座標をそのままウェブメルカトルとみなす（層の CRS が無い地図と同じ）
+const overlapContext = (existing, tolerance = csv.GCP_CSV_SAME_POSITION_TOLERANCE) => ({ existing, tolerance, toGeo: (native) => native });
+
+test('同じ位置: 今の対応点と重なる行・ファイルの中で重なる行を、行の順に数える（紙か地理のどちらかが許容に入れば同じ位置）', () => {
+  const existing = [{ pixel: [100, 100], geo: [1000, 1000] }, { pixel: [500, 500], geo: [5000, 5000] }];
+  const rows = [
+    rowAt(2, [100.5, 100.5], [9000, 9000]), // 紙が今の 1 番と重なる
+    rowAt(3, [300, 300], [5000.4, 5000.4]), // 地理が今の 2 番と重なる
+    rowAt(4, [700, 700], [7000, 7000]), // どこにも重ならない
+    rowAt(5, [700.4, 700.4], [8000, 8000]), // 4 行目と紙が重なる（ファイルの中）
+    rowAt(6, [900, 900], [7000.5, 7000.5]), // 4 行目と地理が重なる
+    rowAt(7, [710, 710], [7100, 7100]), // 重ならない
+  ];
+  const overlaps = csv.findOverlappingRows(rows, overlapContext(existing));
+  assert.deepEqual(overlaps, [
+    { line: 2, kind: 'existing', with: 1 },
+    { line: 3, kind: 'existing', with: 2 },
+    { line: 5, kind: 'file', with: 4 },
+    { line: 6, kind: 'file', with: 4 },
+  ]);
+  // 今の対応点を見ない（置き換え）ときは、ファイルの中の重なりだけ
+  assert.deepEqual(csv.findOverlappingRows(rows, overlapContext([])).map((o) => o.line), [5, 6]);
+  // 判定は貼り付けと同じ spotsOverlap と一致する（格子で絞っても、結果は総当たりと同じ）
+  const brute = rows.filter((row) => existing.some((spot) => spotsOverlap({ pixel: row.pixel, geo: row.native }, spot, csv.GCP_CSV_SAME_POSITION_TOLERANCE))).map((row) => row.line);
+  assert.deepEqual(brute, [2, 3]);
+});
+
+test('同じ位置: 許容は画面の拡大に依らず、間隔の近い別々の点（約 100 m・8 px）は同じ位置にならない', () => {
+  const rows = Array.from({ length: 28 }, (_, i) => rowAt(i + 2, [100 + i * 8, 200 + i * 5], [15551351 + i * 111, 4249117 + i * 111]));
+  assert.deepEqual(csv.findOverlappingRows(rows, overlapContext([])), []);
+});
+
+test('同じ位置: 取り除いた行は、飛ばした行（理由つき）として返る', () => {
+  const rows = [rowAt(2, [10, 10], [10, 10]), rowAt(3, [10, 10], [500, 500]), rowAt(4, [50, 50], [50, 50])];
+  const overlaps = csv.findOverlappingRows(rows, overlapContext([{ pixel: [50, 50], geo: [50, 50] }]));
+  const dropped = csv.dropOverlappingRows(rows, overlaps);
+  assert.deepEqual(dropped.rows.map((row) => row.line), [2]);
+  assert.deepEqual(dropped.skipped, [{ line: 3, code: 'same-in-file', sameAs: 2 }, { line: 4, code: 'same-as-existing', sameAs: 1 }]);
+});
+
+test('同じ位置: 同じ CSV をもう一度読むと全行が重なる。1 万行でも速い', () => {
+  const text = 'x,y,lng,lat\n' + Array.from({ length: 40 }, (_, i) => `${100 + i * 10},${200 + i * 5},${139 + i * 0.001},${35 + i * 0.001}`).join('\n');
+  const table = tableOf(text);
+  const first = build(table, settings(table));
+  const existing = first.rows.map((row) => ({ pixel: row.pixel, geo: row.native }));
+  const second = csv.findOverlappingRows(first.rows, overlapContext(existing, { pixel: 1, geo: 0.0001 }));
+  assert.equal(second.length, 40);
+  assert.ok(second.every((overlap) => overlap.kind === 'existing' && overlap.with === overlap.line - 1));
+  const many = Array.from({ length: 10_000 }, (_, i) => rowAt(i + 2, [i % 100, Math.floor(i / 100)], [i % 100, Math.floor(i / 100)]));
+  const started = Date.now();
+  const all = csv.findOverlappingRows(many, overlapContext(many.map((row) => ({ pixel: row.pixel, geo: row.native }))));
+  assert.equal(all.length, 10_000);
+  assert.ok(Date.now() - started < 3000, `1 万行の重なりの判定が遅い: ${Date.now() - started}ms`);
+});
+
+test('使える EPSG の番号の一覧は、実際に受ける番号の表から作る（手書きと食い違わない）', () => {
+  const { named, plane } = csv.gcpCsvEpsgListText();
+  const accepted = [];
+  for (let code = 1; code < 1_000_000; code++) if (csv.resolveGcpProj(`EPSG:${code}`).ok) accepted.push(code);
+  const listed = [...named.split(', ').map(Number), ...plane.split(', ').flatMap((range) => {
+    const [from, to] = range.split('–').map(Number);
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  })].sort((a, b) => a - b);
+  assert.deepEqual(listed, accepted);
+  assert.equal(named, '4326, 4269, 3857, 900913, 3785, 4612, 6668');
+  assert.equal(plane, '2443–2461, 6669–6687');
+  assert.equal(csv.resolveGcpProj('EPSG:6674').ok, true);
+  assert.deepEqual(csv.resolveGcpProj('EPSG:6688'), { ok: false, problem: 'epsg-unsupported' });
+});
+
+test('文字コードの選び直し: UTF-8 と Shift_JIS で読み直す。読めない文字コードは null（文字化けを見せない）', async () => {
+  const { decodePoiCsvBytesAs } = await import('../src/utils/poiTableCodec.ts');
+  const sjis = Buffer.concat([Buffer.from('8c6f93782c88dc9378', 'hex'), Buffer.from(',x,y\n1,2,3,4\n')]);
+  assert.equal(decodePoiCsvBytesAs(new Uint8Array(sjis), 'shift_jis')?.startsWith('経度,緯度'), true);
+  assert.equal(decodePoiCsvBytesAs(new Uint8Array(sjis), 'utf-8'), null);
+  const utf8Bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('経度,緯度\n')]);
+  assert.equal(decodePoiCsvBytesAs(new Uint8Array(utf8Bom), 'utf-8'), '経度,緯度\n');
+  assert.equal(decodePoiCsvBytesAs(Uint8Array.of(0x41, 0x00), 'utf-8'), null);
+});

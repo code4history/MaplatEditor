@@ -171,7 +171,7 @@ test('MapEdit の採用中拒否・世代照合・保存と CSV/ホーム経路�
   assert.doesNotMatch(preload, /csvUpSettings\.targetCrs/);
   assert.match(source, /const enableSetHomeIllst[\s\S]*?worldFileSurfaceAt\(0\)/);
   assert.match(source, /const tinResultUpdate[\s\S]*?compiledGeoJsonToMercator/);
-  assert.match(source, /const viewError[\s\S]*?compiledGeoJsonToMercator/);
+  assert.match(source, /function focusCrossing[\s\S]*?compiledGeoJsonToMercator/);
 });
 
 test('新版の層モデルで読み込みを種付けし、生成を待たずに履歴を復元する', async () => {
@@ -567,8 +567,9 @@ test('Minor 2: 描画の軸は Tin の属性から読み、描き直しのたび
   assert.ok(redraw);
   assert.doesNotMatch(redraw, /tin\.getCompiled/);
   assert.match(redraw, /const yaxisMode = tin\.yaxisMode;/);
-  assert.doesNotMatch(functionSource(source, 'viewError'), /tin\.getCompiled/);
-  assert.match(functionSource(source, 'viewError'), /tin\.yaxisMode/);
+  // 「次のエラー表示」は mapedit/strictErrorGuide.ts へ移した。交差の場所の座標も、Tin の属性の軸で戻す
+  assert.doesNotMatch(functionSource(source, 'focusCrossing'), /tin\.getCompiled/);
+  assert.match(functionSource(source, 'focusCrossing'), /tin\.yaxisMode/);
   // 旧 V2 の follow も、保存された向きで外部へ戻して描く（鏡像にしない）
   const { compiledPointToMercator } = await import('../src/utils/compiledGeo.ts');
   assert.deepEqual(compiledPointToMercator([10, 20], 'follow'), [10, -20]);

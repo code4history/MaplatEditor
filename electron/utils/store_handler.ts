@@ -76,6 +76,12 @@ export interface HistMapStore extends StoredLayer {
    * keys へも必ず追加する（無いと histMap2Store の保存で消える）。
    */
   viewpointMode?: ViewpointMode;
+  /**
+   * メルカトルタイルを作ったときの三角網の印（sha1）。今の三角網の印と比べて、作った後に地図を変えたかを言う。
+   * Editor 専用で、配る地図 JSON（ZIP の maps/・アプリの書き出し）には書かない（mapDownloadZip・AppExportService が落とす）。
+   * keys へも必ず追加する（無いと histMap2Store の保存で消え、開き直すと「作り直していません」と誤って出る）。
+   */
+  wmtsHash?: string;
   author: LangResource;
   createdAt: LangResource;
   era: LangResource;
@@ -134,6 +140,7 @@ const keys: (keyof HistMapStore)[] = [
   "homePosition",
   "mercZoom",
   "viewpointMode",
+  "wmtsHash",
   "crs",
   "worldFile",
   "tinEnabled",

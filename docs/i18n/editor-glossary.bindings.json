@@ -492,7 +492,7 @@
         "ja"
       ]
     },
-    "gcpcsv.skipped_notice_other": {
+    "gcpcsv.preview_bad_rows": {
       "by": [
         "en",
         "ja"
@@ -1083,6 +1083,12 @@
       ]
     },
     "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_unknown": {
       "by": [
         "en",
         "ja"
@@ -2065,6 +2071,12 @@
         "ja"
       ]
     },
+    "mapedit.gcp_pending_guide": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.iiif_image_size_help": {
       "by": [
         "en",
@@ -2194,6 +2206,12 @@
       ]
     },
     "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.map_error_crossings_other": {
       "by": [
         "en",
         "ja"
@@ -2447,6 +2465,12 @@
         "ja"
       ]
     },
+    "mbtiles.tiles_unknown": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.generate_up_to_date": {
       "by": [
         "en",
@@ -2576,6 +2600,12 @@
       ]
     },
     "appedit.builtin_source_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_copy_coverage_reason_basemap": {
       "by": [
         "en",
         "ja"
@@ -4378,6 +4408,18 @@
         "ja"
       ]
     },
+    "gcpcsv.reason_same_existing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.same_existing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "gcpcsv.submit_other": {
       "by": [
         "en",
@@ -4601,6 +4643,12 @@
       ]
     },
     "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.map_error_crossings_other": {
       "by": [
         "en",
         "ja"
@@ -5039,6 +5087,12 @@
       ]
     },
     "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_unknown": {
       "by": [
         "en",
         "ja"
