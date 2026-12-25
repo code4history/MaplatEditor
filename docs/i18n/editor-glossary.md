@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 55・結び付いたキー 785・例外 292（anchorExclusion 11・omission 100・untranslated 181）
+概念 55・結び付いたキー 785・例外 290（anchorExclusion 11・omission 98・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -1122,7 +1122,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 利用範囲の多角形を作る点（頂点）。経度・緯度の組で、表の 1 行・地図の取っ手 1 つに当たる。三角網の補助頂点（システムが置く）とは別
 
-根拠キー `appedit.envelope_vertices`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `appedit.envelope_vertices`、`appedit.envelope_vertex_add`、`appedit.envelope_vertex_remove`、`appedit.envelope_vertex_remove_min_reason`、`appedit.envelope_polygon_summary`、`appedit.envelope_polygon_error_incomplete`、`appedit.envelope_polygon_error_area`、`appedit.envelope_modal_help_polygon`
+根拠キー `appedit.envelope_vertices`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|
@@ -1142,7 +1142,7 @@ score と閾値から示す推奨。採用を強制するものではない
 
 利用範囲を矩形ではなく 3 点以上の頂点で囲んだ形（多角形）。矩形（4 隅）と区別する
 
-根拠キー `appedit.envelope_shape_polygon`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `appedit.envelope_shape_polygon`、`appedit.envelope_polygon_summary`、`appedit.envelope_polygon_to_rect_notice`、`appedit.envelope_polygon_error_crossing`、`appedit.envelope_polygon_warn_pullback`、`appedit.envelope_shape_broken`
+根拠キー `appedit.envelope_shape_polygon`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW
 
 | 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
 |---|---|---|---|---|---|

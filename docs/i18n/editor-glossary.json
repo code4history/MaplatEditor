@@ -7840,16 +7840,6 @@
           }
         ]
       },
-      "pendingKeys": [
-        "appedit.envelope_vertices",
-        "appedit.envelope_vertex_add",
-        "appedit.envelope_vertex_remove",
-        "appedit.envelope_vertex_remove_min_reason",
-        "appedit.envelope_polygon_summary",
-        "appedit.envelope_polygon_error_incomplete",
-        "appedit.envelope_polygon_error_area",
-        "appedit.envelope_modal_help_polygon"
-      ],
       "locales": {
         "de": {
           "preferred": "Eckpunkt",
@@ -7941,14 +7931,6 @@
         "vi",
         "zh",
         "zh-TW"
-      ],
-      "pendingKeys": [
-        "appedit.envelope_shape_polygon",
-        "appedit.envelope_polygon_summary",
-        "appedit.envelope_polygon_to_rect_notice",
-        "appedit.envelope_polygon_error_crossing",
-        "appedit.envelope_polygon_warn_pullback",
-        "appedit.envelope_shape_broken"
       ],
       "locales": {
         "de": {

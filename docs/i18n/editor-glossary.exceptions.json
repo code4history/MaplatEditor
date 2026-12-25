@@ -2234,22 +2234,6 @@
       "reason": "タイルの説明文で語を言い換えた（ja「画像を小さな正方形に分けたもの」）。例外"
     },
     {
-      "type": "omission",
-      "concept": "tile",
-      "locale": "ja",
-      "key": "merc.generate_not_ready",
-      "value": "対応点（GCP）が未完了、または既に最新の状態で生成済みのため実行できません。",
-      "reason": "ja は「生成」の対象を省略。例外"
-    },
-    {
-      "type": "omission",
-      "concept": "tile",
-      "locale": "ko",
-      "key": "merc.generate_not_ready",
-      "value": "대응점(GCP)이 완료되지 않았거나 이미 최신 상태로 생성되어 있어 실행할 수 없습니다.",
-      "reason": "ja は「生成」の対象を省略。例外"
-    },
-    {
       "type": "anchorExclusion",
       "concept": "app",
       "key": "mapedit.error_image_machine_limit",
