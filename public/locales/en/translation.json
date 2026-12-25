@@ -1730,9 +1730,9 @@
     "done": "The app import is finished",
     "result_success": "Imported the app “{{title}}” (ID: {{slug}}).",
     "result_counts": "Registered: {{maps}} maps, {{baseMaps}} base maps, {{pois}} POI sources.",
-    "result_renamed": "{{kind}} “{{from}}” already existed on this computer, so it was registered as “{{to}}”.",
-    "result_overwritten": "{{kind}} “{{slug}}” was overwritten.",
-    "result_existing": "Used the {{kind}} “{{slug}}” on this computer.",
+    "result_renamed_list": "Registered with a different ID because the ID already existed: {{items}}.",
+    "result_overwritten_list": "Overwritten: {{items}}.",
+    "result_existing_list": "Used the ones on this computer: {{items}}.",
     "result_residue": "Some changes could not be undone. See the log for details.",
     "result_canceled": "The app import was stopped. Nothing was registered.",
     "error": {

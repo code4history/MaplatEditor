@@ -1710,9 +1710,9 @@
     "done": "Impor aplikasi selesai",
     "result_success": "Aplikasi “{{title}}” (ID: {{slug}}) berhasil diimpor.",
     "result_counts": "Terdaftar: {{maps}} peta, {{baseMaps}} peta dasar, {{pois}} sumber POI.",
-    "result_renamed": "{{kind}} “{{from}}” sudah ada di komputer ini, jadi didaftarkan sebagai “{{to}}”.",
-    "result_overwritten": "{{kind}} “{{slug}}” telah ditimpa.",
-    "result_existing": "{{kind}} “{{slug}}” di komputer ini dipakai.",
+    "result_renamed_list": "Didaftarkan dengan ID lain karena ID sudah ada: {{items}}.",
+    "result_overwritten_list": "Ditimpa: {{items}}.",
+    "result_existing_list": "Memakai yang ada di komputer ini: {{items}}.",
     "result_residue": "Sebagian perubahan tidak dapat dibatalkan. Lihat log untuk rinciannya.",
     "result_canceled": "Impor aplikasi dihentikan. Tidak ada yang didaftarkan.",
     "error": {

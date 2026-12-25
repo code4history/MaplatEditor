@@ -5665,7 +5665,7 @@
       ],
       "sharedForm": "ja:上書き"
     },
-    "appimport.result_overwritten": {
+    "appimport.result_overwritten_list": {
       "by": [
         "en",
         "shared:ja:上書き"

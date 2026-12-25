@@ -1710,9 +1710,9 @@
     "done": "Đã nhập xong ứng dụng",
     "result_success": "Đã nhập ứng dụng “{{title}}” (ID: {{slug}}).",
     "result_counts": "Đã đăng ký: {{maps}} bản đồ, {{baseMaps}} bản đồ nền, {{pois}} nguồn POI.",
-    "result_renamed": "{{kind}} “{{from}}” đã có trên máy này nên được đăng ký thành “{{to}}”.",
-    "result_overwritten": "Đã ghi đè {{kind}} “{{slug}}”.",
-    "result_existing": "Đã dùng {{kind}} “{{slug}}” có trên máy này.",
+    "result_renamed_list": "Đã đăng ký bằng ID khác vì ID đã tồn tại: {{items}}.",
+    "result_overwritten_list": "Đã ghi đè: {{items}}.",
+    "result_existing_list": "Đã dùng bản có trên máy này: {{items}}.",
     "result_residue": "Một số thay đổi không hoàn tác được. Xem nhật ký để biết chi tiết.",
     "result_canceled": "Đã dừng việc nhập ứng dụng. Chưa đăng ký gì cả.",
     "error": {

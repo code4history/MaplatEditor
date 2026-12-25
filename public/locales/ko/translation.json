@@ -1710,9 +1710,9 @@
     "done": "앱 가져오기가 끝났습니다",
     "result_success": "앱 \"{{title}}\"(ID: {{slug}}) 가져오기를 마쳤습니다.",
     "result_counts": "등록한 것: 지도 {{maps}}개, 베이스맵 {{baseMaps}}개, POI 소스 {{pois}}개.",
-    "result_renamed": "{{kind}} \"{{from}}\"은(는) 이 컴퓨터에 이미 있어 \"{{to}}\"(으)로 등록했습니다.",
-    "result_overwritten": "{{kind}} \"{{slug}}\" 덮어쓰기를 마쳤습니다.",
-    "result_existing": "{{kind}} \"{{slug}}\"은(는) 이 컴퓨터에 있는 것을 사용했습니다.",
+    "result_renamed_list": "같은 ID가 이미 있어 다른 ID로 등록한 것: {{items}}.",
+    "result_overwritten_list": "덮어쓰기한 것: {{items}}.",
+    "result_existing_list": "이 컴퓨터에 있는 것을 사용한 것: {{items}}.",
     "result_residue": "되돌리지 못한 변경이 남아 있습니다. 자세한 내용은 로그를 확인하세요.",
     "result_canceled": "앱 가져오기를 중단했습니다. 아무것도 등록하지 않았습니다.",
     "error": {

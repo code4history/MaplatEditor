@@ -1710,9 +1710,9 @@
     "done": "應用程式匯入完成",
     "result_success": "已匯入應用程式「{{title}}」（ID：{{slug}}）。",
     "result_counts": "已登錄：地圖 {{maps}} 個、底圖 {{baseMaps}} 個、POI 來源 {{pois}} 個。",
-    "result_renamed": "{{kind}}「{{from}}」在本機已存在，已登錄為「{{to}}」。",
-    "result_overwritten": "已覆寫{{kind}}「{{slug}}」。",
-    "result_existing": "已使用本機的{{kind}}「{{slug}}」。",
+    "result_renamed_list": "因 ID 已存在而以其他 ID 登錄的項目：{{items}}。",
+    "result_overwritten_list": "已覆寫的項目：{{items}}。",
+    "result_existing_list": "已使用本機的項目：{{items}}。",
     "result_residue": "有些變更無法復原。詳情請查看記錄。",
     "result_canceled": "已中止應用程式匯入。沒有登錄任何內容。",
     "error": {

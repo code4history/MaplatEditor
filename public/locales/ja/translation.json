@@ -1710,9 +1710,9 @@
     "done": "アプリのインポートが終わりました",
     "result_success": "アプリ「{{title}}」（ID: {{slug}}）をインポートしました。",
     "result_counts": "登録したもの: 地図 {{maps}} 件・ベースマップ {{baseMaps}} 件・POI ソース {{pois}} 件。",
-    "result_renamed": "{{kind}}「{{from}}」は同じ ID が既存にあったため、「{{to}}」の ID で登録しました。",
-    "result_overwritten": "{{kind}}「{{slug}}」を上書きしました。",
-    "result_existing": "{{kind}}「{{slug}}」は既存のものを使いました。",
+    "result_renamed_list": "同じ ID が既存にあったため、別の ID で登録したもの: {{items}}。",
+    "result_overwritten_list": "上書きしたもの: {{items}}。",
+    "result_existing_list": "既存のものを使ったもの: {{items}}。",
     "result_residue": "元に戻せなかったものが残っています。詳しくはログを見てください。",
     "result_canceled": "アプリのインポートを中断しました。何も登録していません。",
     "error": {

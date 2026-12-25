@@ -1710,9 +1710,9 @@
     "done": "应用导入完成",
     "result_success": "已导入应用“{{title}}”（ID：{{slug}}）。",
     "result_counts": "已登记：地图 {{maps}} 个、底图 {{baseMaps}} 个、POI 源 {{pois}} 个。",
-    "result_renamed": "{{kind}}“{{from}}”在本机已存在，已登记为“{{to}}”。",
-    "result_overwritten": "已覆盖{{kind}}“{{slug}}”。",
-    "result_existing": "已使用本机的{{kind}}“{{slug}}”。",
+    "result_renamed_list": "因 ID 已存在而以其他 ID 登记的内容：{{items}}。",
+    "result_overwritten_list": "已覆盖的内容：{{items}}。",
+    "result_existing_list": "已使用本机的内容：{{items}}。",
     "result_residue": "有些更改无法撤销。详情请查看日志。",
     "result_canceled": "已中止应用导入。没有登记任何内容。",
     "error": {

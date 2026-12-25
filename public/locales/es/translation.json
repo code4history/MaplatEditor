@@ -1750,9 +1750,9 @@
     "done": "La importación de la aplicación ha terminado",
     "result_success": "La aplicación «{{title}}» (ID: {{slug}}) se ha importado.",
     "result_counts": "Registrado: {{maps}} mapas, {{baseMaps}} mapas base, {{pois}} fuentes de POI.",
-    "result_renamed": "{{kind}} «{{from}}» ya existía en este equipo, así que se registró como «{{to}}».",
-    "result_overwritten": "Sobrescritura de {{kind}} «{{slug}}» completada.",
-    "result_existing": "Se usó {{kind}} «{{slug}}» de este equipo.",
+    "result_renamed_list": "Registrado con otro ID porque el ID ya existía: {{items}}.",
+    "result_overwritten_list": "Sobrescritura de: {{items}}.",
+    "result_existing_list": "Se usaron los de este equipo: {{items}}.",
     "result_residue": "No se pudieron deshacer algunos cambios. Consulte el registro para más detalles.",
     "result_canceled": "Se detuvo la importación de la aplicación. No se registró nada.",
     "error": {

@@ -1750,9 +1750,9 @@
     "done": "L’importation de l’application est terminée",
     "result_success": "L’application « {{title}} » (ID : {{slug}}) a été importée.",
     "result_counts": "Enregistré : {{maps}} cartes, {{baseMaps}} fonds de carte, {{pois}} sources POI.",
-    "result_renamed": "{{kind}} « {{from}} » existait déjà sur cet ordinateur ; il a été enregistré sous « {{to}} ».",
-    "result_overwritten": "{{kind}} « {{slug}} » a été écrasé.",
-    "result_existing": "{{kind}} « {{slug}} » de cet ordinateur a été utilisé.",
+    "result_renamed_list": "Enregistré avec un autre ID, car l’ID existait déjà : {{items}}.",
+    "result_overwritten_list": "Écrasé : {{items}}.",
+    "result_existing_list": "Éléments de cet ordinateur utilisés : {{items}}.",
     "result_residue": "Certaines modifications n’ont pas pu être annulées. Consultez le journal pour les détails.",
     "result_canceled": "L’importation de l’application a été interrompue. Rien n’a été enregistré.",
     "error": {

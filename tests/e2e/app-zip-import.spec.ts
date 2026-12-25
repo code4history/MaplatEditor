@@ -230,6 +230,10 @@ test.describe('アプリの ZIP のインポート', () => {
       expect(notice.message).toContain('AZI アプリ');
       expect(notice.message).toContain(seeded.appSlug);
       expect(notice.detail).toContain('地図 1 件');
+      // 成功は ✓ の 1 行。手を入れることが無いので、⚠ の行は無い（成功の行に ⚠ を付けない）
+      const resultNotice = b.page.getByTestId('operation-notice');
+      await expect(resultNotice.locator('.editor-diagnostic__item--success')).toHaveCount(1);
+      await expect(resultNotice.locator('.editor-diagnostic__item--warning')).toHaveCount(0);
       await shot(b.page, 'case1-result');
 
       // 一覧にアプリが載る
@@ -344,7 +348,8 @@ test.describe('アプリの ZIP のインポート', () => {
       await expect(page.getByTestId(`app-import-overwrite-warning-basemap:${seeded.baseSlug}`)).toContainText('元に戻せません');
       await shot(page, 'case2-overwrite-warning');
       const noticeB = await chooseAndImport(page);
-      expect(noticeB.detail).toContain(`「${seeded.mapSlug}」を上書きしました`);
+      expect(noticeB.detail).toContain(`上書きしたもの: `);
+      expect(noticeB.detail).toContain(`地図 ${seeded.mapSlug}`);
       const overwritten = await page.evaluate((uid) => window.mapedit.request(uid), seeded.mapUid);
       expect((overwritten.mapData ?? overwritten).title.ja).toBe('AZI 地図');
       expect((overwritten.mapData ?? overwritten).mapID).toBe(seeded.mapSlug);
@@ -367,7 +372,8 @@ test.describe('アプリの ZIP のインポート', () => {
       await page.getByTestId(`app-import-choice-map:${seeded.mapSlug}`).selectOption('existing');
       await page.getByTestId(`app-import-choice-basemap:${seeded.baseSlug}`).selectOption('existing');
       const noticeC = await chooseAndImport(page);
-      expect(noticeC.detail).toContain(`「${seeded.mapSlug}」は既存のものを使いました`);
+      expect(noticeC.detail).toContain(`既存のものを使ったもの: `);
+      expect(noticeC.detail).toContain(`地図 ${seeded.mapSlug}`);
       const mapsAfter = await page.evaluate(async () => (await window.search.maps({ q: '', page: 1, pageSize: 100 })) as any);
       expect((mapsAfter.docs ?? mapsAfter.items).length).toBe((mapsBefore.docs ?? mapsBefore.items).length);
       const stillLocal = await page.evaluate((uid) => window.mapedit.request(uid), seeded.mapUid);
@@ -419,6 +425,13 @@ test.describe('アプリの ZIP のインポート', () => {
       await expect(missing).toContainText(seeded.baseSlug);
       await expect(missing).toContainText(poiName);
       await expect(missing).toContainText('3 件');
+      // 欠けの知らせと「欠けたままインポートする」は、一覧より上（ファイル名のすぐ下）にあり、送らずに見える
+      const bodyBox = await b.page.locator('[data-testid="app-import-dialog"] .modal-body').boundingBox();
+      const allowBox = await b.page.getByTestId('app-import-allow-missing').boundingBox();
+      const itemsBox = await b.page.getByTestId('app-import-items').boundingBox();
+      expect(bodyBox && allowBox && itemsBox).toBeTruthy();
+      expect(allowBox!.y, '許す欄が一覧より上にある').toBeLessThan(itemsBox!.y);
+      expect(allowBox!.y + allowBox!.height, '許す欄が、窓の中身の見える範囲に入っている').toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height);
       await expect(b.page.getByTestId(`app-import-item-map:${seeded.mapSlug}`)).toHaveAttribute('data-status', 'missing');
       // 「欠けたまま」を選ぶまで進めない。押せない理由が操作のそばにある
       await expect(b.page.getByTestId('app-import-submit')).toBeDisabled();
@@ -435,12 +448,15 @@ test.describe('アプリの ZIP のインポート', () => {
       await b.page.getByTestId('app-import-allow-missing').check();
       await expect(b.page.getByTestId('app-import-submit')).toBeEnabled();
       const notice = await chooseAndImport(b.page);
-      expect(notice.detail).toContain('3 件');
       // 欠けていたものの名前と、POI の文書は外したことが出る
       expect(notice.detail).toContain(`地図: ${seeded.mapSlug}`);
       expect(notice.detail).toContain(`ベースマップ: ${seeded.baseSlug}`);
       expect(notice.detail).toContain(poiName);
       expect(notice.detail).toContain('POI の文書 1 件は外しました');
+      // ⚠ は手を入れること（欠け・外した POI）だけ。成功の行は ✓ のまま
+      const missingNotice = b.page.getByTestId('operation-notice');
+      await expect(missingNotice.locator('.editor-diagnostic__item--success')).toHaveCount(1);
+      await expect(missingNotice.locator('.editor-diagnostic__item--warning')).toHaveCount(2);
       const apps = await appsOf(b.page);
       expect(apps.map((x) => x.appID)).toEqual([seeded.appSlug]);
       const doc = await loadApp(b.page, apps[0].uid);
@@ -817,7 +833,7 @@ test.describe('アプリの ZIP のインポート', () => {
       await page.getByTestId(`app-import-choice-basemap:${seeded.baseSlug}`).selectOption('existing');
       await page.getByTestId(`app-import-choice-basemap:${seeded.mercSlug}`).selectOption('existing');
       const notice = await chooseAndImport(page);
-      expect(notice.detail).toContain('上書きしました');
+      expect(notice.detail).toContain('上書きしたもの');
       const overwritten = await loadApp(page, seeded.appUid);
       expect(overwritten.appSettings.splash).not.toBe(seeded.splashName);
 

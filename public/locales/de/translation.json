@@ -1730,9 +1730,9 @@
     "done": "Der App-Import ist abgeschlossen",
     "result_success": "Die App „{{title}}“ (ID: {{slug}}) wurde importiert.",
     "result_counts": "Angelegt: {{maps}} Karten, {{baseMaps}} Basiskarten, {{pois}} POI-Quellen.",
-    "result_renamed": "{{kind}} „{{from}}“ gab es auf diesem Computer bereits und wurde daher als „{{to}}“ angelegt.",
-    "result_overwritten": "{{kind}} „{{slug}}“ wurde überschrieben.",
-    "result_existing": "{{kind}} „{{slug}}“ von diesem Computer wurde verwendet.",
+    "result_renamed_list": "Mit einer anderen ID angelegt, weil die ID bereits vergeben war: {{items}}.",
+    "result_overwritten_list": "Überschrieben: {{items}}.",
+    "result_existing_list": "Von diesem Computer verwendet: {{items}}.",
     "result_residue": "Einige Änderungen konnten nicht rückgängig gemacht werden. Details stehen im Protokoll.",
     "result_canceled": "Der App-Import wurde abgebrochen. Es wurde nichts angelegt.",
     "error": {
