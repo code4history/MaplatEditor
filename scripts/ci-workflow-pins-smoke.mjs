@@ -1,6 +1,6 @@
 // Run with: node scripts/ci-workflow-pins-smoke.mjs
 //
-// Pins on the three CI workflows: push runs only from master (so a parked branch cannot
+// Pins on the CI workflows: push runs only from master (so a parked branch cannot
 // reach the signing secrets), the Apple keychain import makes the private key
 // non-extractable, and every pnpm install names --frozen-lockfile. Each rule is proved by a
 // mutation that must be flagged.
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WORKFLOWS = ['build.yml', 'test.yml', 'test-windows.yml'];
+const WORKFLOWS = ['build.yml', 'test.yml', 'test-linux.yml', 'test-windows.yml'];
 const load = (name) => yaml.load(readFileSync(path.join(root, '.github/workflows', name), 'utf8'));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
