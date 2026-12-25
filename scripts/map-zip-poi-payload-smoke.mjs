@@ -464,14 +464,15 @@ try {
 
     // ---- (C2) 経路差の配線: 既定で合計を掛け、地図 zip 経路（applyTotalLimit: false）では掛けない ----
     await check('(C2) importManagedPoiDocuments の合計の上限は applyTotalLimit で外せる', async () => {
-      // docs/unused.bin の宣言だけを 1 GiB + 1 にした zip（実データは小さい。pois/ の文書は 256 MiB の上限が別にあるので、合計の試験には pois/ 以外を使う）。
-      // dests に挙げない entry なので getData されない（宣言サイズだけの fixture で安全）
+      // pois/ の文書 5 件の宣言だけを 256 MiB（文書 1 件の上限ちょうど）にした zip（合計 1.25 GiB。実データは小さい）。
+      // 文書 1 件の上限（256 MiB）は合計の上限（1 GiB）より小さいので、合計の試験は複数の文書で行う。
+      // dests に挙げない entry なので読まれない（宣言サイズだけの fixture で安全）
       const z = new AdmZip();
       z.addFile('pois/one.geojson', Buffer.from(JSON.stringify(fc())));
-      z.addFile('docs/unused.bin', Buffer.from(JSON.stringify(fc())));
+      for (let i = 0; i < 5; i += 1) z.addFile('pois/unused' + i + '.geojson', Buffer.from(JSON.stringify(fc())));
       const p = nodePath.join(fixtureDir, 'poi-heavy-declared.zip');
       await fsWriteFile(p, z.toBuffer());
-      await patchDeclaredSize(p, 'docs/unused.bin', GiB + 1);
+      for (let i = 0; i < 5; i += 1) await patchDeclaredSize(p, 'pois/unused' + i + '.geojson', 256 * MiB);
 
       // 既定（POI 単体パッケージと同じ）では payload の合計で拒否される
       await assert.rejects(
