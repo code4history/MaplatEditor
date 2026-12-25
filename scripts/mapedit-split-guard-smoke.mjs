@@ -20,11 +20,7 @@ import { compareMoved, lastImportLine, parseDiff } from './mapedit-split/check-m
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // MapEdit.vue の行数の上限（改行の数）。役を切り出したら下げる。
-<<<<<<< HEAD
 const MAX_MAPEDIT_LINES = 7835;
-=======
-const MAX_MAPEDIT_LINES = 8309;
->>>>>>> refactor/mapedit-align
 
 const EXPECTED_TEST_DEBUG_KEYS = [
   'addMarkerOnEdge',
