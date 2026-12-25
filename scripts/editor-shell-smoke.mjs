@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, '.tmp-smoke');
@@ -160,7 +161,7 @@ assert.deepEqual(await exercise({ dirty: false, hasSaved: false }), {
 });
 console.log('  [4/5] Saved-state Export decision edge cases: PASS');
 
-const mapEdit = await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+const mapEdit = readMapEditBundle(projectRoot).text;
 assert.match(mapEdit, /import LangValueChips from/);
 assert.match(mapEdit, /<LangValueChips[\s\S]*:model-value="mapData\.title"/);
 assert.match(mapEdit, /const selectEditorLanguage = \(language: LangCode\)/);

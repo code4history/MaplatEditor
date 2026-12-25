@@ -23,6 +23,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
@@ -103,7 +104,7 @@ try {
 
   // ---- (g) MapEdit.vue の分岐の写像（ソーステキスト）----
   {
-    const mapEdit = await readFile(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+    const mapEdit = readMapEditBundle(projectRoot).text;
     const expected = [
       ["arg.err === 'TooLarge'", "modalFinish('dataupload.error_too_large')"],
       ["arg.err === 'Corrupt'", "modalFinish('dataupload.error_corrupt')"],

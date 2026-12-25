@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import Tin from '@maplat/tin';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 // worker の本体は、読み込むと self.onmessage を置く。先に、記録するだけの self を用意する
 const posted = [];
@@ -805,7 +806,7 @@ test('設定が切なら、worker への依頼は今と同じ形（incrementalEd
 });
 
 test('配線: 設定画面の切り替えが保存され、MapEdit が画面を開いたときに設定を読む。導入文は既定が切', async () => {
-  const mapEdit = await readFile(new URL('../src/views/MapEdit.vue', import.meta.url), 'utf8');
+  const mapEdit = readMapEditBundle().text;
   assert.match(mapEdit, /normalizeIncrementalEdits\(await settings\.get\('incrementalEdits'\)\)/);
   assert.match(mapEdit, /const incrementalEditsSetting: Promise<boolean> = readIncrementalEditsSetting\(\);/, '開いたときに 1 回だけ読む');
   assert.doesNotMatch(mapEdit, /await readIncrementalEditsSetting\(\)/, '依頼のたびには読まない');
