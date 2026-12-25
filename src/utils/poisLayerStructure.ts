@@ -12,7 +12,7 @@
 export type PoisEntryShape = "fc" | "object" | "string" | "junk";
 
 // 上書きレイヤ (ラッパー) の許可キー。viewer 正本 normalize_pois.ts:23 の OVERRIDE_KEYS と同一。
-export const POI_OVERRIDE_KEYS = ["hide", "title", "icon", "selectedIcon"] as const;
+export const POI_OVERRIDE_KEYS = ["hide", "title", "icon", "selectedIcon", "iconAnimation"] as const;
 
 // ラッパー判別で「座標を持つ = POI オブジェクト」を弾くキー。viewer 正本 :25-31 と同一。
 const COORD_KEYS = ["lnglat", "lng", "lat", "longitude", "latitude"] as const;

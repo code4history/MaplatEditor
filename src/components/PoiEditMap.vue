@@ -34,7 +34,7 @@ import type { BaseMapSwitcher } from "../utils/mapOverlayTools";
 import { createOverlayBaseMaps } from "../utils/overlayBaseMaps";
 import type { OverlayBaseMapItem } from "../utils/overlayBaseMaps";
 import { listIconSets, parseIconRef } from "../utils/iconRefs";
-import { resolveIconPair, resolveDisplayIcon } from "../utils/poiMarkerStyle";
+import { resolveIconPair, resolveDisplayIcon, resolveSpriteAnimation, spriteFirstFrame } from "../utils/poiMarkerStyle";
 import type { PoiEditSession } from "../composables/usePoiEditSession";
 
 const props = defineProps<{
@@ -166,6 +166,8 @@ const iconRefToSrc = (
 // であり実運用で 404 し得ないため、このチェックの対象外とする (下の iconRefStyle で
 // resolved.pinShaped = true の場合はチェックをスキップしてそのまま描画する)
 const iconLoadOkCache = new Map<string, boolean>(); // true=読み込み成功確認済み, false=失敗確定
+// 読み込めた画像の実際の大きさ。コマ送りの画像を 1 コマ目で切り出す判定に使う
+const iconSizeCache = new Map<string, { width: number; height: number }>();
 const iconLoadInFlight = new Set<string>();
 
 const requestIconLoadCheck = (src: string): void => {
@@ -174,6 +176,7 @@ const requestIconLoadCheck = (src: string): void => {
   const probe = new Image();
   probe.onload = () => {
     iconLoadOkCache.set(src, true);
+    iconSizeCache.set(src, { width: probe.naturalWidth, height: probe.naturalHeight });
     iconLoadInFlight.delete(src);
     scheduleIconRedraw();
   };
@@ -190,7 +193,10 @@ const requestIconLoadCheck = (src: string): void => {
 // ため画像中心 [0.5, 0.5] が自然。サイズ正規化 (scale) は img 読み込み前に寸法が分からず
 // Icon 生成時に決められないため行わない (既定スケール)。
 const iconStyleCache = new Map<string, Style>();
-const iconRefStyle = (refString: string): Style | null => {
+const iconRefStyle = (
+  refString: string,
+  sprite: ReturnType<typeof resolveSpriteAnimation> = null,
+): Style | null => {
   const resolved = iconRefToSrc(refString);
   if (!resolved) return null;
   if (!resolved.pinShaped) {
@@ -201,13 +207,18 @@ const iconRefStyle = (refString: string): Style | null => {
       return null;
     }
   }
-  const key = `${resolved.pinShaped ? "pin" : "img"}|${resolved.src}`;
+  // コマ送りの画像は、並べ方と合うときだけ 1 コマ目を出す（全体を 1 本のピンとして出さない。動きは欄の見本で見せる）。
+  // 合わない画像は Core と同じく 1 枚の画像のまま出す
+  const imageSize = iconSizeCache.get(resolved.src);
+  const frame = sprite && !resolved.pinShaped && imageSize ? spriteFirstFrame(sprite, imageSize.width, imageSize.height) : null;
+  const key = `${resolved.pinShaped ? "pin" : "img"}|${resolved.src}${frame ? `|${frame.width}x${frame.height}` : ""}`;
   let style = iconStyleCache.get(key);
   if (!style) {
     style = new Style({
       image: new Icon({
         src: resolved.src,
         anchor: resolved.pinShaped ? [0.5, 1] : [0.5, 0.5],
+        ...(frame ? { offset: [frame.x, frame.y], size: [frame.width, frame.height] } : {}),
       }),
     });
     iconStyleCache.set(key, style);
@@ -226,7 +237,7 @@ const markerStyle = (
   const pair = resolveIconPair(properties, layerMeta);
   const displayIcon = resolveDisplayIcon(pair, selected);
   if (displayIcon) {
-    const style = iconRefStyle(displayIcon);
+    const style = iconRefStyle(displayIcon, resolveSpriteAnimation(properties, layerMeta));
     if (style) return style;
   }
   return pinStyle(selected);

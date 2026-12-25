@@ -1315,7 +1315,42 @@
     "directgo_blank": "新しいタブで開く",
     "directgo_examples": "入力例: https://example.org/ （外部のページ）・#!s:<地図ID>/x:<X>/y:<Y>/z:<ズーム> （同じアプリの別の地図の位置。アプリの設定の「状態URL」がオンのときに動きます）",
     "directgo_preview_note": "プレビューではリンクは開きません。エクスポートしたアプリで確かめてください。",
-    "directgo_hidden_content": "リンクの形では情報窓は出ないため、次の内容は表示されません（データは残ります）: {{fields}}"
+    "directgo_hidden_content": "リンクの形では情報窓は出ないため、次の内容は表示されません（データは残ります）: {{fields}}",
+    "icon_anim_label": "ピンの動き",
+    "icon_anim_help": "ピンを動かして目立たせます。端末が「動きを減らす」設定のときは、動かずに止まって見えます。",
+    "icon_anim_inherit": "レイヤの設定に従う（いまは{{current}}）",
+    "icon_anim_off": "動かさない",
+    "icon_anim_pulse": "脈打つ",
+    "icon_anim_ripple": "輪が広がる",
+    "icon_anim_bounce": "跳ねる",
+    "icon_anim_sprite": "フレーム送りの画像",
+    "icon_anim_current_foreign": "編集できない値",
+    "icon_anim_foreign_title": "このエディタで編集できない値",
+    "icon_anim_foreign_body": "触らなければ、そのまま保存されます。上の種類を選ぶと、この値は置き換わります。",
+    "icon_anim_preview_caption": "動きの見本",
+    "icon_anim_still": "「動きを減らす」設定のため、見本は止まっています。",
+    "icon_anim_when": "動かすとき",
+    "icon_anim_when_always": "いつも",
+    "icon_anim_when_selected": "選んだときだけ",
+    "icon_anim_color": "輪の色",
+    "icon_anim_color_reset": "既定の色に戻す",
+    "icon_anim_width": "フレームの幅（px）",
+    "icon_anim_height": "フレームの高さ（px）",
+    "icon_anim_frames": "フレームの数",
+    "icon_anim_columns": "1 行のフレームの数",
+    "icon_anim_fps": "速さ（1 秒に送るフレームの数）",
+    "icon_anim_fit_button": "画像の大きさに合わせる",
+    "icon_anim_sprite_needs_icon": "フレーム送りには画像が要ります。上の「アイコン」に画像を選んでください（レイヤにアイコンがあれば、それを使います）。",
+    "icon_anim_sprite_needs_layer_icon": "フレーム送りには画像が要ります。先に「レイヤ アイコン」に画像を選んでください。",
+    "icon_anim_sprite_image_loading": "画像の大きさを調べています…",
+    "icon_anim_sprite_image_error": "画像を読み込めないため、フレーム送りは選べません。",
+    "icon_anim_error_required": "入力してください。",
+    "icon_anim_error_integer": "整数で入力してください。",
+    "icon_anim_error_range": "{{min}}〜{{max}} の整数で入力してください。",
+    "icon_anim_fits": "画像の大きさ（{{iw}} × {{ih}} px）と、フレームの並べ方が合っています。",
+    "icon_anim_mismatch": "画像は {{iw}} × {{ih}} px ですが、{{columns}} 列 × {{rows}} 行に並べるには {{ew}} × {{eh}} px が要ります。このままでは動かず、画像の全体が 1 枚で出ます。",
+    "icon_anim_mismatch_fix": "フレームを {{w}} × {{h}} px にすると合います。",
+    "icon_anim_mismatch_fix_none": "画像の大きさが {{columns}} 列 × {{rows}} 行で割り切れません。フレームの数・1 行のフレームの数を見直してください。"
   },
   "poiio": {
     "export_format_label": "形式",
@@ -1393,7 +1428,8 @@
       "kml_id_ignored": "Placemark の id を ID として使えないため無視しました",
       "kml_extended_data_conflict": "ExtendedData の列が Placemark の要素と重なるため、要素の値を使います",
       "kml_undefined_entity": "未定義の文字参照（&名前;）が値に残っています（件数）"
-    }
+    },
+    "label_icon_animation": "ピンの動き"
   },
   "assetlist": {
     "master_detail": {

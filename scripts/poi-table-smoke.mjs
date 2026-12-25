@@ -107,7 +107,7 @@ try {
     assert.equal(Buffer.compare(Buffer.from(out.bytes), expected), 0, 'expected-export.csv と一致しない');
     assert.deepEqual([...out.bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
     assert.deepEqual(out.omitted, {
-      html: 1, url: 0, directgo: 0, icon: 0, selectedIcon: 0,
+      html: 1, url: 0, directgo: 0, icon: 0, selectedIcon: 0, iconAnimation: 0,
       otherProperties: 1, imageAssetRefs: 1, imageUnrepresentable: 0, iconAssetRefs: 0,
     });
     // r-2 の資産 UUID は CSV に出ない
@@ -155,6 +155,7 @@ try {
       mk('i5', { icon: uuid, selectedIcon: { src: 'https://a/i.png' } }),
       mk('i6', { directgo: 'https://example.com/', url: 'https://example.com/u', memo: 1 }),
       mk('i7', { image: '=cmd' }),
+      mk('i8', { iconAnimation: { type: 'sprite', width: 32, height: 48, frames: 8 } }),
     ] });
     const out = buildPoiCsv(fc);
     const lines = Buffer.from(out.bytes).toString('utf8').slice(1).split('\r\n');
@@ -172,6 +173,7 @@ try {
     assert.equal(out.omitted.directgo, 1);
     assert.equal(out.omitted.url, 1);
     assert.equal(out.omitted.otherProperties, 1);
+    assert.equal(out.omitted.iconAnimation, 1, 'ピンの動きは CSV に入らないので、落ちる項目として数える');
     console.log('  case 5 (image の扱い): PASS');
   }
 

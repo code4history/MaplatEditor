@@ -259,6 +259,7 @@
         :label="t('poiedit.icon')"
         :model-value="iconValue"
         :read-only="readOnly"
+        :sprite="spriteForIcons"
         @update:model-value="onIconChange('icon', $event)"
       />
       <IconRefField
@@ -266,7 +267,17 @@
         :label="t('poiedit.selected_icon')"
         :model-value="selectedIconValue"
         :read-only="readOnly"
+        :sprite="spriteForIcons"
         @update:model-value="onIconChange('selectedIcon', $event)"
+      />
+      <IconAnimationField
+        mode="feature"
+        :model-value="iconAnimationValue"
+        :icon-ref="effectiveIconRef"
+        :inherited="layerIconAnimation"
+        :read-only="readOnly"
+        id-base="poi"
+        @update:model-value="onIconAnimationChange"
       />
 
       <!-- 座標直接入力 -->
@@ -332,6 +343,8 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import LangResourceInput from "./LangResourceInput.vue";
 import AssetPicker from "./AssetPicker.vue";
+import IconAnimationField from "./IconAnimationField.vue";
+import { resolveSpriteAnimation } from "../utils/poiMarkerStyle";
 import IconRefField from "./IconRefField.vue";
 import PoiContentModeEditor from "./PoiContentModeEditor.vue";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
@@ -712,6 +725,25 @@ const onIconChange = (key: "icon" | "selectedIcon", raw: string): void => {
   const current = feature.value?.properties?.[key];
   if (next === current) return;
   session.patchFeatureProperties(id, { [key]: next });
+};
+
+// --- iconAnimation（ピンの動き） ---
+// 値は feature.properties.iconAnimation。無ければレイヤの値に従う（false は「動かさない」という値）。
+// コマ送りは画像が要る。POI が自分の icon を持たないときはレイヤの icon を使う（Core と同じ継承）。
+const iconAnimationValue = computed<unknown>(() => feature.value?.properties?.iconAnimation);
+const layerIconAnimation = computed<unknown>(() => session.state.value?.layerMeta?.iconAnimation);
+const effectiveIconRef = computed<string>(() => {
+  if (iconValue.value.trim() !== "") return iconValue.value;
+  const layerIcon = session.state.value?.layerMeta?.icon;
+  return typeof layerIcon === "string" ? layerIcon : "";
+});
+const spriteForIcons = computed(() =>
+  resolveSpriteAnimation(feature.value?.properties, session.state.value?.layerMeta),
+);
+const onIconAnimationChange = (value: unknown): void => {
+  const id = uid.value;
+  if (!id || props.readOnly) return;
+  session.patchFeatureProperties(id, { iconAnimation: value });
 };
 
 // --- AssetPicker (image 行用) ---

@@ -1331,7 +1331,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "Animación del marcador",
+    "icon_anim_help": "Anima el marcador. En dispositivos con «reducir movimiento», el marcador permanece quieto.",
+    "icon_anim_inherit": "Seguir a la capa (ahora: {{current}})",
+    "icon_anim_off": "Sin animación",
+    "icon_anim_pulse": "Pulso",
+    "icon_anim_ripple": "Ondas",
+    "icon_anim_bounce": "Rebote",
+    "icon_anim_sprite": "Secuencia de imágenes",
+    "icon_anim_current_foreign": "un valor que este editor no puede editar",
+    "icon_anim_foreign_title": "Un valor que este editor no puede editar",
+    "icon_anim_foreign_body": "Se guarda tal cual mientras no lo toque. Al elegir un tipo arriba, se reemplaza.",
+    "icon_anim_preview_caption": "Ejemplo del movimiento",
+    "icon_anim_still": "Su dispositivo está en «reducir movimiento», así que el ejemplo permanece quieto.",
+    "icon_anim_when": "Animar",
+    "icon_anim_when_always": "Siempre",
+    "icon_anim_when_selected": "Solo al seleccionar",
+    "icon_anim_color": "Color de las ondas",
+    "icon_anim_color_reset": "Usar el color predeterminado",
+    "icon_anim_width": "Ancho del fotograma (px)",
+    "icon_anim_height": "Alto del fotograma (px)",
+    "icon_anim_frames": "Número de fotogramas",
+    "icon_anim_columns": "Fotogramas por fila",
+    "icon_anim_fps": "Velocidad (fotogramas por segundo)",
+    "icon_anim_fit_button": "Ajustar al tamaño de la imagen",
+    "icon_anim_sprite_needs_icon": "La secuencia de imágenes necesita una imagen. Elija una imagen en Icono (si la capa tiene icono, se usa ese).",
+    "icon_anim_sprite_needs_layer_icon": "La secuencia de imágenes necesita una imagen. Elija primero una imagen en Icono de capa.",
+    "icon_anim_sprite_image_loading": "Comprobando el tamaño de la imagen…",
+    "icon_anim_sprite_image_error": "No se puede cargar la imagen, así que no se puede elegir la secuencia de imágenes.",
+    "icon_anim_error_required": "Introduzca un valor.",
+    "icon_anim_error_integer": "Introduzca un número entero.",
+    "icon_anim_error_range": "Introduzca un número entero de {{min}} a {{max}}.",
+    "icon_anim_fits": "La disposición de los fotogramas coincide con el tamaño de la imagen ({{iw}} × {{ih}} px).",
+    "icon_anim_mismatch": "La imagen mide {{iw}} × {{ih}} px, pero {{columns}} columnas × {{rows}} filas requieren {{ew}} × {{eh}} px. Así no se animará y la imagen entera se mostrará como una sola imagen.",
+    "icon_anim_mismatch_fix": "Con fotogramas de {{w}} × {{h}} px encajaría.",
+    "icon_anim_mismatch_fix_none": "El tamaño de la imagen no se divide en {{columns}} columnas × {{rows}} filas. Revise el número de fotogramas y los fotogramas por fila."
   },
   "poiio": {
     "export_format_label": "Formato",
@@ -1409,7 +1444,8 @@
       "kml_id_ignored": "El id del Placemark no sirve como ID y se ignoró",
       "kml_extended_data_conflict": "Una columna de ExtendedData coincide con un elemento del Placemark; se usa el valor del elemento",
       "kml_undefined_entity": "Quedan referencias de caracteres no definidas (&nombre;) en los valores (cantidad)"
-    }
+    },
+    "label_icon_animation": "Animación del marcador"
   },
   "assetlist": {
     "master_detail": {

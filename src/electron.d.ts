@@ -220,7 +220,7 @@ export type PoiSourceExportResult =
 
 // CSV・JSON の書き出しで、その表に含まれない項目を持つ POI の件数
 export interface PoiExportOmitted {
-    html: number; url: number; directgo: number; icon: number; selectedIcon: number;
+    html: number; url: number; directgo: number; icon: number; selectedIcon: number; iconAnimation: number;
     otherProperties: number; imageAssetRefs: number; imageUnrepresentable: number; iconAssetRefs: number;
 }
 

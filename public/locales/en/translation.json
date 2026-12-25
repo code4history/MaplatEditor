@@ -1323,7 +1323,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "Pin animation",
+    "icon_anim_help": "Makes the pin move. On devices set to \"reduce motion\", the pin stays still.",
+    "icon_anim_inherit": "Follow the layer (currently: {{current}})",
+    "icon_anim_off": "No animation",
+    "icon_anim_pulse": "Pulse",
+    "icon_anim_ripple": "Ripple",
+    "icon_anim_bounce": "Bounce",
+    "icon_anim_sprite": "Frame animation (image)",
+    "icon_anim_current_foreign": "a value this editor cannot edit",
+    "icon_anim_foreign_title": "A value this editor cannot edit",
+    "icon_anim_foreign_body": "It is saved as it is unless you touch it. Choosing a type above replaces it.",
+    "icon_anim_preview_caption": "Motion sample",
+    "icon_anim_still": "Your device is set to reduce motion, so the sample stays still.",
+    "icon_anim_when": "Animate",
+    "icon_anim_when_always": "Always",
+    "icon_anim_when_selected": "Only when selected",
+    "icon_anim_color": "Ripple color",
+    "icon_anim_color_reset": "Use the default color",
+    "icon_anim_width": "Frame width (px)",
+    "icon_anim_height": "Frame height (px)",
+    "icon_anim_frames": "Number of frames",
+    "icon_anim_columns": "Frames per row",
+    "icon_anim_fps": "Speed (frames per second)",
+    "icon_anim_fit_button": "Fit to the image size",
+    "icon_anim_sprite_needs_icon": "Frame animation needs an image. Choose an image for Icon above (if the layer has an icon, that one is used).",
+    "icon_anim_sprite_needs_layer_icon": "Frame animation needs an image. Choose an image for Layer Icon first.",
+    "icon_anim_sprite_image_loading": "Checking the image size…",
+    "icon_anim_sprite_image_error": "The image cannot be loaded, so frame animation cannot be chosen.",
+    "icon_anim_error_required": "Enter a value.",
+    "icon_anim_error_integer": "Enter a whole number.",
+    "icon_anim_error_range": "Enter a whole number from {{min}} to {{max}}.",
+    "icon_anim_fits": "The frame layout matches the image size ({{iw}} × {{ih}} px).",
+    "icon_anim_mismatch": "The image is {{iw}} × {{ih}} px, but {{columns}} columns × {{rows}} rows need {{ew}} × {{eh}} px. As it is, it will not animate and the whole image is shown as one picture.",
+    "icon_anim_mismatch_fix": "Frames of {{w}} × {{h}} px would fit.",
+    "icon_anim_mismatch_fix_none": "The image size cannot be divided into {{columns}} columns × {{rows}} rows. Check the number of frames and frames per row."
   },
   "poiio": {
     "export_format_label": "Format",
@@ -1401,7 +1436,8 @@
       "kml_id_ignored": "The Placemark id cannot be used as an ID and was ignored",
       "kml_extended_data_conflict": "An ExtendedData column overlaps a Placemark element, so the element value is used",
       "kml_undefined_entity": "Undefined character references (&name;) remain in values (count)"
-    }
+    },
+    "label_icon_animation": "Pin animation"
   },
   "assetlist": {
     "master_detail": {

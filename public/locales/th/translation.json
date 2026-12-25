@@ -1315,7 +1315,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "การเคลื่อนไหวของหมุด",
+    "icon_anim_help": "ทำให้หมุดเคลื่อนไหว บนอุปกรณ์ที่ตั้งค่า “ลดการเคลื่อนไหว” หมุดจะอยู่นิ่ง",
+    "icon_anim_inherit": "ทำตามเลเยอร์ (ตอนนี้: {{current}})",
+    "icon_anim_off": "ไม่เคลื่อนไหว",
+    "icon_anim_pulse": "เต้นเป็นจังหวะ",
+    "icon_anim_ripple": "คลื่นแผ่ออก",
+    "icon_anim_bounce": "เด้งขึ้น",
+    "icon_anim_sprite": "ภาพต่อเนื่อง",
+    "icon_anim_current_foreign": "ค่าที่ตัวแก้ไขนี้แก้ไม่ได้",
+    "icon_anim_foreign_title": "ค่าที่ตัวแก้ไขนี้แก้ไม่ได้",
+    "icon_anim_foreign_body": "หากไม่แตะต้อง ค่านี้จะถูกบันทึกตามเดิม การเลือกประเภทด้านบนจะแทนที่ค่านี้",
+    "icon_anim_preview_caption": "ตัวอย่างการเคลื่อนไหว",
+    "icon_anim_still": "อุปกรณ์ตั้งค่า “ลดการเคลื่อนไหว” ตัวอย่างจึงอยู่นิ่ง",
+    "icon_anim_when": "เคลื่อนไหวเมื่อ",
+    "icon_anim_when_always": "ตลอดเวลา",
+    "icon_anim_when_selected": "เฉพาะเมื่อเลือก",
+    "icon_anim_color": "สีของคลื่น",
+    "icon_anim_color_reset": "ใช้สีเริ่มต้น",
+    "icon_anim_width": "ความกว้างของเฟรม (px)",
+    "icon_anim_height": "ความสูงของเฟรม (px)",
+    "icon_anim_frames": "จำนวนเฟรม",
+    "icon_anim_columns": "เฟรมต่อแถว",
+    "icon_anim_fps": "ความเร็ว (เฟรมต่อวินาที)",
+    "icon_anim_fit_button": "ปรับให้พอดีกับขนาดภาพ",
+    "icon_anim_sprite_needs_icon": "ภาพต่อเนื่องต้องมีภาพ โปรดเลือกภาพที่ไอคอนด้านบน (หากเลเยอร์มีไอคอน จะใช้ไอคอนนั้น)",
+    "icon_anim_sprite_needs_layer_icon": "ภาพต่อเนื่องต้องมีภาพ โปรดเลือกภาพที่ไอคอนเลเยอร์ก่อน",
+    "icon_anim_sprite_image_loading": "กำลังตรวจสอบขนาดภาพ…",
+    "icon_anim_sprite_image_error": "โหลดภาพไม่ได้ จึงเลือกภาพต่อเนื่องไม่ได้",
+    "icon_anim_error_required": "โปรดกรอกค่า",
+    "icon_anim_error_integer": "โปรดกรอกจำนวนเต็ม",
+    "icon_anim_error_range": "โปรดกรอกจำนวนเต็มตั้งแต่ {{min}} ถึง {{max}}",
+    "icon_anim_fits": "การจัดเรียงเฟรมตรงกับขนาดภาพ ({{iw}} × {{ih}} px)",
+    "icon_anim_mismatch": "ภาพมีขนาด {{iw}} × {{ih}} px แต่การเรียง {{columns}} คอลัมน์ × {{rows}} แถวต้องใช้ {{ew}} × {{eh}} px ตามนี้จะไม่เคลื่อนไหว และจะแสดงทั้งภาพเป็นภาพเดียว",
+    "icon_anim_mismatch_fix": "เฟรมขนาด {{w}} × {{h}} px จะพอดี",
+    "icon_anim_mismatch_fix_none": "ขนาดภาพหารด้วย {{columns}} คอลัมน์ × {{rows}} แถวไม่ลงตัว โปรดตรวจสอบจำนวนเฟรมและเฟรมต่อแถว"
   },
   "poiio": {
     "export_format_label": "รูปแบบ",
@@ -1393,7 +1428,8 @@
       "kml_id_ignored": "ใช้ id ของ Placemark เป็น ID ไม่ได้ จึงข้ามไป",
       "kml_extended_data_conflict": "คอลัมน์ ExtendedData ซ้ำกับองค์ประกอบของ Placemark จึงใช้ค่าขององค์ประกอบ",
       "kml_undefined_entity": "ยังมีการอ้างอิงอักขระที่ไม่ได้กำหนด (&ชื่อ;) เหลืออยู่ในค่า (จำนวน)"
-    }
+    },
+    "label_icon_animation": "การเคลื่อนไหวของหมุด"
   },
   "assetlist": {
     "master_detail": {
