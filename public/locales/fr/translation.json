@@ -1074,8 +1074,7 @@
     "source_attribution_missing_map": "Cette carte n'a pas d'attribution. La visionneuse n'en ajoute pas ; l'application ne peut donc pas être exportée en l'état. Ajoutez une attribution dans l'éditeur de la carte.",
     "source_attribution_missing_base_map": "Ce fond de carte n'a pas d'attribution. La visionneuse n'en ajoute pas ; l'application ne peut donc pas être exportée en l'état. Ajoutez une attribution dans l'éditeur du fond de carte.",
     "source_no_cache_iiif_reason": "La visionneuse ne conserve jamais sur l'appareil les tuiles d'une carte diffusée depuis IIIF ; elle les charge toujours depuis le service d'images IIIF. Il n'est pas nécessaire de l'exclure ici.",
-    "envelope_copy_coverage_reason_basemap": "Ce fond de carte n'a pas de zone de couverture. Définissez-en une dans l'édition du fond de carte pour utiliser ce bouton.",
-    "envelope_copy_coverage_reason_map": "Une carte n'a pas de zone de couverture. Définissez la plage d'utilisation avec « {{pick}} »."
+    "envelope_copy_coverage_reason_basemap": "Ce fond de carte n'a pas de zone de couverture. Définissez-en une dans l'édition du fond de carte pour utiliser ce bouton."
   },
   "mapmodel": {
     "untitled": "Titre non défini",

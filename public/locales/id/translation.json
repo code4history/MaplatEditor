@@ -1058,8 +1058,7 @@
     "source_attribution_missing_map": "Peta ini tidak memiliki atribusi. Penampil tidak menambahkannya, sehingga aplikasi tidak dapat diekspor apa adanya. Tambahkan atribusi di editor peta.",
     "source_attribution_missing_base_map": "Peta dasar ini tidak memiliki atribusi. Penampil tidak menambahkannya, sehingga aplikasi tidak dapat diekspor apa adanya. Tambahkan atribusi di editor peta dasar.",
     "source_no_cache_iiif_reason": "Penampil tidak pernah menyimpan tile peta yang disajikan dari IIIF di perangkat; tile selalu dimuat dari layanan gambar IIIF. Tidak perlu dikecualikan di sini.",
-    "envelope_copy_coverage_reason_basemap": "Peta dasar ini tidak memiliki cakupan wilayah. Tentukan di pengeditan peta dasar agar tombol ini dapat dipakai.",
-    "envelope_copy_coverage_reason_map": "Peta tidak memiliki cakupan wilayah. Tentukan rentang penggunaan dengan «{{pick}}»."
+    "envelope_copy_coverage_reason_basemap": "Peta dasar ini tidak memiliki cakupan wilayah. Tentukan di pengeditan peta dasar agar tombol ini dapat dipakai."
   },
   "mapmodel": {
     "untitled": "Belum berjudul",

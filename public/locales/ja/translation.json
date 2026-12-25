@@ -1058,8 +1058,7 @@
     "source_attribution_missing_map": "この地図には帰属表記がありません。ビューアは帰属表記を補わないため、このままではアプリをエクスポートできません。地図の編集画面で帰属表記を入れてください。",
     "source_attribution_missing_base_map": "このベースマップには帰属表記がありません。ビューアは帰属表記を補わないため、このままではアプリをエクスポートできません。ベースマップの編集画面で帰属表記を入れてください。",
     "source_no_cache_iiif_reason": "IIIF から配信する地図は、ビューアがもともと端末にタイルを残さず、毎回配信元から読み込みます。そのため、ここで外す必要はありません。",
-    "envelope_copy_coverage_reason_basemap": "このベースマップには存在範囲がありません。ベースマップの編集で指定すると使えます。",
-    "envelope_copy_coverage_reason_map": "地図には存在範囲がありません。「{{pick}}」で利用範囲を指定してください。"
+    "envelope_copy_coverage_reason_basemap": "このベースマップには存在範囲がありません。ベースマップの編集で指定すると使えます。"
   },
   "mapmodel": {
     "untitled": "タイトル未設定",

@@ -84,7 +84,7 @@ binaries are distributed via GitHub Releases.
   the reason next to the fields, and a value outside the coverage is cropped
   to it (with a notice)
 - In an app source, **Copy from coverage** explains why it is disabled (the
-  base map or map has no coverage) in the ⓘ beside it
+  base map has no coverage) in the ⓘ beside it
 - The app editor's usage extent of a source can also be a polygon (3 to 256
   vertices) instead of a rectangle. In its dialog, switch between "Rectangle"
   and "Polygon", click to place vertices and click the first vertex to close

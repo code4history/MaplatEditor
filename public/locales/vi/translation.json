@@ -1058,8 +1058,7 @@
     "source_attribution_missing_map": "Bản đồ này không có ghi công. Trình xem không tự bổ sung ghi công nên không thể xuất ứng dụng như hiện tại. Hãy thêm ghi công trong màn hình chỉnh sửa bản đồ.",
     "source_attribution_missing_base_map": "Bản đồ nền này không có ghi công. Trình xem không tự bổ sung ghi công nên không thể xuất ứng dụng như hiện tại. Hãy thêm ghi công trong màn hình chỉnh sửa bản đồ nền.",
     "source_no_cache_iiif_reason": "Trình xem không bao giờ lưu tile của bản đồ cung cấp từ IIIF trên thiết bị mà luôn tải từ dịch vụ ảnh IIIF. Không cần loại trừ ở đây.",
-    "envelope_copy_coverage_reason_basemap": "Bản đồ nền này không có phạm vi tồn tại. Hãy chỉ định trong phần chỉnh sửa bản đồ nền để dùng nút này.",
-    "envelope_copy_coverage_reason_map": "Bản đồ không có phạm vi tồn tại. Hãy chỉ định phạm vi sử dụng bằng «{{pick}}»."
+    "envelope_copy_coverage_reason_basemap": "Bản đồ nền này không có phạm vi tồn tại. Hãy chỉ định trong phần chỉnh sửa bản đồ nền để dùng nút này."
   },
   "mapmodel": {
     "untitled": "Chưa có tiêu đề",

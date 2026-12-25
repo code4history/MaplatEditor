@@ -1074,8 +1074,7 @@
     "source_attribution_missing_map": "Este mapa no tiene atribución. El visor no la añade, por lo que la aplicación no se puede exportar así. Añada una atribución en el editor del mapa.",
     "source_attribution_missing_base_map": "Este mapa base no tiene atribución. El visor no la añade, por lo que la aplicación no se puede exportar así. Añada una atribución en el editor del mapa base.",
     "source_no_cache_iiif_reason": "El visor nunca guarda en el dispositivo las teselas de un mapa servido desde IIIF; siempre las carga desde el servicio de imágenes IIIF. No es necesario excluirlo aquí.",
-    "envelope_copy_coverage_reason_basemap": "Este mapa base no tiene área de cobertura. Indíquela en la edición del mapa base para poder usar este botón.",
-    "envelope_copy_coverage_reason_map": "Un mapa no tiene área de cobertura. Indique el rango de uso con «{{pick}}»."
+    "envelope_copy_coverage_reason_basemap": "Este mapa base no tiene área de cobertura. Indíquela en la edición del mapa base para poder usar este botón."
   },
   "mapmodel": {
     "untitled": "Título no establecido",

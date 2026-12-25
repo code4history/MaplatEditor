@@ -1066,8 +1066,7 @@
     "source_attribution_missing_map": "Diese Karte hat keine Quellenangabe. Der Viewer ergänzt keine, daher kann die App so nicht exportiert werden. Ergänzen Sie die Quellenangabe im Karteneditor.",
     "source_attribution_missing_base_map": "Diese Basiskarte hat keine Quellenangabe. Der Viewer ergänzt keine, daher kann die App so nicht exportiert werden. Ergänzen Sie die Quellenangabe im Editor der Basiskarte.",
     "source_no_cache_iiif_reason": "Der Viewer speichert die Kacheln einer über IIIF bereitgestellten Karte nie auf dem Gerät, sondern lädt sie immer vom IIIF-Bilddienst. Ein Ausnehmen ist hier nicht nötig.",
-    "envelope_copy_coverage_reason_basemap": "Diese Basiskarte hat keinen Abdeckungsbereich. Legen Sie ihn im Editor der Basiskarte fest, dann lässt sich die Schaltfläche verwenden.",
-    "envelope_copy_coverage_reason_map": "Eine Karte hat keinen Abdeckungsbereich. Legen Sie den Nutzungsbereich mit „{{pick}}“ fest."
+    "envelope_copy_coverage_reason_basemap": "Diese Basiskarte hat keinen Abdeckungsbereich. Legen Sie ihn im Editor der Basiskarte fest, dann lässt sich die Schaltfläche verwenden."
   },
   "mapmodel": {
     "untitled": "Titel nicht festgelegt",

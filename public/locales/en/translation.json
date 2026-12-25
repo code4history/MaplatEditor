@@ -1046,8 +1046,7 @@
     "source_attribution_missing_map": "This map has no attribution. The viewer does not fill one in, so the app cannot be exported as it is. Add an attribution in the map editor.",
     "source_attribution_missing_base_map": "This base map has no attribution. The viewer does not fill one in, so the app cannot be exported as it is. Add an attribution in the base map editor.",
     "source_no_cache_iiif_reason": "The viewer never keeps the tiles of a map delivered from IIIF on the device; it always loads them from the IIIF image service. There is no need to exclude it here.",
-    "envelope_copy_coverage_reason_basemap": "This base map has no coverage. Set one in the base map's editor to use this button.",
-    "envelope_copy_coverage_reason_map": "A map has no coverage. Use “{{pick}}” to set the usage range."
+    "envelope_copy_coverage_reason_basemap": "This base map has no coverage. Set one in the base map's editor to use this button."
   },
   "mapmodel": {
     "untitled": "Untitled",

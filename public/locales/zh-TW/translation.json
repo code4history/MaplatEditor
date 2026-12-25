@@ -1058,8 +1058,7 @@
     "source_attribution_missing_map": "此地圖沒有署名。檢視器不會補上署名，因此無法依現狀匯出應用程式。請在地圖編輯畫面填寫署名。",
     "source_attribution_missing_base_map": "此底圖沒有署名。檢視器不會補上署名，因此無法依現狀匯出應用程式。請在底圖編輯畫面填寫署名。",
     "source_no_cache_iiif_reason": "檢視器從不在裝置上保留從 IIIF 提供的地圖圖磚，而是一律從 IIIF 圖像服務讀取。因此不需要在此排除。",
-    "envelope_copy_coverage_reason_basemap": "此底圖沒有涵蓋範圍。在底圖的編輯中指定後即可使用。",
-    "envelope_copy_coverage_reason_map": "地圖沒有涵蓋範圍。請用「{{pick}}」指定使用範圍。"
+    "envelope_copy_coverage_reason_basemap": "此底圖沒有涵蓋範圍。在底圖的編輯中指定後即可使用。"
   },
   "mapmodel": {
     "untitled": "標題未設定",
