@@ -59,16 +59,16 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
     }
   }
 
-  const fit = (map: any, extent: Extent | null, maxZoom: number, fallbackCenter?: number[]) => {
+  /** その範囲へ寄せる（紙の面は倍率を縛らない。つぶれた三角形のように細い範囲でも、範囲に合わせて寄る）。範囲が無いときは、決まった倍率で中心だけ移す */
+  const fit = (map: any, extent: Extent | null, maxZoom?: number, fallbackCenter?: number[], fallbackZoom = 17) => {
     if (!map) return;
     if (extent) {
-      map.getView().fit(extent, { padding: [80, 80, 80, 80], duration: 0, maxZoom });
+      map.getView().fit(extent, { padding: [80, 80, 80, 80], duration: 0, ...(maxZoom === undefined ? {} : { maxZoom }) });
     } else if (fallbackCenter) {
       map.getView().setCenter(fallbackCenter);
-      map.getView().setZoom(maxZoom);
+      map.getView().setZoom(fallbackZoom);
     }
   };
-  const illstMaxZoom = () => (rt.illstSource ? rt.illstSource.maxZoom - 1 : 17);
 
   function focusCollapsed(index: number): void {
     const marks = deps.collapsedMarks();
@@ -76,7 +76,7 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
     if (!mark) return;
     mark.forw?.setStyle(currentStyles);
     mark.bakw?.setStyle(currentStyles);
-    fit(rt.illstMap, mark.forw ? mark.forw.getGeometry().getExtent() : null, illstMaxZoom());
+    fit(rt.illstMap, mark.forw ? mark.forw.getGeometry().getExtent() : null);
     fit(rt.mercMap, mark.bakw ? mark.bakw.getGeometry().getExtent() : null, 19);
   }
 
@@ -123,7 +123,7 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
       added.push({ source: sources.bakw, feature: ring });
       if (!extents.bakw) extents.bakw = boundingExtent([mapPoint]);
     }
-    fit(rt.illstMap, extents.forw, illstMaxZoom());
+    fit(rt.illstMap, extents.forw);
     fit(rt.mercMap, extents.bakw, 19, mapPoint ?? undefined);
   }
 

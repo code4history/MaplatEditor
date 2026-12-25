@@ -116,7 +116,7 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
       // 理由・場所・直し方（件数入り）。「エラー N 件」だけで終わらない
       await expect(status).toBeVisible({ timeout: 30_000 });
       await expect(status).toContainText(`三角形が ${total} か所で交差しています（地図の赤い点）。赤い点の近くの対応点を正しい位置へ動かすか、エラーモードを「自動」にしてください。`);
-      await expect(status).not.toContainText('エラー');
+      await expect(status).not.toContainText(/エラー\s*\d+\s*件/);
       // まだ押していないので、番号は「–」
       await expect(counter).toHaveText(`– / ${total}`);
       expect(await highlights(page)).toEqual([]);
@@ -208,8 +208,14 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
         expect(clicked, `メニュー項目「${label}」が ${face} 面に見つからない`).toBe(true);
         await settle(page);
       };
-      /** 地図の中心から (dx, dy) px ずれた所を右クリックする（対応点・対応線から離れた所） */
-      const rightClickAt = async (face: 'illst' | 'merc', dx: number, dy: number) => {
+      /** 紙の座標 (x, y) に当たる所（対応点から離れた所）を、その地図の中心にして右クリックする。dx・dy は画面のずらし（px） */
+      const rightClickAt = async (face: 'illst' | 'merc', xy: [number, number], dx = 0, dy = 0) => {
+        await page.evaluate(({ face: f, target }) => {
+          const info = (window as any)[`testDebug`][f === 'illst' ? 'illstMapInfo' : 'mercMapInfo']();
+          info.map.getView().setCenter(f === 'illst' ? info.source.xy2SysCoord(target) : [15551351.4 + target[0] * 20, 4259837.2 - target[1] * 20]);
+          info.map.renderSync();
+        }, { face, target: xy });
+        await page.waitForTimeout(500);
         const rect = await page.locator(face === 'illst' ? '#illstMap' : '#mercMap').boundingBox();
         await page.mouse.click(rect!.x + rect!.width / 2 + dx, rect!.y + rect!.height / 2 + dy, { button: 'right' });
         await settle(page);
@@ -220,7 +226,7 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
 
       // 紙の地図に 1 つ目 → 地理の地図の上に案内。置いた地図の上には出さない
       await expect(guide('merc')).toHaveCount(0);
-      await rightClickAt('illst', 3, 7);
+      await rightClickAt('illst', [220, 205]);
       await clickMenuItem('illst', 'マーカー追加');
       await expect(guide('merc')).toBeVisible();
       await expect(guide('merc')).toHaveText(GUIDE_TEXT);
@@ -233,19 +239,19 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
       expect(guideBox.x + guideBox.width).toBeLessThanOrEqual(mapBox.x + mapBox.width);
       expect(guideBox.y + guideBox.height).toBeLessThanOrEqual(mapBox.y + mapBox.height);
       // 2 つ目を置くと消える
-      await rightClickAt('merc', 3, 7);
+      await rightClickAt('merc', [220, 205]);
       await clickMenuItem('merc', 'マーカー追加');
       await expect(guide('merc')).toHaveCount(0);
       await expect(guide('illst')).toHaveCount(0);
       expect(await count()).toBe(n0 + 1);
 
       // 地理の地図に 1 つ目 → 紙の地図の上に案内。取り消すと消える
-      await rightClickAt('merc', -40, 30);
+      await rightClickAt('merc', [220, 205], -40, 30);
       await clickMenuItem('merc', 'マーカー追加');
       await expect(guide('illst')).toBeVisible();
       await expect(guide('illst')).toHaveText(GUIDE_TEXT);
       await expect(guide('merc')).toHaveCount(0);
-      await rightClickAt('merc', 90, -50);
+      await rightClickAt('merc', [220, 205], 90, -50);
       await clickMenuItem('merc', 'マーカー追加キャンセル');
       await expect(guide('illst')).toHaveCount(0);
       expect(await count()).toBe(n0 + 1);
