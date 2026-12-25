@@ -68,6 +68,15 @@ async function setContentSize(app: Parameters<typeof evalMain>[0], width: number
   }, { width, height });
 }
 
+/** 画面の言語を替える。言語は読み込み時に決まるので、保存したあと読み込み直す（ドイツ語なら「Einstellungen」が出るまで確かめる） */
+async function setUiLanguage(page: Page, lang: 'ja' | 'de'): Promise<void> {
+  await page.evaluate((l) => window.settings.set('lang', l), lang);
+  await page.reload();
+  await page.waitForLoadState('domcontentloaded');
+  const expected = lang === 'de' ? 'Einstellungen' : '設定';
+  await expect(page.locator('nav.navbar .nav-link').last()).toContainText(expected, { timeout: 30000 });
+}
+
 async function viewport(page: Page): Promise<{ width: number; height: number }> {
   return page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
 }
@@ -185,7 +194,7 @@ test('390×844: 縦 1 列になり、カードが横に切れない。「地図�
     const { app, page } = await launchApp(root, { width: 1280, height: 800 });
     try {
       const { appUid, slugs } = await seedFiveSourceApp(page, `narrow-${lang}`);
-      await page.evaluate((l) => window.settings.set('lang', l), lang);
+      await setUiLanguage(page, lang);
       await openSourcesTab(page, appUid);
       await setContentSize(app, 390, 844);
       await expect.poll(async () => (await viewport(page)).width, { timeout: 15000 }).toBeLessThanOrEqual(400);
@@ -242,7 +251,7 @@ test('最小の窓（1000×640）・ドイツ語: 上の帯の「設定」が画
   const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-header-de-'));
   const { app, page } = await launchApp(root, { width: 1000, height: 640 });
   try {
-    await page.evaluate(() => window.settings.set('lang', 'de'));
+    await setUiLanguage(page, 'de');
     await page.evaluate(() => { location.hash = '#/mapedit'; });
     await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 30000 });
     const view = await viewport(page);
