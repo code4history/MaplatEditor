@@ -26,7 +26,7 @@ import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 import yauzl from 'yauzl';
 import type { PoiPackageEntryInfo } from '../../src/utils/poiPackage';
-import { ZIP_IMPORT_MAX_BYTES, ZipImportError, inspectZipImportable } from './zipImportGuard';
+import { ZIP_IMPORT_MAX_BYTES, ZipImportError, inspectZipImportable, readFullyAt } from './zipImportGuard';
 
 /** 中央ディレクトリの 1 件。size・compressedSize・method は宣言の値（検査の入力）。 */
 export interface ZipEntry extends PoiPackageEntryInfo {
@@ -46,8 +46,18 @@ const METHOD_STORED = 0;
 const METHOD_DEFLATED = 8;
 // 閉じるのを待つ最長。fd を握った読み取りが残っていても取り込みを止めない
 const CLOSE_WAIT_MS = 2000;
-// この大きさ以下の entry は、メモリへ読み切ってから同期で書く（extractEntry）
+// 展開後が SMALL_ENTRY_BYTES 以下で、圧縮後が SMALL_COMPRESSED_BYTES 以下の entry（タイル）は、
+// 局所ヘッダと中身を 1 回の読み取りで読み、メモリの上で展開・検査してから同期で書く（readSmall・extractEntry）。
+// それ以外はストリームで読む。宣言を偽った大きな圧縮データ（圧縮爆弾）は後者へ回り、実際に出てきた byte で止まる
 const SMALL_ENTRY_BYTES = 1024 * 1024;
+const SMALL_COMPRESSED_BYTES = 2 * 1024 * 1024;
+// 局所ヘッダは固定部 30 byte ＋ 名前 ＋ 追加欄。名前と追加欄の長さは信用せず、読んでから範囲を確かめる。
+// 1 回で読み切れるよう、名前（中央ディレクトリの長さ）と追加欄の見込みを余分に読む
+const LOCAL_HEADER_FIXED = 30;
+const LOCAL_HEADER_SIGNATURE = 0x04034b50;
+const LOCAL_EXTRA_LOOKAHEAD = 64;
+// 同時に展開する entry の数（extractEntries）
+const EXTRACT_CONCURRENCY = 4;
 
 function corrupt(label: string, reason: string, cause?: unknown): ZipImportError {
   const error = new ZipImportError('corrupt', `${label}: ${reason}`);
@@ -157,16 +167,20 @@ class RangeStream extends Readable {
       return;
     }
     const buffer = Buffer.allocUnsafe(length);
-    fs.read(this.fd, buffer, 0, length, this.position, (error, bytesRead) => {
-      if (error) {
-        this.destroy(error);
-      } else if (bytesRead === 0) {
-        this.destroy(new Error('unexpected EOF'));
-      } else {
-        this.position += bytesRead;
-        this.push(bytesRead === length ? buffer : buffer.subarray(0, bytesRead));
-      }
-    });
+    try {
+      fs.read(this.fd, buffer, 0, length, this.position, (error, bytesRead) => {
+        if (error) {
+          this.destroy(error);
+        } else if (bytesRead === 0) {
+          this.destroy(new Error('unexpected EOF'));
+        } else {
+          this.position += bytesRead;
+          this.push(bytesRead === length ? buffer : buffer.subarray(0, bytesRead));
+        }
+      });
+    } catch (error) {
+      this.destroy(error as Error);
+    }
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
@@ -176,11 +190,13 @@ class RangeStream extends Readable {
 }
 
 /**
- * ZIP ファイルの読み取り元。yauzl 標準のものとの違いは 2 つ。
+ * ZIP ファイルの読み取り元。yauzl 標準のものとの違いは 3 つ。
  * - 中央ディレクトリ（開く前の検査で 16 MiB 以下と分かっている）を最初に 1 回で読んで持ち、その範囲の読み取りは
  *   メモリから返す。標準のままだと entry 1 件に 2 回の非同期の読み取りが要り、件数が多い ZIP（タイル数万件）を開くのに
  *   時間がかかる（実測: 4,000 件で 0.2 ms/件。負荷のある VM で 4 万件は 8 秒）
- * - 中身の読み出しは fd からの範囲読み取りで、1 回に読む大きさを 256 KiB にする
+ * - 中身の読み出し（createReadStream）は、標準の PassThrough と大きさの検査の層を重ねず、fd からの範囲読み取りだけにする。
+ *   大きさと CRC は EntryVerifier が見る
+ * - 同期の例外（位置が大きすぎるときの RangeError など）も callback へ渡す
  * fd は close で閉じる（yauzl が参照の数を数え、読み取りが残っている間は閉じない）。
  */
 class ZipFileReader extends yauzl.RandomAccessReader {
@@ -192,6 +208,14 @@ class ZipFileReader extends yauzl.RandomAccessReader {
     super();
   }
 
+  private readFd(buffer: Buffer, offset: number, length: number, position: number, callback: (err: Error | null, bytesRead?: number) => void): void {
+    try {
+      fs.read(this.fd, buffer, offset, length, position, (error, bytesRead) => callback(error, bytesRead));
+    } catch (error) {
+      setImmediate(() => callback(error as Error));
+    }
+  }
+
   override read(buffer: Buffer, offset: number, length: number, position: number, callback: (err: Error | null, bytesRead?: number) => void): void {
     const end = position + length;
     if (position >= this.cacheStart && end <= this.cacheStart + this.cache.length) {
@@ -199,17 +223,26 @@ class ZipFileReader extends yauzl.RandomAccessReader {
       setImmediate(() => callback(null, length));
       return;
     }
-    fs.read(this.fd, buffer, offset, length, position, (error, bytesRead) => callback(error, bytesRead));
+    this.readFd(buffer, offset, length, position, callback);
   }
 
-  // 標準の createReadStream は、読み取りの上に PassThrough と大きさの検査の層を 3 つ重ねる。大きさと CRC は
-  // EntryVerifier が見るので、その層は要らない（件数の多い ZIP で 1 件ごとの費用が効く）
+  /** [position, position + length) を読む（読み取りの間は fd を閉じさせない）。ファイルの終わりで足りなければ短い Buffer */
+  async readRange(position: number, length: number): Promise<Buffer> {
+    this.ref();
+    try {
+      return await readFullyAt(
+        (buffer, offset, count, at) =>
+          new Promise<number>((resolve, reject) => this.readFd(buffer, offset, count, at, (error, bytesRead) => (error ? reject(error) : resolve(bytesRead ?? 0)))),
+        position,
+        length,
+      );
+    } finally {
+      this.unref();
+    }
+  }
+
   override createReadStream(options?: { start: number; end: number }): Readable {
     return new RangeStream(this, this.fd, options?.start ?? 0, options?.end ?? 0);
-  }
-
-  override _readStreamForRange(start: number, end: number): Readable {
-    return new RangeStream(this, this.fd, start, end);
   }
 
   override close(callback: (error?: Error | null) => void): void {
@@ -221,32 +254,21 @@ const openFd = (zipPath: string): Promise<number> =>
   new Promise((resolve, reject) => fs.open(zipPath, 'r', (error, fd) => (error ? reject(error) : resolve(fd))));
 const closeFd = (fd: number): Promise<void> =>
   new Promise((resolve) => fs.close(fd, () => resolve()));
-const readAt = (fd: number, buffer: Buffer, offset: number, length: number, position: number): Promise<number> =>
+const readFdAt = (fd: number, buffer: Buffer, offset: number, length: number, position: number): Promise<number> =>
   new Promise((resolve, reject) => fs.read(fd, buffer, offset, length, position, (error, bytesRead) => (error ? reject(error) : resolve(bytesRead))));
-
-async function readExactly(fd: number, position: number, length: number): Promise<Buffer> {
-  const buffer = Buffer.alloc(length);
-  let read = 0;
-  while (read < length) {
-    const bytesRead = await readAt(fd, buffer, read, length - read, position + read);
-    if (bytesRead === 0) break;
-    read += bytesRead;
-  }
-  return read === length ? buffer : buffer.subarray(0, read);
-}
 
 async function openZipFile(
   zipPath: string,
   size: number,
   central: { centralDirectoryBytes: number; centralDirectoryOffset: number },
-): Promise<yauzl.ZipFile> {
+): Promise<{ zipfile: yauzl.ZipFile; reader: ZipFileReader }> {
   // fd は ZipFileReader が持ち、yauzl が参照の数が 0 になったときに閉じる。開くのに失敗したときだけここで閉じる
   const fd = await openFd(zipPath);
   try {
     // 検査で読んだ中央ディレクトリの範囲（宣言。検査で 16 MiB 以下）を、最初に 1 回で読む
-    const cache = await readExactly(fd, central.centralDirectoryOffset, central.centralDirectoryBytes);
+    const cache = await readFullyAt((buffer, offset, count, at) => readFdAt(fd, buffer, offset, count, at), central.centralDirectoryOffset, central.centralDirectoryBytes);
     const reader = new ZipFileReader(fd, central.centralDirectoryOffset, cache);
-    return await new Promise<yauzl.ZipFile>((resolve, reject) => {
+    const zipfile = await new Promise<yauzl.ZipFile>((resolve, reject) => {
       yauzl.fromRandomAccessReader(
         reader,
         size,
@@ -259,9 +281,10 @@ async function openZipFile(
           validateEntrySizes: false,
           strictFileNames: false,
         },
-        (error, zipfile) => (error ? reject(error) : resolve(zipfile)),
+        (error, opened) => (error ? reject(error) : resolve(opened)),
       );
     });
+    return { zipfile, reader };
   } catch (error) {
     await closeFd(fd);
     throw error;
@@ -279,6 +302,7 @@ export class ZipArchive {
 
   private constructor(
     private readonly zipfile: yauzl.ZipFile,
+    private readonly reader: ZipFileReader,
     private readonly label: string,
     size: number,
     entries: ZipEntry[],
@@ -297,8 +321,9 @@ export class ZipArchive {
     central: { entries: number; centralDirectoryBytes: number; centralDirectoryOffset: number },
   ): Promise<ZipArchive> {
     let zipfile: yauzl.ZipFile;
+    let reader: ZipFileReader;
     try {
-      zipfile = await openZipFile(zipPath, size, central);
+      ({ zipfile, reader } = await openZipFile(zipPath, size, central));
     } catch (error) {
       throw asZipReadError(error, label);
     }
@@ -330,6 +355,11 @@ export class ZipArchive {
             finish(corrupt(label, 'central directory is larger than declared'));
             return;
           }
+          // 局所ヘッダの位置は安全な整数で、ZIP の中になければならない（偽って fs.read に大きすぎる位置を渡させない）
+          if (!Number.isSafeInteger(raw.relativeOffsetOfLocalHeader) || raw.relativeOffsetOfLocalHeader + LOCAL_HEADER_FIXED > size) {
+            finish(corrupt(label, 'local header offset is out of the file'));
+            return;
+          }
           const mode = (raw.externalFileAttributes >>> 16) & UNIX_FILE_TYPE_MASK;
           const name = raw.fileName.toString('utf8');
           let mtime: Date | null = null;
@@ -358,33 +388,105 @@ export class ZipArchive {
         zipfile.on('end', onEnd);
         zipfile.readEntry();
       });
-      return new ZipArchive(zipfile, label, size, entries, handles);
+      return new ZipArchive(zipfile, reader, label, size, entries, handles);
     } catch (error) {
       zipfile.close();
       throw asZipReadError(error, label);
     }
   }
 
-  private openStream(entry: ZipEntry): Promise<Readable> {
+  /** 暗号化・未対応の圧縮方式は読まない（壊れた ZIP として扱う）。読める entry の yauzl 側の記録を返す */
+  private readableHandle(entry: ZipEntry): yauzl.Entry {
     const raw = this.handles.get(entry);
     if (!raw) throw new Error('zip entry does not belong to this archive');
-    if (raw.isEncrypted()) return Promise.reject(corrupt(this.label, `entry is encrypted: ${entry.name}`));
+    if (raw.isEncrypted()) throw corrupt(this.label, `entry is encrypted: ${entry.name}`);
     if (entry.method !== METHOD_STORED && entry.method !== METHOD_DEFLATED) {
-      return Promise.reject(corrupt(this.label, `unsupported compression method ${entry.method}: ${entry.name}`));
+      throw corrupt(this.label, `unsupported compression method ${entry.method}: ${entry.name}`);
+    }
+    return raw;
+  }
+
+  private openStream(entry: ZipEntry): Promise<Readable> {
+    let raw: yauzl.Entry;
+    try {
+      raw = this.readableHandle(entry);
+    } catch (error) {
+      return Promise.reject(error);
     }
     return new Promise((resolve, reject) => {
       this.zipfile.openReadStream(raw, (error, stream) => (error ? reject(error) : resolve(stream)));
     });
   }
 
+  /** 1 回の読み取りで済ませられる大きさの entry か（readSmall） */
+  private isSmall(entry: ZipEntry): boolean {
+    return entry.size <= SMALL_ENTRY_BYTES && entry.compressedSize <= SMALL_COMPRESSED_BYTES;
+  }
+
   /**
-   * 1 entry を展開して Buffer で返す。宣言の大きさが maxBytes を超える entry は読まない（ZipImportError 'too-large'）。
-   * 実際に出てきた byte は宣言を超えられない（EntryVerifier）ので、メモリは maxBytes を超えない。
+   * 小さな entry を、局所ヘッダと中身を 1 回の読み取りで読み、メモリの上で展開して検査する。
+   * ストリームの層（読み取り・展開・検査・集め）を通らないので、タイルが数万件ある ZIP で 1 件ごとの費用が小さい。
+   * 守りはストリームの経路と同じ: 展開後の大きさは宣言を超えられず（maxOutputLength）、終わりで大きさと CRC-32 が
+   * 宣言と一致しなければ壊れた ZIP。局所ヘッダの大きさ・名前・追加欄の長さは信用せず、中央ディレクトリの宣言と
+   * ZIP の大きさに照らして範囲を確かめる。data descriptor（bit 3）つきでも、無圧縮でも同じ。
+   */
+  private async readSmall(entry: ZipEntry, hook?: ZipChunkHook): Promise<Buffer> {
+    const raw = this.readableHandle(entry);
+    const offset = raw.relativeOffsetOfLocalHeader;
+    const available = this.size - offset;
+    const wanted = LOCAL_HEADER_FIXED + raw.fileNameLength + LOCAL_EXTRA_LOOKAHEAD + entry.compressedSize;
+    let head: Buffer;
+    try {
+      head = await this.reader.readRange(offset, Math.min(wanted, available));
+    } catch (error) {
+      throw asZipReadError(error, this.label);
+    }
+    if (head.length < LOCAL_HEADER_FIXED || head.readUInt32LE(0) !== LOCAL_HEADER_SIGNATURE) {
+      throw corrupt(this.label, `invalid local file header: ${entry.name}`);
+    }
+    const dataStart = LOCAL_HEADER_FIXED + head.readUInt16LE(26) + head.readUInt16LE(28);
+    const dataEnd = dataStart + entry.compressedSize;
+    if (offset + dataEnd > this.size) throw corrupt(this.label, `file data overflows file bounds: ${entry.name}`);
+    let compressed: Buffer;
+    if (dataEnd <= head.length) {
+      compressed = head.subarray(dataStart, dataEnd);
+    } else {
+      // 局所ヘッダの追加欄が見込みより長かった（まれ）。中身だけ読み直す
+      try {
+        compressed = await this.reader.readRange(offset + dataStart, entry.compressedSize);
+      } catch (error) {
+        throw asZipReadError(error, this.label);
+      }
+      if (compressed.length !== entry.compressedSize) throw corrupt(this.label, `unexpected EOF: ${entry.name}`);
+    }
+    let bytes: Buffer;
+    if (entry.method === METHOD_DEFLATED) {
+      try {
+        // 出力は宣言の大きさを超えられない（超えたら ERR_BUFFER_TOO_LARGE）。0 byte の宣言でも 1 を渡す（0 は不可）
+        bytes = zlib.inflateRawSync(compressed, { maxOutputLength: Math.max(1, entry.size) });
+      } catch (error) {
+        throw corrupt(this.label, `cannot inflate (${(error as Error).message}): ${entry.name}`, error);
+      }
+    } else {
+      bytes = compressed;
+    }
+    if (bytes.length !== entry.size) {
+      throw corrupt(this.label, `entry does not match its declared size (${bytes.length} of ${entry.size} bytes): ${entry.name}`);
+    }
+    if (zlib.crc32(bytes) >>> 0 !== entry.crc32 >>> 0) throw corrupt(this.label, `bad CRC-32: ${entry.name}`);
+    hook?.(bytes.length, bytes.length);
+    return bytes;
+  }
+
+  /**
+   * 1 entry を展開して Buffer で返す。宣言の大きさが maxBytes を超える entry は読まない（ZipImportError 'entry-too-large'）。
+   * 実際に出てきた byte は宣言を超えられないので、メモリは maxBytes を超えない。
    */
   async readBuffer(entry: ZipEntry, maxBytes: number, hook?: ZipChunkHook): Promise<Buffer> {
     if (entry.size > maxBytes) {
-      throw new ZipImportError('too-large', `${this.label} entry is too large: ${entry.size} bytes exceeds ${maxBytes}: ${entry.name}`);
+      throw new ZipImportError('entry-too-large', `${this.label} entry is too large: ${entry.size} bytes exceeds ${maxBytes}: ${entry.name}`);
     }
+    if (this.isSmall(entry)) return this.readSmall(entry, hook);
     const chunks: Buffer[] = [];
     try {
       const source = await this.openStream(entry);
@@ -416,12 +518,11 @@ export class ZipArchive {
       await fsp.mkdir(dest, { recursive: true });
       return;
     }
-    if (entry.size <= SMALL_ENTRY_BYTES) {
+    if (this.isSmall(entry)) {
       // 小さな entry（タイル）は、検証つきで読み切ってから同期で書く。非同期のファイル作成は 1 件 1.3〜1.6 ms、
       // 同期は 0.13 ms で（負荷のある VM での実測）、タイルが数万件ある ZIP の展開が 10 倍遅くなるため。
       // 同期で止まるのは 1 件あたり 0.1 ms 程度で、件ごとに await で戻る
-      const bytes = await this.readBuffer(entry, SMALL_ENTRY_BYTES, hook);
-      writeNewFileSync(dest, bytes, entry.mtime);
+      writeNewFileSync(dest, await this.readSmall(entry, hook), entry.mtime);
       return;
     }
     await fsp.mkdir(path.dirname(dest), { recursive: true });
@@ -439,9 +540,37 @@ export class ZipArchive {
     if (entry.mtime) await fsp.utimes(dest, entry.mtime, entry.mtime).catch(() => undefined);
   }
 
-  /** 全 entry を root の下へ展開する（並びは ZIP のまま）。extractEntry の失敗・中断はそのまま届く */
+  /**
+   * entries を root の下へ、同時に EXTRACT_CONCURRENCY 本まで展開する（小さな entry は読み取りの待ちを重ねられる）。
+   * 1 つ失敗したら新しい entry は始めず、動いている分が終わってから最初の失敗を投げる（中断の値もそのまま届く）。
+   * 展開が済むたびに onEntry を呼ぶ（進み具合用。ここで投げた値も失敗として扱う）。
+   * アプリの取り込み・地図の取り込みが同じこの 1 つを使う。
+   */
+  async extractEntries(
+    entries: readonly ZipEntry[],
+    root: string,
+    options: { hook?: ZipChunkHook; onEntry?: (entry: ZipEntry) => void } = {},
+  ): Promise<void> {
+    let next = 0;
+    let failure: { error: unknown } | null = null;
+    const worker = async (): Promise<void> => {
+      while (!failure && next < entries.length) {
+        const entry = entries[next++];
+        try {
+          await this.extractEntry(entry, root, options.hook);
+          options.onEntry?.(entry);
+        } catch (error) {
+          failure ??= { error };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(EXTRACT_CONCURRENCY, entries.length) }, worker));
+    if (failure) throw (failure as { error: unknown }).error;
+  }
+
+  /** 全 entry を root の下へ展開する（extractEntries の全件版） */
   async extractAll(root: string, hook?: ZipChunkHook): Promise<void> {
-    for (const entry of this.entries) await this.extractEntry(entry, root, hook);
+    await this.extractEntries(this.entries, root, { hook });
   }
 
   /** 閉じる。fd を握った読み取りが残っていても CLOSE_WAIT_MS で戻る。何度呼んでもよい */
@@ -513,19 +642,4 @@ export async function openZipArchive(
 ): Promise<ZipArchive> {
   const { size, central } = await inspectZipImportable(zipPath, label, options.maxBytes ?? ZIP_IMPORT_MAX_BYTES);
   return ZipArchive.fromCheckedFile(zipPath, label, size, central);
-}
-
-/** archive を開いて fn を実行し、成功・失敗のどちらでも閉じる */
-export async function withZipArchive<T>(
-  zipPath: string,
-  label: string,
-  fn: (archive: ZipArchive) => Promise<T>,
-  options: { maxBytes?: number } = {},
-): Promise<T> {
-  const archive = await openZipArchive(zipPath, label, options);
-  try {
-    return await fn(archive);
-  } finally {
-    await archive.close();
-  }
 }

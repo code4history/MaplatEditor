@@ -40,13 +40,23 @@ const bundled = path.join(outDir, 'entry.mjs');
 const MARKER = 'zip errors smoke passed';
 
 try {
-  // ---- (f) i18n: 11 言語に 6 キー ----
+  // ---- (f) i18n: 11 言語にキーが揃う ----
   const LANGS = ['de', 'en', 'es', 'fr', 'id', 'ja', 'ko', 'th', 'vi', 'zh', 'zh-TW'];
   const KEYS = [
     ['dataupload', 'error_too_large'],
     ['dataupload', 'error_corrupt'],
     ['dataupload', 'error_poi_image_too_large'],
     ['dataupload', 'error_poi_too_many_entries'],
+    // #119: 理由ごとの文（展開後の合計・1 ファイル・空き不足・POI の文書）と、展開の進捗の文
+    ['dataupload', 'error_expands_too_large'],
+    ['dataupload', 'error_entry_too_large'],
+    ['dataupload', 'error_no_space'],
+    ['dataupload', 'error_poi_document_too_large'],
+    ['dataupload', 'extracting'],
+    ['appimport', 'error', 'ExpandsTooLarge'],
+    ['appimport', 'error', 'EntryTooLarge'],
+    ['appimport', 'error', 'NoSpace'],
+    ['appimport', 'error', 'PoiDocumentTooLarge'],
     ['poisource', 'errors', 'zip_too_large'],
     ['poisource', 'errors', 'zip_corrupt'],
   ];
@@ -69,6 +79,16 @@ try {
   // {{name}}（ZIP 内の名前）を差し込む。差し込み先が無いと専用文言の意味が無い
   for (const lang of LANGS) {
     const json = JSON.parse(await readFile(path.join(projectRoot, 'public/locales', lang, 'translation.json'), 'utf8'));
+    for (const [value, placeholders, label] of [
+      [json.dataupload?.error_no_space, ['{{required}}', '{{free}}'], 'dataupload.error_no_space'],
+      [json.appimport?.error?.NoSpace, ['{{required}}', '{{free}}'], 'appimport.error.NoSpace'],
+      [json.dataupload?.error_poi_document_too_large, ['{{name}}'], 'dataupload.error_poi_document_too_large'],
+      [json.appimport?.error?.PoiDocumentTooLarge, ['{{entry}}'], 'appimport.error.PoiDocumentTooLarge'],
+    ]) {
+      for (const placeholder of placeholders) {
+        if (!String(value ?? '').includes(placeholder)) i18nFailures.push(`${lang}: ${label} に ${placeholder} が無い`);
+      }
+    }
     if (!String(json.dataupload?.error_poi_image_too_large ?? '').includes('{{name}}')) {
       i18nFailures.push(`${lang}: dataupload.error_poi_image_too_large に {{name}} が無い`);
     }

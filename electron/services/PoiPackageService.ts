@@ -13,6 +13,7 @@ import {
   entryNameKey,
   findPoiDocumentEntry,
   isPoiPayloadEntry,
+  POI_PACKAGE_MAX_DOCUMENT_BYTES,
   POI_PACKAGE_MAX_IMAGE_BYTES,
   rewritePoiMediaReferences,
   type PoiPackageEntryInfo,
@@ -232,28 +233,13 @@ function makeAssetCleanup(createdAssetUids: readonly string[]): PoiZipImportClea
 }
 
 /**
- * ZIP から、参照された dest の POI 文書と、それが参照する画像を読み、asset へ登録する。
- * source が path のときは自分で開いて閉じる。開いた ZipArchive のときは、その archive を使い、閉じるのは呼び出し側。
+ * 開いた ZIP（openZipArchive）から、参照された dest の POI 文書と、それが参照する画像を読み、asset へ登録する。
+ * zip を閉じるのは呼び出し側。
  */
 export async function importManagedPoiDocuments(
-  source: string | ZipArchive,
-  dests: readonly string[],
-  options: { applyTotalLimit?: boolean } = {},
-): Promise<ManagedPoiDocumentsImport> {
-  if (typeof source !== 'string') return importManagedPoiDocumentsFrom(source, dests, options);
-  // 大きさと末尾の記録の検査は openZipArchive が先に行う（件数を細工した ZIP でメモリが尽きない）
-  const archive = await openZipArchive(source, 'POI package');
-  try {
-    return await importManagedPoiDocumentsFrom(archive, dests, options);
-  } finally {
-    await archive.close();
-  }
-}
-
-async function importManagedPoiDocumentsFrom(
   zip: ZipArchive,
   dests: readonly string[],
-  options: { applyTotalLimit?: boolean },
+  options: { applyTotalLimit?: boolean } = {},
 ): Promise<ManagedPoiDocumentsImport> {
   const archiveBytes = zip.size;
   const infos = zipEntryInfos(zip);
@@ -308,7 +294,7 @@ async function importManagedPoiDocumentsFrom(
     if (!assetMatch) return value;
     const entry = byName.get(entryNameKey(value));
     if (!entry) throw new Error(`Packaged image is missing: ${value}`);
-    // 読むのは POI payload（pois/・imgs/）だけで、1 枚の上限は上の assertPoiPayloadLimits が検査済み。読む側も同じ上限を持つ
+    // 画像 1 枚の上限（20 MiB）は上の assertPoiPayloadLimits が検査済み。読む側も同じ上限を持つ
     const bytes = await zip.readBuffer(entry, POI_PACKAGE_MAX_IMAGE_BYTES);
     const [, baseSlug, ext] = assetMatch;
     const reusedUid = await sameStoredBytes(baseSlug, bytes);
@@ -383,7 +369,7 @@ async function importManagedPoiDocumentsFrom(
       // 展開の例外（CRC 不正・zlib の破損）は JSON の誤りと別物である。
       // try の外で読み、例外の原形のまま呼び出し側の classifyZipReadError へ届かせる
       // （try の中に置くと「GeoJSON is not valid JSON」に化けて、壊れた ZIP と判定できない）
-      const documentBytes = await zip.readBuffer(entry, POI_PACKAGE_MAX_IMAGE_BYTES);
+      const documentBytes = await zip.readBuffer(entry, POI_PACKAGE_MAX_DOCUMENT_BYTES);
       let fc: FeatureCollection;
       try {
         fc = JSON.parse(documentBytes.toString('utf8')) as FeatureCollection;

@@ -210,7 +210,8 @@ try {
       const openIdx = archiveSrc.indexOf('ZipArchive.fromCheckedFile(zipPath');
       assert.ok(inspectIdx !== -1 && openIdx !== -1, 'case 3: openZipArchive が検査と読み取りを持つ');
       assert.ok(inspectIdx < openIdx, 'case 3: 検査が中央ディレクトリを読む前に走る');
-      assert.equal(archiveSrc.split('yauzl.open(').length - 1, 1, 'case 3: yauzl.open を呼ぶのは 1 か所（検査を飛ばす道が無い）');
+      assert.equal(archiveSrc.split('yauzl.fromRandomAccessReader(').length - 1, 1, 'case 3: yauzl で開くのは 1 か所（検査を飛ばす道が無い）');
+      assert.equal(archiveSrc.split('yauzl.open(').length - 1, 0, 'case 3: yauzl.open（検査を通らない開き方）は使わない');
       console.log('ok case 3 ソース直読: サイズ検査が ZIP を開く前に走る');
     }
 

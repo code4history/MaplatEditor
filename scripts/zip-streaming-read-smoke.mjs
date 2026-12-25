@@ -13,6 +13,7 @@
 //   (e) 呼び出し側の中断（フックが投げた値）は、同じ値のまま届き、書きかけのファイルは残らない
 //   (f) root の外へ出る名前・既にあるファイルへの上書きは拒む
 //   (g) ストリーミング: 大きな entry を展開しても、記憶域（RSS）が entry の大きさに比例して増えない
+//   (i) 小さな entry を 1 回の読み取りで読む経路（局所ヘッダを信用しない・data descriptor・同時展開）
 //   (h) 小さな entry が多い ZIP（メモリへ読み切ってから同期で書く経路）も、内容・既存への上書きの拒否が同じ
 //
 // 実行方法: node scripts/zip-streaming-read-smoke.mjs（vite SSR ビルド。作業場所は .tmp-smoke/ の下に作り、終わりに消す）。
@@ -67,11 +68,15 @@ try {
     const crc32 = (buf) => zlib.crc32(buf) >>> 0;
     function localHeader(e, sizes) {
       const name = Buffer.from(e.name, 'utf8');
-      const b = Buffer.alloc(30 + name.length);
-      b.writeUInt32LE(0x04034b50, 0); b.writeUInt16LE(20, 4); b.writeUInt16LE(e.flags ?? 0x0800, 6); b.writeUInt16LE(e.method, 8);
-      b.writeUInt16LE(0, 10); b.writeUInt16LE(0x21, 12); b.writeUInt32LE(e.crc >>> 0, 14);
-      b.writeUInt32LE(Math.min(sizes.compressed, 0xffffffff), 18); b.writeUInt32LE(Math.min(sizes.size, 0xffffffff), 22);
-      b.writeUInt16LE(name.length, 26); b.writeUInt16LE(0, 28); name.copy(b, 30);
+      const extra = e.localExtra ?? Buffer.alloc(0);
+      const b = Buffer.alloc(30 + name.length + extra.length);
+      b.writeUInt32LE(e.localSignature ?? 0x04034b50, 0); b.writeUInt16LE(20, 4); b.writeUInt16LE(e.flags ?? 0x0800, 6); b.writeUInt16LE(e.method, 8);
+      b.writeUInt16LE(0, 10); b.writeUInt16LE(0x21, 12);
+      // data descriptor（bit 3）つきの局所ヘッダは CRC と大きさを 0 で書く。中央ディレクトリの値が正
+      const dd = ((e.flags ?? 0) & 8) !== 0;
+      b.writeUInt32LE(dd ? 0 : e.crc >>> 0, 14);
+      b.writeUInt32LE(dd ? 0 : Math.min(sizes.compressed, 0xffffffff), 18); b.writeUInt32LE(dd ? 0 : Math.min(sizes.size, 0xffffffff), 22);
+      b.writeUInt16LE(e.localNameLength ?? name.length, 26); b.writeUInt16LE(e.localExtraLength ?? extra.length, 28); name.copy(b, 30); extra.copy(b, 30 + name.length);
       return b;
     }
     function centralHeader(e, sizes, offset) {
@@ -171,7 +176,7 @@ try {
         }
         assert.ok(archive.entries.some((e) => e.method === 8) && archive.entries.some((e) => e.method === 0), '(a) 圧縮と無圧縮の両方');
         // 大きさの上限を超える entry は読まない
-        await assert.rejects(archive.readBuffer(archive.entries[0], 10), kindOf('too-large'));
+        await assert.rejects(archive.readBuffer(archive.entries[0], 10), kindOf('entry-too-large'));
       } finally {
         await archive.close();
       }
@@ -210,8 +215,8 @@ try {
 
       const central = await guard.readZipCentralDirectoryInfo(file, 'x');
       assert.deepEqual({ entries: central.entries, zip64: central.zip64 }, { entries: 2, zip64: true });
-      assert.equal(await guard.assertZipImportable(file, 'x'), st.size, '(b) 20 GiB 以下なので大きさの検査を通る');
-      await assert.rejects(guard.assertZipImportable(file, 'x', 4 * GiB), kindOf('too-large'), '(b) 上限を下げれば too-large');
+      assert.equal((await guard.inspectZipImportable(file, 'x')).size, st.size, '(b) 20 GiB 以下なので大きさの検査を通る');
+      await assert.rejects(guard.inspectZipImportable(file, 'x', 4 * GiB), kindOf('too-large'), '(b) 上限を下げれば too-large');
       const archive = await openZipArchive(file, 'Map package');
       try {
         assert.equal(archive.entries.length, 2);
@@ -223,10 +228,10 @@ try {
         await archive.extractEntry(smallEntry, root);
         assert.deepEqual(await fsp.readFile(nodePath.join(root, 'tiles/m/9/9/9.png')), payload);
         // 1 ファイルの上限（4 GiB 未満）は展開の前の検査が止める。部品は読まずに too-large を返せる
-        await assert.rejects(archive.readBuffer(archive.entries[0], 1 << 20), kindOf('too-large'));
+        await assert.rejects(archive.readBuffer(archive.entries[0], 1 << 20), kindOf('entry-too-large'));
         assert.throws(
           () => guard.assertMapArchiveLimits(archive.entries, archive.size),
-          kindOf('expands-too-large'),
+          kindOf('entry-too-large'),
           '(b) 1 ファイル 4 GiB 未満の上限',
         );
         assert.equal(guard.mapDeclaredBytesCap(archive.size), Math.ceil(archive.size * 5.5), '(b) 展開後の上限は ZIP の大きさに比例');
@@ -301,7 +306,6 @@ try {
       const cases = {
         'unsupported-method': [{ ...stored('a.bin', Buffer.from('xx')), method: 12 }],
         encrypted: [{ ...stored('a.bin', Buffer.from('xx')), flags: 0x0801 }],
-        'local-offset-out-of-range': [{ ...good, offsetOverride: 100000 }],
       };
       for (const [label, entries] of Object.entries(cases)) {
         const p = await writeZip('d-' + label, entries);
@@ -312,6 +316,17 @@ try {
           await assert.rejects(a.extractEntry(a.entries[0], root), kindOf('corrupt'), '(d) 展開 ' + label);
           assert.equal(await exists(nodePath.join(root, entries[0].name)), false, '(d) ' + label + ' の書きかけは残らない');
         } finally { await a.close(); }
+      }
+      // 局所ヘッダの位置が ZIP の外・巨大（2^60）: 開く時に corrupt（fs.read に大きすぎる位置を渡さない）。fd は残らず、閉じも速い
+      const fdCount = () => fs.readdirSync('/proc/self/fd').length;
+      for (const [label, offset] of [['outside', 100000], ['2^60', 2 ** 60]]) {
+        const pOff = await writeZip('d-offset-' + label, [{ ...good, offsetOverride: offset }]);
+        const before = fdCount();
+        for (let round = 0; round < 3; round++) {
+          await assert.rejects(openZipArchive(pOff, 'Map package'), kindOf('corrupt'), '(d) 局所ヘッダの位置 ' + label);
+        }
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(fdCount(), before, '(d) 局所ヘッダの位置 ' + label + ' で fd が残らない');
       }
       // 中央ディレクトリが宣言の大きさより長い（宣言を偽って先まで読ませる）
       const long = 'x'.repeat(100);
@@ -456,6 +471,81 @@ try {
         assert.equal(await fsp.readFile(nodePath.join(root, 'tiles/m/5/0.bin'), 'utf8'), 'tile 5', '(h) 既にあったファイルは消えない');
         console.log('ok (h): 小さな entry 2,001 件を展開できる（' + (Date.now() - t0) + ' ms）。既にあるファイルへは書かない');
       } finally { await a.close(); }
+    }
+
+    // ---- (i) 小さな entry を局所ヘッダと中身 1 回の読み取りで読む経路（readSmall）----
+    {
+      const raw = Buffer.from('tile data '.repeat(300));
+      const entries = [
+        stored('t/stored.bin', raw),
+        deflated('t/deflated.bin', raw),
+        { ...stored('t/dd-stored.bin', raw), flags: 0x0808 },
+        { ...deflated('t/dd-deflated.bin', raw), flags: 0x0808 },
+        { ...stored('t/extra.bin', raw), localExtra: Buffer.alloc(300, 1) },
+        { ...deflated('t/extra-deflated.bin', raw), localExtra: Buffer.alloc(300, 2) },
+        stored('t/empty.bin', Buffer.alloc(0)),
+        deflated('t/empty-deflated.bin', Buffer.alloc(0)),
+      ];
+      const p = await writeZip('i-ok', entries);
+      const a = await openZipArchive(p, 'Map package');
+      try {
+        const root = await fresh('i-out');
+        let hooked = 0;
+        await a.extractAll(root, (_soFar, chunk) => { hooked += chunk; });
+        for (const e of entries) {
+          const want = e.name.includes('empty') ? Buffer.alloc(0) : raw;
+          assert.deepEqual(await fsp.readFile(nodePath.join(root, e.name)), want, '(i) ' + e.name);
+          assert.deepEqual(await a.readBuffer(a.entries.find((x) => x.name === e.name), 1 << 20), want, '(i) readBuffer ' + e.name);
+        }
+        assert.equal(hooked, raw.length * 6, '(i) フックに渡る byte 数の合計は展開した大きさと同じ');
+      } finally { await a.close(); }
+
+      // 局所ヘッダは信用しない: 名前・追加欄の長さが範囲を超える・署名が違う・中身が ZIP の外へはみ出す宣言は corrupt
+      const lying = {
+        'name-length': { ...stored('t/a.bin', raw), localNameLength: 65535 },
+        'extra-length': { ...stored('t/a.bin', raw), localExtraLength: 65535 },
+        signature: { ...stored('t/a.bin', raw), localSignature: 0x12345678 },
+        overflow: { ...stored('t/a.bin', Buffer.from('short')), size: 5000, compressedSize: 5000, crc: 0 },
+      };
+      for (const [label, e] of Object.entries(lying)) {
+        const pl = await writeZip('i-' + label, [e]);
+        const al = await openZipArchive(pl, 'Map package');
+        try {
+          const root = await fresh('i-' + label + '-out');
+          await assert.rejects(al.extractEntry(al.entries[0], root), kindOf('corrupt'), '(i) ' + label);
+          assert.deepEqual(await filesUnder(root), [], '(i) ' + label + ': 何も書かない');
+        } finally { await al.close(); }
+      }
+      // 宣言を偽った圧縮爆弾（小さな宣言・大きく膨らむ圧縮データ）: 展開後は宣言を超えられない（maxOutputLength）。
+      // 圧縮後が 2 MiB を超える宣言（偽りの宣言）は、ストリームの経路へ回って同じく止まる
+      const inflated = Buffer.alloc(1024 * 1024, 0x61);
+      const small = { name: 't/bomb.bin', method: 8, data: zlib.deflateRawSync(inflated), size: 10, crc: crc32(inflated.subarray(0, 10)) };
+      const hugeCompressed = zlib.deflateRawSync(randomBytes(3 * 1024 * 1024));
+      const bigDeclared = { name: 't/bomb2.bin', method: 8, data: hugeCompressed, size: 100, crc: 0 };
+      for (const [label, e] of [['small-declared', small], ['compressed-over-2MiB', bigDeclared]]) {
+        const pb = await writeZip('i-' + label, [e]);
+        const ab = await openZipArchive(pb, 'Map package');
+        try {
+          const root = await fresh('i-' + label + '-out');
+          await assert.rejects(ab.extractEntry(ab.entries[0], root), (err) => guard.classifyZipReadError(err)?.kind === 'corrupt', '(i) ' + label);
+          assert.deepEqual(await filesUnder(root), [], '(i) ' + label + ': 何も書かない');
+        } finally { await ab.close(); }
+      }
+
+      // 同時に展開しても、1 つの失敗で止まり、最初の失敗がそのまま届く。中断の値も同じ
+      const many = [];
+      for (let i = 0; i < 60; i++) many.push(i === 30 ? stored('m/' + i + '.bin', Buffer.from('bad'), { crc: 1 }) : stored('m/' + i + '.bin', Buffer.from('ok ' + i)));
+      const pm = await writeZip('i-many', many);
+      const am = await openZipArchive(pm, 'Map package');
+      try {
+        await assert.rejects(am.extractAll(await fresh('i-many-out')), kindOf('corrupt'), '(i) 失敗は最初の 1 つが届く');
+        const seen = [];
+        const e2 = await am.extractEntries(am.entries.filter((e) => e.name !== 'm/30.bin'), await fresh('i-many2-out'), { onEntry: (e) => seen.push(e.name) }).then(() => null, (e) => e);
+        assert.equal(e2, null);
+        assert.equal(seen.length, 59, '(i) onEntry は展開が済んだ entry ごとに呼ばれる');
+        assert.equal(await am.extractEntries(am.entries.slice(0, 20), await fresh('i-many3-out'), { hook: () => { throw 'Interrupted'; } }).catch((e) => e), 'Interrupted');
+      } finally { await am.close(); }
+      console.log('ok (i): 小さな entry を 1 回の読み取りで読む（data descriptor・無圧縮・追加欄が長い・空・局所ヘッダの偽り・小さな宣言の圧縮爆弾・同時展開の失敗と中断）');
     }
 
     console.log(${JSON.stringify(MARKER)});

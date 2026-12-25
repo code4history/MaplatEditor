@@ -70,7 +70,7 @@ import { hasTileUrlPlaceholders, isAllowedStyleUrl } from '../../src/utils/baseM
 import { lowerExtOf, newSplashName } from './assetImageRefs';
 import { readViewerSettingsFromIndexHtml, type ViewerSettingsReadback } from './exportedViewerOption';
 import { summarizeAppImportPlan } from '../../src/utils/appImportPlanView';
-import { ZipImportError } from '../utils/zipImportGuard';
+import { ZipImportError, assertFreeSpaceForExtraction, mapNoSpaceError } from '../utils/zipImportGuard';
 
 export type {
   AppImportChoice,
@@ -153,13 +153,13 @@ async function readEntryJson(zip: ZipArchive, entry: ZipEntry, limit: number): P
  * 失敗を利用者向けのコードへ写す。地図 ZIP と同じ写し方（describeImportError）に、アプリの ZIP で足す 2 つを加える:
  * パスの検査（../・絶対パス・symlink）に落ちたものは UnsafePath、重複した名前・宣言の大きさの矛盾は Corrupt。
  */
-function describeAppImportError(err: any): { message: string; errEntry?: string } {
+function describeAppImportError(err: any): { message: string; errEntry?: string; errSpace?: { required: string; free: string } } {
   const text = typeof err?.message === 'string' ? err.message : '';
   if (/^Unsafe .* entry: /.test(text)) return { message: 'UnsafePath' };
   if (/^(Duplicate|Invalid) .* entry/.test(text)) return { message: 'Corrupt' };
   if (text === 'mapmodel.image_copyright') return { message: 'AttributionRequired' };
-  const { message, errEntry } = describeImportError(err);
-  return errEntry !== undefined ? { message, errEntry } : { message };
+  const { message, errEntry, errSpace } = describeImportError(err);
+  return { message, ...(errEntry !== undefined ? { errEntry } : {}), ...(errSpace !== undefined ? { errSpace } : {}) };
 }
 
 /** 退避名（`<名前>.importretired`）を除いて、ファイル名が uid のもの（`<uid>.<拡張子>`）か */
@@ -219,8 +219,8 @@ class AppImportService {
       return { result: 'Ready', sessionId, plan: analysis.plan, fileName: path.basename(zipPath) };
     } catch (err) {
       console.error('[AppImportService] inspect error', err);
-      const { message, errEntry } = describeAppImportError(err);
-      return errEntry !== undefined ? { result: 'Error', err: message, errEntry } : { result: 'Error', err: message };
+      const { message, errEntry, errSpace } = describeAppImportError(err);
+      return { result: 'Error', err: message, ...(errEntry !== undefined ? { errEntry } : {}), ...(errSpace !== undefined ? { errSpace } : {}) };
     }
   }
 
@@ -399,11 +399,12 @@ class AppImportService {
       if (interrupted) {
         return residue.length > 0 ? { result: 'Canceled', residue } : { result: 'Canceled' };
       }
-      const { message, errEntry } = describeAppImportError(err);
+      const { message, errEntry, errSpace } = describeAppImportError(err);
       return {
         result: 'Error',
         err: message,
         ...(errEntry !== undefined ? { errEntry } : {}),
+        ...(errSpace !== undefined ? { errSpace } : {}),
         ...(residue.length > 0 ? { residue } : {}),
       };
     } finally {
@@ -525,16 +526,21 @@ class AppImportService {
     let step = 0;
     reporter.update(step);
     await fs.ensureDir(workFolder);
-    // 1 entry ずつストリームで書く。大きな entry の途中でも、チャンクごとに中断の要求を見て止める
+    // 展開の前に空きを確かめ、途中のディスクの失敗も空き不足へ写す（地図 ZIP の取り込みと同じ部品）。
+    // 展開は共有の extractEntries（同時に数本）で、大きな entry の途中でもチャンクごとに中断の要求を見て止める
     // （止めたら書きかけのファイルをその場で消す。作業フォルダの残りは呼び出し側の補償が消す）
-    const onChunk = (): void => this.interruptionPoint(token);
-    for (const entry of toExtract) {
-      await zip.extractEntry(entry, workFolder, onChunk);
-      step++;
-      if (step % 25 === 0) {
-        reporter.update(step);
-        this.interruptionPoint(token);
-      }
+    const declaredTotal = toExtract.reduce((sum, entry) => sum + entry.size, 0);
+    try {
+      await assertFreeSpaceForExtraction(workFolder, declaredTotal);
+      await zip.extractEntries(toExtract, workFolder, {
+        hook: () => this.interruptionPoint(token),
+        onEntry: () => {
+          step++;
+          if (step % 25 === 0) reporter.update(step);
+        },
+      });
+    } catch (error) {
+      throw await mapNoSpaceError(error, workFolder, declaredTotal);
     }
     this.interruptionPoint(token);
 

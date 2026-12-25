@@ -3,9 +3,10 @@
 // - assertZipImportSize: ZIP ファイルそのものの大きさの上限。ストリーミングで読む（electron/utils/zipArchive.ts）ので
 //   全体をメモリへ載せない。上限は「実際に扱える大きさ」で決める（ZIP_IMPORT_MAX_BYTES の注釈）。
 //   超えたら決定的なエラー（ZipImportError 'too-large'）にする。
-// - assertZipImportable: 大きさに加え、ZIP の末尾（EOCD・ZIP64 EOCD）の件数と中央ディレクトリの大きさを
+// - inspectZipImportable: 大きさに加え、ZIP の末尾（EOCD・ZIP64 EOCD）の件数と中央ディレクトリの大きさを
 //   中央ディレクトリを読む前に検査する（件数を細工した ZIP でメモリが尽きるため）。
 //   ZIP を開く唯一の入口 openZipArchive（zipArchive.ts）がこれを通す。
+// - assertFreeSpaceForExtraction: 展開の前に、展開先の空きが展開後の宣言の合計に足りるかを確かめる。
 // - classifyZipReadError: 「ZIP が壊れている」ことを示す例外だけを判定し、利用者向けのコードへ写す材料にする。
 //   ZIP の読み取りの例外は zipArchive.ts が ZipImportError('corrupt') へ写す。圧縮データの破損は
 //   zlib の例外（code が 'Z_' で始まる、または ERR_ZLIB 系）。
@@ -17,7 +18,7 @@
 //
 // このモジュールは electron を import しない（smoke の vite バンドルでスタブを要さない）。
 import fs from 'fs-extra';
-import { open as openFile, type FileHandle } from 'fs/promises';
+import { open as openFile, statfs, type FileHandle } from 'fs/promises';
 
 // 地図 ZIP・アプリ ZIP の大きさの上限（#119）。
 //
@@ -77,18 +78,75 @@ export function mapDeclaredBytesCap(archiveBytes: number): number {
   );
 }
 
+// - too-large          ZIP ファイルそのものが上限（ZIP_IMPORT_MAX_BYTES）を超えた
+// - expands-too-large  展開後の宣言の合計・展開率が上限を超えた
+// - entry-too-large    1 ファイルが上限（maxEntryBytes）を超えた（読み出しの上限を超えた entry も）
+// - insufficient-space 展開先の空きが、展開後の宣言の合計に足りない（detail に必要な大きさと空き）
 export type ZipImportErrorKind =
   | 'too-large'
   | 'corrupt'
   | 'duplicate-entry'
   | 'too-many-entries'
-  | 'expands-too-large';
+  | 'expands-too-large'
+  | 'entry-too-large'
+  | 'insufficient-space';
 
 export class ZipImportError extends Error {
+  /** insufficient-space のときの、必要な大きさと空き（byte） */
+  detail?: { requiredBytes: number; freeBytes: number };
+
   constructor(public readonly kind: ZipImportErrorKind, message: string) {
     super(message);
     this.name = 'ZipImportError';
   }
+}
+
+// 展開先の空きの余裕。展開の途中で作る小さなファイル・ディレクトリの分
+const FREE_SPACE_MARGIN_BYTES = 64 * 1024 * 1024;
+
+/**
+ * 展開の前に、展開先（folder の置かれたボリューム）の空きが展開後の宣言の合計に足りるかを確かめる。
+ * 足りなければ ZipImportError('insufficient-space')（detail に必要な大きさと空き）。
+ * statfs が使えない環境では確かめずに進める（途中の書き込みの失敗は mapNoSpaceError が同じ種類へ写す）。
+ */
+export async function assertFreeSpaceForExtraction(folder: string, requiredBytes: number): Promise<void> {
+  let freeBytes: number;
+  try {
+    const stats = await statfs(folder);
+    freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    return;
+  }
+  if (!Number.isFinite(freeBytes)) return;
+  if (freeBytes < requiredBytes + FREE_SPACE_MARGIN_BYTES) {
+    throw insufficientSpace(requiredBytes, freeBytes);
+  }
+}
+
+function insufficientSpace(requiredBytes: number, freeBytes: number): ZipImportError {
+  const error = new ZipImportError(
+    'insufficient-space',
+    `Not enough free space to extract: ${requiredBytes} bytes needed, ${freeBytes} bytes free`,
+  );
+  error.detail = { requiredBytes, freeBytes };
+  return error;
+}
+
+/**
+ * 展開中のディスクの失敗（ENOSPC・EDQUOT）を、空き不足の ZipImportError へ写す。それ以外はそのまま。
+ * folder の空きを測り直して detail に入れる（測れなければ 0）。
+ */
+export async function mapNoSpaceError(error: unknown, folder: string, requiredBytes: number): Promise<unknown> {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code !== 'ENOSPC' && code !== 'EDQUOT') return error;
+  let freeBytes: number;
+  try {
+    const stats = await statfs(folder);
+    freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    freeBytes = 0;
+  }
+  return insufficientSpace(requiredBytes, Number.isFinite(freeBytes) ? freeBytes : 0);
 }
 
 // ZIP を開く前に呼ぶ。超えたら ZipImportError('too-large')。読んだ大きさを返す。
@@ -108,7 +166,7 @@ export async function assertZipImportSize(
   return size;
 }
 
-// 地図 ZIP の展開の前に呼ぶ。超えたら ZipImportError（'too-many-entries' か 'expands-too-large'）。
+// 地図 ZIP の展開の前に呼ぶ。超えたら ZipImportError（'too-many-entries'・'entry-too-large'・'expands-too-large'）。
 export function assertMapArchiveLimits(
   entries: readonly { size: number }[],
   archiveBytes: number,
@@ -124,7 +182,7 @@ export function assertMapArchiveLimits(
   for (const entry of entries) {
     if (entry.size > limits.maxEntryBytes) {
       throw new ZipImportError(
-        'expands-too-large',
+        'entry-too-large',
         `Map package entry is too large: ${entry.size} bytes exceeds ${limits.maxEntryBytes}`,
       );
     }
@@ -197,16 +255,27 @@ export type ZipCentralDirectoryInfo = {
   zip64: boolean;
 };
 
-async function readAt(handle: FileHandle, position: number, length: number): Promise<Buffer> {
+/**
+ * position から length byte を読む。ファイルの終わりで止まったときは、読めた分だけの Buffer を返す。
+ * 読み取り元（FileHandle でも fd でも）は read(buffer, offset, length, position) → 読めた byte 数 で渡す。
+ */
+export async function readFullyAt(
+  read: (buffer: Buffer, offset: number, length: number, position: number) => Promise<number>,
+  position: number,
+  length: number,
+): Promise<Buffer> {
   const buffer = Buffer.alloc(length);
-  let read = 0;
-  while (read < length) {
-    const { bytesRead } = await handle.read(buffer, read, length - read, position + read);
+  let done = 0;
+  while (done < length) {
+    const bytesRead = await read(buffer, done, length - done, position + done);
     if (bytesRead === 0) break;
-    read += bytesRead;
+    done += bytesRead;
   }
-  return read === length ? buffer : buffer.subarray(0, read);
+  return done === length ? buffer : buffer.subarray(0, done);
 }
+
+const readAt = (handle: FileHandle, position: number, length: number): Promise<Buffer> =>
+  readFullyAt(async (buffer, offset, count, at) => (await handle.read(buffer, offset, count, at)).bytesRead, position, length);
 
 function corrupt(label: string, reason: string): ZipImportError {
   return new ZipImportError('corrupt', `${label} has a broken end of central directory: ${reason}`);
@@ -339,15 +408,6 @@ export async function inspectZipImportable(
   const size = await assertZipImportSize(zipPath, label, maxBytes);
   const central = await assertZipCentralDirectory(zipPath, label);
   return { size, central };
-}
-
-// inspectZipImportable の、ZIP の大きさだけを返す形。
-export async function assertZipImportable(
-  zipPath: string,
-  label: string,
-  maxBytes: number = ZIP_IMPORT_MAX_BYTES,
-): Promise<number> {
-  return (await inspectZipImportable(zipPath, label, maxBytes)).size;
 }
 
 const DUPLICATE_ENTRY = /^Duplicate .* entry(?:: .*)?$/s;

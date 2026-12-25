@@ -30,11 +30,14 @@ import { THUMB_512_EXT, thumb512PathFor, thumb52PathFor } from '../../src/utils/
 import { transcodeImage } from '../utils/thumbnail512Codec';
 import {
   MAP_ARCHIVE_LIMITS,
+  assertFreeSpaceForExtraction,
   assertMapArchiveLimits,
   classifyZipReadError,
   mapDeclaredBytesCap,
+  mapNoSpaceError,
   type MapArchiveLimits,
 } from '../utils/zipImportGuard';
+import { ProgressReporter } from '../utils/ProgressReporter';
 import { openZipArchive, type ZipArchive } from '../utils/zipArchive';
 import {
     DEFAULT_MAP_EXPORT_OPTIONS,
@@ -137,37 +140,64 @@ export interface PreparedMap {
  * 取り込みの失敗を、利用者向けのコード（renderer が固定文の i18n へ写す）へ写す。
  * 地図 ZIP（extractZip）とアプリ ZIP（AppImportService）が同じ写し方を使う。原文は呼び出し側が console に出す。
  *
- * 大きすぎる ZIP と壊れた ZIP（adm-zip・zlib の読み取りの例外）は利用者向けのコードへ写す。
+ * ZIP の失敗（大きすぎる・展開後が大きすぎる・1 ファイルが大きすぎる・空き不足・壊れている）は、理由ごとの利用者向けのコードへ写す。
  * 重複名（duplicate-entry）は写さない（取り込みの安全検証の契約〔'Duplicate map package entry'〕を保つ）。
- * POI payload の上限は **専用のコード**へ写す（どの画像が上限を超えたかを言うため）。判定は例外の kind で行い、
+ * POI payload の上限は **専用のコード**へ写す（どの画像・文書が上限を超えたかを言うため）。判定は例外の kind で行い、
  * message の字面は読まない（文面を直しただけで分岐が壊れるため）。
  */
-export function describeImportError(err: any): { message: string; errEntry?: string; errIssue?: unknown } {
+export function describeImportError(err: any): {
+    message: string;
+    errEntry?: string;
+    errIssue?: unknown;
+    errSpace?: { required: string; free: string };
+} {
     const poiLimit = err instanceof PoiPayloadLimitError ? err : null;
     const zipError = poiLimit ? null : classifyZipReadError(err);
     // 対応点・必須エッジが三角網に合わない地図は、どの層のどの対応点・どの必須エッジかを
     // 付けて止める（MaplatEditor#375）。返す文面は専用のコード（MapEdit が i18n で出す）
     const tinInputIssues = poiLimit ? null : tinInputIssuesFromError(err);
+    // ZIP の理由ごとに別のコードにする（文が事実と合うように）:
+    //   too-large ＝ ZIP ファイルそのものが上限を超えた / expands-too-large ＝ 展開後の合計・展開率 /
+    //   entry-too-large ＝ 1 ファイルが上限を超えた / insufficient-space ＝ 展開先の空き不足
     const message: string = tinInputIssues
         ? 'InvalidTinInput'
         : poiLimit?.kind === 'image-too-large'
         ? 'PoiImageTooLarge'
+        : poiLimit?.kind === 'document-too-large'
+            ? 'PoiDocumentTooLarge'
         : poiLimit?.kind === 'too-many-entries'
             ? 'PoiTooManyEntries'
-        : zipError?.kind === 'too-large' ||
-            zipError?.kind === 'expands-too-large'
+        : zipError?.kind === 'too-large'
             ? 'TooLarge'
+        : zipError?.kind === 'expands-too-large'
+            ? 'ExpandsTooLarge'
+        : zipError?.kind === 'entry-too-large'
+            ? 'EntryTooLarge'
+        : zipError?.kind === 'insufficient-space'
+            ? 'NoSpace'
             : zipError?.kind === 'too-many-entries'
                 ? 'TooManyEntries'
             : zipError?.kind === 'corrupt'
                 ? 'Corrupt'
                 : typeof err === 'string' ? err : (err.message || 'Unknown');
-    // 上限を超えた entry 名（ZIP 内の名前のまま）。専用文言が「どの画像か」を言えるように
+    // 上限を超えた entry 名（ZIP 内の名前のまま）。専用文言が「どの画像・文書か」を言えるように
     // 追加フィールドで渡す（err のコード文字列は従来どおり固定のまま）
-    const errEntry = poiLimit?.kind === 'image-too-large' ? poiLimit.entryName : undefined;
+    const errEntry = poiLimit?.kind === 'image-too-large' || poiLimit?.kind === 'document-too-large'
+        ? poiLimit.entryName
+        : undefined;
     // 合わない対応点・必須エッジ（先頭の 1 件）。専用文言が「どの層のどの点か」を言えるように
     const errIssue = tinInputIssues ? tinInputIssues[0] : undefined;
-    return { message, errEntry, errIssue };
+    // 空き不足: 必要な大きさと空き（GiB 表記の固定文字列。言語に依らない）
+    const errSpace = zipError?.kind === 'insufficient-space' && zipError.detail
+        ? { required: formatGiB(zipError.detail.requiredBytes), free: formatGiB(zipError.detail.freeBytes) }
+        : undefined;
+    return { message, errEntry, errIssue, errSpace };
+}
+
+/** 画面に出す大きさ（GiB・小数 1 桁。1 GiB 未満は MiB） */
+export function formatGiB(bytes: number): string {
+    const gib = bytes / 1024 ** 3;
+    return gib >= 1 ? `${gib.toFixed(1)} GiB` : `${Math.round(bytes / 1024 ** 2)} MiB`;
 }
 
 class DataUploadService {
@@ -191,7 +221,7 @@ class DataUploadService {
             return { err: 'Canceled' };
         }
         rememberDialogPath('import', ret.filePaths[0], 'file');
-        return this.extractZip(ret.filePaths[0]);
+        return this.extractZip(ret.filePaths[0], { win });
     }
 
     /**
@@ -377,12 +407,40 @@ class DataUploadService {
         return residue;
     }
 
+    /**
+     * entries を展開先へ書く。地図 ZIP の取り込みの展開の本体。
+     * 展開の前に、展開先の空きが展開後の宣言の合計に足りるかを確かめ（足りなければ 'insufficient-space'）、
+     * 途中のディスクの失敗（ENOSPC）も同じ種類へ写す。win があれば、既存の進捗の窓（mapedit:taskProgress）へ
+     * 書いた byte 数を出す。
+     */
+    async extractWithProgress(zip: ZipArchive, folder: string, win?: BrowserWindow): Promise<void> {
+        const entries = zip.entries.filter((entry) => !entry.isDirectory);
+        const total = entries.reduce((sum, entry) => sum + entry.size, 0);
+        try {
+            await assertFreeSpaceForExtraction(folder, total);
+            let hook: ((bytesSoFar: number, chunkBytes: number) => void) | undefined;
+            if (win) {
+                const reporter = new ProgressReporter('mapedit:taskProgress', Math.max(1, total), 'dataupload.extracting', 'dataupload.extracting');
+                reporter.setWindow(win);
+                reporter.update(0, `0 / ${formatGiB(total)}`);
+                let done = 0;
+                hook = (_soFar, chunkBytes) => {
+                    done += chunkBytes;
+                    reporter.update(Math.min(done, Math.max(1, total)), `${formatGiB(done)} / ${formatGiB(total)}`);
+                };
+            }
+            await zip.extractAll(folder, hook);
+        } catch (error) {
+            throw await mapNoSpaceError(error, folder, total);
+        }
+    }
+
     /** 取り込みごとに別の展開先（tmpFolder/zip/<uuid>）。地図 ZIP とアプリ ZIP が同じ置き場を使う。まだ作らない */
     newImportWorkFolder(): string {
         return path.join(this.folders.tmpFolder, 'zip', randomUUID());
     }
 
-    async extractZip(zipFile: string, deps?: { limits?: Partial<MapArchiveLimits> }): Promise<any> {
+    async extractZip(zipFile: string, deps?: { limits?: Partial<MapArchiveLimits>; win?: BrowserWindow }): Promise<any> {
         const { tileFolder } = this.folders;
         // 展開先は取り込みごとに別のフォルダにする（tmpFolder/zip/<uuid>）。
         // 共有の tmpFolder/zip を使うと、並行した取り込みの一方の後片付け（補償）や
@@ -407,7 +465,7 @@ class DataUploadService {
             // 失敗しても書きかけは作業フォルダごと下の補償が消す
             const { zip } = await this.openImportableZip(zipFile, deps?.limits);
             try {
-                await zip.extractAll(dataTmpFolder);
+                await this.extractWithProgress(zip, dataTmpFolder, deps?.win);
             } finally {
                 await zip.close();
             }
@@ -498,19 +556,23 @@ class DataUploadService {
             return { mapData: histMap, tins };
         } catch (err: any) {
             console.error('[DataUploadService] extractZip error', err);
-            // 大きすぎる ZIP と壊れた ZIP（adm-zip・zlib の読み取りの例外）は
+            // ZIP の失敗（大きすぎる・展開後が大きすぎる・1 ファイルが大きすぎる・空き不足・壊れている）は、理由ごとの
             // 利用者向けのコードへ写す（MapEdit が固定文の i18n を出す）。原文は上の console.error だけ。
-            // 重複名（duplicate-entry）は写さない（は too-large・corrupt の 2 つだけ。
-            // 取り込みの安全検証の契約〔'Duplicate map package entry'〕を保つ。MapEdit では汎用の文言になり原文は出ない）。
-            // それ以外（Exist・NoTile・NoTmb・ENOENT 等）も従来どおり
+            // 重複名（duplicate-entry）は写さない（取り込みの安全検証の契約〔'Duplicate map package entry'〕を保つ。
+            // MapEdit では汎用の文言になり原文は出ない）。それ以外（Exist・NoTile・NoTmb・ENOENT 等）も従来どおり
             //
-            // POI payload の上限（1 枚の画像が大きすぎる・件数が多すぎる）は **専用のコード**へ写す。
+            // POI payload の上限（1 枚の画像・1 件の文書が大きすぎる・件数が多すぎる）は **専用のコード**へ写す。
             // 汎用の error_upload（「地図データのインポートでエラーが発生しました。」）では
-            // どの画像が上限を超えたかが利用者に分からないため。判定は例外の kind（PoiPayloadLimitError）
+            // どの画像・文書が上限を超えたかが利用者に分からないため。判定は例外の kind（PoiPayloadLimitError）
             // で行い、message の字面は読まない（文面を直しただけで分岐が壊れるため）。
-            // ZIP 側の件数・中央ディレクトリの上限（too-many-entries）は TooManyEntries
-            // （「2 GiB を超える」とは別の文言）。POI payload の件数超過（PoiTooManyEntries）とは別コード
-            const { message, errEntry, errIssue } = describeImportError(err);
+            // ZIP 側の件数・中央ディレクトリの上限（too-many-entries）は TooManyEntries。
+            // POI payload の件数超過（PoiTooManyEntries）とは別コード
+            const { message, errEntry, errIssue, errSpace } = describeImportError(err);
+            const detail: Record<string, unknown> = {
+                ...(errEntry !== undefined ? { errEntry } : {}),
+                ...(errIssue !== undefined ? { errIssue } : {}),
+                ...(errSpace !== undefined ? { errSpace } : {}),
+            };
 
             // 補償し、**到達できなかったものを残留として申告する**。
             // 補償が全て到達した場合のみ従来どおり { err } を返す。
@@ -531,17 +593,9 @@ class DataUploadService {
             ];
             if (residue.length > 0) {
                 console.warn('[DataUploadService] 補償に到達できなかった残留物があります:', residue);
-                return errEntry !== undefined
-                    ? { err: message, errEntry, residue }
-                    : errIssue !== undefined
-                        ? { err: message, errIssue, residue }
-                        : { err: message, residue };
+                return { err: message, ...detail, residue };
             }
-            return errEntry !== undefined
-                ? { err: message, errEntry }
-                : errIssue !== undefined
-                    ? { err: message, errIssue }
-                    : { err: message };
+            return { err: message, ...detail };
         }
     }
 

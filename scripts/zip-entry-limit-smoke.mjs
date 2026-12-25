@@ -10,11 +10,11 @@
 //   (a) 件数 100 万の ZIP64 を細工したファイル（スパースファイルに末尾の記録だけ書く）を、
 //       POI の取り込み（importFile）は { result: 'Error', code: 'zip-too-many-entries' }、
 //       地図の取り込み（extractZip）は { err: 'TooManyEntries' }、
-//       地図に同梱の POI の読み取り（importManagedPoiDocuments）は ZipImportError('too-many-entries') で拒む。
+//       地図に同梱の POI の読み取りの入口（openZipArchive）は ZipImportError('too-many-entries') で拒む。
 //       ZIP64 でない ZIP の中央ディレクトリの大きさの上限も同じ形で拒む
 //   (b) 普通の ZIP（POI パッケージ・地図データ）は従来どおり取り込め、末尾から読んだ件数が adm-zip（独立した読み手）と一致する
 //   (c) EOCD が無い・途中で切れた・記録が矛盾したファイルは 'corrupt'（Corrupt／zip-corrupt）で拒む
-//   (d) ZIP を開く取り込みの関数（4 か所）が、どれも openZipArchive で開き、openZipArchive が検査（inspectZipImportable）を
+//   (d) ZIP を開く取り込みの関数（3 か所）が、どれも openZipArchive で開き、openZipArchive が検査（inspectZipImportable）を
 //       中央ディレクトリを読む前に呼ぶ。取り込みの本体に new AdmZip・yauzl.open の直接の呼び出しが無い（ソース）
 //   (e) 11 言語に新しい 2 キーがある
 //   (f) 末尾の記録の位置に紛らわしい署名を置いた ZIP: 検査と、開く側（yauzl）が別の記録を読む形は無い。
@@ -68,7 +68,6 @@ try {
     const targets = [
       ['electron/services/DataUploadService.ts', 'restorePoiDocuments'],
       ['electron/services/DataUploadService.ts', 'openImportableZip'],
-      ['electron/services/PoiPackageService.ts', 'importManagedPoiDocuments'],
       ['electron/services/PoiPackageService.ts', 'importPoiZip'],
     ];
     const before = staticFailures.length;
@@ -138,7 +137,6 @@ try {
     const { default: SqliteDataService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/SqliteDataService.ts'))});
     const { default: dataUploadService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/DataUploadService.ts'))});
     const { default: poiSourceService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiSourceService.ts'))});
-    const { importManagedPoiDocuments } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiPackageService.ts'))});
     const guard = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipImportGuard.ts'))});
     const { openZipArchive } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))});
     await SqliteDataService.getDb();
@@ -232,9 +230,9 @@ try {
       assert.equal(map.err, 'TooManyEntries', '(a) 地図: TooManyEntries（実際: ' + JSON.stringify(map).slice(0, 200) + '）');
       console.log('ok (a) 地図 extractZip（ZIP64 100 万件）: ' + JSON.stringify(map));
 
-      await assert.rejects(importManagedPoiDocuments(await bomb('managed-bomb.zip'), ['pois/a.geojson']),
-        (e) => e instanceof guard.ZipImportError && e.kind === 'too-many-entries', '(a) importManagedPoiDocuments');
-      console.log('ok (a) importManagedPoiDocuments（ZIP64 100 万件）: too-many-entries');
+      await assert.rejects(openZipArchive(await bomb('managed-bomb.zip'), 'POI package'),
+        (e) => e instanceof guard.ZipImportError && e.kind === 'too-many-entries', '(a) openZipArchive（POI の読み取りの入口）');
+      console.log('ok (a) openZipArchive（ZIP64 100 万件）: too-many-entries');
 
       const poiDir = await settle('POI importFile bigDir', poiSourceService.importFile({ slug: 'zl-dir', title: { ja: 'dir' }, filePath: await bigDir('poi-bigdir.zip') }));
       assert.deepEqual(poiDir, { result: 'Error', code: 'zip-too-many-entries' }, '(a) POI 中央ディレクトリ 40 MiB（実際: ' + JSON.stringify(poiDir) + '）');
@@ -384,28 +382,48 @@ try {
         'zip64-extensible-signature': zip64File(10, 1000, extensible),
         'zip64-record-out-of-scan-range': zip64File(10, 1000, Buffer.alloc(0), Buffer.alloc(65500, 0x20)),
       };
-      let agreed = 0;
+      // fixture ごとの期待を表で固定する（以前の adm-zip は stray-* を別の記録と読んで corrupt にしていたが、yauzl は検査と同じ
+      // 記録を読むので、stray-* は正しく 1 件の ZIP として開ける。zip64-* は中央ディレクトリが穴なので開けない）
+      const OPENS = { entries: 1, names: ['maps/a.json'] };
+      const EXPECT = {
+        'stray-locator-16': OPENS,
+        'stray-locator-4': OPENS,
+        'stray-locator-19': OPENS,
+        'stray-end-20': OPENS,
+        'stray-end-9': OPENS,
+        'zip64-fixed-part-signature': 'corrupt',
+        'zip64-extensible-signature': 'corrupt',
+        'zip64-record-out-of-scan-range': 'corrupt',
+      };
+      assert.deepEqual(Object.keys(EXPECT).sort(), Object.keys(cases).sort(), '(f) 期待の表が fixture と同じ集合');
       for (const [label, buf] of Object.entries(cases)) {
         const p = await writeFixture('f-' + label + '.zip', buf);
-        let info;
-        try {
-          info = await guard.assertZipCentralDirectory(p, 'x');
-        } catch (e) {
-          assert.ok(isCorrupt(e), '(f) ' + label + ' は corrupt（実際: ' + (e && e.message) + '）');
-          continue;
-        }
-        // 検査を通ったら、開く側が読む件数は検査と同じ。違う形は corrupt
-        try {
+        const expected = EXPECT[label];
+        if (expected === 'corrupt') {
+          await assert.rejects(openZipArchive(p, 'x'), isCorrupt, '(f) ' + label + ' は corrupt');
+          const map = await settle('extractZip ' + label, dataUploadService.extractZip(p));
+          assert.deepEqual(map, { err: 'Corrupt' }, '(f) ' + label + ' の地図（実際: ' + JSON.stringify(map).slice(0, 200) + '）');
+          const poi = await settle('POI importFile ' + label, poiSourceService.importFile({ slug: 'zl-f-' + label, title: { ja: 'f' }, filePath: p }));
+          assert.deepEqual(poi, { result: 'Error', code: 'zip-corrupt' }, '(f) ' + label + ' の POI（実際: ' + JSON.stringify(poi) + '）');
+        } else {
+          const info = await guard.assertZipCentralDirectory(p, 'x');
+          assert.equal(info.entries, expected.entries, '(f) ' + label + ' の検査の件数');
           const archive = await openZipArchive(p, 'x');
-          try { assert.equal(archive.entries.length, info.entries, '(f) ' + label + ': 開いた件数が検査の件数と違う'); agreed++; } finally { await archive.close(); }
-        } catch (e) {
-          assert.ok(isCorrupt(e), '(f) ' + label + ' は開けないなら corrupt（実際: ' + (e && e.message) + '）');
+          try {
+            assert.equal(archive.entries.length, info.entries, '(f) ' + label + ': 開いた件数が検査の件数と同じ');
+            assert.deepEqual(archive.entries.map((e) => e.name), expected.names, '(f) ' + label + ' の名前');
+          } finally { await archive.close(); }
+          // 地図の取り込みは、中身が空の maps/a.json を壊れた地図として止める（'Corrupt'）。POI は pois/*.geojson が無い
+          const map = await settle('extractZip ' + label, dataUploadService.extractZip(p));
+          assert.deepEqual(map, { err: 'Corrupt' }, '(f) ' + label + ' の地図（実際: ' + JSON.stringify(map).slice(0, 200) + '）');
+          const poi = await settle('POI importFile ' + label, poiSourceService.importFile({ slug: 'zl-f-' + label, title: { ja: 'f' }, filePath: p }));
+          assert.equal(poi.result, 'Error', '(f) ' + label + ' の POI');
+          assert.equal(poi.code, 'invalid-request', '(f) ' + label + ' の POI のコード（実際: ' + JSON.stringify(poi) + '）');
+          assert.ok(String(poi.message).includes('exactly one pois') && String(poi.message).includes('found 0'), '(f) ' + label + ' の POI の理由（実際: ' + poi.message + '）');
         }
       }
-      // 取り込みの入口も、落ちずに結果（成功か { err }）を返す
-      const stray = await settle('extractZip stray', dataUploadService.extractZip(await writeFixture('f-map.zip', cases['stray-locator-16'])));
-      assert.equal(typeof stray, 'object', '(f) 地図の取り込みは結果を返す');
-      console.log('ok (f): ' + Object.keys(cases).length + ' 通りの紛らわしい署名は、検査と開く側が同じ記録を読む（件数が一致 ' + agreed + ' 通り・それ以外は corrupt）');
+      const agreed = Object.values(EXPECT).filter((v) => v !== 'corrupt').length;
+      console.log('ok (f): ' + Object.keys(cases).length + ' 通りの紛らわしい署名を表のとおりに扱う（開けるもの ' + agreed + ' 通りは件数・名前・取り込みの結果まで固定、それ以外は corrupt）');
     }
 
     // ---- (g) 正当な ZIP は通り、件数は adm-zip と一致する ----
@@ -435,7 +453,7 @@ try {
       // 20 GiB の ZIP は中央ディレクトリの位置が 4 GiB を超えるので、末尾は ZIP64（56 + 20 + 22 バイト）
       const bigCdOffset = guard.ZIP_IMPORT_MAX_BYTES - bigCd.length - 98;
       const huge = await sparseWithTail('g-huge.zip', bigCdOffset, Buffer.concat([bigCd, zip64Tail(BIG, bigCd.length, bigCdOffset)]));
-      assert.equal(await guard.assertZipImportable(huge, 'x'), guard.ZIP_IMPORT_MAX_BYTES, '(g) 20 GiB ちょうどの地図');
+      assert.equal((await guard.inspectZipImportable(huge, 'x')).size, guard.ZIP_IMPORT_MAX_BYTES, '(g) 20 GiB ちょうどの地図');
       assert.equal((await guard.readZipCentralDirectoryInfo(huge, 'x')).entries, BIG);
       const hugeArchive = await openZipArchive(huge, 'x');
       try { assert.equal(hugeArchive.entries.length, BIG, '(g) 20 GiB の ZIP の中央ディレクトリを読める'); } finally { await hugeArchive.close(); }
