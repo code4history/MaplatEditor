@@ -28,8 +28,9 @@ import {
   combineViewpointModes, panelViewpointRecommendation, viewpointRecommendationView,
   VIEWPOINT_ROTATION_THRESHOLD_DEG, VIEWPOINT_SCALE_THRESHOLD_PERCENT,
 } from '../src/utils/viewpointRecommendation.ts';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
-const source = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
+const source = async (file) => readViewSource(file);
 const planeVi = {
   epsg: 6674, authority: 'EPSG', code: '6674',
   proj4: '+proj=tmerc +lat_0=36 +lon_0=136 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs',
@@ -541,7 +542,7 @@ test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 
   }
   const show = mapEdit.match(/const showHomePosition = [\s\S]*?\n\};/)?.[0] ?? '';
   const set = mapEdit.match(/const setHomeIllst = [\s\S]*?\n\};/)?.[0] ?? '';
-  assert.match(show, /imageViewFromHome\(map, \{ center: merc, zoom \}, mercMap\.getSize\(\)\)/);
+  assert.match(show, /imageViewFromHome\(map, \{ center: merc, zoom \}, rt\.mercMap\.getSize\(\)\)/);
   assert.match(show, /mercView\.setRotation\(-view\.rotation\)/);
   assert.match(set, /homeFromImageView\(map, view, size\)/);
   for (const body of [show, set]) assert.match(body, /settleHomeTin\(\)/, '作り直しと清書を待つ');

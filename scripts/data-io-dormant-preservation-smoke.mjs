@@ -12,11 +12,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 
 async function readProjectFile(relativePath) {
-  return readFile(path.join(projectRoot, relativePath), 'utf8');
+  return readViewSource(relativePath, projectRoot);
 }
 
 try {

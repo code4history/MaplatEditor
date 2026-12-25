@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -19,10 +20,7 @@ try {
 
   console.log('  [1/5] UndoStack SaaS parity surface: PASS');
 
-  const mapEdit = await readFile(
-    path.join(projectRoot, 'src/views/MapEdit.vue'),
-    'utf8'
-  );
+  const mapEdit = readMapEditBundle(projectRoot).text;
 
   assert.match(mapEdit, /import\s+\{\s*UndoStack/, 'MapEdit.vue must import UndoStack');
   assert.match(mapEdit, /type\s+MapEditHistoryState/, 'MapEdit.vue must define MapEditHistoryState');
@@ -106,7 +104,7 @@ try {
   assert.match(bodyOf(/const commitHistorySnapshot = /), /clearSaveOperationError\(\)/, 'the layer-model commit must clear the save operation error');
   // 新しい入力欄を足して documentEdited を忘れたら止める。テンプレートで mapData へ直接書く v-model・$event 代入は、無効の欄（表示だけ）以外禁止
   {
-    const template = mapEdit.slice(mapEdit.indexOf('<template>'));
+    const template = readMapEditBundle(projectRoot).template;
     const direct = template.split('\n').filter((line) => /v-model(?:\.[a-z]+)*="mapData\./.test(line) && !/\sdisabled(?=[\s>/])/.test(line));
     assert.deepEqual(direct, [], 'the template must not write mapData through v-model (route it through a handler that calls documentEdited())');
     const assigned = template.split('\n').filter((line) => /mapData\.[\w.[\]]+\s*=\s*\$event/.test(line));

@@ -10,9 +10,10 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { readViewSource } from "./lib/mapedit-bundle.mjs";
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
-const read = (rel) => readFile(path.join(projectRoot, rel), "utf8");
+const read = async (rel) => readViewSource(rel, projectRoot);
 
 const LOCALES = ["de", "en", "es", "fr", "id", "ja", "ko", "th", "vi", "zh", "zh-TW"];
 const MAP_EDIT = "src/views/MapEdit.vue";

@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
@@ -1235,7 +1236,7 @@ try {
   console.log('ok: copy-failure-messages (' + localeFiles.length + ' files)');
 
   // 写す・写し直すの失敗は、取り込みの判定の文ではなく写し専用の文を使う。
-  const mapEditSource = readFileSync(path.join(projectRoot, 'src/views/MapEdit.vue'), 'utf8');
+  const mapEditSource = readMapEditBundle(projectRoot).text;
   assert.ok(
     mapEditSource.includes('iiif_metadata.copy_failed.'),
     '写しの失敗に専用の文を使っていない',

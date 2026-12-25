@@ -1,6 +1,7 @@
 /* global URL, console */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { readViewSource } from './lib/mapedit-bundle.mjs';
 assert.ok(existsSync(new URL('../src/composables/useOperationNotice.ts', import.meta.url)), '通知の共通状態が必要');
 const { useOperationNotice } = await import('../src/composables/useOperationNotice.ts');
 const first = useOperationNotice();
@@ -62,7 +63,7 @@ assert.deepEqual(destination.operationNotices.value, [], '出どころを付け�
   assert.equal(seenAtSend, 0, '保存の開始で前の成功の通知が消えている');
 }
 // 画面の側: 3 つの編集画面は保存の開始で通知を消す。遷移を越えて残すのは「受け取れずに一覧へ戻す」2 か所だけ。
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const read = (path) => readViewSource(path);
 for (const view of ['src/views/MapEdit.vue', 'src/views/AppEdit.vue', 'src/views/PoiEdit.vue']) {
   assert.match(read(view), /onStart: clearOperationNotice,/, `${view}: 保存の開始で通知を消す`);
 }

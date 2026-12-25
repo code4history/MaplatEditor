@@ -11,6 +11,7 @@ import { build } from "vite";
 // 512px は webp。webp/非 webp を同じ規則で読む共通リーダーを使う
 import { readImageRGBA } from "./lib/webpAssets.mjs";
 import { makeSmokeScratch } from './smoke-scratch.mjs';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, ".tmp-smoke");
@@ -345,10 +346,7 @@ function satisfiesRange(version, range) {
   assert.equal(isProviderBaseMapData({ kind: "tms", maptype: "base" }), false);
   assert.equal(isProviderBaseMapData(null), false);
 
-  const mapedit = await readFile(
-    path.join(projectRoot, "src/views/MapEdit.vue"),
-    "utf8",
-  );
+  const mapedit = readMapEditBundle(projectRoot).text;
   // 適用点: loadBaseMapVisibility 内で isProviderBaseMapData filter
   assert.match(mapedit, /isProviderBaseMapData\(item\?\.data\)/);
   // 撤去（needle は vm.disabledReason。裸の disabledReason は :3957 disabledReasonKey と部分一致するため禁止）

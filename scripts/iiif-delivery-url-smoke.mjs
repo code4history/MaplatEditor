@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const ipClassifyPath = path.join(projectRoot, 'src/utils/ipClassify.ts');
@@ -40,7 +41,7 @@ console.log('ok: delivery-url-rules (reject 4/4, allow 1/1)');
 // ---- (b) 検査を掛ける 3 か所 ----
 const storeSource = await readFile(storeHandlerPath, 'utf8');
 const dataUploadSource = await readFile(dataUploadPath, 'utf8');
-const mapEditSource = await readFile(mapEditPath, 'utf8');
+const mapEditSource = readMapEditBundle(projectRoot).text;
 
 // 行番号ではなく関数の構造で本体を切り出す。
 const saveMatch = storeSource.match(
