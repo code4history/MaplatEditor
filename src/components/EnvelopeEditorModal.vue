@@ -1433,7 +1433,7 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
   box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
 }
 .envelope-vertex-rows {
-  max-height: 10rem;
+  max-height: 9rem;
   overflow-y: auto;
 }
 .envelope-vertex-row {
