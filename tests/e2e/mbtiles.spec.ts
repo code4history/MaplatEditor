@@ -1,13 +1,13 @@
 // MBTiles の書き出し（Editor#95）の実 UI。
 //
 //   (a) メルカトルタイルがまだ無い地図: 形式で MBTiles を選ぶと理由が出て、エクスポートは押せない。
-//       「メルカトルタイルを作る」で窓が閉じ、メルカトルタイルのタブへ移る
+//       「メルカトルタイルを生成する」で窓が閉じ、メルカトルタイルのタブへ移る
 //   (b) タイルのある地図: MBTiles を選んで書き出すと、規格どおりの 1 ファイルができる。
 //       読む側の視点（z/x/y で引く）で、元のタイルのファイルと byte で一致する。metadata に出典とライセンスが入る
 //   (c) 書き出しの途中で中断すると、ファイルも作業用のファイルも残らない（前からあった同名のファイルは触らない）
 //   (d) 帰属表記の無いタイルセットは、選べるが書き出せない（理由が出る）。タイルセットが複数あれば選べる
 //   (e) 既定の ZIP の書き出しは、形式の選択を足しても従来どおり（形式は ZIP が既定で、開き直すと ZIP へ戻る）
-//   (f) 窓から「メルカトルタイルを作る」でタブへ移り、そこで実際に生成して、書き出しまで終えられる。
+//   (f) 窓から「メルカトルタイルを生成する」でタブへ移り、そこで実際に生成して、書き出しまで終えられる。
 //       ベースマップを消してタイルが無くなっても、地図が変わっていなくても作り直せる（押せない理由は「対応点が未完了」と「生成済み」を分けて出す）
 //   (g) 細工した出典（img onerror・script・javascript: のリンク・閉じていないタグ）は、働く形で attribution に入らない。
 //       ライセンスは画面で使っている名前で書き、データのライセンスだけでも区別が付く
@@ -380,7 +380,7 @@ async function readMbtilesMeta(file: string): Promise<{ meta: Record<string, str
 }
 
 test.describe('MBTiles の書き出し（レビューの直し）', () => {
-  test('(f) 窓から「メルカトルタイルを作る」でそのまま生成でき、枚数と書き出しへ戻るボタンが出る。ベースマップを消してもタブから作り直せる', async () => {
+  test('(f) 窓から「メルカトルタイルを生成する」でそのまま生成でき、枚数と書き出しへ戻るボタンが出る。ベースマップを消してもタブから作り直せる', async () => {
     test.setTimeout(420_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-mbtiles-gen-'));
     const shotDir = process.env.MBTILES_SHOT_DIR;
@@ -402,7 +402,7 @@ test.describe('MBTiles の書き出し（レビューの直し）', () => {
       const out2 = path.join(e2eRoot, 'out', 'second.mbtiles');
       await mkdir(path.dirname(out1), { recursive: true });
 
-      // 窓 →「メルカトルタイルを作る」→ そのまま作り始める（タブの生成ボタンをもう一度押さなくてよい）。
+      // 窓 →「メルカトルタイルを生成する」→ そのまま作り始める（タブの生成ボタンをもう一度押さなくてよい）。
       // 作り終えると、作った枚数と、書き出しへ戻る「MBTiles にエクスポートする」が出る
       await openExport(page, mapUid);
       await page.getByTestId('map-export-format-mbtiles').check();

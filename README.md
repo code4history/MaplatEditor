@@ -68,7 +68,7 @@ binaries are distributed via GitHub Releases.
   Paste are one Undo step each. While a text field has focus, and while text
   on the screen is selected, Copy and Cut still act on text
 - After the first GCP of a pair is placed on one map, the other map shows what
-  to do next (right-click the same place and choose "Add Marker"); the hint goes
+  to do next (right-click the same place and choose "Add GCP"); the hint goes
   away when the second one is placed or the pending one is cancelled
 - When the error mode is Strict and the map cannot be made strict, the bottom
   band says why and where, for crossing triangles as well as collapsed ones:
