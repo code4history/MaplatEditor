@@ -1525,7 +1525,7 @@
       "check-failed": "Échec de la vérification",
       "taken": "Déjà utilisé",
       "unavailable": "Vérification impossible",
-      "required": "Enter a slug"
+      "required": "Saisissez un slug"
     },
     "draft_badge": "Brouillon",
     "draft_conflict": {
@@ -1546,7 +1546,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "Titre non défini",
     "help_about": "Aide : {{name}}",
     "unavailable_reason": "Pourquoi « {{name}} » n’est pas disponible",
     "unavailable_reason_unnamed": "Pourquoi cet élément n’est pas disponible"

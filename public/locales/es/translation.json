@@ -1525,7 +1525,7 @@
       "check-failed": "Error de comprobación",
       "taken": "Ya está en uso",
       "unavailable": "No se pudo comprobar",
-      "required": "Enter a slug"
+      "required": "Introduzca un slug"
     },
     "draft_badge": "Borrador",
     "draft_conflict": {
@@ -1546,7 +1546,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "Título no establecido",
     "help_about": "Ayuda: {{name}}",
     "unavailable_reason": "Por qué «{{name}}» no está disponible",
     "unavailable_reason_unnamed": "Por qué este elemento no está disponible"

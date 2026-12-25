@@ -1507,7 +1507,7 @@
       "check-failed": "Kiểm tra thất bại",
       "taken": "Đã được sử dụng",
       "unavailable": "Không thể kiểm tra",
-      "required": "Enter a slug"
+      "required": "Nhập slug"
     },
     "draft_badge": "Bản nháp",
     "draft_conflict": {
@@ -1528,7 +1528,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "Chưa có tiêu đề",
     "help_about": "Giải thích: {{name}}",
     "unavailable_reason": "Lý do không dùng được “{{name}}”",
     "unavailable_reason_unnamed": "Lý do không dùng được mục này"

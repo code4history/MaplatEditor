@@ -1507,7 +1507,7 @@
       "check-failed": "ตรวจสอบไม่สำเร็จ",
       "taken": "ถูกใช้แล้ว",
       "unavailable": "ตรวจสอบไม่ได้",
-      "required": "Enter a slug"
+      "required": "ป้อน slug"
     },
     "draft_badge": "ฉบับร่าง",
     "draft_conflict": {
@@ -1528,7 +1528,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "ยังไม่มีชื่อ",
     "help_about": "คำอธิบาย: {{name}}",
     "unavailable_reason": "เหตุผลที่ใช้ “{{name}}” ไม่ได้",
     "unavailable_reason_unnamed": "เหตุผลที่ใช้รายการนี้ไม่ได้"

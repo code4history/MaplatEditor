@@ -1507,7 +1507,7 @@
       "check-failed": "檢查失敗",
       "taken": "已被使用",
       "unavailable": "無法確認",
-      "required": "Enter a slug"
+      "required": "請輸入 Slug"
     },
     "draft_badge": "草稿",
     "draft_conflict": {
@@ -1528,7 +1528,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "標題未設定",
     "help_about": "「{{name}}」的說明",
     "unavailable_reason": "無法使用「{{name}}」的原因",
     "unavailable_reason_unnamed": "無法使用此項目的原因"

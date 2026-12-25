@@ -1516,7 +1516,7 @@
       "check-failed": "Prüfung fehlgeschlagen",
       "taken": "Bereits verwendet",
       "unavailable": "Prüfung nicht möglich",
-      "required": "Enter a slug"
+      "required": "Geben Sie einen Slug ein"
     },
     "draft_badge": "Entwurf",
     "draft_conflict": {
@@ -1537,7 +1537,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "Titel nicht festgelegt",
     "help_about": "Hilfe: {{name}}",
     "unavailable_reason": "Warum „{{name}}“ nicht verfügbar ist",
     "unavailable_reason_unnamed": "Warum dieses Element nicht verfügbar ist"

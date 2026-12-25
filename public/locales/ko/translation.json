@@ -1507,7 +1507,7 @@
       "check-failed": "확인 실패",
       "taken": "이미 사용 중",
       "unavailable": "확인할 수 없음",
-      "required": "Enter a slug"
+      "required": "슬러그를 입력하세요"
     },
     "draft_badge": "초안",
     "draft_conflict": {
@@ -1528,7 +1528,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "제목 미설정",
     "help_about": "‘{{name}}’ 설명",
     "unavailable_reason": "‘{{name}}’을(를) 사용할 수 없는 이유",
     "unavailable_reason_unnamed": "이 항목을 사용할 수 없는 이유"

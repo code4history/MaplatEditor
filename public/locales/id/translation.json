@@ -1507,7 +1507,7 @@
       "check-failed": "Pemeriksaan gagal",
       "taken": "Sudah digunakan",
       "unavailable": "Tidak dapat memeriksa",
-      "required": "Enter a slug"
+      "required": "Masukkan slug"
     },
     "draft_badge": "Draf",
     "draft_conflict": {
@@ -1528,7 +1528,7 @@
     },
     "delete_draft": "Delete draft",
     "delete_draft_confirm": "Delete the unsaved draft \"{{name}}\"? This cannot be undone.",
-    "untitled": "Untitled",
+    "untitled": "Belum berjudul",
     "help_about": "Bantuan: {{name}}",
     "unavailable_reason": "Alasan “{{name}}” tidak tersedia",
     "unavailable_reason_unnamed": "Alasan item ini tidak tersedia"
