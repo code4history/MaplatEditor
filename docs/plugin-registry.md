@@ -106,9 +106,14 @@ instead of setting it to `undefined`.
 ## Actions
 
 An action declares one or more places: `mapEdit.header` (a button in the map editing header),
-`assetList.row` (an item in the asset list row menu) and `mapList.row` (an item in the map list
-row menu). `targets` holds `{ kind, uid }`: `kind` is `"map"` for `mapEdit.header` and `mapList.row`
-and `"asset"` for `assetList.row`, and `uid` is the id of the map or asset of that header or row.
+`assetList.row` (an item in the asset list row menu), `mapList.row` (an item in the map list
+row menu) and `appList.header` (a button in the toolbar of the app list, next to the new-item
+button). `targets` holds `{ kind, uid }`: `kind` is `"map"` for `mapEdit.header` and `mapList.row`,
+`"asset"` for `assetList.row` and `"appList"` for `appList.header`. `uid` is the id of the map or
+asset of that header or row. For `appList.header` the targets are always the single fixed entry
+`[{ kind: "appList", uid: "appList" }]`, in `canRun` and in `run`, whatever the number of apps, the
+search or the range filter; the button also stays in place when the list is empty or failed to
+load. The app list has no draft of its own, so the action is never disabled for unsaved changes.
 In the map list, a row with unsaved changes (a draft) is shown but disabled, like the asset list.
 When nothing is registered for a place, the host adds nothing there. The host follows this order:
 
@@ -138,7 +143,11 @@ When nothing is registered for a place, the host adds nothing there. The host fo
 5. **Re-read.** After a successful run, the host re-reads the screen once, unless `refreshAfter`
    is `"none"` (the only value it can be set to; when omitted, the place decides). A failed run
    is not followed by a re-read. Pressing **Close** on a run that stopped answering is followed
-   by the same re-read. After a **successful** run, when the map editing screen re-reads:
+   by the same re-read. The app list re-reads the apps it had loaded, keeping the search words and
+   the range filter, so that newly imported apps show at once. Apps are sorted by slug, not by
+   creation time, so a new app does not necessarily come first: the list keeps its scroll
+   position, and scrolls to the first new app when it is within the loaded range. A re-read that
+   fails is reported as a failure. After a **successful** run, when the map editing screen re-reads:
    - If that map has work in progress, the screen does not load the saved version and keeps the
      editing state. Work in progress means unsaved changes (including ones made by Undo during
      the wait), text typed into fields that do not commit until the field is left, a control

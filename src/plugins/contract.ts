@@ -72,10 +72,10 @@ export interface EditorPluginImpl {
 // actions
 // ---------------------------------------------------------------------------
 
-export type EditorActionPlace = "mapEdit.header" | "assetList.row" | "mapList.row";
+export type EditorActionPlace = "mapEdit.header" | "assetList.row" | "mapList.row" | "appList.header";
 
 export interface EditorTarget {
-  kind: "map" | "asset";
+  kind: "map" | "asset" | "appList";
   uid: string;
 }
 

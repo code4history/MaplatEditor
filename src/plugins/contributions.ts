@@ -16,7 +16,7 @@ const KNOWN_PLACES: {
   readonly sources: readonly EditorSourcePlace[];
   readonly panels: readonly EditorPanelPlace[];
 } = {
-  actions: ["mapEdit.header", "assetList.row", "mapList.row"],
+  actions: ["mapEdit.header", "assetList.row", "mapList.row", "appList.header"],
   sources: ["mapImage", "asset", "iiifImport"],
   panels: ["mapEdit.header"],
 };
