@@ -1,0 +1,186 @@
+name: Tests (Linux)
+
+# test.yml（macOS）と同じ smoke と e2e を、Linux の仮想画面で流す。macOS の runner は空きが少なく、割り当てを
+# 待つうちに打ち切られることがあるので、変更の合否を早く確かめるための組。合否の決め方（判定 step）は test.yml と同じ。
+# macOS に固有の見え方・操作は、test.yml の組で確かめる。
+#
+# 安全面は test.yml と同じ: GITHUB_TOKEN は read のみ・PR のコードを動かす job にトークンを渡さない・
+# checkout はトークンを残さない・action は 40 桁 SHA 固定・secrets を使わない。
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  smoke-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # 用語集の検査の関門（scripts/editor-glossary-check.mjs）が PR の base と差分を取る
+          fetch-depth: 0
+
+      # Ubuntu 24.04 は、権限の無い user namespace を AppArmor が止めるので、Electron の sandbox が起動できない。
+      # 日本語の字幅を測る試験のために、和文の書体を入れる
+      - name: Prepare Linux for Electron
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb fonts-noto-cjk >/dev/null
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # 親の作業場所の pnpm 設定の検査が読む形（block 形式）で書く
+          version: 12
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Apply CI-only pnpm config
+        run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Link upstream master packages
+        run: node scripts/ci/link-upstreams.mjs
+
+      - name: Lint
+        run: pnpm run lint
+
+      # dist/ を読む smoke がある
+      - name: Build
+        run: pnpm run build
+
+      # 用語集の関門 1・2 の比較元。PR は、検査する merge commit（refs/pull/N/merge）の base の側の親
+      # （HEAD^1）を使う。pull_request.base.sha は PR の作りによっては今の base の先頭とずれ、PR を開いた後に
+      # base へ入った変更までその PR の差分に数えて偽の赤を出すため。push は直前の commit
+      - name: Resolve glossary gate base
+        id: glossary-base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$PUSH_BEFORE" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run smokes
+        id: run
+        continue-on-error: true
+        env:
+          EDITOR_GLOSSARY_BASE: ${{ steps.glossary-base.outputs.sha }}
+        # Electron の窓を出す smoke があるので、仮想画面の中で流す
+        run: xvfb-run -a node scripts/ci/run-smokes.mjs --report smoke-report.json
+
+      - name: Judge smokes
+        if: always()
+        run: node scripts/ci/judge-test-results.mjs smoke --report smoke-report.json
+
+      - name: Upload smoke report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smoke-report-linux
+          path: smoke-report.json
+          if-no-files-found: warn
+
+      - name: Upload UI grammar report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: editor-ui-grammar-report-linux
+          path: editor-ui-grammar-report.json
+          if-no-files-found: warn
+
+  e2e-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      # MaplatEditor は設定が無いと app.getLocale() で UI の言語を決める。日本語の文言を待つ e2e のために ja にする
+      LANGUAGE: ja
+      LANG: ja_JP.UTF-8
+      LC_ALL: ja_JP.UTF-8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Ubuntu 24.04 は、権限の無い user namespace を AppArmor が止めるので、Electron の sandbox が起動できない。
+      # 日本語の字幅を測る試験のために、和文の書体を入れる
+      - name: Prepare Linux for Electron
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb fonts-noto-cjk locales >/dev/null
+          sudo locale-gen ja_JP.UTF-8
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Apply CI-only pnpm config
+        run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
+
+      # pnpm の side-effects cache は空ディレクトリを記録しないので、キャッシュから復元した Electron.app に .lproj が無く
+      # getLocale が en-US になる。postinstall を必ず走らせる
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.side-effects-cache=false
+
+      - name: Link upstream master packages
+        run: node scripts/ci/link-upstreams.mjs
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Check Electron locale
+        run: xvfb-run -a ./node_modules/.bin/electron scripts/ci/electron-locale-check.cjs
+
+      # --forbid-only: spec に test.only が混入していると、一部だけ実行した報告が緑に見える。混入時は Playwright が errors[] 付きで落ち、判定器が赤にする
+      - name: Playwright
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report.json
+        run: |
+          set +e
+          xvfb-run -a -s "-screen 0 1920x1200x24" pnpm exec playwright test --forbid-only --shard=${{ matrix.shard }}/4 --reporter=json,list
+          echo "$?" > playwright-exit.txt
+          exit 0
+
+      - name: Judge e2e
+        if: always()
+        run: node scripts/ci/judge-test-results.mjs e2e --report e2e-report.json --exit-file playwright-exit.txt --shard ${{ matrix.shard }}/4
+
+      - name: Upload e2e report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-linux-${{ matrix.shard }}
+          path: |
+            e2e-report.json
+            playwright-exit.txt
+            test-results/
+          if-no-files-found: warn
