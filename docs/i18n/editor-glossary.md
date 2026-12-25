@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 53・結び付いたキー 759・例外 292（anchorExclusion 11・omission 100・untranslated 181）
+概念 55・結び付いたキー 759・例外 292（anchorExclusion 11・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -64,6 +64,8 @@
 | [transform-test](#transform-test) | 地図の上をクリックして、その位置の変換先を相手の地図に印で示す確かめ（変換テスト）。印は次のクリックで置き換わり、文書には入らない | `mapedit.testerror_too_short` | 6 |
 | [map-outline](#map-outline) | 地図画像の範囲を示す枠（地図の外形）。紙の面に赤の破線で描く。主図では画像の四辺、サブレイヤでは範囲の多角形で、サブレイヤは紙の面でドラッグして動かせる。ビューアの外形の表示（appedit.border_ui_note）と同じもの。副機能の「外郭判定モード」（vertexMode。平面図・鳥瞰図で外側の補助頂点の求め方を選ぶ）とは別の概念なので「外郭」とは呼ばない | `mapedit.legend_map_outline` | 2 |
 | [plugin-panel](#plugin-panel) | プラグインが提供して地図編集画面に開く埋め込みの表示領域。CRS の推定結果の表示や POI 一覧など、編集画面に元からある領域とは区別する。単独の「パネル」や “panel” には結び付けない | `plugin_panel.choose` | 1 |
+| [envelope-vertex](#envelope-vertex) | 利用範囲の多角形を作る点（頂点）。経度・緯度の組で、表の 1 行・地図の取っ手 1 つに当たる。三角網の補助頂点（システムが置く）とは別 | `appedit.envelope_vertices` | 0 |
+| [envelope-polygon](#envelope-polygon) | 利用範囲を矩形ではなく 3 点以上の頂点で囲んだ形（多角形）。矩形（4 隅）と区別する | `appedit.envelope_shape_polygon` | 0 |
 
 ## asset
 
@@ -1115,4 +1117,44 @@ score と閾値から示す推奨。採用を強制するものではない
 | vi | bảng của plugin | bảng của plugin | — | — | — |
 | zh | 插件面板 | 插件面板 | — | — | — |
 | zh-TW | 外掛面板 | 外掛面板 | — | — | — |
+
+## envelope-vertex
+
+利用範囲の多角形を作る点（頂点）。経度・緯度の組で、表の 1 行・地図の取っ手 1 つに当たる。三角網の補助頂点（システムが置く）とは別
+
+根拠キー `appedit.envelope_vertices`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `appedit.envelope_vertices`、`appedit.envelope_vertex_add`、`appedit.envelope_vertex_remove`、`appedit.envelope_vertex_remove_min_reason`、`appedit.envelope_polygon_summary`、`appedit.envelope_polygon_error_incomplete`、`appedit.envelope_polygon_error_area`、`appedit.envelope_modal_help_polygon`
+
+| 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
+|---|---|---|---|---|---|
+| de | Eckpunkt | Eckpunkt、Eckpunkte、Eckpunkten | — | — | — |
+| en | vertex | vertex、vertices | — | — | auxiliary vertex、auxiliary vertices |
+| es | vértice | vértice、vértices | — | — | — |
+| fr | sommet | sommet、sommets | — | — | — |
+| id | titik sudut | titik sudut | — | — | — |
+| ja | 頂点 | 頂点 | — | — | 補助頂点 |
+| ko | 꼭짓점 | 꼭짓점 | — | — | — |
+| th | จุดยอด | จุดยอด | — | — | — |
+| vi | đỉnh | đỉnh | — | — | — |
+| zh | 顶点 | 顶点 | — | — | — |
+| zh-TW | 頂點 | 頂點 | — | — | — |
+
+## envelope-polygon
+
+利用範囲を矩形ではなく 3 点以上の頂点で囲んだ形（多角形）。矩形（4 隅）と区別する
+
+根拠キー `appedit.envelope_shape_polygon`。必須形を求める言語: de, en, es, fr, id, ja, ko, th, vi, zh, zh-TW。先行登録キー: `appedit.envelope_shape_polygon`、`appedit.envelope_polygon_summary`、`appedit.envelope_polygon_to_rect_notice`、`appedit.envelope_polygon_error_crossing`、`appedit.envelope_polygon_warn_pullback`、`appedit.envelope_shape_broken`
+
+| 言語 | 代表語 | 許容形 | 統一前の形 | 禁止形 | 除外語 |
+|---|---|---|---|---|---|
+| de | Polygon | Polygon、Polygons | — | — | — |
+| en | polygon | polygon、polygons | — | — | — |
+| es | polígono | polígono、polígonos | — | — | — |
+| fr | polygone | polygone、polygones | — | — | — |
+| id | poligon | poligon | — | — | — |
+| ja | 多角形 | 多角形 | — | — | — |
+| ko | 다각형 | 다각형 | — | — | — |
+| th | รูปหลายเหลี่ยม | รูปหลายเหลี่ยม | — | — | — |
+| vi | đa giác | đa giác | — | — | — |
+| zh | 多边形 | 多边形 | — | — | — |
+| zh-TW | 多邊形 | 多邊形 | — | — | — |
 
