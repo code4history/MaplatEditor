@@ -158,7 +158,8 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
 
       // 案内どおりエラーモードを「自動」にすると、案内・番号・強調が消える
       await page.locator('#errAuto').check();
-      await expect(status).toHaveCount(0, { timeout: 60_000 });
+      // （自動では、誤りのある網は簡易モードに切り替わるので、「エラーのため簡易モード」の帯は残る）
+      await expect(status).not.toContainText('交差しています', { timeout: 60_000 });
       await expect(counter).toHaveCount(0);
       expect(await highlights(page)).toEqual([]);
       await expect(next).toBeHidden();
