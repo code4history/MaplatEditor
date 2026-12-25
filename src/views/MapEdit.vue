@@ -536,6 +536,8 @@ const priority = computed(() => {
     if (currentEditingLayer.value === 0) return 0;
     return sub_maps.value[currentEditingLayer.value - 1]?.priority ?? 0;
 });
+// 地図のインスタンスと層の源の束。位置合わせの呼び出し（下）が引数に取るので、その前に作る
+const rt = createMapRuntime();
 const baseMapList = ref<any[]>([]);
 const currentBaseMapID = ref('osm');
 const {
@@ -678,7 +680,6 @@ const tinObject = computed(() => tinObjects.value[currentEditingLayer.value]);
 
 const errorNumber = ref<number | null>(null);
 // 座標変換テスト用レイヤーの VectorSource 参照（モジュールレベル）
-const rt = createMapRuntime();
 // errorStatus: TIN の strict_status 文字列
 // strict_status は Transform クラスの直接プロパティ（getCompiled() の中ではなく setCompiled() 後に設定される）
 const errorStatus = computed(() => {
