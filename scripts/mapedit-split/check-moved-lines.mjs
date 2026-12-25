@@ -50,16 +50,39 @@ export function compareMoved(removed, target) {
   return { moved, lost, glue };
 }
 
-// git diff -U0 の出力から、消えた行と足した行を取る。
-export function parseDiff(diffText) {
+// 起点の版の import 文の最後の行（1 始まり）。import は新しいファイルでは道が変わるので、行のまま比べない。
+export function lastImportLine(baseText) {
+  const lines = baseText.split('\n');
+  let last = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!/^import\b/.test(lines[i])) continue;
+    let j = i;
+    while (j < lines.length - 1 && !/(?:;|from\s+['"][^'"]+['"])\s*$/.test(lines[j])) j += 1;
+    last = j + 1;
+    i = j;
+  }
+  return last;
+}
+
+// git diff -U0 の出力から、消えた行と足した行を取る。起点の import 文の範囲の行は、importRemoved に分ける。
+export function parseDiff(diffText, importEnd = 0) {
   const removed = [];
   const added = [];
+  const importRemoved = [];
+  let oldLine = 0;
   for (const line of diffText.split('\n')) {
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/.exec(line);
+    if (hunk) {
+      oldLine = Number(hunk[1]);
+      continue;
+    }
     if (line.startsWith('---') || line.startsWith('+++')) continue;
-    if (line.startsWith('-')) removed.push(line.slice(1));
-    else if (line.startsWith('+')) added.push(line.slice(1));
+    if (line.startsWith('-')) {
+      (oldLine <= importEnd ? importRemoved : removed).push(line.slice(1));
+      oldLine += 1;
+    } else if (line.startsWith('+')) added.push(line.slice(1));
   }
-  return { removed, added };
+  return { removed, added, importRemoved };
 }
 
 function main() {
@@ -82,12 +105,14 @@ function main() {
     process.exit(2);
   }
   const diff = execFileSync('git', ['diff', '-U0', '--no-color', '--no-ext-diff', options.base, '--', options.from], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  const { removed, added } = parseDiff(diff);
+  const baseText = execFileSync('git', ['show', `${options.base}:${options.from}`], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const { removed, added, importRemoved } = parseDiff(diff, lastImportLine(baseText));
   const target = options.to.flatMap((file) => readFileSync(file, 'utf8').split('\n'));
   const { moved, lost, glue } = compareMoved(removed, target);
   const addedHere = added.map(normalize).filter((line) => line !== '');
   const glueTotal = addedHere.length + glue.length;
   console.log(`${options.from} から消えた行（空行を除く）: ${removed.map(normalize).filter((l) => l !== '').length}`);
+  console.log(`消えた import の行（道が変わるので比べない）: ${importRemoved.map(normalize).filter((l) => l !== '').length}`);
   console.log(`新しいファイルへ移った行: ${moved}`);
   console.log(`新しいファイルに足した糊: ${glue.length}`);
   console.log(`${options.from} に足した糊: ${addedHere.length}`);

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { MAPEDIT_VIEW, readMapEditBundle } from './lib/mapedit-bundle.mjs';
-import { compareMoved, parseDiff } from './mapedit-split/check-moved-lines.mjs';
+import { compareMoved, lastImportLine, parseDiff } from './mapedit-split/check-moved-lines.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -274,6 +274,10 @@ const bundle = readMapEditBundle();
   assert.equal(swapped.lost.length + swapped.glue.length, 2, '順が入れ替わった行は、移っていない行として出る');
 
   const parsed = parseDiff('--- a/x\n+++ b/x\n@@ -1,2 +1,1 @@\n-old one\n-old two\n+new one\n');
-  assert.deepEqual(parsed, { removed: ['old one', 'old two'], added: ['new one'] });
+  assert.deepEqual(parsed, { removed: ['old one', 'old two'], added: ['new one'], importRemoved: [] });
+  assert.equal(lastImportLine("import a from 'a';\nimport {\n  b,\n} from 'b';\nconst x = 1;\n"), 4);
+  const withImports = parseDiff('@@ -2,2 +2,0 @@\n-  b,\n-} from \'b\';\n@@ -9 +7,0 @@\n-const x = 1;\n', 4);
+  assert.deepEqual(withImports.importRemoved, ['  b,', "} from 'b';"]);
+  assert.deepEqual(withImports.removed, ['const x = 1;']);
   console.log('ok: check-moved-lines の突き合わせ');
 }
