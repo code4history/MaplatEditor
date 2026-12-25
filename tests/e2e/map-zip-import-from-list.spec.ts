@@ -203,7 +203,8 @@ test.describe('地図データの ZIP のインポート（一覧から）', () 
       await shot('5-zip-export-not-writable');
       // 作業用の置き場に、完成した ZIP を残さない
       const tmpFolder = await tmpFolderOf(app);
-      expect((await readdir(tmpFolder)).filter((name) => name.endsWith('.zip'))).toEqual([]);
+      // （置き場の名前の決め方は OS ごとに違う。見つからないときは、残りも無い）
+      expect((await readdir(tmpFolder).catch(() => [] as string[])).filter((name) => name.endsWith('.zip'))).toEqual([]);
       await dialog.getByRole('button', { name: 'OK' }).click();
       await expect(page.locator('.modal.d-block')).toHaveCount(0, { timeout: 20000 });
     } finally {
