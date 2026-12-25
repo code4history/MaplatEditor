@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import SlugField from '../editor-ui/SlugField.vue';
 import EditorField from '../editor-ui/EditorField.vue';
+import { useModalDialog } from '../../composables/useModalDialog';
 
 // 既存 merc マスタが1件以上あるときのみ開く（0件は呼び出し側が黙って新規作成する）。
 // ExportKeyPromptModal.vue と同型の Vue モーダル（値をどこにも保存せず emit で親へ渡すのみ）。
@@ -75,10 +76,14 @@ function confirmNew(): void {
 function cancel(): void {
   emit('cancel');
 }
+
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, open: () => props.visible, onEscape: cancel });
 </script>
 
 <template>
-  <div v-if="visible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" data-testid="merc-tile-set-modal">
+  <div v-if="visible" ref="dialogRoot" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" data-testid="merc-tile-set-modal">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">

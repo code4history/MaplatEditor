@@ -5,6 +5,8 @@ import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef,
 import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
+import { modalDialogOpen, useModalDialog } from '../composables/useModalDialog';
+import { MBTILES_FAILURE_KEYS } from './mapedit/mbtilesFailureKeys';
 import EnvelopeEditorModal from '../components/EnvelopeEditorModal.vue';
 import PoiReferenceEditor from '../components/PoiReferenceEditor.vue';
 import ResourceRangeFilterButton from '../components/resource-list/ResourceRangeFilterButton.vue';
@@ -2203,7 +2205,7 @@ const performRedo = () => restoreHistoryNavigation('redo');
 const onHistoryKeydown = (event: KeyboardEvent) => {
     // CSV の確認の画面を開いている間は、文書の操作（元に戻す・やり直す・保存・コピーなど）を止める。
     // 画面の中の欄のテキストの編集（元に戻すなど）は、ブラウザの動きのまま
-    if (gcpCsvDialog.value) return;
+    if (gcpCsvDialog.value || modalDialogOpen.value) return;
     if (documentEditsBlocked.value) {
         if (event.metaKey || event.ctrlKey || event.key === 'Tab') event.preventDefault();
         return;
@@ -2251,7 +2253,7 @@ let stopWatchingFieldEntries: (() => void) | undefined;
 
 const onMainProcessMessage = (message: string) => {
     if (documentEditsBlocked.value) return;
-    if (gcpCsvDialog.value) return; // CSV の確認の画面を開いている間は、メニューからの元に戻す・やり直すも止める
+    if (gcpCsvDialog.value || modalDialogOpen.value) return; // 窓（CSV の確認の画面など）を開いている間は、メニューからの元に戻す・やり直すも止める
     if (poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value) return; // 選択画面表示中はグローバルキーを抑止
     // 編集可能フィールドにフォーカス中はネイティブのテキスト undo が対象
     // (App.vue のグローバルリスナーが実行済み。セッション undo は発動しない)
@@ -2979,7 +2981,7 @@ watch(selectedGcpIndices, restyleGcpMarkers);
 const gcpCommandsClaimed = () =>
     !rt.unmounted && activeTab.value === 'gcps' && !crsPanelVisible.value && !saving.value && !exporting.value
     && !modalVisible.value && !mercModalVisible.value && !gcpCsvDialog.value && !showBaseMapRegionModal.value && !showPoiRegionModal.value
-    && !mapExportOptionsVisible.value && !(poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value);
+    && !mapExportOptionsVisible.value && !modalDialogOpen.value && !(poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value);
 const gcpCommandBusyReason = (): boolean =>
     alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
 
@@ -5138,6 +5140,8 @@ const modalFinish = (textKey: string, params?: Record<string, unknown>) => {
 const modalHide = () => {
     modalVisible.value = false;
 };
+// 進み具合の窓が出ている間は true。進み具合の窓を使う入口は、画面のボタンを止めるだけでなく、処理の入口でもこれを見て二重に始めない
+const progressBusy = (): boolean => modalVisible.value || mapActions.running.value;
 
 /**
  * 旧実装: $emit('mapUpload') → vueMap.$on('mapUpload') 相当
@@ -5197,7 +5201,7 @@ const applyMapImageResult = async (arg: any): Promise<void> => {
 };
 
 const runLocalUpload = async (): Promise<void> => {
-    if (rt.unmounted || documentEditsBlocked.value) return;
+    if (rt.unmounted || documentEditsBlocked.value || progressBusy()) return;
     // 取り込みのあいだだけ中断ボタンを出す（生成物を残さず取り込み前の状態へ戻せる）
     modalShow('mapedit.image_uploading', undefined, { cancelable: true });
     const unsubscribe = window.mapedit.onProgress((progress) => {
@@ -5291,6 +5295,7 @@ const runLocalUpload = async (): Promise<void> => {
 
 const applyExternalPick = async (id: string): Promise<void> => {
     if (rt.unmounted || documentEditsBlocked.value) return;
+    if (progressBusy()) return;
     if (mapImageSources.picking.value || !mapImageSources.selected.value) return;
     // 選んでいる間に、今の地図の uid が変わっていないかを、答えが届いた時に見る
     const target = mapUid.value || newMapUid;
@@ -5339,7 +5344,7 @@ const applyExternalPick = async (id: string): Promise<void> => {
 };
 
 const mapUpload = async () => {
-    if (documentEditsBlocked.value) return;
+    if (documentEditsBlocked.value || progressBusy()) return;
     // 選んでいる最中に呼ばれたら何もしない（開き直しは、待っている選択を捨てる）
     if (mapImageSources.picking.value) return;
     // 入口は、表を同期に読み直した値で判断する（ボタンの見え方の値は、表の知らせまで古い）
@@ -5356,8 +5361,8 @@ const mapUpload = async () => {
         });
         if (confirm.response === 1 || rt.unmounted || documentEditsBlocked.value) return;
     }
-    // 確かめの間に選択が始まっていたら、何もしない
-    if (mapImageSources.picking.value) return;
+    // 確かめの間に選択が始まっていたら、何もしない（確かめの間に別の取り込みの進み具合が出ていたときも）
+    if (mapImageSources.picking.value || progressBusy()) return;
     // 確かめの間に選び元が外れていないかを、もう一度、表を同期に読み直して見る
     if (mapImageSources.open()) {
         mapImagePickerVisible.value = true;
@@ -5369,7 +5374,7 @@ const mapUpload = async () => {
 
 // 選ぶ画面の「パソコンから」。選ぶ画面は、この後すぐ閉じる
 const onPickLocal = (): void => {
-    if (mapImageSources.picking.value) return;
+    if (mapImageSources.picking.value || progressBusy()) return;
     mapImageSources.open();
     if (mapUploadBlocked.value) return;
     void runLocalUpload();
@@ -5743,7 +5748,7 @@ const downPriority = () => {
 // 旧実装: vueMap.$on('importMap') 相当
 // 有効条件: !dirty && status === 'New'
 const importMap = async () => {
-    if (documentEditsBlocked.value) return;
+    if (documentEditsBlocked.value || progressBusy()) return;
     // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように。ui-grammar §5.3）
     clearOperationNotice();
     modalShow('mapedit.image_uploading');
@@ -5890,17 +5895,6 @@ const mbtilesSources = ref<MbtilesSourceInfo[] | null>(null);
 const mbtilesSelectedUid = ref('');
 const mbtilesSelected = computed(() => mbtilesSources.value?.find((item) => item.uid === mbtilesSelectedUid.value) ?? null);
 const mbtilesReady = computed(() => !!mbtilesSelected.value?.hasTiles && !mbtilesSelected.value.attributionMissing && !mbtilesSelected.value.tilesProblem);
-// 失敗の種類ごとの文（保存先を選ぶ前の検査と、書き出しの失敗の両方で使う）
-const MBTILES_FAILURE_KEYS: Record<MbtilesFailureInfo['kind'], string> = {
-    'tiles-incomplete': 'mbtiles.error_tiles_incomplete',
-    'tiles-bad-tilejson': 'mbtiles.error_tiles_bad_tilejson',
-    'tiles-invalid': 'mbtiles.error_tiles_invalid',
-    'tile-broken': 'mbtiles.error_tile_broken',
-    'disk-full': 'mbtiles.error_disk_full',
-    'not-writable': 'mbtiles.error_not_writable',
-    'target-busy': 'mbtiles.error_target_busy',
-    unknown: 'mbtiles.error_unknown',
-};
 const mbtilesFailureMessage = (failure: MbtilesFailureInfo): string => t(MBTILES_FAILURE_KEYS[failure.kind], failure.params);
 const mapExportConfirmable = computed(() =>
     mapExportFormat.value === 'zip' ? mapExportOptionsSelectable.value : mbtilesReady.value);
@@ -5944,6 +5938,8 @@ const closeMapExportOptions = (value: MapExportChoice | null) => {
     mapExportOptionsResolve = null;
     resolve?.(value);
 };
+const mapExportDialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: mapExportDialogRoot, open: () => mapExportOptionsVisible.value, onEscape: () => closeMapExportOptions(null) });
 const confirmMapExportOptions = () => {
     if (!mapExportConfirmable.value) return;
     closeMapExportOptions(mapExportFormat.value === 'zip'
@@ -6060,7 +6056,7 @@ const exportMbtiles = async (mapRef: string, baseMapUid: string, attributionHtml
 };
 
 const exportMap = async () => {
-    if (exporting.value || saving.value) return;
+    if (exporting.value || saving.value || progressBusy()) return;
     // 操作を始めるときに前の通知を消す（成功と後の失敗が並ばないように。ui-grammar §5.3）
     clearOperationNotice();
     exporting.value = true;
@@ -6100,6 +6096,7 @@ const mercDefaultSlug = computed(() => `${mapData.value.mapID}-merc`);
 const MERC_SLUG_SUFFIX = '-merc';
 
 async function generateMercTileSet(target: MercGenerationTarget): Promise<void> {
+    if (progressBusy()) return;
     // 局所更新で済ませた三角網は、タイルを作る前に清書する（保存と同じく、全部組み直した三角網から作る）
     await layerTransformState.value.finalizeAll();
     if (!tinObjects.value[0] || typeof tinObjects.value[0] === 'string') return;
@@ -6234,7 +6231,7 @@ watch([activeTab, mapUid], ([tab]) => { if (tab === 'merc') void refreshMercUsab
 // 「生成」ボタン押下時: 既存 merc マスタ(この地図由来)を window.baseMaps.list() のclient-side
 // フィルタで取得する(新規IPCなし。provider-followups の前例に倣う)。0件なら黙って新規作成、1件以上ならモーダルで選ばせる
 async function wmtsGenerate(): Promise<void> {
-    if (!mapData.value.uid) return;
+    if (!mapData.value.uid || progressBusy()) return;
     const list = await window.baseMaps.list();
     const matched = list.filter((item) => item.data?.kind === 'merc' && item.data?.sourceMapUid === mapData.value.uid);
     mercExistingItemsRaw.value = matched;
@@ -6430,7 +6427,7 @@ const goBack = async () => {
             @close="onMapImagePickerClose"
         />
         <!-- （#113）: 書き出す中身の選択。ビジー表示（z-index 1040）より前面の .modal（1055） -->
-        <div v-if="mapExportOptionsVisible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"
+        <div v-if="mapExportOptionsVisible" ref="mapExportDialogRoot" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"
              data-testid="map-export-options">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">

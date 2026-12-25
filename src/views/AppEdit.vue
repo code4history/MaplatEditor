@@ -58,6 +58,7 @@ import {
 } from "../utils/geoEstimate";
 import type { SlugFieldState } from "../composables/useSlugAvailability";
 import { runEditorExportDecision } from "../composables/useEditorExportDecision";
+import { useModalDialog } from "../composables/useModalDialog";
 import { isEditableElement } from "../utils/nativeTextUndo";
 import { isModalUndoScopeActive } from "../utils/modalUndoScope";
 import { tinInputIssueMessage, tinInputIssuesFromError, tinInputLayerLabel } from "../utils/tinInputValidation";
@@ -1245,6 +1246,9 @@ const closeAppExportOptions = (value: { includeTiles: boolean } | null) => {
   appExportOptionsResolve = null;
   resolve?.(value ? { ...value } : null);
 };
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品
+const appExportDialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: appExportDialogRoot, open: () => appExportOptionsVisible.value, onEscape: () => closeAppExportOptions(null) });
 
 // 帰属表記が要るのに無い地図・ベースマップをソースに持つアプリは書き出さない。
 // Viewer は帰属表記を既定値で埋めないので、そのまま書き出すと帰属表記の無い地図が公開される。
@@ -1798,7 +1802,7 @@ function onPoisChange(next: unknown[]) {
                 <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap mb-1" data-testid="app-edit-estimate-home" :disabled="translationMode || !(appData.coverageLngLats ?? appCoverageAuto.autoCoverage.value)" @click="estimateHomeFromSources">
                   {{ t("common.estimate") }}
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap mb-1 ms-1" :disabled="translationMode" @click="openHomePositionModal">{{ t("appedit.home_pick") }}</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap mb-1 ms-1" data-testid="app-home-pick" :disabled="translationMode" @click="openHomePositionModal">{{ t("appedit.home_pick") }}</button>
               </div>
               <div class="col-md-2">
                 <label class="form-label small fw-bold">{{ t("appedit.default_zoom") }}</label>
@@ -2028,7 +2032,7 @@ function onPoisChange(next: unknown[]) {
 
     <!-- editor-appexport-dialog: 書き出す中身の選択。地図の書き出し（MapEdit.vue の
          mapExportOptions）と同じマークアップ・同じ書き方。ビジー表示（z-index 1040）より前面の .modal（1055） -->
-    <div v-if="appExportOptionsVisible" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"
+    <div v-if="appExportOptionsVisible" ref="appExportDialogRoot" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true"
          data-testid="app-export-options">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">

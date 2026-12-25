@@ -7,6 +7,7 @@ import type { PoiEditorFeature } from '../utils/poiGeoJson';
 import type { PoiImportIssue, PoiImportParseResult } from '../utils/poiImportRows';
 import { planPoiMerge, type PoiMergeMode } from '../utils/poiMerge';
 import { issueMessage } from '../utils/poiSourceMessages';
+import { useModalDialog } from '../composables/useModalDialog';
 
 // 開いているソースへの取り込み（追記・上書き）のプレビュー。モードを切り替えるたびに合流を計算し直す。
 // 確定は親へ mode を渡すだけ（親が確定時に状態を確かめ直し、現在の features で合流を計算し直して commit する）。
@@ -22,6 +23,9 @@ const emit = defineEmits<{ submit: [PoiMergeMode | null] }>();
 const { t } = useTranslation();
 
 const mode = ref<PoiMergeMode>('append');
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, open: () => props.visible && !!props.parse, onEscape: () => emit('submit', null) });
 watch(
   () => props.visible,
   (visible) => {
@@ -75,7 +79,7 @@ function messageOf(issue: PoiImportIssue): string {
 </script>
 
 <template>
-  <div v-if="visible && parse" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" data-testid="poi-merge-import-dialog">
+  <div v-if="visible && parse" ref="dialogRoot" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" data-testid="poi-merge-import-dialog">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">

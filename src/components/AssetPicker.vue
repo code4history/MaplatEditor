@@ -2,7 +2,7 @@
   <!-- icon / image 参照の選択モーダル (picker は icon / image で共用)。
        emit する値は参照文法の文字列 (iconset → `{setId}:{iconId}` / asset → uid /
        URL → 入力値そのまま)。呼び出し側が既存の確定経路 (onIconChange / image 行) に流す -->
-  <div data-testid="asset-picker-dialog" v-if="visible" class="modal show d-block asset-picker" tabindex="-1" @click.self="onCancel">
+  <div data-testid="asset-picker-dialog" v-if="visible" ref="dialogRoot" class="modal show d-block asset-picker" tabindex="-1" @click.self="onCancel">
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
         <div class="modal-header">
@@ -171,7 +171,7 @@
 
 <script setup lang="ts">
 import ResourceResultStatus from "./resource-list/ResourceResultStatus.vue";
-import { ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
 import noImage from "../assets/img/no_image.png";
@@ -182,6 +182,7 @@ import { usePluginSources } from "../composables/usePluginSources";
 import type { ImageAssetRow } from "../electron";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
 import ExternalItemBrowser from "./ExternalItemBrowser.vue";
+import { useModalDialog } from "../composables/useModalDialog";
 
 const props = defineProps<{
   /** icon: Icon set / Assets / URL の3タブ。image: Assets / URL のみ (参照文法対象外) */
@@ -301,15 +302,10 @@ const onCancel = (): void => {
   emit("close");
 };
 
-// Escape で閉じる (選択せず close のみ)
-const onKeyDown = (e: KeyboardEvent): void => {
-  if (e.isComposing) return; // IME 変換取り消しの Escape でモーダルが閉じないようにする
-  if (e.key !== "Escape" || !props.visible) return;
-  onCancel();
-};
-
-onMounted(() => window.addEventListener("keydown", onKeyDown));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
+// キーボードに対してモーダル（フォーカス・Tab・Esc で閉じる（選択せず close のみ）・閉じたら戻る）は共通の部品。
+// IME 変換取り消しの Esc では閉じない（部品が見分ける）
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, open: () => props.visible, onEscape: onCancel });
 </script>
 
 <style scoped>
