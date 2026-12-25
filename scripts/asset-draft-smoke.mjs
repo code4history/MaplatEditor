@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
-import { readMapEditBundle, readViewSource } from './lib/mapedit-bundle.mjs';
+import { functionSource, readMapEditBundle, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const scratchRoot = path.join(projectRoot, '.tmp-smoke');
@@ -269,7 +269,7 @@ try {
     'MapEdit must detach and clear module-scoped map runtime before draft restore on reopen',
   );
   // 復元後のタイル・マーカーの描画は syncRestoredTiles が担う（restoreHistoryState から移った）。
-  const syncRestoredTiles = mapView.match(/async function syncRestoredTiles\(\)[\s\S]*?^\}/m)?.[0] ?? '';
+  const syncRestoredTiles = functionSource(mapView, 'syncRestoredTiles');
   assert.ok(syncRestoredTiles, 'MapEdit.vue の syncRestoredTiles が見つからない');
   assert.match(
     syncRestoredTiles,

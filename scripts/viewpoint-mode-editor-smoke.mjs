@@ -28,7 +28,7 @@ import {
   combineViewpointModes, panelViewpointRecommendation, viewpointRecommendationView,
   VIEWPOINT_ROTATION_THRESHOLD_DEG, VIEWPOINT_SCALE_THRESHOLD_PERCENT,
 } from '../src/utils/viewpointRecommendation.ts';
-import { readViewSource } from './lib/mapedit-bundle.mjs';
+import { functionSource, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const source = async (file) => readViewSource(file);
 const planeVi = {
@@ -499,7 +499,7 @@ test('静的: 選択欄は GCP のフッターバーに常にあり、mapData �
   assert.deepEqual(Array.from(select.matchAll(/<option value="(\w+)">/g), (m) => m[1]), ['grid', 'constant']);
   assert.ok(mapEdit.indexOf('<!-- Footer Status Bar -->') < mapEdit.indexOf('data-testid="map-viewpoint-mode"'));
   assert.match(mapEdit, /const viewpointModeSelected = computed\(\(\) => effectiveViewpointMode\(mapData\.value\.viewpointMode\)\);/);
-  const handler = mapEdit.match(/function selectViewpointMode[\s\S]*?\n\}\n/)?.[0] ?? '';
+  const handler = functionSource(mapEdit, 'selectViewpointMode');
   assert.match(handler, /documentEditsBlocked\.value \|\| !isViewpointMode\(select\.value\)/);
   assert.match(handler, /writeViewpointModeSelection\(mapData\.value, originalMapData\.value, select\.value\);/);
   assert.doesNotMatch(handler, /mapData\.value\.viewpointMode =/);
@@ -540,8 +540,8 @@ test('静的: ホーム位置は層 0 の視点の変換で求め、自前の 5 
   for (const gone of ['xys2Size', 'size2Xys', 'MERC_CROSSMATRIX', 'Math.acos', 'viewpoint2SysCoords']) {
     assert.equal(mapEdit.includes(gone), false, `${gone} が残っている`);
   }
-  const show = mapEdit.match(/const showHomePosition = [\s\S]*?\n\};/)?.[0] ?? '';
-  const set = mapEdit.match(/const setHomeIllst = [\s\S]*?\n\};/)?.[0] ?? '';
+  const show = functionSource(mapEdit, 'showHomePosition');
+  const set = functionSource(mapEdit, 'setHomeIllst');
   assert.match(show, /imageViewFromHome\(map, \{ center: merc, zoom \}, rt\.mercMap\.getSize\(\)\)/);
   assert.match(show, /mercView\.setRotation\(-view\.rotation\)/);
   assert.match(set, /homeFromImageView\(map, view, size\)/);
