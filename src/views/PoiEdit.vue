@@ -1244,8 +1244,8 @@ function performRedo(): void {
   session.redo();
 }
 
-// 入力要素 focus 中はグローバルキー操作 (undo/redo/Delete) を無視する。
-// onHistoryKeydown と Delete キー削除で同一の判定を共有する (Task 6 要件)
+// 入力要素に focus がある間は、Delete キーで POI を消さない（ラジオ・チェックボックスの上でも、押し間違いで消さない）。
+// undo/redo は、文字を編集できる欄だけを除く（isEditableElement）
 const isInputTarget = (event: KeyboardEvent): boolean => {
   const target = event.target as HTMLElement | null;
   return (
@@ -1266,7 +1266,7 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
     }
     return;
   }
-  if (isInputTarget(event)) return;
+  if (isEditableElement(event.target as Element | null)) return;
   if (saving.value || exporting.value) return;
   if (key === "z" && event.shiftKey) {
     event.preventDefault();

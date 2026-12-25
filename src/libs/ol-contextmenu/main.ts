@@ -55,6 +55,10 @@ export default class ContextMenu extends Control {
 
     protected mapMoveListener: () => void
 
+    protected escapeListener: (evt: KeyboardEvent) => void
+
+    protected outsidePressListener: (evt: PointerEvent) => void
+
     protected lineHeight = 0
 
     protected disabled: boolean
@@ -153,6 +157,21 @@ export default class ContextMenu extends Control {
         this.mapMoveListener = () => {
             this.handleMapMove()
         }
+
+        // 開いている間だけ、Esc で閉じる（ほかの Esc の動きへは渡さない）
+        this.escapeListener = (evt: KeyboardEvent) => {
+            if (evt.key !== 'Escape' || !this.opened) return
+            evt.preventDefault()
+            evt.stopPropagation()
+            this.closeMenu()
+        }
+
+        // 開いている間に地図の外（道具の列・タブ・表など）を押したら閉じる。地図の上の押下は、今までどおり
+        // handleContextMenu の受け口が閉じる（その押下を地図の操作にしない）
+        this.outsidePressListener = (evt: PointerEvent) => {
+            if (!this.opened || this.map.getViewport()?.contains(evt.target as Node | null)) return
+            this.closeMenu()
+        }
         this.disabled = false
         this.opened = false
 
@@ -202,6 +221,8 @@ export default class ContextMenu extends Control {
 
     closeMenu() {
         this.opened = false
+        window.removeEventListener('keydown', this.escapeListener, true)
+        window.removeEventListener('pointerdown', this.outsidePressListener, true)
         this.container.style.pointerEvents = 'none'
         this.container.classList.add(CSS_CLASSES.hidden)
         this.dispatchEvent(CustomEventTypes.CLOSE)
@@ -279,6 +300,8 @@ export default class ContextMenu extends Control {
                     : getLineHeight(this.container)
         }
         else {
+            window.removeEventListener('keydown', this.escapeListener, true)
+            window.removeEventListener('pointerdown', this.outsidePressListener, true)
             this.removeListeners()
             this.clear()
         }
@@ -337,6 +360,8 @@ export default class ContextMenu extends Control {
 
     protected openMenu(evt: MouseEvent) {
         this.opened = true
+        window.addEventListener('keydown', this.escapeListener, true)
+        window.addEventListener('pointerdown', this.outsidePressListener, true)
         this.container.style.pointerEvents = 'auto'
         this.positionContainer()
         this.container.classList.remove(CSS_CLASSES.hidden)
