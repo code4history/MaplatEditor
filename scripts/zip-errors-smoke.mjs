@@ -106,11 +106,11 @@ try {
   {
     const mapEdit = readMapEditBundle(projectRoot).text;
     const expected = [
-      ["arg.err === 'TooLarge'", "modalFinish('dataupload.error_too_large')"],
-      ["arg.err === 'Corrupt'", "modalFinish('dataupload.error_corrupt')"],
+      ["arg.err === 'TooLarge'", "modalFail('dataupload.error_too_large')"],
+      ["arg.err === 'Corrupt'", "modalFail('dataupload.error_corrupt')"],
       // POI payload の上限は専用文言。画像の上限は entry 名を {{name}} へ渡す
-      ["arg.err === 'PoiImageTooLarge'", "modalFinish('dataupload.error_poi_image_too_large'"],
-      ["arg.err === 'PoiTooManyEntries'", "modalFinish('dataupload.error_poi_too_many_entries')"],
+      ["arg.err === 'PoiImageTooLarge'", "modalFail('dataupload.error_poi_image_too_large'"],
+      ["arg.err === 'PoiTooManyEntries'", "modalFail('dataupload.error_poi_too_many_entries')"],
     ];
     for (const [cond, call] of expected) {
       const ci = mapEdit.indexOf(cond);
@@ -124,7 +124,7 @@ try {
     // 画像の上限の分岐は entry 名を補間パラメータとして渡すこと（どの画像かが分かる文言の固定）
     const imageBranch = mapEdit.slice(mapEdit.indexOf("arg.err === 'PoiImageTooLarge'"));
     const imageBody = imageBranch.slice(0, imageBranch.indexOf('} else'));
-    if (!/modalFinish\('dataupload\.error_poi_image_too_large',\s*\{\s*name:\s*arg\.errEntry/.test(imageBody)) {
+    if (!/modalFail\('dataupload\.error_poi_image_too_large',\s*\{\s*name:\s*arg\.errEntry/.test(imageBody)) {
       throw new Error('(g) PoiImageTooLarge の分岐が arg.errEntry を {{name}} へ渡していない');
     }
     console.log('ok (g): MapEdit.vue が TooLarge／Corrupt／POI payload の上限を専用の i18n キーへ写す');
