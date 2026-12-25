@@ -9,6 +9,7 @@
 // このファイルは electron・DB を import しない（smoke が node から直接 import できる）。
 import { normalizeLangResource, type LangResource } from '../../src/utils/langResource';
 import { defaultAppHttpSettings } from '../../src/utils/appHttpSettings';
+import { normalizeEnvelopeRing } from '../../src/utils/envelopeShape';
 import { ZipImportError } from '../utils/zipImportGuard';
 import type { ViewerSettingsReadback } from './exportedViewerOption';
 
@@ -50,6 +51,8 @@ export interface ParsedAppZip {
   appName: unknown;
   description: unknown;
   refs: AppZipRef[];
+  /** 利用範囲の輪が壊れていたため取り込まなかったソースの名前（slug）。取り込みの警告に出す */
+  droppedEnvelopes: string[];
   /** Viewer 向けの地図の名前（slug）。ZIP の中の startFrom の値 */
   startFrom?: string;
   /** アプリ JSON の splash の値（img/ の中のファイル名）。img/ の外を指せない形のものだけ */
@@ -100,6 +103,7 @@ export function parseAppZipJson(json: unknown, appID: string): ParsedAppZip {
   if (!Array.isArray(json.sources)) throw corrupt('app JSON has no sources');
 
   const refs: AppZipRef[] = [];
+  const droppedEnvelopes: string[] = [];
   for (const raw of json.sources) {
     // 文字列の source は Viewer の組み込み（osm・gsi・gsi_ortho）。ベースマップの参照として扱う
     if (typeof raw === 'string') {
@@ -115,7 +119,17 @@ export function parseAppZipJson(json: unknown, appID: string): ParsedAppZip {
     // 持たないものが Maplat の地図
     if (typeof raw.settingFile === 'string' && raw.maptype !== 'maplat') {
       const overrides: Record<string, unknown> = {};
-      for (const key of BASE_MAP_OWNED_KEYS) if (raw[key] !== undefined) overrides[key] = raw[key];
+      for (const key of BASE_MAP_OWNED_KEYS) {
+        if (raw[key] === undefined) continue;
+        if (key === 'envelopeLngLats') {
+          // ZIP は信用できない入力。輪の形（頂点 3〜256・範囲内・閉じた輪は開く）を通ったものだけを取り込む
+          const ring = normalizeEnvelopeRing(raw[key]);
+          if (ring) overrides[key] = ring;
+          else droppedEnvelopes.push(mapID);
+          continue;
+        }
+        overrides[key] = raw[key];
+      }
       refs.push({ kind: 'basemap', slug: mapID, overrides, ...(raw.label !== undefined ? { label: raw.label } : {}), ...noCache });
     } else {
       const iiifMetadata = raw.iiifMetadata === 'hidden' || raw.iiifMetadata === 'all' ? raw.iiifMetadata : undefined;
@@ -153,6 +167,7 @@ export function parseAppZipJson(json: unknown, appID: string): ParsedAppZip {
     appName: json.appName,
     description: json.description,
     refs,
+    droppedEnvelopes,
     ...(typeof json.startFrom === 'string' ? { startFrom: json.startFrom } : {}),
     ...(splash ? { splash } : {}),
     ...(homePosition ? { homePosition } : {}),

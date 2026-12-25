@@ -251,6 +251,7 @@ class AppImportService {
     const appEntry = appEntries[0];
     const appID = appIdOfEntry(appEntry.name) as string;
     const parsed = parseAppZipJson(await readEntryJson(zip, appEntry, APP_JSON_MAX_BYTES), appID);
+    if (parsed.droppedEnvelopes.length > 0) console.warn('[AppImportService] envelopeLngLats dropped (invalid ring):', parsed.droppedEnvelopes);
 
     // 地図の名前とベースマップの名前は、ZIP の中の maps/<名前>.json で同じ場所を使う。両方に現れる ZIP は壊れている
     const mapSlugs = new Set(parsed.refs.filter((ref) => ref.kind === 'map').map((ref) => ref.slug));

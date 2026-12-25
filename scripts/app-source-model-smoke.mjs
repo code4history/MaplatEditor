@@ -104,6 +104,17 @@ try {
   assert.equal(composedOverlay.startFrom, undefined);
   assert.equal(composedOverlay.url, undefined, 'マスタ由来値はアプリ JSON に出さない');
 
+  // 3b. 利用範囲の輪: 多角形（5 頂点）はそのまま出し、閉じた輪は開き、壊れた輪（頂点 2 つ・範囲外）は鍵ごと出さない
+  {
+    const pentagon = [[139.1, 35.2], [139.9, 35.2], [139.9, 35.6], [139.5, 35.9], [139.1, 35.9]];
+    const make = (envelopeLngLats) => normalizeAppSource({ sourceType: 'tms', mapUid: 'osm', overrides: { envelopeLngLats } });
+    assert.deepEqual(composeViewerSource(make(pentagon), { lookup }).envelopeLngLats, pentagon, '5 頂点の輪はそのまま出る');
+    assert.deepEqual(composeViewerSource(make([...pentagon, pentagon[0]]), { lookup }).envelopeLngLats, pentagon, '閉じた輪は開いて出る');
+    assert.equal('envelopeLngLats' in composeViewerSource(make([[139, 35], [140, 36]]), { lookup }), false, '頂点 2 つの輪は出さない');
+    assert.equal('envelopeLngLats' in composeViewerSource(make([[139, 35], [140, 36], [999, 37]]), { lookup }), false, '範囲外の輪は出さない');
+    assert.deepEqual(composeViewerSource(make(pentagon), { lookup }).mapID, 'osm', '輪を落としても参照は出る');
+  }
+
   // 4. maplat(旧保存形 mapID=slug): mapUidへ受容 + label最小出力 + settingFilePrefix
   const maplat = normalizeAppSource({
     sourceType: 'maplat',
