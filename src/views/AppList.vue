@@ -254,7 +254,7 @@ function importResultNotice(result: AppImportRunResult): void {
   notifyOperation({
     type: "success",
     message: t("appimport.result_success", { title: plan?.app.title ?? result.app.slug, slug: result.app.slug }),
-    items,
+    lines: items,
   });
 }
 function missingKindLabel(kind: "map" | "basemap" | "poi" | "image"): string {
