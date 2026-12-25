@@ -6,6 +6,7 @@
 |---|---|
 | `smoke` | install → `pnpm run lint`（ESLint。対象 `src electron`）→ `pnpm run build` → `scripts/ci/run-smokes.mjs`（`smoke:*` を全数・直列）→ `scripts/ci/judge-test-results.mjs smoke` |
 | `e2e (1)〜(3)` | install → `pnpm run build` → `playwright test --forbid-only --shard=N/3`（exit を `playwright-exit.txt` に記録）→ `judge-test-results.mjs e2e` |
+| `smoke-linux`・`e2e-linux (1)〜(4)`（`test-linux.yml`） | 上の 2 つと同じ中身を、Linux の仮想画面（`xvfb-run`）で流す。macOS の runner の割り当てを待たずに合否を確かめるための組。macOS に固有の見え方は `test.yml` の組で確かめる |
 
 e2e job は Playwright の前に Electron（`com.github.Electron`）の言語を `ja` に固定し（`defaults write com.github.Electron AppleLanguages -array ja`）、`scripts/ci/electron-locale-check.cjs` で `app.getLocale()` が `ja` であることを確かめる。
 macOS runner の言語は en-US で、MaplatEditor は設定が無いと OS の言語で UI を起動するため、日本語の文言を待つ e2e が英語 UI で落ちるのを防ぐ。
