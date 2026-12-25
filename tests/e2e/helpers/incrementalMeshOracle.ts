@@ -137,9 +137,8 @@ export function assertMeshAndTransforms(
 
 /**
  * compiled の数値の葉を許容幅で、それ以外（キー集合・配列の並び・文字列）を厳密に比べる。
- * 三角網の角度（vertices_params など）は Math.atan2 で作り、その最下位ビットは JS エンジンの
- * V8 の版で揺れる。fixture を生成したエンジンと比べる側のエンジンが違うとき
- * （fixture 生成は Electron の Node、部品試験は Playwright の Node など）にこれで比べる。
+ * 三角網の角度（vertices_params など）は、今の Tin ではエンジンに依らず同じ値になる（MaplatTin#147）が、
+ * それより前の Tin で作った物とは末尾の桁が違う。作った Tin の版が違いうるときにこれで比べる。
  * 同じエンジンの間では assertMeshAndTransforms の厳密な比較を使う。
  */
 export function assertCompiledClose(

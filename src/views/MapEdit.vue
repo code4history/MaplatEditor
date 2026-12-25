@@ -47,6 +47,8 @@ import { usePoisFormatGuard } from '../composables/usePoisFormatGuard';
 import { computeBboxAndCentroid, estimateZoomForBbox, expandBboxByRatio } from '../utils/geoEstimate';
 import { resolveBaseMapLayerMetadata } from '../utils/baseMapEditorDocument';
 import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
+import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
+import { gcpMarkerStyle, getTextWidth, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
 import { editCommandOfKey, leavesToNative, type EditCommand } from '../utils/editCommands';
@@ -122,7 +124,7 @@ import {
 } from '../utils/collapsedTriangles';
 import {
     BEND_POINT_COLOR, BEND_POINT_RADIUS, CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH, GCP_EDGE_START_FILL,
-    GCP_LABEL_FONT, GCP_MARKER_FILL, GCP_PENDING_FILL, GCP_SELECTED_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
+    GCP_MARKER_FILL, GCP_PENDING_FILL, GCP_SELECTED_FILL, HOME_MARKER_SVG, PROPORTIONAL_POINT_RADIUS,
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
     MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH,
     TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH,
@@ -2188,6 +2190,8 @@ const restoreHistoryNavigation = async (direction: 'undo' | 'redo') => {
     } finally {
         restoringHistoryDocuments = false;
     }
+    // 取り消した（やり直した）操作の結果の知らせは、もう今の状態と合わないので消す
+    if (restored) for (const origin of [GCP_CLIPBOARD_ORIGIN, GCP_CSV_ORIGIN]) clearOperationNotice(origin);
     // 履歴の位置が動いたので、下書きの保存の要否を取り直す（undo で振出しに戻れば下書きを外す）
     if (restored) scheduleDraftSync();
     if (restored) await syncRestoredTiles();
@@ -2234,6 +2238,13 @@ const onHistoryKeydown = (event: KeyboardEvent) => {
         performRedo();
     }
 };
+
+// 編集メニューの「切り取り」「コピー」「貼り付け」「すべて選択」を押したとき（キーと同じ条件で、対応点に効かせる）
+useNativeEditCommands({
+    blocked: () => Boolean(gcpCsvDialog.value || documentEditsBlocked.value || poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value),
+    claimed: () => gcpCommandsClaimed(),
+    run: (command) => { void handleGcpEditCommand(command); },
+});
 
 let removeMainProcessListener: (() => void) | undefined;
 let stopWatchingFieldEntries: (() => void) | undefined;
@@ -2543,17 +2554,6 @@ watch(currentBaseMapID, () => rt.baseMapSwitcher?.refreshLabel());
 const bendPointStyle = haloPointStyles(BEND_POINT_COLOR, BEND_POINT_RADIUS);
 // 補完点のツールチップを消す viewport の pointerleave リスナーの後始末（ol@10 は Map の 'pointerleave' を流さない）
 
-const labelFontStyle = GCP_LABEL_FONT;
-
-const getTextWidth = ( _text: string | number, _fontStyle: string ) => {
-  const canvas = document.createElement( "canvas" );
-  const context = canvas.getContext( "2d" );
-  if (!context) return 0;
-  context.font = _fontStyle;
-  const metrics = context.measureText( String(_text) );
-  return metrics.width;
-}
-
 const edgesClear = () => {
     if (rt.illstMap && rt.illstMap.getSource('edges')) {
         rt.illstMap.getSource('edges').clear();
@@ -2835,6 +2835,7 @@ function estimateHomeFromGcps() {
 
 const syncLayerData = () => {
     if (documentEditsBlocked.value) return;
+    clearOperationNotice(GCP_CLIPBOARD_ORIGIN); // 前の貼り付けなどの結果の知らせは、次の編集で消す
     const layerId = layerIds.value[currentEditingLayer.value];
     if (layerId) layerTransformState.value.editLayer(layerId, { gcps: gcps.value, edges: edges.value });
 };
@@ -2956,24 +2957,6 @@ const removeMarker = (arg: any) => {
 const GCP_CLIPBOARD_ORIGIN = 'gcp-clipboard';
 const gcpNotice = (type: 'info' | 'success' | 'warning', message: string) =>
     notifyOperation({ origin: GCP_CLIPBOARD_ORIGIN, type, message });
-
-/**
- * 対応点の吹き出しの Style。ラベル（番号）と色ごとに 1 つを使い回す（貼り付けのたびに全部の印を作り直しても、
- * SVG と Icon を点の数だけ作り直さない。同じ Style は同じ画像として 1 回だけ読み込まれる）
- */
-const gcpMarkerStyleCache = new Map<string, Style>();
-const gcpMarkerStyle = (label: string, fill: string): Style => {
-    const key = `${label}\u0000${fill}`;
-    let style = gcpMarkerStyleCache.get(key);
-    if (!style) {
-        if (gcpMarkerStyleCache.size > 4000) gcpMarkerStyleCache.clear();
-        style = new Style({
-            image: new Icon({ src: svgDataUrl(gcpMarkerSvg(label, getTextWidth(label, labelFontStyle) + 10, fill)), anchor: [0.5, 1] }),
-        });
-        gcpMarkerStyleCache.set(key, style);
-    }
-    return style;
-};
 
 /** 選択を表す吹き出しの色を、地図の上の既存の印へ今の選択どおりに付け替える（印は作り直さない。つかんでいる最中の印を壊さない）。色が同じ印は触らない */
 const restyleGcpMarkers = () => {
@@ -3362,6 +3345,7 @@ const addMarkerOnEdge = (arg: any, map: any) => {
     syncLayerData();
 };
 
+const illstMenuOpen = ref(false);
 const createContextMenu = (map: any) => {
   const contextmenu = new ContextMenu({
     width: 170,
@@ -3383,7 +3367,10 @@ const createContextMenu = (map: any) => {
     }
   });
 
+  // 地図の上端の「選択中の対応点」の札は、メニューを開いている間は出さない（メニューの項目に重なるため）
+  contextmenu.on('close', () => { if (map === rt.illstMap) illstMenuOpen.value = false; });
   contextmenu.on('open', (evt: any) => {
+    if (map === rt.illstMap) illstMenuOpen.value = true;
     contextmenu.clear();
 
     // P1 / P2 の間は地理面の右クリックが F0 / F1 / F2 のいずれよりも優先する。
@@ -3830,6 +3817,7 @@ onBeforeUnmount(() => {
     stopActiveTabWatch = undefined;
     // 終端廃棄
     cancelPendingSnapshot();
+    for (const menu of [rt.illstContextMenu, rt.mercContextMenu]) menu?.closeMenu();
     window.removeEventListener('keydown', onHistoryKeydown);
     stopWatchingFieldEntries?.();
     stopWatchingFieldEntries = undefined;
@@ -4466,13 +4454,20 @@ const onMapClick = async (evt: MapBrowserEvent<PointerEvent>) => {
     // 下書きの復元や保存の通知は消さない）
     clearOperationNotice('map-test');
 
-    const isIllst = (evt.map ?? (evt as any).target) === rt.illstMap;
+    const clickedMap = evt.map ?? (evt as any).target;
+    const isIllst = clickedMap === rt.illstMap;
     const distMap = isIllst ? rt.mercMap : rt.illstMap;
     const srcMarkerLoc = evt.coordinate;
 
     // 前回のテストピンをクリア
     rt.illstCheckSource?.clear();
     rt.mercCheckSource?.clear();
+
+    // 対応点・対応線の上のクリックは、それを選ぶ・つかむ操作なので、変換テストはしない
+    // （選ぶたびに相手の地図の中心が動いたり、変換できない知らせが出たりしないように）
+    if (clickedMap.hasFeatureAtPixel(evt.pixel, {
+        layerFilter: (layer: any) => layer.get('name') === 'marker' || layer.get('name') === 'edges',
+    })) return;
 
     const tin = tinObject.value;
     if (tin !== 'worldFile' && (typeof tin === 'string' || !tin)) {
@@ -7114,7 +7109,7 @@ const goBack = async () => {
                             <!-- 地図の凡例（MaplatEditor#321 の三角網の印に、人が置く印を足した。普段は畳み、押すと開く） -->
                             <MapLegend side="illst" v-model:open="legendOpen" :show-tin="tinLegendVisible" />
                             <!-- 選んでいる対応点（切り取り・コピーの対象）。選択の色は凡例にある -->
-                            <div v-if="selectedGcpIndices.length" class="map-gcp-selection" role="status" data-testid="map-gcp-selection">
+                            <div v-if="selectedGcpIndices.length && !illstMenuOpen" class="map-gcp-selection" role="status" data-testid="map-gcp-selection">
                                 {{ t('mapedit.gcp_selection_label', { count: selectedGcpIndices.length, numbers: selectedGcpNumbers }) }}
                             </div>
                             <!-- 補完点を指したときの理由（MaplatEditor#321） -->

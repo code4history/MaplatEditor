@@ -291,15 +291,16 @@ try {
     'PoiEdit が PoiEditMap に read-only を渡していない'
   );
 
-  // Delete キー削除: isInput 判定は onHistoryKeydown と同一関数 (isInputTarget) を共有
+  // Delete キー削除は、入力要素の全部（ラジオ・チェックボックスを含む）の上で止める。undo/redo は、文字を編集できる欄だけを除く
   assert.match(
     poiEdit,
     /const isInputTarget = /,
     'PoiEdit に共有の isInputTarget 判定がない'
   );
   assert.ok(
-    (poiEdit.match(/isInputTarget\(event\)/g) || []).length >= 2,
-    'isInputTarget が undo/redo と Delete キーの両方で共有されていない'
+    /const onDeleteKeydown = [\s\S]{0,600}?if \(isInputTarget\(event\)\) return;/.test(poiEdit)
+      && /const onHistoryKeydown = [\s\S]{0,900}?if \(isEditableElement\(event\.target as Element \| null\)\) return;/.test(poiEdit),
+    'Delete キー（isInputTarget）と undo/redo（isEditableElement）が、入力欄の上で止まらない'
   );
   assert.match(
     poiEdit,

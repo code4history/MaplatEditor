@@ -7,11 +7,20 @@
 // 実行」し (App.vue のグローバルリスナー)、各ビューのセッション undo (MapEdit/PoiEdit の
 // menu:undo ハンドラ) は編集フィールド内では発動しないよう分岐する。
 
-/** フォーカス中の要素がテキスト編集可能か (keydown 系の isInputTarget と同基準) */
+/** 文字を打たない input。フォーカスがあっても、元に戻す・コピーなどは画面の操作として受ける */
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"
+]);
+
+/**
+ * フォーカス中の要素で文字を編集できるか。ラジオ・チェックボックスなど、文字を打たない input は含めない
+ * （選んだ直後もフォーカスが残るので、含めると、その間は元に戻すなどがどこにも効かなくなる）。
+ */
 export function isEditableElement(el: Element | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA") return true;
+  if (tag === "INPUT") return !NON_TEXT_INPUT_TYPES.has((el as HTMLInputElement).type);
+  if (tag === "TEXTAREA") return true;
   return el instanceof HTMLElement && el.isContentEditable;
 }
 
