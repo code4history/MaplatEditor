@@ -45,7 +45,7 @@ await writeFile(entryFile, `
   import { parseAppZipJson, composeImportedAppDocument, baseMapDataFromSettingFile, appIdOfEntry, BASE_MAP_SETTING_FILE_KEYS } from ${JSON.stringify(path.join(projectRoot, 'electron/services/appImportPlan.ts'))};
   import { composeViewerOptionFlags, renderViewerOptionAssignment, renderSiteUrlHeadLines, readViewerSettingsFromIndexHtml } from ${JSON.stringify(path.join(projectRoot, 'electron/services/exportedViewerOption.ts'))};
   import { renderProviderGlCdnTags } from ${JSON.stringify(path.join(projectRoot, 'electron/services/providerGlCdn.ts'))};
-  import { composeBaseMapSettingFile } from ${JSON.stringify(path.join(projectRoot, 'src/utils/appSourceModel.ts'))};
+  import { composeBaseMapSettingFile, composeViewerSource, normalizeAppSource, createBaseMapMasterLookup } from ${JSON.stringify(path.join(projectRoot, 'src/utils/appSourceModel.ts'))};
   import { BASE_MAP_LANG_ATTRS, BASE_MAP_META_LANG_ATTRS } from ${JSON.stringify(path.join(projectRoot, 'src/utils/langResource.ts'))};
   import { summarizeAppImportPlan } from ${JSON.stringify(path.join(projectRoot, 'src/utils/appImportPlanView.ts'))};
   const kindOf = (fn: () => unknown) => { try { fn(); return null; } catch (e: any) { return e?.kind ?? e?.message; } };
@@ -56,15 +56,20 @@ await writeFile(entryFile, `
     sources: [
       { mapID: 'map-a', label: 'ラベル', noCache: true },
       'osm',
-      { mapID: 'base-b', settingFile: 'maps/base-b.json', envelopeLngLats: [[0, 0]], mercatorXShift: 1 },
+      { mapID: 'base-b', settingFile: 'maps/base-b.json', envelopeLngLats: [[139.1, 35.2], [139.9, 35.2], [139.9, 35.6], [139.5, 35.9], [139.1, 35.9]], mercatorXShift: 1 },
+      { mapID: 'base-c', settingFile: 'maps/base-c.json', envelopeLngLats: [[0, 0], [1, 1]] },
+      { mapID: 'base-d', settingFile: 'maps/base-d.json', envelopeLngLats: [[0, 0], [1, 0], [1, 1], [0, 0]] },
     ],
     startFrom: 'map-a', splash: 'app_splash.png', homePosition: [135, 35], defaultZoom: 14,
     pois: [{ layer: 'pois/x.geojson', title: 't' }],
   };
   const parsed = parseAppZipJson(json, 'my-app');
-  assert.deepEqual(parsed.refs.map((r) => [r.kind, r.slug]), [['map', 'map-a'], ['basemap', 'osm'], ['basemap', 'base-b']]);
+  assert.deepEqual(parsed.refs.map((r) => [r.kind, r.slug]), [['map', 'map-a'], ['basemap', 'osm'], ['basemap', 'base-b'], ['basemap', 'base-c'], ['basemap', 'base-d']]);
   assert.equal((parsed.refs[0] as any).noCache, true);
-  assert.deepEqual((parsed.refs[2] as any).overrides, { envelopeLngLats: [[0, 0]], mercatorXShift: 1 });
+  assert.deepEqual((parsed.refs[2] as any).overrides, { envelopeLngLats: [[139.1, 35.2], [139.9, 35.2], [139.9, 35.6], [139.5, 35.9], [139.1, 35.9]], mercatorXShift: 1 }, '5 頂点の利用範囲はそのまま取り込む');
+  assert.deepEqual((parsed.refs[3] as any).overrides, {}, '壊れた輪（頂点 2 つ）は取り込まない');
+  assert.deepEqual((parsed.refs[4] as any).overrides, { envelopeLngLats: [[0, 0], [1, 0], [1, 1]] }, '閉じた輪は開いて取り込む');
+  assert.deepEqual(parsed.droppedEnvelopes, ['base-c'], '取り込まなかったソースの名前を控える（警告に出す）');
   assert.equal(parsed.splash, 'app_splash.png');
   assert.deepEqual(parsed.homePosition, [135, 35]);
   assert.equal(parsed.pois.length, 1);
@@ -107,7 +112,7 @@ await writeFile(entryFile, `
   assert.equal(doc.sources[2].mapUid, 'base-b');
   assert.equal(doc.sources[2].baseMapUid, undefined);
   assert.equal(doc.sources[2].sourceType, 'tms');
-  assert.deepEqual(doc.sources[2].overrides, { envelopeLngLats: [[0, 0]], mercatorXShift: 1 });
+  assert.deepEqual(doc.sources[2].overrides, { envelopeLngLats: [[139.1, 35.2], [139.9, 35.2], [139.9, 35.6], [139.5, 35.9], [139.1, 35.9]], mercatorXShift: 1 });
   assert.deepEqual([doc.appSettings.homeLng, doc.appSettings.homeLat, doc.appSettings.defaultZoom, doc.appSettings.splash], [135, 35, 14, 'uuid.png']);
   assert.equal(doc.httpSettings.pwaManifest, true);
   assert.deepEqual(doc.pois, [{ poiUid: 'p1' }]);
@@ -163,6 +168,20 @@ await writeFile(entryFile, `
   }
   assert.equal(BASE_MAP_SETTING_FILE_KEYS.includes('urls'), false, '(i) urls は Editor の保存が出さないので許さない（マスタに持たせない）');
   console.log('ok (i): 書き出しが出す鍵は許す鍵の一覧に入っている');
+
+  // (j) 利用範囲の往復: 5 頂点の利用範囲を持つソースを書き出し（composeViewerSource）、その sources を取り込む（parseAppZipJson →
+  //     composeImportedAppDocument）と、overrides.envelopeLngLats が同じ配列になる
+  {
+    const pentagon = [[139.1, 35.2], [139.9, 35.2], [139.9, 35.6], [139.5, 35.9], [139.1, 35.9]];
+    const lookup = createBaseMapMasterLookup([{ uid: 'uid-t', mapID: 'tiles-t', data: { mapID: 'tiles-t', lang: 'ja', url: 'https://example.test/{z}/{x}/{y}.png' } }]);
+    const exported = composeViewerSource(normalizeAppSource({ sourceType: 'tms', mapUid: 'tiles-t', baseMapUid: 'uid-t', role: 'base', overrides: { envelopeLngLats: pentagon } }), { lookup });
+    assert.deepEqual((exported as any).envelopeLngLats, pentagon, '(j) 書き出しは 5 頂点の輪を出す');
+    const back = parseAppZipJson({ appName: 'x', lang: 'ja', sources: [exported] }, 'rt-app');
+    assert.deepEqual((back.refs[0] as any).overrides.envelopeLngLats, pentagon, '(j) 取り込みは同じ配列を読む');
+    const doc: any = composeImportedAppDocument({ parsed: back, slug: 'rt-app', pois: [], pwaManifest: false, resolved: [{ kind: 'basemap', uid: 'uid-t', slug: 'tiles-t', role: 'base', builtin: false }] });
+    assert.deepEqual(doc.sources[0].overrides.envelopeLngLats, pentagon, '(j) 取り込んだアプリ文書の overrides が同じ配列');
+    console.log('ok (j): 5 頂点の利用範囲は書き出し→取り込みで同じ配列');
+  }
 
   // (g) 書き出しの形を読み戻す（既定と違う値で）
   const settings = { pwaManifest: true, overlay: true, enableHideMarker: false, enableMarkerList: true, enableBorder: false, enableCache: false, stateUrl: false, enableShare: true };
