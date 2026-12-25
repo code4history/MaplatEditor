@@ -229,6 +229,7 @@
     "smoke:slug-rule-hyphen": "node scripts/slug-rule-hyphen-smoke.mjs",
     "smoke:import-slug-resolver": "node scripts/import-slug-resolver-smoke.mjs",
     "smoke:map-import-slug-collision": "node scripts/map-import-slug-collision-smoke.mjs",
+    "smoke:map-zip-import-service": "node scripts/map-zip-import-service-smoke.mjs",
     "smoke:map-import-cancel": "node scripts/map-import-cancel-smoke.mjs",
     "smoke:app-import-plan": "node scripts/app-import-plan-smoke.mjs",
     "smoke:import-race-mapping": "node scripts/import-race-mapping-smoke.mjs",

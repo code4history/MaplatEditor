@@ -757,7 +757,13 @@
     "error_poi_document_too_large": "The POI document {{name}} in the map data is too large and cannot be imported (up to 256 MiB per document).",
     "extracting": "Extracting the map data ZIP",
     "error_poi_too_many_entries": "The map data contains too many POI data files and images and cannot be imported (up to 512 in total).",
-    "error_no_json": "Cannot import because the map settings file (JSON) is not included"
+    "error_no_json": "Cannot import because the map settings file (JSON) is not included",
+    "error_app_zip": "This ZIP is app data. Open it with Import on the app list.",
+    "progress": "Importing the map data",
+    "progress_committed": "Registering the map. It can no longer be stopped at this stage.",
+    "result_success": "Imported the map “{{title}}” (ID: {{slug}}).",
+    "result_renamed": "A map with the ID “{{from}}” already existed, so this one was registered with the ID “{{to}}”. The existing map is unchanged.",
+    "result_canceled": "The map data import was stopped. Nothing was registered."
   },
   "database": {
     "migrating": "Migrating to the new database format.",

@@ -777,7 +777,13 @@
     "error_poi_document_too_large": "Das POI-Dokument {{name}} in den Kartendaten ist zu groß und kann nicht importiert werden (höchstens 256 MiB pro Dokument).",
     "extracting": "Die ZIP-Datei der Kartendaten wird entpackt",
     "error_poi_too_many_entries": "Die Kartendaten enthalten zu viele POI-Daten und Bilder und können nicht importiert werden (insgesamt maximal 512).",
-    "error_no_json": "Import nicht möglich, da die Einstellungsdatei der Karte (JSON) fehlt"
+    "error_no_json": "Import nicht möglich, da die Einstellungsdatei der Karte (JSON) fehlt",
+    "error_app_zip": "Diese ZIP-Datei enthält App-Daten. Öffnen Sie sie mit dem Import in der App-Liste.",
+    "progress": "Kartendaten werden importiert",
+    "progress_committed": "Die Karte wird registriert. In diesem Schritt kann nicht mehr abgebrochen werden.",
+    "result_success": "Die Karte „{{title}}“ (ID: {{slug}}) wurde importiert.",
+    "result_renamed": "Eine Karte mit der ID „{{from}}“ gab es bereits, daher wurde sie mit der ID „{{to}}“ angelegt. Die vorhandene Karte wurde nicht verändert.",
+    "result_canceled": "Der Import der Kartendaten wurde abgebrochen. Es wurde nichts angelegt."
   },
   "database": {
     "migrating": "Migration zum neuen Datenbankformat läuft.",

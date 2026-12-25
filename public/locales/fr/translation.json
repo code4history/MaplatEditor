@@ -785,7 +785,13 @@
     "error_poi_document_too_large": "Le document POI {{name}} des données de carte est trop volumineux et ne peut pas être importé (256 Mio maximum par document).",
     "extracting": "Décompression du ZIP des données de carte",
     "error_poi_too_many_entries": "Les données de carte contiennent trop de données et d'images POI et ne peuvent pas être importées (512 au maximum).",
-    "error_no_json": "Importation impossible car le fichier de paramètres de la carte (JSON) n'est pas inclus"
+    "error_no_json": "Importation impossible car le fichier de paramètres de la carte (JSON) n'est pas inclus",
+    "error_app_zip": "Ce ZIP contient les données d’une application. Ouvrez-le avec l’importation de la liste des applications.",
+    "progress": "Importation des données de carte",
+    "progress_committed": "Enregistrement de la carte. À ce stade, il n’est plus possible d’arrêter.",
+    "result_success": "La carte « {{title}} » (ID : {{slug}}) a été importée.",
+    "result_renamed": "Une carte avec l’ID « {{from}} » existait déjà ; elle a été enregistrée avec l’ID « {{to}} ». La carte existante n’a pas été modifiée.",
+    "result_canceled": "L’importation des données de carte a été interrompue. Rien n’a été enregistré."
   },
   "database": {
     "migrating": "Migration vers le nouveau format de base de données en cours.",

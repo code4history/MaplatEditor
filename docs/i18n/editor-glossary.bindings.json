@@ -402,6 +402,12 @@
         "ja"
       ]
     },
+    "dataupload.error_app_zip": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "dataupload.error_corrupt": {
       "by": [
         "en",
@@ -463,6 +469,24 @@
       ]
     },
     "dataupload.error_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.progress": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_canceled": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_success": {
       "by": [
         "en",
         "ja"
@@ -1844,6 +1868,36 @@
       ]
     },
     "dataupload.extracting": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.progress": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.progress_committed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_canceled": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_renamed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_success": {
       "by": [
         "en",
         "ja"
@@ -3398,6 +3452,12 @@
       ]
     },
     "basemap.coverage_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.error_app_zip": {
       "by": [
         "en",
         "ja"

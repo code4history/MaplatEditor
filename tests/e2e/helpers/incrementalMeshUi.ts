@@ -262,10 +262,9 @@ export async function importMeshZipAsCopy(
   await openHash(page, '#/maplist');
   await expect(page.locator('[data-resource-import]')).toBeVisible({ timeout: 30_000 });
   await page.locator('[data-resource-import]').click();
-  await expect(page.getByText('地図データを正常にインポートできました。')).toBeVisible({ timeout: 120_000 });
-  const progress = page.getByTestId('operation-progress-dialog');
-  await progress.getByRole('button', { name: 'OK', exact: true }).click();
-  await expect(progress).toBeHidden();
+  // 成功したときだけ編集画面へ移る（進み具合の窓は結果を待たずに閉じる。結果は画面上部の通知）
+  await expect(page.getByText(/地図「.*」（ID: .+）をインポートしました。/)).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('operation-progress-dialog')).toBeHidden();
   const result = await storedMap(page, copySlug);
   expect(result?.uid).toBeTruthy();
   return result;

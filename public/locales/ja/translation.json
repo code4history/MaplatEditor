@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "地図データに含まれる POI の文書 {{name}} が大きすぎるためインポートできません（1 件あたり 256 MiB まで）。",
     "extracting": "地図データの ZIP を展開しています",
     "error_poi_too_many_entries": "地図データに含まれる POI のデータと画像が多すぎるためインポートできません（合計 512 件まで）。",
-    "error_no_json": "地図の設定ファイル（JSON）が含まれていないためインポートできません"
+    "error_no_json": "地図の設定ファイル（JSON）が含まれていないためインポートできません",
+    "error_app_zip": "この ZIP はアプリのデータです。アプリの一覧の「インポート」で開いてください。",
+    "progress": "地図データをインポートしています",
+    "progress_committed": "地図を登録しています。この段階では中断できません。",
+    "result_success": "地図「{{title}}」（ID: {{slug}}）をインポートしました。",
+    "result_renamed": "同じ ID「{{from}}」の地図が既存にあるため、「{{to}}」の ID で登録しました。既存の地図は変えていません。",
+    "result_canceled": "地図データのインポートを中断しました。何も登録していません。"
   },
   "database": {
     "migrating": "新型DB形式に移行中です。",

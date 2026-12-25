@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "Tài liệu POI {{name}} trong dữ liệu bản đồ quá lớn nên không thể nhập (tối đa 256 MiB mỗi tài liệu).",
     "extracting": "Đang giải nén tệp ZIP dữ liệu bản đồ",
     "error_poi_too_many_entries": "Dữ liệu bản đồ chứa quá nhiều dữ liệu và ảnh POI nên không thể nhập (tối đa 512 tổng cộng).",
-    "error_no_json": "Không thể nhập vì không có tệp cài đặt bản đồ (JSON)"
+    "error_no_json": "Không thể nhập vì không có tệp cài đặt bản đồ (JSON)",
+    "error_app_zip": "ZIP này là dữ liệu ứng dụng. Hãy mở bằng chức năng nhập trong danh sách ứng dụng.",
+    "progress": "Đang nhập dữ liệu bản đồ",
+    "progress_committed": "Đang đăng ký bản đồ. Ở giai đoạn này không thể dừng được nữa.",
+    "result_success": "Đã nhập bản đồ “{{title}}” (ID: {{slug}}).",
+    "result_renamed": "Đã có bản đồ với ID “{{from}}” nên bản đồ này được đăng ký với ID “{{to}}”. Bản đồ hiện có không bị thay đổi.",
+    "result_canceled": "Đã dừng việc nhập dữ liệu bản đồ. Chưa đăng ký gì cả."
   },
   "database": {
     "migrating": "Đang di chuyển sang định dạng cơ sở dữ liệu mới.",

@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "지도 데이터에 포함된 POI 문서 {{name}}이(가) 너무 커서 가져올 수 없습니다(문서 1개당 256 MiB까지).",
     "extracting": "지도 데이터 ZIP을 푸는 중입니다",
     "error_poi_too_many_entries": "지도 데이터에 POI 데이터와 이미지가 너무 많아 가져올 수 없습니다(합계 최대 512개).",
-    "error_no_json": "지도 설정 파일(JSON)이 포함되어 있지 않아 가져올 수 없습니다"
+    "error_no_json": "지도 설정 파일(JSON)이 포함되어 있지 않아 가져올 수 없습니다",
+    "error_app_zip": "이 ZIP은 앱 데이터입니다. 앱 목록의 가져오기로 여세요.",
+    "progress": "지도 데이터를 가져오는 중",
+    "progress_committed": "지도를 등록하고 있습니다. 이 단계에서는 더 이상 중단할 수 없습니다.",
+    "result_success": "지도 \"{{title}}\"(ID: {{slug}}) 가져오기를 마쳤습니다.",
+    "result_renamed": "ID \"{{from}}\"인 지도가 이미 있어 ID \"{{to}}\"(으)로 등록했습니다. 기존 지도는 바꾸지 않았습니다.",
+    "result_canceled": "지도 데이터 가져오기를 중단했습니다. 아무것도 등록하지 않았습니다."
   },
   "database": {
     "migrating": "신형 DB 형식으로 이전 중입니다.",

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { app, dialog, type BrowserWindow } from 'electron';
 import { Jimp } from 'jimp';
 import SettingsService from './SettingsService';
+import { fileDialogLabel } from '../utils/fileDialogLabels';
 import SqliteDataService from './SqliteDataService';
 import MapPurposeService from './MapPurposeService';
 import { ProgressReporter } from '../utils/ProgressReporter';
@@ -334,7 +335,7 @@ class AppExportService {
     // 上書き確認は showSaveDialog のネイティブ確認に任せる(旧フォルダ出力の独自確認は廃止)
     const picked = await dialog.showSaveDialog(win, {
       defaultPath: dialogDefaultPath('export', `${appID}.zip`),
-      filters: [{ name: 'Output file', extensions: ['zip'] }],
+      filters: [{ name: fileDialogLabel(SettingsService.get('lang') as string | undefined, 'zipFile'), extensions: ['zip'] }],
     });
     if (picked.canceled || !picked.filePath) return { result: 'Canceled', warnings };
     const zipFilePath = picked.filePath;

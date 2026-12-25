@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "地图数据中的 POI 文档 {{name}} 过大，无法导入（每个文档最大 256 MiB）。",
     "extracting": "正在解压地图数据的 ZIP",
     "error_poi_too_many_entries": "地图数据中的 POI 数据与图像过多，无法导入（合计最多 512 个）。",
-    "error_no_json": "未包含地图设置文件（JSON），无法导入"
+    "error_no_json": "未包含地图设置文件（JSON），无法导入",
+    "error_app_zip": "此 ZIP 是应用数据。请在应用列表中用“导入”打开。",
+    "progress": "正在导入地图数据",
+    "progress_committed": "正在登记地图。此阶段已无法中断。",
+    "result_success": "已导入地图“{{title}}”（ID：{{slug}}）。",
+    "result_renamed": "已存在 ID 为“{{from}}”的地图，因此以 ID“{{to}}”登记。已有的地图没有改动。",
+    "result_canceled": "已中止地图数据导入。没有登记任何内容。"
   },
   "database": {
     "migrating": "正在迁移到新型数据库格式。",

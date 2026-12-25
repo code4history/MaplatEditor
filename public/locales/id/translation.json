@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "Dokumen POI {{name}} dalam data peta terlalu besar dan tidak dapat diimpor (maksimal 256 MiB per dokumen).",
     "extracting": "Mengekstrak ZIP data peta",
     "error_poi_too_many_entries": "Data peta berisi terlalu banyak data dan gambar POI sehingga tidak dapat diimpor (maksimal 512 secara total).",
-    "error_no_json": "Tidak dapat diimpor karena file pengaturan peta (JSON) tidak disertakan"
+    "error_no_json": "Tidak dapat diimpor karena file pengaturan peta (JSON) tidak disertakan",
+    "error_app_zip": "ZIP ini berisi data aplikasi. Buka dengan impor di daftar aplikasi.",
+    "progress": "Mengimpor data peta",
+    "progress_committed": "Mendaftarkan peta. Pada tahap ini proses tidak dapat dihentikan lagi.",
+    "result_success": "Peta “{{title}}” (ID: {{slug}}) berhasil diimpor.",
+    "result_renamed": "Peta dengan ID “{{from}}” sudah ada, jadi didaftarkan dengan ID “{{to}}”. Peta yang sudah ada tidak diubah.",
+    "result_canceled": "Impor data peta dihentikan. Tidak ada yang didaftarkan."
   },
   "database": {
     "migrating": "Sedang memigrasikan ke format basis data baru.",

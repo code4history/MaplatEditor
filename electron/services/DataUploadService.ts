@@ -4,6 +4,7 @@ import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { dialog, BrowserWindow } from 'electron';
 import SettingsService from './SettingsService';
+import { fileDialogLabel } from '../utils/fileDialogLabels';
 import * as storeHandler from '../utils/store_handler';
 import { deriveRuntimeTileUrl } from '../utils/runtimeTileUrl';
 import SqliteDataService from './SqliteDataService';
@@ -38,6 +39,8 @@ import {
   type MapArchiveLimits,
 } from '../utils/zipImportGuard';
 import { ProgressReporter } from '../utils/ProgressReporter';
+import type { ImportCancelToken } from './importCancelToken';
+import { appIdOfEntry } from './appImportPlan';
 import { openZipArchive, type ZipArchive } from '../utils/zipArchive';
 import {
     DEFAULT_MAP_EXPORT_OPTIONS,
@@ -202,6 +205,12 @@ export function formatGiB(bytes: number): string {
     return mib >= 1 ? `${Math.round(mib)} MiB` : `${Math.ceil(bytes / 1024)} KiB`;
 }
 
+/** 利用者の中断で止めたことを表す印（extractZip が { err: 'Interrupted' } にして返す） */
+export const MAP_IMPORT_INTERRUPTED = 'Interrupted';
+
+/** アプリの ZIP を地図の取り込みへ渡したときのコード（「アプリ管理のインポートで開いてください」と案内する） */
+export const MAP_IMPORT_APP_ZIP = 'AppZip';
+
 class DataUploadService {
     private get folders() {
         const saveFolder = SettingsService.get('saveFolder') as string;
@@ -217,7 +226,7 @@ class DataUploadService {
         const ret = await dialog.showOpenDialog(win, {
             defaultPath: dialogDefaultPath('import'),
             properties: ['openFile'],
-            filters: [{ name: 'Map data zip', extensions: ['zip'] }],
+            filters: [{ name: fileDialogLabel(SettingsService.get('lang') as string | undefined, 'mapZip'), extensions: ['zip'] }],
         });
         if (ret.canceled || ret.filePaths.length === 0) {
             return { err: 'Canceled' };
@@ -415,21 +424,26 @@ class DataUploadService {
      * 途中のディスクの失敗（ENOSPC）も同じ種類へ写す。win があれば、既存の進捗の窓（mapedit:taskProgress）へ
      * 書いた byte 数を出す。
      */
-    async extractWithProgress(zip: ZipArchive, folder: string, win?: BrowserWindow): Promise<void> {
+    async extractWithProgress(zip: ZipArchive, folder: string, win?: BrowserWindow, token?: ImportCancelToken): Promise<void> {
         const entries = zip.entries.filter((entry) => !entry.isDirectory);
         const total = entries.reduce((sum, entry) => sum + entry.size, 0);
         try {
             await assertFreeSpaceForExtraction(folder, total);
             let hook: ((bytesSoFar: number, chunkBytes: number) => void) | undefined;
+            // 中断の要求は、大きな 1 ファイルの途中でもチャンクごとに見て止める（書きかけは展開が消し、作業フォルダは補償が消す）
+            const interrupt = token ? () => { if (token.interrupted) throw MAP_IMPORT_INTERRUPTED; } : undefined;
             if (win) {
                 const reporter = new ProgressReporter('mapedit:taskProgress', Math.max(1, total), 'dataupload.extracting', 'dataupload.extracting');
                 reporter.setWindow(win);
                 reporter.update(0, `0 / ${formatGiB(total)}`);
                 let done = 0;
                 hook = (_soFar, chunkBytes) => {
+                    interrupt?.();
                     done += chunkBytes;
                     reporter.update(Math.min(done, Math.max(1, total)), `${formatGiB(done)} / ${formatGiB(total)}`);
                 };
+            } else if (interrupt) {
+                hook = () => interrupt();
             }
             await zip.extractAll(folder, hook);
         } catch (error) {
@@ -442,7 +456,10 @@ class DataUploadService {
         return path.join(this.folders.tmpFolder, 'zip', randomUUID());
     }
 
-    async extractZip(zipFile: string, deps?: { limits?: Partial<MapArchiveLimits>; win?: BrowserWindow }): Promise<any> {
+    async extractZip(zipFile: string, deps?: { limits?: Partial<MapArchiveLimits>; win?: BrowserWindow; token?: ImportCancelToken }): Promise<any> {
+        const token = deps?.token;
+        // 中断の確認点。中断が受理済みなら、ここで止める（作ったものは下の catch が逆順に戻す）
+        const checkpoint = (): void => { if (token?.interrupted) throw MAP_IMPORT_INTERRUPTED; };
         const { tileFolder } = this.folders;
         // 展開先は取り込みごとに別のフォルダにする（tmpFolder/zip/<uuid>）。
         // 共有の tmpFolder/zip を使うと、並行した取り込みの一方の後片付け（補償）や
@@ -467,10 +484,14 @@ class DataUploadService {
             // 失敗しても書きかけは作業フォルダごと下の補償が消す
             const { zip } = await this.openImportableZip(zipFile, deps?.limits);
             try {
-                await this.extractWithProgress(zip, dataTmpFolder, deps?.win);
+                // アプリの ZIP を選び違えたときは、展開する前に止める（地図の取り込みでは開けない）
+                if (zip.entries.some((entry) => !entry.isDirectory && appIdOfEntry(entry.name) !== null)) throw MAP_IMPORT_APP_ZIP;
+                checkpoint();
+                await this.extractWithProgress(zip, dataTmpFolder, deps?.win, token);
             } finally {
                 await zip.close();
             }
+            checkpoint();
 
             // 目録を先に読む。無ければ既定の中身（タイルと JSON）とみなす。
             // 壊れた目録・未知の version は「目録なし」と同じに扱わず 'Corrupt'（途中で切れた・別物の zip）
@@ -490,6 +511,7 @@ class DataUploadService {
 
             const prepared = await this.prepareExtractedMap(dataTmpFolder, { contents });
             const { mapID, mapData } = prepared;
+            checkpoint();
 
             // --- 準備 — 外部 POI を editor 正本形へ復元する ---
             // **map を保存する前**に行う。保存後だと、復元に失敗したとき既に map 行が
@@ -524,6 +546,9 @@ class DataUploadService {
             // 読みを解決後 slug にすると衝突時に NoTile/NoTmb へ化ける (ZIP にその名前は無い)。
             const resolvedSlug = await resolveImportSlug(mapID);
             if (resolvedSlug === null) throw 'Exist'; // base-100 まで枯渇
+            // ここから先（地図の登録）は中断できない。中断の要求が先に届いていれば止め、届いていなければ確定する
+            // （確定した後に届いた中断は受理されず、取り込んだ地図が残る）
+            if (token && !token.tryCommit()) throw MAP_IMPORT_INTERRUPTED;
 
             // --- raw mapData をそのまま新規作成して、タイル・サムネイル・原画像を置く ---
             const uid = await this.placeExtractedMap(prepared, resolvedSlug, tx);
@@ -555,9 +580,10 @@ class DataUploadService {
             await fs.remove(dataTmpFolder).catch((e: unknown) => {
                 console.warn('[DataUploadService] could not remove the import work folder', e);
             });
-            return { mapData: histMap, tins };
+            return { mapData: histMap, tins, requestedSlug: mapID };
         } catch (err: any) {
-            console.error('[DataUploadService] extractZip error', err);
+            // 中断は失敗ではない（利用者が頼んだこと）。ログにも失敗として残さない
+            if (err !== MAP_IMPORT_INTERRUPTED) console.error('[DataUploadService] extractZip error', err);
             // ZIP の失敗（大きすぎる・展開後が大きすぎる・1 ファイルが大きすぎる・空き不足・壊れている）は、理由ごとの
             // 利用者向けのコードへ写す（MapEdit が固定文の i18n を出す）。原文は上の console.error だけ。
             // 重複名（duplicate-entry）は写さない（取り込みの安全検証の契約〔'Duplicate map package entry'〕を保つ。
