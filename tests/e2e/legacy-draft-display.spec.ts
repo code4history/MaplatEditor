@@ -114,7 +114,7 @@ for (const variant of ['current', 'legacyFile', 'legacyAppLocal'] as Variant[]) 
         await evalMain(app, async ({ dialog }, img) => {
           dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [img] })) as typeof dialog.showOpenDialog;
         }, imagePath);
-        await page.getByRole('button', { name: '地図画像登録' }).click();
+        await page.getByRole('button', { name: '地図画像をインポート' }).click();
         const ok = page.getByRole('button', { name: 'OK' });
         await expect(ok).toBeEnabled({ timeout: 60_000 });
         await ok.click();

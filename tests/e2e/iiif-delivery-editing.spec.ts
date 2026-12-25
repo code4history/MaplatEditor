@@ -216,8 +216,8 @@ async function addGcpPair(page: Page, imageXy: [number, number], mercPixelOffset
   }, imageXy);
   await centerOn(page, 'illst', illstCoord);
   await rightClickCoord(page, 'illst', illstCoord);
-  await expect.poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 }).toContain('マーカー追加');
-  await clickMenuItem(page, 'illst', 'マーカー追加');
+  await expect.poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 }).toContain('対応点を追加');
+  await clickMenuItem(page, 'illst', '対応点を追加');
 
   // 地図側の空き部分を右クリックして、対応する地理の点を決める
   const mercPoint = await page.evaluate(
@@ -232,8 +232,8 @@ async function addGcpPair(page: Page, imageXy: [number, number], mercPixelOffset
   );
   await assertMapClickGeometry(page, 'merc', mercPoint);
   await page.mouse.click(mercPoint.x, mercPoint.y, { button: 'right' });
-  await expect.poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 }).toContain('マーカー追加');
-  await clickMenuItem(page, 'merc', 'マーカー追加');
+  await expect.poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 }).toContain('対応点を追加');
+  await clickMenuItem(page, 'merc', '対応点を追加');
 }
 
 test.describe('IIIF delivery editing', () => {

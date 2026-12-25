@@ -157,14 +157,14 @@ test.describe('取り込み上限の自動化と機械限界の事前ブロッ�
 
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, imagePath, 0);
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       const okButton = page.getByRole('button', { name: 'OK' });
       await expect(okButton).toBeEnabled({ timeout: 60_000 });
 
       const text = await modalText(page);
       // 汎用文言ではなく、機械限界の具体文言が出ていること
-      expect(text).not.toContain('地図画像登録でエラーが発生しました');
+      expect(text).not.toContain('地図画像のインポートでエラーが発生しました');
       expect(text).toContain('画像を縮小してからインポートしてください');
       expect(text).toContain(String(Math.round((side * side) / 1e6)));   // MP（投入寸法から決まる）
 
@@ -194,7 +194,7 @@ test.describe('取り込み上限の自動化と機械限界の事前ブロッ�
 
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, imagePath, 1);     // 1 = Cancel
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       // モーダルが閉じ、エラー文言も出ていない
       await expect(page.locator(MODAL)).toBeHidden({ timeout: 30_000 });
@@ -221,7 +221,7 @@ test.describe('取り込み上限の自動化と機械限界の事前ブロッ�
 
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, imagePath, 0);     // 0 = OK
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       // SOF だけのファイルなのでデコードは失敗する。ここで見るのは
       // 「確認 OK のあと、ファイル選択を出し直さずにデコードまで進んだ」ことである

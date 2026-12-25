@@ -141,14 +141,14 @@ test.describe('JPEG デコード上限の設定値化と不足の事前通知', 
 
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, imagePath);
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       const okButton = page.getByRole('button', { name: 'OK' });
       await expect(okButton).toBeEnabled({ timeout: 60_000 });
 
       const text = await modalText(page);
       // 汎用文言ではなく、具体的な数値が出ていること
-      expect(text).not.toContain('地図画像登録でエラーが発生しました');
+      expect(text).not.toContain('地図画像のインポートでエラーが発生しました');
       expect(text).toContain('1008');   // 必要量（予測）
       expect(text).toContain('512');    // 現在の設定値
       expect(text).toContain('1039');   // 推奨値 = ceil(1008 * 1.03)
@@ -172,13 +172,13 @@ test.describe('JPEG デコード上限の設定値化と不足の事前通知', 
 
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, imagePath);
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       const okButton = page.getByRole('button', { name: 'OK' });
       await expect(okButton).toBeEnabled({ timeout: 120_000 });
 
       const text = await modalText(page);
-      expect(text).not.toContain('地図画像登録でエラーが発生しました');
+      expect(text).not.toContain('地図画像のインポートでエラーが発生しました');
       expect(text).toContain('110');    // 画像の MP と推奨値（ceil(110) = 110・マージン無し）
       expect(text).toContain('100');    // 現在の設定値
       await okButton.click();
@@ -199,11 +199,11 @@ test.describe('JPEG デコード上限の設定値化と不足の事前通知', 
 
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, brokenPath);
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       const okButton = page.getByRole('button', { name: 'OK' });
       await expect(okButton).toBeEnabled({ timeout: 60_000 });
-      expect(await modalText(page)).toContain('地図画像登録でエラーが発生しました');
+      expect(await modalText(page)).toContain('地図画像のインポートでエラーが発生しました');
       await okButton.click();
     } finally {
       await quitElectronApplication(app);
@@ -217,7 +217,7 @@ test.describe('JPEG デコード上限の設定値化と不足の事前通知', 
     try {
       await openHash(page, '#/mapedit', '[data-testid="map-title"]');
       await installDialogHarness(app, null);   // canceled: true を返す
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       // モーダルが閉じ、エラー文言も出ていない
       await expect(page.locator(MODAL)).toBeHidden({ timeout: 30_000 });

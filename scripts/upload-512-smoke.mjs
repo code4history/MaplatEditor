@@ -1,4 +1,4 @@
-// 新規地図画像登録経路の 512px 生成検証。
+// 新規地図画像をインポート経路の 512px 生成検証。
 // imageCutter（showMapSelectDialog 経由）で thumbnail_512.webp が正しいアスペクト比で生成されること、
 // 長辺≤512px の画像でも拡大せず元の大きさのまま作られることを、実データ不使用（一時フォルダ）で検証する。
 import assert from 'node:assert/strict';

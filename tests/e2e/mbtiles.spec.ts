@@ -150,7 +150,7 @@ test.describe('MBTiles の書き出し', () => {
       await expect(page.getByTestId('map-export-option-tiles')).toBeHidden();
       const noTiles = page.getByTestId('map-export-mbtiles-no-tiles');
       await expect(noTiles).toBeVisible();
-      await expect(noTiles).toContainText('メルカトルタイルをまだ作っていません');
+      await expect(noTiles).toContainText('メルカトルタイルをまだ生成していません');
       await expect(page.getByTestId('map-export-options-confirm')).toBeDisabled();
       await shot('1280-2-dialog-no-tiles');
       await page.getByTestId('map-export-mbtiles-make-tiles').click();
