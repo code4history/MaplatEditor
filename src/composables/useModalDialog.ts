@@ -158,12 +158,26 @@ function syncListener(): void {
   if (stack.length > 0) document.addEventListener('keydown', onKeydown, true);
 }
 
+// 窓の外で最後にフォーカスがあった要素。押したボタンは、処理が始まると押せなくなって（disabled）フォーカスを失うことがあり、
+// 窓が開く時点では activeElement が body になっている。窓を続けて開くときも（確認 → 鍵の入力など、間に時間が空く）、
+// 最初に押したボタンへ戻れるよう、窓の中のフォーカスは数えない
+let lastFocused: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target === document.body) return;
+    if (stack.some((entry) => entry.root.value?.contains(target))) return;
+    lastFocused = target;
+  }, true);
+}
+
 function currentTrigger(): HTMLElement | null {
   const active = document.activeElement;
   const inClosed = recentlyClosed.find((record) => record.root && active instanceof Node && record.root.contains(active));
   if (inClosed) return inClosed.trigger;
   if (active instanceof HTMLElement && active !== document.body && active.isConnected) return active;
-  // 閉じた窓から続けて開く窓（確認 → 進み具合など）は、最初の押したボタンを引き継ぐ
+  if (lastFocused?.isConnected && !lastFocused.closest('[inert]')) return lastFocused;
+  // 閉じた窓から続けて開く窓は、最初の押したボタンを引き継ぐ
   return recentlyClosed.length > 0 ? recentlyClosed[recentlyClosed.length - 1].trigger : null;
 }
 
@@ -174,38 +188,41 @@ function focusableHeading(): HTMLElement | null {
   return heading;
 }
 
-/** 押したボタンが、処理が終わるまで押せない状態（disabled）のとき、押せるようになった時点でフォーカスを戻す（その間に利用者が別の所へ移していたら、戻さない） */
-function focusWhenEnabled(element: HTMLElement): void {
-  const observer = new MutationObserver(() => {
-    if ((element as HTMLButtonElement).disabled) return;
-    finish();
-    if (stack.length === 0 && (document.activeElement === document.body || document.activeElement === null) && isUsable(element)) element.focus({ preventScroll: true });
-  });
-  const timer = setTimeout(() => finish(), 10_000);
-  function finish(): void {
-    observer.disconnect();
-    clearTimeout(timer);
-  }
-  observer.observe(element, { attributes: true, attributeFilter: ['disabled'] });
+/** フォーカスを置けたら true（押せない・見えない要素には置けない） */
+function tryFocus(candidate: HTMLElement | null | undefined, allowed: (element: HTMLElement) => boolean): boolean {
+  if (!isUsable(candidate) || !allowed(candidate) || (candidate as HTMLButtonElement).disabled) return false;
+  candidate.focus({ preventScroll: true });
+  return document.activeElement === candidate;
 }
 
+/** 窓を閉じたあと、押したボタンへフォーカスを戻す。続けて別の窓が開いたら、その窓の外へは戻さない */
 function restoreFocus(entry: Entry): void {
   const top = stack[stack.length - 1];
   const topRoot = top?.root.value ?? null;
-  // 続けて別の窓が開いたとき（その窓の外へは、フォーカスを戻さない）
   const allowed = (element: HTMLElement) => !topRoot || topRoot.contains(element);
-  if (isUsable(entry.trigger) && allowed(entry.trigger) && (entry.trigger as HTMLButtonElement).disabled) {
-    focusWhenEnabled(entry.trigger);
+  const fallbacks = (): Array<HTMLElement | null | undefined> => [entry.fallbackFocus?.(), topRoot ? null : focusableHeading()];
+  const settle = (useFallback: boolean): boolean => {
+    if (tryFocus(entry.trigger, allowed)) return true;
+    // 押したボタンがもう無いときは、すぐ近い見出しか主な操作へ
+    if (useFallback || !entry.trigger?.isConnected) return fallbacks().some((candidate) => tryFocus(candidate, allowed));
+    return false;
+  };
+  if (settle(false)) return;
+  // 奥の窓があるときは、戻り先が見つかるまでの間も、奥の窓の中にフォーカスを置く
+  if (topRoot) {
+    topRoot.focus({ preventScroll: true });
     return;
   }
-  const candidates = [entry.trigger, entry.fallbackFocus?.(), topRoot ? null : focusableHeading()];
-  for (const candidate of candidates) {
-    if (!isUsable(candidate) || !allowed(candidate)) continue;
-    candidate.focus({ preventScroll: true });
-    if (document.activeElement === candidate) return;
-  }
-  // 戻り先が無いまま、奥の窓があるなら、奥の窓の中へ
-  if (topRoot && !topRoot.contains(document.activeElement)) topRoot.focus({ preventScroll: true });
+  // 押したボタンが、処理の終わりまで押せない（書き出しの間など）ときは、押せるようになるまで描画のたびに試す。
+  // その間に利用者が別の所へフォーカスを移したら、やめる。2 秒待っても戻せなければ、近い見出しへ
+  let frames = 0;
+  const retry = (): void => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (settle(++frames > 120)) return;
+    if (frames <= 121) requestAnimationFrame(retry);
+  };
+  requestAnimationFrame(retry);
 }
 
 /**
