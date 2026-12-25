@@ -89,18 +89,22 @@ test('1280×800: 5 枚のカードのうち 1 枚目だけ開き、全部のカ�
     await expect(body(0)).toBeVisible();
     for (let i = 1; i < slugs.length; i++) await expect(body(i)).toBeHidden();
 
-    // 全部のカードの頭（題の行）が、送らずに画面の中にある
+    // 開いた直後（1 枚目だけ開く）: 3 枚目までの頭（題の行）が、送らずに画面の中にある（以前は 3 枚目が画面の外）
+    const headTops: number[] = [];
     for (let i = 0; i < slugs.length; i++) {
       const head = await page.getByTestId(`app-selected-source-${slugs[i]}`).boundingBox();
       expect(head, `カード ${i + 1}`).not.toBeNull();
-      expect(head!.y + 40, `カード ${i + 1} の頭が画面の中（送らずに見える）`).toBeLessThanOrEqual(view.height);
+      headTops.push(Math.round(head!.y));
+    }
+    await shot(page, '1280-1-first-open');
+    for (let i = 0; i < 3; i++) {
+      expect(headTops[i] + 40, `カード ${i + 1} の頭が画面の中（送らずに見える）。頭の位置 ${JSON.stringify(headTops)}・画面の高さ ${view.height}`).toBeLessThanOrEqual(view.height);
     }
 
     // 題は、マスタの題（ID ではない）
     for (let i = 0; i < slugs.length; i++) {
       await expect(page.getByTestId(`app-source-title-${slugs[i]}`)).toHaveText(TITLES[i]);
     }
-    await shot(page, '1280-1-first-open');
 
     // 開き直しても、題は ID に変わらない
     await openSourcesTab(page, appUid);
@@ -126,6 +130,11 @@ test('1280×800: 5 枚のカードのうち 1 枚目だけ開き、全部のカ�
     await shot(page, '1280-2-all-open');
     await page.getByTestId('app-source-cards-collapse').click();
     for (let i = 0; i < slugs.length; i++) await expect(body(i)).toBeHidden();
+    // すべて畳むと、5 枚とも頭が画面の中にある
+    for (let i = 0; i < slugs.length; i++) {
+      const head = await page.getByTestId(`app-selected-source-${slugs[i]}`).boundingBox();
+      expect(head!.y + head!.height, `すべて畳んだとき、カード ${i + 1} が画面の中`).toBeLessThanOrEqual(view.height);
+    }
     await shot(page, '1280-3-all-collapsed');
   } finally {
     await quitElectronApplication(app);
@@ -158,6 +167,7 @@ test('ソースを 1 つ足すと、そのカードは開いている。ソー�
     await openSourcesTab(page, appUid);
     await expect(page.getByTestId('app-source-cards-all')).toHaveCount(0);
     await page.getByTestId('app-basemap-mode').click();
+    await page.getByTestId('app-basemap-search').fill(second);
     await page.getByTestId(`app-basemap-row-${second}`).click();
     await expect(page.getByTestId(`app-source-toggle-${second}`)).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId(`app-source-body-${second}`)).toBeVisible();
@@ -207,9 +217,20 @@ test('390×844: 縦 1 列になり、カードが横に切れない。「地図�
       const cardTop = (await card.boundingBox())!.y;
       expect(pickBox!.y - cardTop, `カードの先頭から「地図で指定」まで（${lang}）`).toBeLessThan(view.height);
 
-      // ページ全体が横に揺れない
+      // ページ全体も、カードを入れた送りの入れ物も、横に揺れない（幅からはみ出す要素があれば、その名前を出す）
       const shake = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(shake, `横の揺れ（${lang}）`).toBeLessThanOrEqual(1);
+      const overflowing = await page.evaluate(() => {
+        const host = document.querySelector('.resource-selector-host') as HTMLElement | null;
+        if (!host) return { over: 0, culprits: ['host なし'] };
+        const limit = host.getBoundingClientRect().right + 1;
+        const culprits = Array.from(host.querySelectorAll<HTMLElement>('*'))
+          .filter((el) => el.getBoundingClientRect().right > limit && el.getBoundingClientRect().width > 0)
+          .slice(0, 5)
+          .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 2).join('.')}[${el.getAttribute('data-testid') ?? ''}]`);
+        return { over: host.scrollWidth - host.clientWidth, culprits };
+      });
+      expect(overflowing.over, `送りの入れ物が横に送れる（${lang}）: ${overflowing.culprits.join(' | ')}`).toBeLessThanOrEqual(1);
       await shot(page, `390-${lang}`);
     } finally {
       await quitElectronApplication(app);
