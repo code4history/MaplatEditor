@@ -318,7 +318,8 @@ try {
         } finally { await a.close(); }
       }
       // 局所ヘッダの位置が ZIP の外・巨大（2^60）: 開く時に corrupt（fs.read に大きすぎる位置を渡さない）。fd は残らず、閉じも速い
-      const fdCount = () => fs.readdirSync('/proc/self/fd').length;
+      // 開いている fd の数。/dev/fd は Linux と macOS の両方にある（Windows には無いので数えない）
+      const fdCount = () => (process.platform === 'win32' ? 0 : fs.readdirSync('/dev/fd').length);
       for (const [label, offset] of [['outside', 100000], ['2^60', 2 ** 60]]) {
         const pOff = await writeZip('d-offset-' + label, [{ ...good, offsetOverride: offset }]);
         const before = fdCount();
