@@ -119,6 +119,22 @@ async function rightClickIllst(page: Page, xy: [number, number], opts: { marker?
   await page.mouse.click(point.x, opts.marker ? point.y - 16 : point.y, { button: 'right' });
   await settle(page);
 }
+/** 地理の地図の大きさが、枠の大きさと合い、続けて 3 回変わらなくなるまで待つ */
+async function waitMapSizeSettled(page: Page): Promise<void> {
+  let last = '';
+  let same = 0;
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => {
+      const map = (window as any).testDebug.mercMapInfo().map;
+      const element = map.getTargetElement() as HTMLElement;
+      const size = map.getSize() as number[];
+      return { size: size.join(','), fits: Math.abs(size[0] - element.clientWidth) <= 1 && Math.abs(size[1] - element.clientHeight) <= 1 };
+    });
+    same = now.fits && now.size === last ? same + 1 : 0;
+    last = now.size;
+    return same;
+  }, { timeout: 15_000, intervals: [150] }).toBeGreaterThanOrEqual(3);
+}
 async function key(page: Page, combo: string): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await page.keyboard.press(`ControlOrMeta+${combo}`);
@@ -390,7 +406,7 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       // 地図の外を押しても閉じる（開いたまま残って、ほかの画面の Esc を奪わない）
       await rightClickIllst(page, [350, 50], { marker: true });
       expect((await menuTexts(page, 'illst')).length).toBeGreaterThan(0);
-      await page.getByText('外部判定モード').click();
+      await page.getByText('対応点の貼り付けテスト').first().click();
       await expect.poll(async () => (await menuTexts(page, 'illst')).length).toBe(0);
       await expect(label).toBeVisible();
 
@@ -468,6 +484,8 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
         info.map.getView().setCenter([15556800, 4254500]);
         info.map.renderSync();
       });
+      // 元に戻すと前の知らせが消えて地図が広がる。大きさが変わるとメニューは閉じるので、落ち着いてから押す
+      await waitMapSizeSettled(page);
       const mercPoint = await page.evaluate(() => {
         const info = (window as any).testDebug.mercMapInfo();
         const pixel = info.map.getPixelFromCoordinate([15556800, 4254500]);
