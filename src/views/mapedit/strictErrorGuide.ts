@@ -63,7 +63,10 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
   const fit = (map: any, extent: Extent | null, maxZoom?: number, fallbackCenter?: number[], fallbackZoom = 17) => {
     if (!map) return;
     if (extent) {
-      map.getView().fit(extent, { padding: [80, 80, 80, 80], duration: 0, ...(maxZoom === undefined ? {} : { maxZoom }) });
+      // 余白は、小さい地図（最小の窓）では詰める（固定の余白だと、残る場所が狭くなり、遠くまで引いてしまう）
+      const size: number[] = map.getSize() ?? [0, 0];
+      const pad = Math.max(8, Math.min(80, Math.round(Math.min(size[0], size[1]) * 0.12)));
+      map.getView().fit(extent, { padding: [pad, pad, pad, pad], duration: 0, ...(maxZoom === undefined ? {} : { maxZoom }) });
     } else if (fallbackCenter) {
       map.getView().setCenter(fallbackCenter);
       map.getView().setZoom(fallbackZoom);
