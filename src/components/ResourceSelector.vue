@@ -1,9 +1,11 @@
 <template>
-  <div class="resource-selector h-100">
-    <div class="source-pane border-end pe-3">
+  <!-- 外側は、自分の幅を測る入れ物（container query）。狭い幅では、左右の 2 列を縦の 1 列にする -->
+  <div class="resource-selector-host">
+  <div class="resource-selector">
+    <div class="source-pane">
       <slot name="list" />
     </div>
-    <div class="selected-pane ps-3">
+    <div class="selected-pane">
       <slot name="selected" :items="selected" :move="emitMove" :remove="emitRemove">
         <h5>{{ selectedHeading }}</h5>
         <ResourceEmptyState v-if="selected.length === 0" icon-class="bi bi-list" :message="emptyText" />
@@ -30,6 +32,7 @@
         </div>
       </slot>
     </div>
+  </div>
   </div>
 </template>
 
@@ -64,11 +67,16 @@ function emitRemove(index: number): void {
 </script>
 
 <style scoped>
+.resource-selector-host {
+  container-type: inline-size;
+  height: 100%;
+}
 .resource-selector {
   display: grid;
   grid-template-columns: minmax(280px, 36%) 1fr;
   gap: 0;
   overflow: hidden;
+  height: 100%;
 }
 .source-pane,
 .selected-pane {
@@ -78,8 +86,37 @@ function emitRemove(index: number): void {
 .source-pane {
   display: flex;
   flex-direction: column;
+  border-right: 1px solid var(--bs-border-color);
+  padding-right: 1rem;
+}
+.selected-pane {
+  padding-left: 1rem;
 }
 .min-width-0 {
   min-width: 0;
+}
+/* 狭い幅（左の一覧に 280 px を取ると、右のカードが 100 px ほどに潰れて縦に伸びる幅）では、縦の 1 列にする。
+   上に追加の一覧（高さを抑えて中で送る）、下に選んだものを幅いっぱいで並べ、全体を 1 つの送りで読む */
+@container (max-width: 719px) {
+  .resource-selector-host {
+    overflow-y: auto;
+  }
+  .resource-selector {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    overflow: visible;
+  }
+  .source-pane {
+    max-height: min(45vh, 22rem);
+    border-right: 0;
+    border-bottom: 1px solid var(--bs-border-color);
+    padding-right: 0;
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .selected-pane {
+    padding-left: 0;
+    overflow: visible;
+  }
 }
 </style>

@@ -633,6 +633,8 @@ onMounted(async () => {
     }
   }
   currentLang.value = appData.value.lang;
+  // 開いた直後は 1 枚目のカードだけ開く
+  openSourceKeys.value = new Set(appData.value.sources.slice(0, 1).map(sourceCardKey));
   await Promise.all([hydrateSourceThumbnails(), hydrateAssetPreviews()]);
   resetHistoryBase();
   // 複製内容はどこにも永続化されていないため dirty 扱いにする
@@ -1355,6 +1357,7 @@ async function addMapSource(item: MapListItem) {
     thumbnail: item.image || undefined,
   });
   ensureSingleStartFrom();
+  openLastSourceCard();
   recordHistory();
 }
 
@@ -1371,6 +1374,7 @@ function addBaseMapSource(item: BaseMapItem) {
   source.thumbnail = item.thumbnailUrl || undefined;
   appData.value.sources.push(source);
   ensureSingleStartFrom();
+  openLastSourceCard();
   recordHistory();
 }
 
@@ -1402,8 +1406,38 @@ function ensureSingleStartFrom() {
   appData.value.startFrom = appData.value.sources.find((source) => source.startFrom)?.mapUid;
 }
 
+// 題は、アプリで上書きした表示ラベル → ベースマップのマスタの題 → 追加したときに控えた題 → ID の順。
+// 控えた題（source.title）は保存されないので、開き直したあとはマスタから引く（引かないと ID が出る）
 function sourceTitle(source: AppSource): string {
+  const label = localized(source.label);
+  if (label) return label;
+  if (source.sourceType !== "maplat") {
+    const resolved = resolveAppSource(source, baseMapLookup.value);
+    if (resolved.ok) {
+      const text = resolveBaseMapSelectorText({ defaultLang: appData.value.lang, ...resolved.master.data }, currentLang.value);
+      if (text) return text;
+    }
+  }
   return source.title || sourceIdLabel(source);
+}
+
+// ソースのカードの開閉（見た目だけ。保存しない）。開いた直後は 1 枚目だけ開き、足したカードは開く。
+// 5 枚あるとき、1 枚が 300 px を超えるカードを全部開いたままだと、3 枚目から画面の外になる
+const openSourceKeys = ref<Set<string>>(new Set());
+const sourceCardKey = (source: AppSource): string => `${source.sourceType}:${source.mapUid}`;
+const isSourceCardOpen = (source: AppSource): boolean => openSourceKeys.value.has(sourceCardKey(source));
+function toggleSourceCard(source: AppSource): void {
+  const next = new Set(openSourceKeys.value);
+  const key = sourceCardKey(source);
+  if (!next.delete(key)) next.add(key);
+  openSourceKeys.value = next;
+}
+function setAllSourceCards(open: boolean): void {
+  openSourceKeys.value = new Set(open ? appData.value.sources.map(sourceCardKey) : []);
+}
+function openLastSourceCard(): void {
+  const last = appData.value.sources[appData.value.sources.length - 1];
+  if (last) openSourceKeys.value = new Set([...openSourceKeys.value, sourceCardKey(last)]);
 }
 
 // 選択済みソースのID表示: maplatはuidではなく表示用slugを出す (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり)
@@ -1910,7 +1944,13 @@ function onPoisChange(next: unknown[]) {
         </template>
 
         <template #selected>
-          <h5>{{ t("appedit.selected_sources") }}</h5>
+          <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <h5 class="mb-0">{{ t("appedit.selected_sources") }}</h5>
+            <div v-if="appData.sources.length > 1" class="btn-group btn-group-sm" role="group" data-testid="app-source-cards-all">
+              <button type="button" class="btn btn-outline-secondary" data-testid="app-source-cards-expand" @click="setAllSourceCards(true)">{{ t("appedit.cards_expand_all") }}</button>
+              <button type="button" class="btn btn-outline-secondary" data-testid="app-source-cards-collapse" @click="setAllSourceCards(false)">{{ t("appedit.cards_collapse_all") }}</button>
+            </div>
+          </div>
           <ResourceEmptyState
             v-if="appData.sources.length === 0"
             icon-class="bi bi-map"
@@ -1918,12 +1958,22 @@ function onPoisChange(next: unknown[]) {
           />
           <div v-else class="selected-list">
             <div v-for="(source, index) in appData.sources" :key="`${source.sourceType}:${source.mapUid}`" class="selected-source border rounded p-2 mb-2" :data-testid="`app-selected-source-${source.mapUid}`">
-              <div class="d-flex align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2">
+              <div class="d-flex align-items-center justify-content-between gap-2 selected-source-head">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary selected-source-toggle"
+                    :aria-expanded="isSourceCardOpen(source)"
+                    :aria-controls="`app-source-body-${index}`"
+                    :aria-label="t(isSourceCardOpen(source) ? 'appedit.card_details_hide' : 'appedit.card_details_show')"
+                    :title="t(isSourceCardOpen(source) ? 'appedit.card_details_hide' : 'appedit.card_details_show')"
+                    :data-testid="`app-source-toggle-${source.mapUid}`"
+                    @click="toggleSourceCard(source)"
+                  ><i :class="['bi', isSourceCardOpen(source) ? 'bi-chevron-down' : 'bi-chevron-right']" aria-hidden="true"></i></button>
                   <img :src="sourceThumbnail(source)" :alt="sourceTitle(source)" class="selected-source-thumb">
-                  <div>
-                    <div class="fw-bold">{{ sourceTitle(source) }}</div>
-                    <small class="text-muted">{{ sourceIdLabel(source) }} / {{ t(`appedit.roles.${source.role}`) }}</small>
+                  <div class="min-w-0">
+                    <div class="fw-bold text-break" :data-testid="`app-source-title-${source.mapUid}`">{{ sourceTitle(source) }}</div>
+                    <small class="text-muted text-break">{{ sourceIdLabel(source) }} / {{ t(`appedit.roles.${source.role}`) }}<template v-if="source.startFrom"> / {{ t("appedit.start_from") }}</template></small>
                   </div>
                 </div>
                 <div class="btn-group btn-group-sm">
@@ -1932,40 +1982,42 @@ function onPoisChange(next: unknown[]) {
                   <button class="btn btn-outline-danger" @click="removeSource(index)">×</button>
                 </div>
               </div>
-              <div class="row g-2 mt-2 align-items-center">
-                <!-- label の操作子は AppSourceEditor.vue へ移設した。
-                     旧実装の v-if="… && source.label" は「上書きが無い＝キー不在」を正とする
-                     差分保持モデルでは操作子ごと消えてしまう。加えて label はプレースホルダ
-                     （マスタ値の提示）と解除ボタンの対象であり、それらを実装する masterData の
-                     配線は AppSourceEditor にしかない。上書き可能フィールドの扱いを1箇所へ集める -->
-                <div class="col-auto">
-                  <div class="form-check">
-                    <input :id="`start-${index}`" class="form-check-input" type="radio" name="startFrom" :checked="source.startFrom" :disabled="translationMode" @change="setStartFrom(source)">
-                    <label class="form-check-label" :for="`start-${index}`">{{ t("appedit.start_from") }}</label>
+              <div v-show="isSourceCardOpen(source)" :id="`app-source-body-${index}`" :data-testid="`app-source-body-${source.mapUid}`">
+                <div class="row g-2 mt-2 align-items-center">
+                  <!-- label の操作子は AppSourceEditor.vue へ移設した。
+                       旧実装の v-if="… && source.label" は「上書きが無い＝キー不在」を正とする
+                       差分保持モデルでは操作子ごと消えてしまう。加えて label はプレースホルダ
+                       （マスタ値の提示）と解除ボタンの対象であり、それらを実装する masterData の
+                       配線は AppSourceEditor にしかない。上書き可能フィールドの扱いを1箇所へ集める -->
+                  <div class="col-auto">
+                    <div class="form-check">
+                      <input :id="`start-${index}`" class="form-check-input" type="radio" name="startFrom" :checked="source.startFrom" :disabled="translationMode" @change="setStartFrom(source)">
+                      <label class="form-check-label" :for="`start-${index}`">{{ t("appedit.start_from") }}</label>
+                    </div>
+                  </div>
+                  <div v-if="source.sourceType === 'tms'" class="col-auto">
+                    <select v-model="source.role" class="form-select form-select-sm" :disabled="translationMode" @change="recordHistory">
+                      <option value="base">{{ t("appedit.roles.base") }}</option>
+                      <option value="overlay">{{ t("appedit.roles.overlay") }}</option>
+                    </select>
                   </div>
                 </div>
-                <div v-if="source.sourceType === 'tms'" class="col-auto">
-                  <select v-model="source.role" class="form-select form-select-sm" :disabled="translationMode" @change="recordHistory">
-                    <option value="base">{{ t("appedit.roles.base") }}</option>
-                    <option value="overlay">{{ t("appedit.roles.overlay") }}</option>
-                  </select>
-                </div>
+                <AppSourceEditor
+                  :source="source"
+                  :current-lang="currentLang"
+                  :default-lang="appData.lang"
+                  :language-options="SUPPORTED_LANGUAGES"
+                  :translation-mode="translationMode"
+                  :fallback-center="homePosition ?? undefined"
+                  :app-coverage-lng-lats="appData.coverageLngLats ?? null"
+                  :master-data="masterDataOf(source)"
+                  :master-uid="masterUidOf(source)"
+                  :cache-enabled="cacheUsable"
+                  @update:source="appData.sources[index] = $event"
+                  @select-language="selectEditorLanguage"
+                  @change="recordHistory"
+                />
               </div>
-              <AppSourceEditor
-                :source="source"
-                :current-lang="currentLang"
-                :default-lang="appData.lang"
-                :language-options="SUPPORTED_LANGUAGES"
-                :translation-mode="translationMode"
-                :fallback-center="homePosition ?? undefined"
-                :app-coverage-lng-lats="appData.coverageLngLats ?? null"
-                :master-data="masterDataOf(source)"
-                :master-uid="masterUidOf(source)"
-                :cache-enabled="cacheUsable"
-                @update:source="appData.sources[index] = $event"
-                @select-language="selectEditorLanguage"
-                @change="recordHistory"
-              />
             </div>
           </div>
         </template>
@@ -2086,7 +2138,12 @@ function onPoisChange(next: unknown[]) {
   object-fit: contain;
   background: #f8f9fa;
   border: 1px solid var(--bs-border-color);
+  flex: 0 0 auto;
 }
+/* カードの見出し: 開閉の ▸ と、題・ID・役割。狭い幅で題が長くても折り返し、操作（↑↓×）を押し出さない */
+.min-w-0 { min-width: 0; }
+.selected-source-toggle { flex: 0 0 auto; }
+.selected-source-head > .btn-group { flex: 0 0 auto; }
 .opacity-input {
   width: 6rem;
 }
