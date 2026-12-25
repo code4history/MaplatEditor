@@ -98,6 +98,14 @@ test('capture current-1..4 wiki screenshots (MapList / MapEdit-GCP / PoiEdit / A
     const byMapID: Record<string, string> = Object.fromEntries(
       (listResult.docs as any[]).map((d: any) => [d.mapID, d.uid]),
     );
+    // 移行の進み具合の窓は、終わっても「OK」を押すまで残り、残っている間は裏の画面に触れない。ここで閉じておく
+    const startupProgress = page.getByTestId('operation-progress-dialog');
+    for (let attempt = 0; attempt < 3 && await startupProgress.isVisible().catch(() => false); attempt += 1) {
+      const ok = startupProgress.getByRole('button', { name: 'OK' });
+      await expect(ok).toBeEnabled({ timeout: 60_000 });
+      await ok.click();
+      await expect(startupProgress).toBeHidden();
+    }
     const uid1 = byMapID['takabatake_kozu1'];
     const uid2 = byMapID['takabatake_kozu2'];
     expect(uid1, 'takabatake_kozu1 は migration により uid を持つはず').toBeTruthy();

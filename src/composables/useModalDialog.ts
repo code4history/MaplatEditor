@@ -118,10 +118,12 @@ function applyInert(): void {
 }
 
 // ---- キーボード ----
+// 窓の中の部品（i の吹き出しなど）が先に受けて使った Esc・Tab（stopPropagation・preventDefault 済み）には、窓は反応しない。
+// 窓の動きは document の「バブリング」で受ける（部品が先、窓が次、裏の画面の window の受け口は最後。窓が受けたら止める）
 function onKeydown(event: KeyboardEvent): void {
   const top = stack[stack.length - 1];
   const root = top?.root.value;
-  if (!top || !root) return;
+  if (!top || !root || event.defaultPrevented) return;
   if (event.key === 'Escape') {
     // IME の変換を取り消す Esc では閉じない
     if (event.isComposing || event.keyCode === 229) return;
@@ -154,8 +156,8 @@ function onKeydown(event: KeyboardEvent): void {
 
 function syncListener(): void {
   if (typeof document === 'undefined') return;
-  document.removeEventListener('keydown', onKeydown, true);
-  if (stack.length > 0) document.addEventListener('keydown', onKeydown, true);
+  document.removeEventListener('keydown', onKeydown);
+  if (stack.length > 0) document.addEventListener('keydown', onKeydown);
 }
 
 // 窓の外で最後にフォーカスがあった要素。押したボタンは、処理が始まると押せなくなって（disabled）フォーカスを失うことがあり、

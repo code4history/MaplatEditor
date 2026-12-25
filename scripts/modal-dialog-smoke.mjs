@@ -70,7 +70,7 @@ for (const entry of WINDOWS) {
 }
 
 // ---- 3. 部品の中身 ----
-assert.match(composable, /document\.addEventListener\('keydown', onKeydown, true\)/, 'one capture listener for all windows');
+assert.match(composable, /document\.addEventListener\('keydown', onKeydown\)/, 'one listener for all windows (bubbling: a part inside the window, such as a help popover, takes Esc first)');
 assert.match(composable, /event\.key === 'Escape'/);
 assert.match(composable, /event\.isComposing \|\| event\.keyCode === 229/, 'an Esc that cancels an IME composition does not close a window');
 assert.match(composable, /event\.key !== 'Tab'/);

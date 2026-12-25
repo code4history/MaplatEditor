@@ -499,8 +499,8 @@ test.describe('plugin actions', () => {
       await expect(page.getByTestId('operation-progress-message')).toHaveCount(0);
       await reportExampleProgress(page, PLUGIN, { message: { ja: '画像を送っています', en: 'Sending the image' }, percent: 40 });
       await expect(page.getByTestId('operation-progress-message')).toHaveText('画像を送っています');
-      await expect(progress.getByRole('button')).toBeDisabled();
-      await expect(progress.getByRole('button')).toHaveText('閉じる');
+      // 終わるまで（応答が無いと分かるまで）押せない「閉じる」は出さない
+      await expect(progress.getByRole('button')).toHaveCount(0);
       await takeScreenshot(page, testInfo.outputPath('run-2-progress.png'));
       const calls = await examplePluginCalls(page, PLUGIN);
       expect(calls.run).toHaveLength(1);
@@ -805,9 +805,9 @@ test.describe('plugin actions', () => {
       await button.click();
       const progress = page.getByTestId('operation-progress-dialog');
       await expect(progress).toBeVisible();
-      await expect(progress.getByRole('button')).toBeDisabled();
+      await expect(progress.getByRole('button')).toHaveCount(0);
       await page.clock.fastForward(119_000);
-      await expect(progress.getByRole('button')).toBeDisabled();
+      await expect(progress.getByRole('button')).toHaveCount(0);
       await page.clock.fastForward(2_000);
       await expect(progress).toContainText('応答がありません。閉じても、エディターの外の処理は止まりません。');
       await expect(progress.getByRole('button')).toBeEnabled();
@@ -822,44 +822,36 @@ test.describe('plugin actions', () => {
     }
   });
 
-  test('an undo made while the run is going survives the re-read after a successful run', async ({}, testInfo) => {
+  test('keys cannot undo behind the progress dialog; the title stays until the run ends, and undo works afterwards', async ({}, testInfo) => {
     const { app, page, mapUid } = await start('maplat-plugin-actions-keep-');
     try {
       await autoAnswerDialogs(app);
       await openMap(page, mapUid);
       await changeTitleAndSave(page, '題を変えた字');
-      const requestReads = await countMapeditRequests(app);
       const quiet: ExampleActionSpec = { id: 'move', title: TITLE, places: ['mapEdit.header'] };
       await registerExamplePlugin(page, { id: PLUGIN, actions: [quiet], canRun: { [mapUid]: true }, run: { kind: 'wait' } });
       const button = headerButtons(page);
       await expect(button).toBeEnabled();
-      const readsBefore = await requestReads();
       await button.click();
       const progress = page.getByTestId('operation-progress-dialog');
       await expect(progress).toBeVisible();
 
-      // 進み具合の画面が出ている間に「元に戻す」。保存の revision 書き込みが履歴を 1 つ使うので、
-      // 題の変更まで 2 回戻す。題は前の字に戻り、保存の状態は「未保存」
+      // 進み具合の画面が出ている間は、裏の画面は触れない: 「元に戻す」を押しても、題も保存の状態も変わらない
+      await undoWithKeyboard(page);
+      await undoWithKeyboard(page);
+      await expect(page.getByTestId('map-title')).toHaveValue('題を変えた字');
+      await expect(page.getByTestId('editor-save-state')).not.toHaveText(/未保存/);
+
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      await takeScreenshot(page, testInfo.outputPath('undo-after-progress.png'));
+      await expect(page.getByTestId('map-title')).toHaveValue('題を変えた字');
+
+      // 閉じたあとは、元に戻せる。保存の revision 書き込みが履歴を 1 つ使うので、題の変更まで 2 回戻す
       await undoWithKeyboard(page);
       await undoWithKeyboard(page);
       await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図', { timeout: 30_000 });
       await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
-
-      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
-      await expect(progress).toHaveCount(0);
-      const notice = await readOperationNotice(page);
-      expect(notice.message).toBe(KEPT_NOTICE);
-      await takeScreenshot(page, testInfo.outputPath('kept-notice.png'));
-
-      // 編集中の状態はそのまま。保存版の読み直しは走らない
-      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図');
-      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
-      expect(await requestReads()).toBe(readsBefore);
-
-      // 「やり直す」で、変えた字に戻る
-      await expect(page.getByTestId('editor-redo')).toBeEnabled();
-      await page.getByTestId('editor-redo').click();
-      await expect(page.getByTestId('map-title')).toHaveValue('題を変えた字', { timeout: 30_000 });
     } finally {
       await quitElectronApplication(app);
     }
@@ -922,7 +914,7 @@ test.describe('plugin actions', () => {
     }
   });
 
-  test('closing a run that stopped answering keeps an undo made during the wait', async ({}, testInfo) => {
+  test('closing a run that stopped answering leaves the document as it was; keys behind the dialog do nothing', async ({}, testInfo) => {
     const { app, page, mapUid } = await start('maplat-plugin-actions-keep-close-');
     try {
       await autoAnswerDialogs(app);
@@ -937,14 +929,14 @@ test.describe('plugin actions', () => {
       const progress = page.getByTestId('operation-progress-dialog');
       await expect(progress).toBeVisible();
 
-      // 待つ間に「元に戻す」。保存の revision 書き込みが履歴を 1 つ使うので、題の変更まで 2 回戻す
+      // 待つ間に「元に戻す」を押しても、裏の画面は動かない
       await undoWithKeyboard(page);
       await undoWithKeyboard(page);
-      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図', { timeout: 30_000 });
-      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+      await expect(page.getByTestId('map-title')).toHaveValue('題を変えた字');
+      await expect(page.getByTestId('editor-save-state')).not.toHaveText(/未保存/);
 
       await page.clock.fastForward(119_000);
-      await expect(progress.getByRole('button')).toBeDisabled();
+      await expect(progress.getByRole('button')).toHaveCount(0);
       await page.clock.fastForward(2_000);
       await expect(progress.getByRole('button')).toBeEnabled();
       await progress.getByRole('button').click();
@@ -952,15 +944,15 @@ test.describe('plugin actions', () => {
       expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」の結果を確かめられませんでした。');
       await takeScreenshot(page, testInfo.outputPath('close-kept-undo.png'));
 
-      // 戻した題はそのまま
-      await expect(page.getByTestId('map-title')).toHaveValue('試験用の地図');
-      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/);
+      // 題はそのまま
+      await expect(page.getByTestId('map-title')).toHaveValue('題を変えた字');
+      await expect(page.getByTestId('editor-save-state')).not.toHaveText(/未保存/);
     } finally {
       await quitElectronApplication(app);
     }
   });
 
-  test('text typed into the tile URL field behind the progress dialog survives the run finishing', async ({}, testInfo) => {
+  test('the fields behind the progress dialog cannot be reached by Tab or typed into', async ({}, testInfo) => {
     const { app, page, mapUid } = await start('maplat-plugin-actions-behind-type-');
     try {
       await autoAnswerDialogs(app);
@@ -973,32 +965,27 @@ test.describe('plugin actions', () => {
       await page.keyboard.press('Enter');
       const progress = page.getByTestId('operation-progress-dialog');
       await expect(progress).toBeVisible();
+      const tileUrlBefore = await page.getByTestId('map-tile-url').inputValue();
 
-      // 進み具合の画面が出ている間に、Tab で背後の「地図タイル URL」へ進む（欄へ直に移らない）
-      let reached = false;
+      // 進み具合の画面が出ている間は、Tab を何度押しても、フォーカスは画面の中から出ない（背後の「地図タイル URL」へ届かない）
       for (let i = 0; i < 60; i += 1) {
         await page.keyboard.press('Tab');
-        const active = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '');
-        if (active === 'map-tile-url') {
-          reached = true;
-          break;
-        }
+        const state = await page.evaluate(() => ({
+          inside: !!document.activeElement?.closest('[data-testid="operation-progress-dialog"]'),
+          id: document.activeElement?.getAttribute('data-testid') ?? '',
+        }));
+        expect(state.inside, `Tab ${i + 1} 回目でも進み具合の画面の中`).toBe(true);
+        expect(state.id).not.toBe('map-tile-url');
       }
-      expect(reached, 'Tab で map-tile-url に届く').toBe(true);
-
+      // 打った字は、どの欄にも入らない
       await page.keyboard.type('https://example.com/behind/{z}/{x}/{y}.png');
-      await expect(page.getByTestId('map-tile-url')).toHaveValue('https://example.com/behind/{z}/{x}/{y}.png');
+      await expect(page.getByTestId('map-tile-url')).toHaveValue(tileUrlBefore);
+      await expect(page.getByTestId('editor-save-state')).not.toHaveText(/未保存/);
 
       expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
       await expect(progress).toHaveCount(0);
-      const notice = await readOperationNotice(page);
-      expect(notice.message).toBe(KEPT_NOTICE);
-      await takeScreenshot(page, testInfo.outputPath('kept-notice-behind-progress.png'));
-
-      // 打った字は欄に残り、欄を出ると保存の状態が「未保存」になる
-      await expect(page.getByTestId('map-tile-url')).toHaveValue('https://example.com/behind/{z}/{x}/{y}.png');
-      await page.keyboard.press('Tab');
-      await expect(page.getByTestId('editor-save-state')).toHaveText(/未保存/, { timeout: 30_000 });
+      await takeScreenshot(page, testInfo.outputPath('behind-progress-locked.png'));
+      await expect(page.getByTestId('map-tile-url')).toHaveValue(tileUrlBefore);
     } finally {
       await quitElectronApplication(app);
     }
@@ -1394,10 +1381,13 @@ test.describe('plugin actions', () => {
         return saved?.result;
       }, mapUid);
       expect(bumped).toBe('Success');
-      // 題を変えて、表示を読み直さずに残す形にする
-      await page.getByTestId('map-title').focus();
-      await page.keyboard.press('End');
-      await page.keyboard.type('（改）');
+      // 題を変えて、表示を読み直さずに残す形にする。進み具合の画面の間は裏を打てないので、
+      // 別の経路で文書が変わった形（編集の入口 documentEdited）で作る
+      await page.evaluate(() => {
+        const debug = (window as any).testDebug;
+        debug.mapData.value.title = { ...debug.mapData.value.title, ja: `${debug.mapData.value.title?.ja ?? ''}（改）` };
+        debug.documentEdited();
+      });
       expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
       await expect(progress).toHaveCount(0);
       expect((await readOperationNotice(page)).message).toBe(KEPT_NOTICE);
