@@ -43,6 +43,7 @@ const headerAction: ExampleActionSpec = {
   confirm: { message: CONFIRM, destructive: true },
 };
 const rowAction: ExampleActionSpec = { ...headerAction, places: ['assetList.row'] };
+const mapRowAction: ExampleActionSpec = { ...headerAction, places: ['mapList.row'] };
 
 // 同じ大きさ（1×1）の、別の絵 2 枚。地図タイル URL として使う
 const PICTURE_A = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
@@ -288,6 +289,56 @@ async function typeTileUrlAndKeep(app: ElectronApplication, page: Page, mapUid: 
   await page.keyboard.type(typed);
   await requestHold.release();
   expect((await readOperationNotice(page)).message).toBe(KEPT_NOTICE);
+}
+
+/** 対応点編集の絵地図の上で、絵の座標 xy にある点の画面の位置（点の印の中ほど） */
+async function illstMarkerPoint(page: Page, xy: [number, number]): Promise<{ x: number; y: number; synced: boolean; size: number[] | null; frame: [number, number] }> {
+  return page.evaluate((target) => {
+    const info = (window as any).testDebug.illstMapInfo();
+    const view = info.map.getView();
+    const coord = info.source.xy2SysCoord(target);
+    // 画面の上の位置は最後に描いたときの状態から求まるので、いまの大きさで描き直してから読む
+    info.map.renderSync();
+    // 点が見える所まで引く（見えている所の中心は動かさない）
+    for (let i = 0; i < 6; i++) {
+      const pixel = info.map.getPixelFromCoordinate(coord);
+      const size = info.map.getSize();
+      if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
+      view.setZoom(view.getZoom() - 1);
+      info.map.renderSync();
+    }
+    const pixel = info.map.getPixelFromCoordinate(coord);
+    const element = document.getElementById('illstMap')!;
+    const rect = element.getBoundingClientRect();
+    // 地図が覚えている大きさが、いまの枠の大きさに追いついているか
+    const size = info.map.getSize() ?? null;
+    const frame: [number, number] = [element.clientWidth, element.clientHeight];
+    const synced = Boolean(size) && Math.abs(size[0] - frame[0]) <= 1 && Math.abs(size[1] - frame[1]) <= 1;
+    return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8, synced, size, frame };
+  }, xy);
+}
+
+/**
+ * 絵の座標 xy にある点を右クリックする。
+ * 点の数が変わると、地図の下の表示が変わって地図の枠の高さが変わり、地図はそれを遅れて受け取って描き直す。
+ * そのとき点は画面の上で動く。負荷が高いと決まった時間の待ちでは足りないので、地図の大きさが枠に追いつき、
+ * 点の画面の位置が止まってから、その位置を右クリックする。止まらなければ、その様子を書いて落とす
+ */
+async function rightClickIllstMarker(page: Page, xy: [number, number]): Promise<void> {
+  // 少なくとも従来の 800ms は待つ
+  await page.waitForTimeout(400);
+  let point = await illstMarkerPoint(page, xy);
+  let settled = false;
+  for (let i = 0; i < 25 && !settled; i++) {
+    await page.waitForTimeout(400);
+    const next = await illstMarkerPoint(page, xy);
+    settled = next.synced && Math.abs(next.x - point.x) < 1 && Math.abs(next.y - point.y) < 1;
+    point = next;
+  }
+  if (!settled) {
+    throw new Error(`点 ${JSON.stringify(xy)} の画面の位置が止まらない（地図の大きさ ${JSON.stringify(point.size)}・枠 ${JSON.stringify(point.frame)}・最後の位置 ${point.x},${point.y}）`);
+  }
+  await page.mouse.click(point.x, point.y, { button: 'right' });
 }
 
 test.describe('plugin actions', () => {
@@ -553,6 +604,78 @@ test.describe('plugin actions', () => {
       await expect(progress).toHaveCount(0);
       await confirmation.restore();
       await takeScreenshot(page, testInfo.outputPath('asset-action-failure.png'));
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('map list rows: no entry without a registration, then the menu entry runs and re-reads the list', async ({}, testInfo) => {
+    const { app, page, mapUid } = await start('maplat-plugin-actions-maplist-');
+    try {
+      await page.evaluate(() => { location.hash = '#/maplist'; });
+      const card = page.locator(`.resource-grid-card[data-resource-uid="${mapUid}"]`);
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      const menuButtons = page.locator('ul.resource-action-menu [data-testid="resource-menu-action"]');
+      const openMenu = async () => {
+        await card.locator('[data-resource-action-trigger]').click();
+        await expect(page.locator('ul.resource-action-menu')).toBeVisible();
+      };
+      // 登録が無いうちは、メニューは既存の項目だけ（見た目も DOM も変わらない）
+      await openMenu();
+      expect(await menuKeys(page)).toEqual(['duplicate', 'delete']);
+      await takeScreenshot(page, testInfo.outputPath('map-list-menu-before.png'));
+      await closeRowMenu(page);
+      await expect(page.getByTestId('operation-progress-dialog')).toHaveCount(0);
+
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [mapRowAction], canRun: { '*': true }, run: { kind: 'wait' } });
+      const entry = page.locator(`[data-resource-action="plugin:${ACTION_NAME}"]`);
+      await openMenu();
+      await expect(entry).toHaveText('外の置き場へ移す');
+      await expect(entry).toBeEnabled();
+      await expect(entry).not.toHaveClass(/text-danger/);
+      expect(await menuKeys(page)).toEqual(['duplicate', 'delete', `plugin:${ACTION_NAME}`]);
+      await takeScreenshot(page, testInfo.outputPath('map-list-menu-action.png'));
+      await closeRowMenu(page);
+      expect((await examplePluginCalls(page, PLUGIN)).canRun.at(-1)).toEqual({
+        action: 'move',
+        targets: [{ kind: 'map', uid: mapUid }],
+      });
+
+      // 押す → 確かめ → 進み具合 → 成功の知らせ → 一覧の読み直し
+      await evalMain(app, ({ ipcMain }) => {
+        const state = globalThis as any;
+        const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+        const original = handlers.get('search:maps');
+        if (!original) throw new Error('search:maps の handler がない');
+        state.__mapListReads = 0;
+        ipcMain.removeHandler('search:maps');
+        ipcMain.handle('search:maps', async (...args) => {
+          state.__mapListReads += 1;
+          return original(...args);
+        });
+      });
+      const listReads = () => evalMain(app, () => (globalThis as any).__mapListReads as number);
+      const readsBefore = await listReads();
+      const confirmation = await captureNativeConfirmation(app);
+      await openMenu();
+      await entry.click();
+      expect((await confirmation.wait()).message).toBe(CONFIRM.ja);
+      await confirmation.answer(0);
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      await takeScreenshot(page, testInfo.outputPath('map-list-action-progress.png'));
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」が済みました。');
+      await expect.poll(listReads).toBeGreaterThan(readsBefore);
+      expect((await examplePluginCalls(page, PLUGIN)).run.at(-1)?.args.targets).toEqual([{ kind: 'map', uid: mapUid }]);
+      await confirmation.restore();
+
+      // 解除すると、項目が消える
+      await unregisterExamplePlugin(page, PLUGIN);
+      await openMenu();
+      await expect(menuButtons).toHaveCount(2);
+      await closeRowMenu(page);
     } finally {
       await quitElectronApplication(app);
     }
@@ -1513,25 +1636,7 @@ test.describe('plugin actions', () => {
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
       const readGcps = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)));
       // 見えている所の中心は動かさずに（読み直しは中心だけを置き直す）、点が見える所まで引いて、その点の上を右クリックする
-      const rightClickMarker = async (xy: [number, number]) => {
-        const point = await page.evaluate((target) => {
-          const info = (window as any).testDebug.illstMapInfo();
-          const view = info.map.getView();
-          const coord = info.source.xy2SysCoord(target);
-          for (let i = 0; i < 6; i++) {
-            const pixel = info.map.getPixelFromCoordinate(coord);
-            const size = info.map.getSize();
-            if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
-            view.setZoom(view.getZoom() - 1);
-            info.map.renderSync();
-          }
-          const pixel = info.map.getPixelFromCoordinate(coord);
-          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
-          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
-        }, xy);
-        await page.waitForTimeout(800);
-        await page.mouse.click(point.x, point.y, { button: 'right' });
-      };
+      const rightClickMarker = (xy: [number, number]) => rightClickIllstMarker(page, xy);
 
       // 1 点目（(50, 250)）の上でメニューを開いたままにする
       await rightClickMarker([50, 250]);
@@ -2024,47 +2129,45 @@ test.describe('plugin actions', () => {
       await page.getByTestId('map-tab-gcps').click();
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
       const readXy = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.gcps.value)).map((gcp: any) => gcp[0]));
-      const rightClickMarker = async (xy: [number, number]) => {
-        const point = await page.evaluate((target) => {
-          const info = (window as any).testDebug.illstMapInfo();
-          const view = info.map.getView();
-          const coord = info.source.xy2SysCoord(target);
-          for (let i = 0; i < 6; i++) {
-            const pixel = info.map.getPixelFromCoordinate(coord);
-            const size = info.map.getSize();
-            if (pixel && pixel[0] > 30 && pixel[1] > 40 && pixel[0] < size[0] - 30 && pixel[1] < size[1] - 30) break;
-            view.setZoom(view.getZoom() - 1);
-            info.map.renderSync();
+      const rightClickMarker = (xy: [number, number]) => rightClickIllstMarker(page, xy);
+      // 地図の移動（何の移動かは特定していない）が遅れて届くと、開いたメニューはその場で閉じる（製品の仕様）。
+      // 負荷が高いと 1 回目の右クリックの直後に移動が届くことがあるので、メニューが出るまで右クリックをやり直す
+      const openMarkerMenu = async (xy: [number, number]) => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await rightClickMarker(xy);
+          try {
+            await expect.poll(() => illstMenuTexts(page), { timeout: 4_000 }).toContain('マーカー削除');
+            return;
+          } catch (error) {
+            if (attempt === 2) throw error;
+            // やり直すのは「開いてから地図の移動で閉じた」ときだけ。隠れたメニューに項目が無ければ、右クリックが効いていない
+            const hidden = await page.locator('#illstMap .ol-ctx-menu-container.ol-ctx-menu-hidden > ul > li')
+              .evaluateAll((items) => items.map((item) => (item as HTMLElement).textContent?.trim() ?? ''));
+            expect(hidden).toContain('マーカー削除');
           }
-          const pixel = info.map.getPixelFromCoordinate(coord);
-          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
-          return { x: rect.left + pixel[0], y: rect.top + pixel[1] - 8 };
-        }, xy);
-        await page.waitForTimeout(800);
-        await page.mouse.click(point.x, point.y, { button: 'right' });
+        }
       };
 
       // 1 点目（(50, 250)）を消す → 並びは (350,250)・(350,50)
-      await rightClickMarker([50, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await openMarkerMenu([50, 250]);
       await clickIllstMenuItem(page, 'マーカー削除');
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[350, 250], [350, 50]]);
       await page.waitForTimeout(1500);
 
       // 今の 1 点目（(350, 250)）の上でメニューを開いたまま、「元に戻す」を押す
-      await rightClickMarker([350, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await openMarkerMenu([350, 250]);
       const undo = (await page.getByTestId('editor-undo').boundingBox())!;
       await page.mouse.click(undo.x + undo.width / 2, undo.y + undo.height / 2);
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 250], [350, 50]]);
       await page.waitForTimeout(1000);
 
-      // 戻す前の文書の上で開いたメニューは、もう出ていない（項目は、戻す前の点の番号を持っていた）
+      // 戻す前の文書の上で開いたメニューは、もう出ていない（項目は、戻す前の点の番号を持っていた）。
+      // 移動で閉じただけなら項目が残るので、隠れたものも含めて項目が消えていることを見る
       expect(await illstMenuTexts(page)).toEqual([]);
+      expect(await page.locator('#illstMap .ol-ctx-menu-container > ul > li').count()).toBe(0);
 
       // 開き直したメニューは、見えている点（(350, 250)）に効く
-      await rightClickMarker([350, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await openMarkerMenu([350, 250]);
       await clickIllstMenuItem(page, 'マーカー削除');
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 50]]);
     } finally {

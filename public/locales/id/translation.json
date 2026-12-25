@@ -738,7 +738,8 @@
     "gcp_paste_shifted": "Sudah ada GCP di posisi yang sama, sehingga GCP yang ditempel digeser.",
     "gcp_paste_shifted_view": "Lapisan ini memiliki terlalu sedikit GCP untuk menentukan skala lokal, sehingga yang ditempel digeser di tampilan peta sesuai skala tampilan saat ini.",
     "gcp_paste_bends_dropped": "Garis korespondensi yang titik tekuknya akan keluar dari gambar atau tidak dapat digeser ditempel sebagai garis lurus.",
-    "gcp_paste_too_many": "{{total}} GCP disalin, melebihi batas {{max}} per tempel, sehingga tidak ada yang ditempel. Salin lebih sedikit GCP"
+    "gcp_paste_too_many": "{{total}} GCP disalin, melebihi batas {{max}} per tempel, sehingga tidak ada yang ditempel. Salin lebih sedikit GCP",
+    "previous_tile_backup_failed": "Gambar peta berhasil disimpan, tetapi gambar sebelumnya tidak dapat dicadangkan. Riwayat urungkan dimulai dari versi yang disimpan ini."
   },
   "mapupload": {
     "map_image": "Gambar peta",
@@ -1433,7 +1434,7 @@
     "data_license_note": "Masukkan detail tambahan tentang lisensi data."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Gambar yang diganti langsung ditulis ke berkas (tidak termasuk dalam Simpan atau Urungkan). Untuk mengembalikannya, ganti gambar sekali lagi.",
+    "thumbnail_pending_note": "Gambar baru diterapkan saat Anda menyimpan. Setelah menyimpan pun, Anda dapat menggunakan Urungkan untuk mengembalikan gambar sebelumnya.",
     "slug_format_help": "Gunakan hanya huruf, angka, tanda hubung, dan garis bawah.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Bahasa default",
@@ -1624,6 +1625,16 @@
     "reason_lnglat_swapped": "bujur dan lintang tampak tertukar ({{x}}, {{y}}); periksa pemetaan kolom",
     "reason_lat_mercator": "lintang berada di luar rentang Mercator bola (sekitar ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "tanda kutip (\") tidak ditutup"
+  },
+  "plugin_panel": {
+    "choose": "Pilih panel plugin",
+    "provider": "Penyedia: {{name}}",
+    "preparing": "Menyiapkan…",
+    "timeout": "Persiapan tidak selesai tepat waktu.",
+    "failed": "Persiapan gagal.",
+    "protocol_error": "Konten yang diterima tidak valid.",
+    "invalid_asset": "Dokumen tidak sesuai dengan registri host.",
+    "point_count_denied": "Jumlah titik tidak diizinkan."
   },
   "appimport": {
     "title": "Impor aplikasi",

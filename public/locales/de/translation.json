@@ -745,7 +745,8 @@
     "gcp_paste_shifted": "An derselben Position lag bereits ein GCP, daher wurden die eingefügten verschoben.",
     "gcp_paste_shifted_view": "Diese Ebene hat zu wenige GCPs für einen lokalen Maßstab; die eingefügten wurden in der Kartenansicht um den aktuellen Anzeigemaßstab verschoben.",
     "gcp_paste_bends_dropped": "Verbindungslinien, deren Knickpunkte außerhalb des Bildes lägen oder nicht verschoben werden konnten, wurden als gerade Linien eingefügt.",
-    "gcp_paste_too_many": "Es wurden {{total}} GCPs kopiert, mehr als die Grenze von {{max}} pro Einfügen; es wurde nichts eingefügt. Kopieren Sie weniger GCPs"
+    "gcp_paste_too_many": "Es wurden {{total}} GCPs kopiert, mehr als die Grenze von {{max}} pro Einfügen; es wurde nichts eingefügt. Kopieren Sie weniger GCPs",
+    "previous_tile_backup_failed": "Das Kartenbild wurde gespeichert, aber das vorherige Bild konnte nicht gesichert werden. Der Verlauf für „Rückgängig“ beginnt mit dieser gespeicherten Version."
   },
   "mapupload": {
     "map_image": "Kartenbild",
@@ -1440,7 +1441,7 @@
     "data_license_note": "Geben Sie zusätzliche Angaben zur Datenlizenz ein."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Ersetzte Bilder werden sofort in die Datei geschrieben (nicht von „Speichern“ oder „Rückgängig“ erfasst). Zum Zurücksetzen das Bild erneut ersetzen.",
+    "thumbnail_pending_note": "Das neue Bild wird beim Speichern übernommen. Auch nach dem Speichern können Sie mit „Rückgängig“ das vorherige Bild wiederherstellen.",
     "slug_format_help": "Nur Buchstaben, Ziffern, Bindestrich und Unterstrich.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Standardsprache",
@@ -1641,6 +1642,16 @@
     "reason_lnglat_swapped": "Länge und Breite scheinen vertauscht ({{x}}, {{y}}); prüfen Sie die Spaltenzuordnung",
     "reason_lat_mercator": "die Breite liegt außerhalb des Bereichs der sphärischen Mercator-Projektion (etwa ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "ein Anführungszeichen (\") ist nicht geschlossen"
+  },
+  "plugin_panel": {
+    "choose": "Plugin-Panel wählen",
+    "provider": "Anbieter: {{name}}",
+    "preparing": "Wird vorbereitet…",
+    "timeout": "Die Vorbereitung wurde nicht rechtzeitig abgeschlossen.",
+    "failed": "Die Vorbereitung ist fehlgeschlagen.",
+    "protocol_error": "Die empfangenen Inhalte waren nicht gültig.",
+    "invalid_asset": "Das Dokument stimmt nicht mit dem Register des Hosts überein.",
+    "point_count_denied": "Die Punktzahl ist nicht erlaubt."
   },
   "appimport": {
     "title": "App importieren",

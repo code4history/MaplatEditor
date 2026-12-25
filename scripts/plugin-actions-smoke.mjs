@@ -3783,6 +3783,25 @@ check('the asset list is wired to the row place', async () => {
   assert.match(assetMasterList, /if \(key\.startsWith\("plugin:"\)\) emit\("plugin-action", key\.slice\("plugin:"\.length\), asset\);/);
 });
 
+check('the map list is wired to the row place', async () => {
+  const mapList = read('src/views/MapList.vue');
+  const gridCard = read('src/components/resource-list/ResourceGridCard.vue');
+  const setup = extract(mapList, 'const mapActions = usePluginActions({', '\n});\n', 'mapActions');
+  assert.match(setup, /place: "mapList\.row",\s*targetKind: "map",/);
+  assert.match(setup, /isClean: \(uid\) => !hasDraft\(uid\),/, 'a row with a draft is not clean');
+  assert.match(setup, /await restore\(Math\.max\(1, batchesLoaded\.value\)\);\s*if \(state\.value === "error"\) throw new Error/, 'a failed re-read is refused');
+  const rowActions = extract(mapList, 'const pluginRowActions = computed', '\n});\n', 'pluginRowActions');
+  assert.match(rowActions, /if \(mapActions\.busy\.value\) return byRow;/, 'no action is offered while one is running');
+  assert.match(rowActions, /if \(actions\.length === 0\) return byRow;/, 'with no registration nothing is added');
+  assert.match(rowActions, /destructive: false,/, 'a plugin action is not painted as destructive');
+  assert.match(mapList, /:extra-actions="pluginRowActions\[vm\.uid\] \?\? NO_ROW_ACTIONS"/);
+  assert.match(mapList, /if \(key\.startsWith\("plugin:"\)\) \{ await mapActions\.run\(key\.slice\("plugin:"\.length\), vm\.uid\); return; \}/);
+  assert.match(mapList, /onBeforeUnmount\(\(\) => \{ isUnmounted = true;/);
+  assert.match(mapList, /<ProgressModal\s+:visible="mapActions\.running\.value"/);
+  assert.match(gridCard, /\.\.\.props\.extraActions\]/);
+  assert.doesNotMatch(mapList + gridCard, /v-html|innerHTML/);
+});
+
 check('plugin functions are reached through the wrapper only, and screens do not read the table or the entry point', async () => {
   const files = fs
     .readdirSync(path.join(root, 'src'), { recursive: true })

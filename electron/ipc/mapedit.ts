@@ -7,6 +7,7 @@ import path from 'path';
 import { localFileUrl, normalizeLegacyTileUrl } from '../utils/appScheme';
 // staging パスの解決・検証は共通バリデータのみを使う
 import { draftTileRoot, isDraftTileUrl, resolveStagingDirFromUrl, resolveDraftTileDir } from '../services/draftTilePaths';
+import { setTileHistoryActive } from '../services/AssetDraftService';
 import MapDataService from '../services/MapDataService';
 import SqliteDataService from '../services/SqliteDataService';
 import SettingsService from '../services/SettingsService';
@@ -121,6 +122,8 @@ export const registerMapEditHandlers = () => {
             throw e;
         }
     });
+
+    ipc.handle('mapedit:setTileHistoryActive', (_event, url: string, active: boolean) => setTileHistoryActive(url, active));
 
     // 復元時ガード用の staging 実在照会。
     // alive: url_ の参照先（staging: バリデータ導出 dir / 後方互換 tmp: tmp/tiles 固定 dir）の実在。

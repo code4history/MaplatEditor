@@ -1,3 +1,5 @@
+import type { ThumbnailInheritance, ThumbnailWrite, ThumbnailWriteResult } from './types/thumbnailWrite';
+import type { ThumbnailCommitRecord } from './composables/thumbnailEditState';
 import type { Options as TinOptions } from '@maplat/tin';
 import type { CrsObject } from '@maplat/transform';
 import type { PoiImportParseResult } from './utils/poiImportRows';
@@ -109,6 +111,8 @@ export interface MapSavePayload {
     create?: boolean;
     // UID維持改名の残作業引き継ぎ。Map専用
     renameFromSlug?: string;
+    // 画像を交換した後も画面の undo / redo 用に旧版を保持する。
+    keepPreviousTiles?: boolean;
 }
 
 // slug 予約 API
@@ -125,11 +129,11 @@ export interface SlugReservationApi {
 }
 
 export type MapSaveResult =
-    // url : 新規原本アップロード(tmpCheck)でタイルが恒久領域へ移動された場合のみ設定される
-    // 恒久タイルURL({z}/{x}/{y}.ext パターンのテンプレート文字列)。既存地図の通常更新・clone・
-    // rename 経路(tmpCheckが偽)では省略(undefined)。electron/adapters/StorageAdapter.ts の
-    // 正本定義と同期すること(手動同期ミラー。設計レビューの指摘)
-    | { result: 'Success'; uid: string; slug: string; revision: number; url?: string }
+    // 画像の登録・複製で恒久 URL に変わったときは url を返す。旧版を残した場合は、
+    // 旧版の恒久 URL と、以後の履歴から参照する退避先との対応も返す。
+    // thumbnailCommit は保存前後の 52px/512px の実体を対にした記録。renderer は replaced/missing を
+    // 旧画像の履歴段へ、committed を保存した段へ適用し、別の画像の段からの再保存でも現物を取り違えない。
+    | { result: 'Success'; uid: string; slug: string; revision: number; url?: string; previousTiles?: { url: string; historyUrl: string; thumbnailCommit: ThumbnailCommitRecord }; previousTileBackupFailed?: boolean }
     | { result: 'Exist' }
     // uid/slug/revision付きのErrorは「DBコミット済み・ファイル操作のみ失敗」。
     // レンダラはrevision等を補正してから再試行する(偽のrevision-conflict防止)。
@@ -332,17 +336,22 @@ export interface ImageAssetsAPI {
 }
 
 export interface AppAssetsAPI {
-    // ext は省略可能（既定 'jpg' = 地図の uid 規約）。返値の path / path52 は kind 依存で、
-    // path は「kind が指す側の所在」である（kind='512' では 512px）。52px の所在は
-    // kind==='52' ? path : path52 でのみ求める（`path52 ?? path` は 512px を掴むため禁止）。
-    // copy512From: 52px 単独置換のとき、512px を引き継ぐ元の 52px パス（issue #192）
-    replaceMapThumbnail(
+    // サムネイル置換の描画（確定待ちペア）。ファイルへは書かず、data URL で返す（#83）。
+    // ext は省略可能（既定 'jpg' = 地図の uid 規約）。
+    // target52: 保存時の 52px 書き込み先（saveFolder 相対。thumb52PathFor から導く）。
+    // dataUrl52 / dataUrl512 は「その側を用意したとき」だけ載る（用意しない側を
+    // 反対側で代用してはならない＝規則 U）。
+    pickMapThumbnailPair(
         mapUid: string,
         kind: '512' | '52',
         derive52: boolean,
         ext?: string,
-        copy512From?: string
-    ): Promise<{ fileUrl?: string; fileUrl52?: string; path?: string; path52?: string; err?: string }>;
+        inherit512?: ThumbnailInheritance
+    ): Promise<{ target52?: string; dataUrl52?: string; dataUrl512?: string; err?: string }>;
+    // 保存時の確定。確定待ちペアを target52 / thumb512PathFor(target52) へ書き出す。
+    // replaced52 / replaced512: 書き換えた前の実体（data URL）。ファイルが無かったら載らない
+    // （履歴の埋め戻しに使う）。
+    writeMapThumbnailPair(args: ThumbnailWrite): Promise<ThumbnailWriteResult>;
     generateTmsThumbnail(
         mapID: string,
         tms: { url?: string; minZoom?: number; maxZoom?: number },
@@ -369,7 +378,7 @@ export interface BaseMapSavePayload {
 export type BaseMapSaveResult =
     // thumbnail は永続化された実効値。新規作成では backend が 52px/512px を
     // uid 名へ付け替えるため payload の値と異なりうる（renderer は返値側を採ること）
-    | { result: 'Success'; uid: string; revision: number; thumbnail?: string }
+    | { result: 'Success'; uid: string; revision: number; thumbnail?: string; thumbnailWrite?: ThumbnailWriteResult }
     | { result: 'Exist' }
     | { result: 'Error'; code: 'not-found' | 'invalid-request' | 'internal'; message?: string }
     | { error: 'revision-conflict'; current: number };
@@ -404,7 +413,7 @@ export interface BaseMapsAPI {
     // url_ は merc の実行時専用タイルURL。IPC 返却時にのみ item レベルへ付与され、
     // 永続化されない（merc かつ導出可能なときのみ own key として存在する）
     list(): Promise<Array<{ uid: string; mapID: string; scope: "builtin" | "user"; data: any; revision: number; thumbnailUrl?: string | null; url_?: string; alwaysVisible: boolean; alwaysLocked: boolean }>>;
-    saveUser(payload: BaseMapSavePayload): Promise<BaseMapSaveResult>;
+    saveUser(payload: BaseMapSavePayload, thumbnail?: ThumbnailWrite): Promise<BaseMapSaveResult>;
     deleteUser(baseMapUid: string): Promise<void>;
     setAlways(baseMapUid: string, always: boolean): Promise<void>;
     // tms 編集画面の「TileJSON から読み込む」ボタン用
@@ -432,6 +441,7 @@ export interface MapEditAPI {
     downloadSaved(mapRef: string, options?: Partial<import('./utils/exportOptions').MapExportOptions>): Promise<'Success' | 'Canceled' | 'Error'>;
     // 対応点の CSV を選んで読む（Editor#78）。文字コードの判定までを main が行い、本文を返す
     pickGcpCsv(filterName: string): Promise<import('./utils/gcpCsvImport').GcpCsvPickResult>;
+    setTileHistoryActive(url: string, active: boolean): Promise<void>;
     // 復元時ガード用の staging 実在照会
     stagingStatus(url_: string, uid?: string): Promise<{ alive: boolean; savedTilesExist: boolean }>;
     getWmtsFolder(): Promise<any>;

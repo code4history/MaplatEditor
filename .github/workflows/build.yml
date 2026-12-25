@@ -219,9 +219,10 @@ jobs:
           # #104: 全 checkout を expected_editor_sha へ固定（push では空のため既定 ref へフォールバック）
           ref: ${{ inputs.expected_editor_sha }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # 実際の版は action の同梱の版（v6.1.1 は 12.17.0）で、action の SHA で決まる。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
           version: 12
 
@@ -362,9 +363,10 @@ jobs:
           # #104: 全 checkout を expected_editor_sha へ固定（push では空のため既定 ref へフォールバック）
           ref: ${{ inputs.expected_editor_sha }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # 実際の版は action の同梱の版（v6.1.1 は 12.17.0）で、action の SHA で決まる。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
           version: 12
 
@@ -372,6 +374,22 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      # pwsh は npm の shim の pnpm.ps1 を pnpm.cmd より先に選ぶ。その shim が拡張子なしの ../pnpm/pnpm を指すと
+      #（pnpm/action-setup v6.1.0 の pnpm 12.3.4）、pnpm は実行ファイルとして起動されず、出力も終了コードも残らない。
+      # ∴ 後ろの pnpm の段が何もせずに緑になる（build-win の install と dist:win が 1 秒で終わっていた）。
+      # pnpm が pwsh から実際に動き、版を返すことを、install の前に確かめる（smoke: signing-pipeline-smoke の [4]）
+      - name: Check that pnpm runs from pwsh
+        shell: pwsh
+        run: |
+          $global:LASTEXITCODE = $null
+          $v = (pnpm --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch '^12\.') {
+            Write-Output "::error::pnpm did not run from pwsh (exit=$LASTEXITCODE, output='$v')"
+            Get-Command pnpm -All | Format-Table CommandType,Source | Out-String | Write-Output
+            exit 1
+          }
+          Write-Output "pnpm $v"
 
       # pnpm 11 以降は allowBuilds を pnpm-workspace.yaml からしか読まない。ローカルでは同ファイルが
       # workspace ルート誤認を起こすためリポジトリ直下には置かず、CI でのみ展開する
@@ -681,7 +699,7 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.expected_editor_sha }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
 
@@ -689,6 +707,19 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      # build-win の同名の段と同じ（pnpm が pwsh から動くことを install の前に確かめる）
+      - name: Check that pnpm runs from pwsh
+        shell: pwsh
+        run: |
+          $global:LASTEXITCODE = $null
+          $v = (pnpm --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch '^12\.') {
+            Write-Output "::error::pnpm did not run from pwsh (exit=$LASTEXITCODE, output='$v')"
+            Get-Command pnpm -All | Format-Table CommandType,Source | Out-String | Write-Output
+            exit 1
+          }
+          Write-Output "pnpm $v"
 
       - name: Apply CI-only pnpm config
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
@@ -953,7 +984,7 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.expected_editor_sha }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
 
@@ -961,6 +992,19 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      # build-win の同名の段と同じ（pnpm が pwsh から動くことを install の前に確かめる）
+      - name: Check that pnpm runs from pwsh
+        shell: pwsh
+        run: |
+          $global:LASTEXITCODE = $null
+          $v = (pnpm --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch '^12\.') {
+            Write-Output "::error::pnpm did not run from pwsh (exit=$LASTEXITCODE, output='$v')"
+            Get-Command pnpm -All | Format-Table CommandType,Source | Out-String | Write-Output
+            exit 1
+          }
+          Write-Output "pnpm $v"
 
       - name: Apply CI-only pnpm config
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
@@ -1235,7 +1279,7 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.expected_editor_sha }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
 
@@ -1243,6 +1287,19 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      # build-win の同名の段と同じ（pnpm が pwsh から動くことを install の前に確かめる）
+      - name: Check that pnpm runs from pwsh
+        shell: pwsh
+        run: |
+          $global:LASTEXITCODE = $null
+          $v = (pnpm --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch '^12\.') {
+            Write-Output "::error::pnpm did not run from pwsh (exit=$LASTEXITCODE, output='$v')"
+            Get-Command pnpm -All | Format-Table CommandType,Source | Out-String | Write-Output
+            exit 1
+          }
+          Write-Output "pnpm $v"
 
       - name: Apply CI-only pnpm config
         run: cp ci/pnpm-workspace.ci.yaml pnpm-workspace.yaml
@@ -1418,9 +1475,10 @@ jobs:
           # #104: 全 checkout を expected_editor_sha へ固定（push では空のため既定 ref へフォールバック）
           ref: ${{ inputs.expected_editor_sha }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # ローカル開発と同じ pnpm 12 系にメジャー固定（latest 追従による突然の挙動変化を防ぐ）。
+          # 実際の版は action の同梱の版（v6.1.1 は 12.17.0）で、action の SHA で決まる。
           # overrides は不要と実測して撤去した。allowBuilds は必要なため ci/pnpm-workspace.ci.yaml へ分離した
           version: 12
 

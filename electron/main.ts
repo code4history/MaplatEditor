@@ -250,7 +250,7 @@ import { runManual } from './services/OriginalsMigrationService'
 
 // 起動時孤児 GC
 import fs from 'fs-extra'
-import AssetDraftService from './services/AssetDraftService'
+import AssetDraftService, { keepDraftHistory } from './services/AssetDraftService'
 import { draftTileRoot, resolveDraftTileDir } from './services/draftTilePaths'
 import { recoverRetiredFolder } from './services/importWorkFolder'
 
@@ -274,7 +274,7 @@ async function gcOrphanDraftTiles(): Promise<void> {
       continue
     }
     try {
-      if (AssetDraftService.get('map', entry)) continue
+      if (AssetDraftService.get('map', entry) || keepDraftHistory(stagingDir)) continue
       // 取り込みの確定の途中で落ちて残った退避フォルダは、置き場が無ければ置き場へ戻す
       // （取り込み前のタイルを消さない）。戻さなかった名前は残骸として下で消す
       if (await recoverRetiredFolder(draftTileRoot, entry, resolveDraftTileDir,

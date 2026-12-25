@@ -84,6 +84,18 @@ try {
   ]) {
     assert.match(bodyOf(signature), /\bdocumentEdited\(\)/, `${name} must record its edit via documentEdited()`);
   }
+  // サムネイルの置換は、置換 1 回の終わりで commitHistorySnapshot() を呼んで履歴 1 段（thumbEdit）と下書きの予約を積む。
+  // 保存の確定書き込みの後の埋め戻し（onCommitted）は編集ではないので、履歴の段を増やさず、積み直す（スナップショットの組み替え）だけ
+  assert.match(
+    stripped,
+    /useThumbnailReplace\(\{[\s\S]*?onEdited:\s*\(\)\s*=>\s*\{\s*commitHistorySnapshot\(\);\s*\}/,
+    'a thumbnail replacement must record its history step via commitHistorySnapshot()',
+  );
+  assert.doesNotMatch(
+    bodyOf(/onCommitted: \(record: ThumbnailCommitRecord\) => /),
+    /documentEdited\(\)|commitHistorySnapshot\(\)|recordHistorySnapshot\(/,
+    'the post-save thumbnail backfill is not an edit and must not record a history step',
+  );
   // 値が変わらない呼び出しは編集ではない（保存エラーの表示を消さない）。変化の判定が入口に残っていること
   assert.match(bodyOf(/function onMapIDLiveInput\(/), /mapData\.value\.mapID === value/, 'onMapIDLiveInput must skip an unchanged value');
   assert.match(bodyOf(/const patchMapDataFrom = /), /if \(changed\) documentEdited\(\)/, 'patchMapDataFrom must record only a real change');

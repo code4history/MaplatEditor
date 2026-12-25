@@ -738,7 +738,8 @@
     "gcp_paste_shifted": "同一位置已有 GCP，因此已將貼上的 GCP 錯開。",
     "gcp_paste_shifted_view": "此圖層的 GCP 太少，無法決定局部比例尺，因此貼上的 GCP 依地圖檢視目前的顯示比例尺做了位移。",
     "gcp_paste_bends_dropped": "折點會落到影像之外或無法位移的對應線，已貼上為直線。",
-    "gcp_paste_too_many": "複製的 GCP 有 {{total}} 個，超過單次貼上上限 {{max}} 個，因此未貼上。請減少複製的 GCP"
+    "gcp_paste_too_many": "複製的 GCP 有 {{total}} 個，超過單次貼上上限 {{max}} 個，因此未貼上。請減少複製的 GCP",
+    "previous_tile_backup_failed": "地圖影像已儲存，但無法備份先前的影像。復原歷程將從本次儲存的版本開始。"
   },
   "mapupload": {
     "map_image": "地圖圖像",
@@ -1433,7 +1434,7 @@
     "data_license_note": "輸入資料授權的補充說明。"
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "替換的圖像會立即寫入檔案（不屬於儲存或復原的範圍）。如需還原，請再次替換圖像。",
+    "thumbnail_pending_note": "取代後的影像會在儲存時生效。儲存後仍可使用「復原」還原先前的影像。",
     "slug_format_help": "僅可使用字母、數字、連字號和底線。",
     "slug_label": "別名 (ID)",
     "default_lang_label": "預設語言",
@@ -1624,6 +1625,16 @@
     "reason_lnglat_swapped": "經度與緯度似乎顛倒了（{{x}}, {{y}}）；請確認欄位對應",
     "reason_lat_mercator": "緯度超出球面麥卡托的範圍（約 ±85.05 度）（{{x}}, {{y}}）",
     "reason_unclosed_quote": "引號（\"）未閉合"
+  },
+  "plugin_panel": {
+    "choose": "選擇外掛面板",
+    "provider": "提供者: {{name}}",
+    "preparing": "正在準備…",
+    "timeout": "準備未在時限內完成。",
+    "failed": "準備失敗。",
+    "protocol_error": "收到的內容無效。",
+    "invalid_asset": "文件與主機的登錄資訊不一致。",
+    "point_count_denied": "不允許使用點數。"
   },
   "appimport": {
     "title": "匯入應用程式",
