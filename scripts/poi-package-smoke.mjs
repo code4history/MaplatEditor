@@ -48,9 +48,16 @@ for (const name of ['/abs.geojson', '../escape.geojson', 'pois/../../escape.geoj
   assert.throws(() => assertSafePoiPackageEntries([{ name, size: 1 }]));
 }
 // 合計の上限（POI 単体パッケージ = 1 GiB）。1 GiB + 1 で拒否される
-assert.throws(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: 1024 * 1024 * 1024 + 1 }]));
+// （pois/ の文書 1 件には 256 MiB の上限が別にある（#119）ので、合計の試験は pois/ 以外の名前を使う）
+assert.throws(() => assertSafePoiPackageEntries([{ name: 'docs/a.bin', size: 1024 * 1024 * 1024 + 1 }]));
 // 境界: ちょうど 1 GiB までは通る（`total > MAX` の等号を含まない判定の固定）
-assert.doesNotThrow(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: 1024 * 1024 * 1024 }]));
+assert.doesNotThrow(() => assertSafePoiPackageEntries([{ name: 'docs/a.bin', size: 1024 * 1024 * 1024 }]));
+// 文書 1 件の上限: 256 MiB までは通り、1 byte 超えたら document-too-large（entry 名つき）
+assert.doesNotThrow(() => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: 256 * 1024 * 1024 }]));
+assert.throws(
+  () => assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: 256 * 1024 * 1024 + 1 }]),
+  (e) => e.kind === 'document-too-large' && e.entryName === 'pois/a.geojson' && e.message === 'Packaged POI document is too large: pois/a.geojson',
+);
 assert.throws(() => assertSafePoiPackageEntries([
   { name: 'pois/a.geojson', size: 1 },
   { name: 'pois/a.geojson', size: 1 },

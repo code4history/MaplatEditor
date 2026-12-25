@@ -441,7 +441,9 @@ Documents otherwise.
   may be up to 2 GiB, hold up to 512 entries and 1 GiB in total after
   expansion. The bundled POI payload of a map ZIP (`pois/`
   and `imgs/`) has no total limit, but both routes share the per-image
-  limit of 20 MiB and the payload limit of 512 entries. Also refused are
+  limit of 20 MiB (a POI document, `pois/*.geojson`, has its own limit of
+  256 MiB) and the payload limit of 512 entries. A ZIP with extra bytes after
+  its end record is treated as damaged. Also refused are
   ZIPs with entry names that cannot be stored on every OS (Windows
   reserved names,
   trailing dots or spaces, control characters, `<>:"|?*`, or names that
@@ -452,8 +454,11 @@ Documents otherwise.
     folder in the settings) first, so it needs free space of about the
     expanded size. When the work folder and the library are on different
     volumes, placing the tiles copies them, so up to twice that is needed
-    for a moment. If the disk fills up the import stops with an error and
-    everything written so far is removed
+    for a moment. Before extracting, the import compares the free space with
+    the declared expanded size and, if it is not enough, stops with a message
+    that shows the size needed and the free space; if the disk fills up
+    during extraction it stops with the same message and everything written
+    so far is removed
   - **Round trip** (exports are written as ZIP64 when needed, so a map
     export over 2 GiB works): a ZIP the export wrote can be imported back as
     long as it stays within the import limits above — at most 20 GiB, 50,000

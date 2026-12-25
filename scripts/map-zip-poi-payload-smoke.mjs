@@ -438,10 +438,10 @@ try {
     await check('(C) POI 単体パッケージは合計 1 GiB 超で拒否される（境界と製品経路）', async () => {
       // 純関数の境界: ちょうど 1 GiB は通る / 1 GiB + 1 は拒否される
       assert.doesNotThrow(
-        () => poiPackage.assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: GiB }]),
+        () => poiPackage.assertSafePoiPackageEntries([{ name: 'docs/a.bin', size: GiB }]),
         'ちょうど 1 GiB は通ること');
       try {
-        poiPackage.assertSafePoiPackageEntries([{ name: 'pois/a.geojson', size: GiB + 1 }]);
+        poiPackage.assertSafePoiPackageEntries([{ name: 'docs/a.bin', size: GiB + 1 }]);
         assert.fail('1 GiB + 1 が拒否されなかった');
       } catch (e: any) {
         assert.equal(e.name, 'PoiPayloadLimitError', '例外の型が PoiPayloadLimitError であること');
@@ -464,14 +464,14 @@ try {
 
     // ---- (C2) 経路差の配線: 既定で合計を掛け、地図 zip 経路（applyTotalLimit: false）では掛けない ----
     await check('(C2) importManagedPoiDocuments の合計の上限は applyTotalLimit で外せる', async () => {
-      // pois/unused.geojson の宣言だけを 1 GiB + 1 にした zip（実データは小さい）。
+      // docs/unused.bin の宣言だけを 1 GiB + 1 にした zip（実データは小さい。pois/ の文書は 256 MiB の上限が別にあるので、合計の試験には pois/ 以外を使う）。
       // dests に挙げない entry なので getData されない（宣言サイズだけの fixture で安全）
       const z = new AdmZip();
       z.addFile('pois/one.geojson', Buffer.from(JSON.stringify(fc())));
-      z.addFile('pois/unused.geojson', Buffer.from(JSON.stringify(fc())));
+      z.addFile('docs/unused.bin', Buffer.from(JSON.stringify(fc())));
       const p = nodePath.join(fixtureDir, 'poi-heavy-declared.zip');
       await fsWriteFile(p, z.toBuffer());
-      await patchDeclaredSize(p, 'pois/unused.geojson', GiB + 1);
+      await patchDeclaredSize(p, 'docs/unused.bin', GiB + 1);
 
       // 既定（POI 単体パッケージと同じ）では payload の合計で拒否される
       await assert.rejects(
