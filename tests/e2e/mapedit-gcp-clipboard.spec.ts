@@ -2,7 +2,7 @@
 // キーボード（Ctrl/Cmd+X/C/V/A）と、右クリックのメニュー（対応点の印・地図の地）の両方で、
 //  コピー→貼り付け・切り取り→貼り付け・すべて選択・テキスト欄や選んだ画面の文字では文字の操作のまま・Undo/Redo で 1 段、
 //  紙と地理のずれの対応・値の範囲・点数の上限・CRS が違う貼り付け・片端だけの対応線は運ばない、を固定する。
-// 編集メニューの 4 項目は Electron の役割（role）のまま（対応点への振り分けは keydown と右クリックのメニューだけ）。
+// 編集メニューの 4 項目は Electron の役割（role）のまま。押したときも、ブラウザが画面へ出すイベントを受けて対応点に効かせる。
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtemp, mkdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -285,6 +285,118 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       await page.keyboard.press('ControlOrMeta+a');
       await settle(page);
       expect(await selection(page)).toEqual([]);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('編集メニューの項目を押しても対応点に効く。元に戻すと、前の操作の知らせは消える', async () => {
+    test.setTimeout(300_000);
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-menuclick-')));
+    // 編集メニューの項目を、利用者が押したのと同じ道（role の実行）で動かす
+    const chooseMenu = async (role: string): Promise<void> => {
+      await evalMain(app, ({ Menu, BrowserWindow }, name: string) => {
+        const items = Menu.getApplicationMenu()!.items.flatMap((item) => item.submenu?.items ?? []);
+        const item = items.find((sub) => String(sub.role).toLowerCase() === name)!;
+        const win = BrowserWindow.getAllWindows()[0];
+        (item as any).click({}, win, win.webContents);
+      }, role);
+    };
+    try {
+      const { uid } = await seedMap(page, { width: 400, height: 300, points: TRI });
+      await openMap(page, uid);
+      const g0 = await gcps(page);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+
+      await chooseMenu('selectall');
+      await expect.poll(() => selection(page)).toEqual([0, 1, 2]);
+      expect(await page.evaluate(() => window.getSelection()?.toString() ?? ''), '画面の文字は選ばれない').toBe('');
+      await chooseMenu('copy');
+      await expect.poll(() => clipboardText(app)).toContain('maplat-editor/gcps');
+      await chooseMenu('paste');
+      await expect.poll(async () => (await gcps(page)).length).toBe(6);
+      const pasted = page.getByText(/を貼り付けました/);
+      await expect(pasted).toBeVisible();
+
+      // 取り消した操作の知らせは残らない
+      await key(page, 'z');
+      expect(await gcps(page)).toEqual(g0);
+      await expect(pasted).toHaveCount(0);
+
+      await chooseMenu('selectall');
+      await expect.poll(() => selection(page)).toEqual([0, 1, 2]);
+      await chooseMenu('cut');
+      await expect.poll(() => gcps(page)).toEqual([]);
+      const cut = page.getByText(/を切り取りました/);
+      await expect(cut).toBeVisible();
+      await key(page, 'z');
+      expect(await gcps(page)).toEqual(g0);
+      await expect(cut).toHaveCount(0);
+
+      // 文字の欄にフォーカスがあるときは、文字の操作のまま
+      await page.getByRole('tab', { name: 'メタデータ編集' }).click();
+      const title = page.locator('input[type="text"]').first();
+      await title.click();
+      await chooseMenu('selectall');
+      await expect.poll(() => title.evaluate((el: HTMLInputElement) => (el.selectionEnd ?? 0) - (el.selectionStart ?? 0) === el.value.length && el.value.length > 0)).toBe(true);
+      await chooseMenu('copy');
+      await expect.poll(() => clipboardText(app)).toBe(await title.inputValue());
+      expect(await gcps(page)).toEqual(g0);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('ラジオを選んだ直後も元に戻せる。メニューは Esc で閉じ、開いている間は選択の札を出さない。対応点のクリックでは変換テストをしない', async () => {
+    test.setTimeout(300_000);
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-clip-focus-')));
+    try {
+      const { uid } = await seedMap(page, { width: 400, height: 300, points: TRI });
+      await openMap(page, uid);
+      const g0 = await gcps(page);
+
+      // ラジオにフォーカスが残っていても、画面の元に戻す・すべて選択が効く
+      await key(page, 'a');
+      await key(page, 'x');
+      expect(await gcps(page)).toEqual([]);
+      await page.locator('#outlinePlain').focus();
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(() => gcps(page)).toEqual(g0);
+      await page.locator('#outlinePlain').focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await expect.poll(() => selection(page)).toEqual([0, 1, 2]);
+
+      // 選択の札は、右クリックのメニューの間だけ引っ込む。Esc でメニューが閉じ、選択は残る
+      const label = page.getByTestId('map-gcp-selection');
+      await expect(label).toBeVisible();
+      await rightClickIllst(page, [350, 50], { marker: true });
+      expect((await menuTexts(page, 'illst')).length).toBeGreaterThan(0);
+      await expect(label).toHaveCount(0);
+      await shot(page, 'context-marker-without-label');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await menuTexts(page, 'illst')).length).toBe(0);
+      await expect(label).toBeVisible();
+      expect(await selection(page)).toEqual([0, 1, 2]);
+
+      // 対応点の印を左クリックすると選ばれるだけで、地理の地図の中心は動かない。何も無い所のクリックでは動く（変換テスト）
+      const groundCenter = () => page.evaluate(() => (window as any).testDebug.mercMapInfo().map.getView().getCenter());
+      const clickIllst = async (xy: [number, number], dy: number): Promise<void> => {
+        const point = await page.evaluate((target) => {
+          const info = (window as any).testDebug.illstMapInfo();
+          info.map.renderSync();
+          const pixel = info.map.getPixelFromCoordinate(info.source.xy2SysCoord(target));
+          const rect = document.getElementById('illstMap')!.getBoundingClientRect();
+          return { x: rect.left + pixel[0], y: rect.top + pixel[1] };
+        }, xy);
+        await page.mouse.click(point.x, point.y + dy);
+        await settle(page);
+      };
+      const before = await groundCenter();
+      await clickIllst([350, 50], -16);
+      expect(await selection(page)).toEqual([2]);
+      expect(await groundCenter()).toEqual(before);
+      await clickIllst([330, 120], 0);
+      await expect.poll(groundCenter).not.toEqual(before);
     } finally {
       await quitElectronApplication(app);
     }

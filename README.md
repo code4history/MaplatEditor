@@ -44,7 +44,8 @@ binaries are distributed via GitHub Releases.
 - On the GCP editing tab, Cut / Copy / Paste / Select All
   (Cmd/Ctrl+X / C / V / A) work on GCPs. Right-clicking a GCP marker offers
   "Cut GCP(s)" and "Copy GCP(s)"; right-clicking empty map area offers "Paste GCP(s)" and
-  "Select All GCPs" (the Edit menu's four items keep editing text, as before).
+  "Select All GCPs". The Edit menu's four items also work on GCPs (on text while a
+  text field has the focus).
   Click a GCP to select it (it turns amber, and the selected numbers are shown
   at the top of the paper map); Select All selects every GCP of the layer being
   edited. Copy and Cut also carry the correspondence lines (with their bend

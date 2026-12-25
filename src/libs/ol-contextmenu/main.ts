@@ -55,6 +55,8 @@ export default class ContextMenu extends Control {
 
     protected mapMoveListener: () => void
 
+    protected escapeListener: (evt: KeyboardEvent) => void
+
     protected lineHeight = 0
 
     protected disabled: boolean
@@ -153,6 +155,14 @@ export default class ContextMenu extends Control {
         this.mapMoveListener = () => {
             this.handleMapMove()
         }
+
+        // 開いている間だけ、Esc で閉じる（ほかの Esc の動きへは渡さない）
+        this.escapeListener = (evt: KeyboardEvent) => {
+            if (evt.key !== 'Escape' || !this.opened) return
+            evt.preventDefault()
+            evt.stopPropagation()
+            this.closeMenu()
+        }
         this.disabled = false
         this.opened = false
 
@@ -202,6 +212,7 @@ export default class ContextMenu extends Control {
 
     closeMenu() {
         this.opened = false
+        window.removeEventListener('keydown', this.escapeListener, true)
         this.container.style.pointerEvents = 'none'
         this.container.classList.add(CSS_CLASSES.hidden)
         this.dispatchEvent(CustomEventTypes.CLOSE)
@@ -279,6 +290,7 @@ export default class ContextMenu extends Control {
                     : getLineHeight(this.container)
         }
         else {
+            window.removeEventListener('keydown', this.escapeListener, true)
             this.removeListeners()
             this.clear()
         }
@@ -337,6 +349,7 @@ export default class ContextMenu extends Control {
 
     protected openMenu(evt: MouseEvent) {
         this.opened = true
+        window.addEventListener('keydown', this.escapeListener, true)
         this.container.style.pointerEvents = 'auto'
         this.positionContainer()
         this.container.classList.remove(CSS_CLASSES.hidden)

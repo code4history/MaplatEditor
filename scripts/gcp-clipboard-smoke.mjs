@@ -8,7 +8,7 @@ const root = path.resolve(new URL('..', import.meta.url).pathname);
 const util = await import(pathToFileURL(path.join(root, 'src/utils/gcpClipboard.ts')).href);
 const { buildGcpPayload, serializeGcpPayload, parseGcpPayload, removeGcpsAt, findPasteStep, formatGcpNumbers, normalizeIndices, isUsableLonLat, similarityDelta, localDelta, spotsOverlap, GCP_PASTE_MAX_POINTS } = util;
 const cmd = await import(pathToFileURL(path.join(root, 'src/utils/editCommands.ts')).href);
-const { editCommandOfKey, hasSelectedText, leavesToNative } = cmd;
+const { editCommandOfKey, editCommandOfNativeEvent, hasSelectedText, leavesToNative } = cmd;
 
 const toLonLat = (native) => [native[0] / 1000, native[1] / 1000];
 const gcps = () => [
@@ -156,6 +156,16 @@ const edges = () => [
   assert.equal(formatGcpNumbers([4]), '4');
   assert.equal(formatGcpNumbers([]), '');
   assert.deepEqual(normalizeIndices([3, 1, 1, -1, 2.5, 9], 5), [1, 3]);
+}
+
+// 編集メニューの項目を押したときに届くイベントから、命令を取り出す（マウスで文字を選び始めたときは「すべて選択」にしない）
+{
+  const doc = { targetIsDocument: true, pointerDown: false };
+  for (const type of ['cut', 'copy', 'paste']) assert.equal(editCommandOfNativeEvent(type, { targetIsDocument: false, pointerDown: false }), type);
+  assert.equal(editCommandOfNativeEvent('selectstart', doc), 'selectAll');
+  assert.equal(editCommandOfNativeEvent('selectstart', { ...doc, pointerDown: true }), undefined);
+  assert.equal(editCommandOfNativeEvent('selectstart', { ...doc, targetIsDocument: false }), undefined);
+  assert.equal(editCommandOfNativeEvent('keydown', doc), undefined);
 }
 
 console.log('  gcp-clipboard smoke: PASS');

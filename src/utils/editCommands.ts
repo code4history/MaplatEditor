@@ -1,7 +1,8 @@
 // 対応点（GCP）への切り取り・コピー・貼り付け・すべて選択の、画面に依らない判定（Editor#86）。
 //
-// 編集メニューの 4 項目は Electron の役割（role）のままで、メニューからの操作は常にネイティブの編集になる。
-// 対応点へ振り分けるのは、地図の編集の画面の keydown（Cmd/Ctrl+X/C/V/A）と、右クリックのメニューだけ。
+// 編集メニューの 4 項目は Electron の役割（role）のまま（macOS のファイル選択の画面などでも効くように）。
+// 対応点へ振り分けるのは、地図の編集の画面の keydown（Cmd/Ctrl+X/C/V/A）・右クリックのメニューと、
+// 編集メニューの項目を押したときにブラウザが画面へ出すイベント（cut・copy・paste・selectstart）。
 
 export type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
 
@@ -34,4 +35,18 @@ export function hasSelectedText(selection: SelectionLike | null | undefined): bo
  */
 export function leavesToNative(command: EditCommand, selection: SelectionLike | null | undefined): boolean {
   return (command === 'copy' || command === 'cut') && hasSelectedText(selection);
+}
+
+/**
+ * 編集メニューの項目（role）を押したときにブラウザが画面へ出すイベントから、命令を取り出す。
+ * 「すべて選択」には専用のイベントが無く、文書の全体への selectstart が出る。マウスで文字を選び始めたときの
+ * selectstart とは、ポインタを押していないことと、出る先が文書の全体（body・html）であることで見分ける。
+ */
+export function editCommandOfNativeEvent(
+  type: string,
+  opts: { targetIsDocument: boolean; pointerDown: boolean }
+): EditCommand | undefined {
+  if (type === 'cut' || type === 'copy' || type === 'paste') return type;
+  if (type === 'selectstart' && opts.targetIsDocument && !opts.pointerDown) return 'selectAll';
+  return undefined;
 }
