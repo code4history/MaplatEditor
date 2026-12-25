@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
+import { functionSource, readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -147,7 +147,7 @@ try {
   // === 復元時のタイルソース再構築===
   // syncRestoredTiles の本体で exchangeTileSource( が gcpsToMarkers( より前に現れる
   {
-    const body = mapEdit.match(/async function syncRestoredTiles\([\s\S]*?\n\}/)?.[0] ?? '';
+    const body = functionSource(mapEdit, 'syncRestoredTiles');
     assert.ok(body, 'syncRestoredTiles could not be located');
     // 位置比較はコメントを除いた実コードで行う（説明コメントが呼び出しより前に
     // 同名を含むと偽陰性になるため）
@@ -167,17 +167,17 @@ try {
     'resolveImageExtension must read imageExtension',
   );
   for (const [name, re] of [
-    ['exchangeTileSource', /const exchangeTileSource = async[\s\S]*?\n\};/],
+    ['exchangeTileSource', null],
     ['tileIdentityKey', /const tileIdentityKey = [\s\S]*?;\n/],
   ]) {
-    const body = mapEdit.match(re)?.[0] ?? '';
+    const body = re ? (mapEdit.match(re)?.[0] ?? '') : functionSource(mapEdit, name);
     assert.ok(body, `${name} could not be located`);
     assert.match(body, /resolveImageExtension\(/, `${name} must resolve the extension through resolveImageExtension()`);
   }
 
   // INV-8 (C8): 保留中の編集はポインタ移動より前に確定させる（b）。
   // needle を一意にするため commitPendingBeforeNavigate() ラッパ経由であることを検査する。
-  const navigation = mapEdit.match(/const restoreHistoryNavigation = async [\s\S]*?\n\};/)?.[0] ?? '';
+  const navigation = functionSource(mapEdit, 'restoreHistoryNavigation');
   const flushAt = navigation.indexOf('commitPendingBeforeNavigate()');
   const restoreAt = navigation.indexOf('layerTransformState.value[direction]()');
   assert.ok(flushAt >= 0 && restoreAt > flushAt, 'ポインタ移動の前に保留中の履歴を確定する');
@@ -346,7 +346,7 @@ assert.match(
     /commit: \(layers\) => \{\s*applyLayerSnapshotToDocuments\(layers\);\s*commitHistorySnapshot\(\);/,
     '履歴の記録は commitHistorySnapshot の 1 回（デバウンスを待たない直接確定）',
   );
-  const adopt = mapEdit.match(/async function adoptCrsEstimation[\s\S]*?\n\}\n/)?.[0] ?? '';
+  const adopt = functionSource(mapEdit, 'adoptCrsEstimation');
   assert.ok(adopt, 'adoptCrsEstimation could not be located');
   assert.ok(
     adopt.indexOf('commitPendingBeforeNavigate()') >= 0

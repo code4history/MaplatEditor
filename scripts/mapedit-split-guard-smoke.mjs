@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { MAPEDIT_VIEW, readMapEditBundle } from './lib/mapedit-bundle.mjs';
+import { MAPEDIT_VIEW, functionSource, readMapEditBundle } from './lib/mapedit-bundle.mjs';
 import { compareMoved, lastImportLine, parseDiff } from './mapedit-split/check-moved-lines.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -296,4 +296,29 @@ const bundle = readMapEditBundle();
   assert.deepEqual(withImports.importRemoved, ['  b,', "} from 'b';"]);
   assert.deepEqual(withImports.removed, ['const x = 1;']);
   console.log('ok: check-moved-lines の突き合わせ');
+}
+
+// ---- 7. 関数の切り出し（functionSource）の自己確認 ----
+{
+  const text = [
+    'const top = async (): Promise<boolean> => {',
+    "    return '}' + `${ { a: 1 }.a }}`; // }",
+    '};',
+    'export function useX() {',
+    '    const inner = (a: { b: number }) => {',
+    '        if (a.b) { return 1; }',
+    '        return 2;',
+    '    };',
+    '    function decl(x: number): number {',
+    '        return x;',
+    '    }',
+    '    const after = 1;',
+    '}',
+  ].join('\n');
+  assert.equal(functionSource(text, 'top').split('\n').length, 3, '字下げの無い矢印関数');
+  assert.equal(functionSource(text, 'inner').split('\n').length, 4, '字下げのある矢印関数は、その関数の中だけ（後ろへ伸びない）');
+  assert.ok(!functionSource(text, 'inner').includes('after'));
+  assert.equal(functionSource(text, 'decl').split('\n').length, 3, 'function 宣言');
+  assert.throws(() => functionSource(text, 'missing'), /定義されていない/, '見つからなければ落ちる（空のまま通らない）');
+  console.log('ok: functionSource（字下げ・文字列の中の括弧・宣言の形・見つからないとき）');
 }
