@@ -30,9 +30,14 @@ export function fitMapsToGcps(rt: MapEditRuntime, gcps: ReadonlyArray<readonly [
     const merc = indices
         .map((index) => crsToMercator(gcps[index][1], crs))
         .filter((point): point is Pair => point !== false) as Pair[];
-    const options = { padding: [60, 60, 60, 60], duration: 0 };
-    rt.illstMap.getView().fit(boundingExtent(sys), { ...options, maxZoom: rt.illstSource.maxZoom - 1 });
-    if (merc.length > 0) rt.mercMap.getView().fit(boundingExtent(merc), { ...options, maxZoom: 17 });
+    // 余白は、小さい地図（最小の窓）では詰める（固定の余白だと、点が 1 か所に重なる倍率まで引いてしまう）
+    const padding = (map: any): number[] => {
+        const size: number[] = map.getSize() ?? [0, 0];
+        const pad = Math.max(8, Math.min(60, Math.round(Math.min(size[0], size[1]) * 0.12)));
+        return [pad, pad, pad, pad];
+    };
+    rt.illstMap.getView().fit(boundingExtent(sys), { padding: padding(rt.illstMap), duration: 0, maxZoom: rt.illstSource.maxZoom - 1 });
+    if (merc.length > 0) rt.mercMap.getView().fit(boundingExtent(merc), { padding: padding(rt.mercMap), duration: 0, maxZoom: 17 });
 }
 
 export interface GcpCsvImportDeps {
@@ -108,8 +113,8 @@ export function useGcpCsvImport(deps: GcpCsvImportDeps) {
                     action: { label: t(expanded ? 'gcpcsv.hide_skipped' : 'gcpcsv.view_skipped'), run: () => showImportNotice(payload, importedCount, numbers, !expanded) },
                 },
                 ...(expanded ? [
-                    ...listed.map((skip) => ({ type: 'info' as const, message: skipLineText(skip, t as never) })),
-                    ...(skipped.length > listed.length ? [{ type: 'info' as const, message: t('gcpcsv.skipped_more', { count: skipped.length - listed.length }) }] : []),
+                    ...listed.map((skip) => ({ type: 'info' as const, message: skipLineText(skip, t as never), overlay: true })),
+                    ...(skipped.length > listed.length ? [{ type: 'info' as const, message: t('gcpcsv.skipped_more', { count: skipped.length - listed.length }), overlay: true }] : []),
                 ] : []),
             ],
         });

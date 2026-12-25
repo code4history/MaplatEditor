@@ -703,8 +703,12 @@ test.describe('対応点の CSV の読み込み', () => {
 
       // 飛ばした行は、「飛ばした行を見る」で開く
       await expect(notice(page)).not.toContainText('行 2');
+      const heightFolded = await mapHeight();
       await notice(page).getByRole('button', { name: '飛ばした行を見る' }).click();
       await expect(notice(page)).toContainText('紙の座標が画像の外です');
+      // 一覧は帯の下に重なるだけで、地図の高さは変わらない
+      await settle(page);
+      expect(await mapHeight()).toBe(heightFolded);
       // 元に戻すと対応点は戻り、知らせは消える。視点は戻さない
       const before = await page.evaluate(() => (window as any).testDebug.illstMapInfo().map.getView().getCenter());
       await key(page, 'z');

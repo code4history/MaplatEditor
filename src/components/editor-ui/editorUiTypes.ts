@@ -31,6 +31,8 @@ export interface DiagnosticItem {
   message: string;        // 表示文字列（i18n 解決済み。生エラーメッセージ可）
   /** 文の後ろに出す、押せる語（「飛ばした行を見る」など）。押すと run を呼ぶ */
   action?: { label: string; run: () => void };
+  /** 長い一覧の行。ほかの行を押し下げず、帯の下に重ねて出す（開いても地図の高さが変わらない） */
+  overlay?: boolean;
 }
 
 // info には印を付けない。重さは箱の色と文で示す。「i」の形は、押すと説明が開く ContextHelp にだけ使う
