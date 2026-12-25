@@ -319,8 +319,9 @@ test.describe('アプリの ZIP のインポート', () => {
       await expect(page.getByTestId('app-import-overwrite-warning-app')).toHaveCount(0);
       await shot(page, 'case2-confirm');
       const noticeA = await chooseAndImport(page);
-      expect(noticeA.detail).toContain(`「${seeded.appSlug}-2」`);
-      expect(noticeA.detail).toContain(`「${seeded.mapSlug}-2」`);
+      // ID を変えて登録したものは 1 行に畳み、元の ID と新しい ID を書く
+      expect(noticeA.detail).toContain(`${seeded.appSlug} → ${seeded.appSlug}-2`);
+      expect(noticeA.detail).toContain(`${seeded.mapSlug} → ${seeded.mapSlug}-2`);
       const apps = await appsOf(page);
       expect(apps.map((x) => x.appID)).toEqual(expect.arrayContaining([seeded.appSlug, `${seeded.appSlug}-2`]));
       const aliasMap = await page.evaluate((slug) => window.mapedit.request(slug), `${seeded.mapSlug}-2`);
