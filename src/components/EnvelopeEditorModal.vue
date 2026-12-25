@@ -728,7 +728,7 @@ function installInteractions() {
       source: vectorSource,
       type: "Circle",
       geometryFunction: createBox(),
-      // ui-map-overlay-proposal §5-7: 描画中の線を編集中の図形の色にそろえ、縁取りを付ける
+      // 描画中の線を編集中の図形の色にそろえ、縁取りを付ける
       style,
     });
     draw.on("drawstart", () => {
