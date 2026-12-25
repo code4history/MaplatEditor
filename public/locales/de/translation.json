@@ -459,6 +459,7 @@
     "map_error_outside": "Einige GCPs liegen außerhalb des Kartenbereichs. Platzieren Sie die GCPs innerhalb des Kartenbereichs.",
     "map_error_crossing": "Fehler bei den Verbindungslinien (z. B. Überschneidungen). Bitte korrigieren Sie dies.",
     "map_no_error": "Keine Fehler",
+    "map_error_number": "{{num}} Fehler",
     "map_error_collapsed": "Auf einer Seite bleiben zusammengedrückte Dreiecke übrig (auf den Karten hervorgehoben). Verschieben Sie einen nahegelegenen GCP oder einen Knickpunkt auf einer Verbindungslinie leicht, oder stellen Sie den Fehlermodus auf „Automatisch“.",
     "map_loose_by_error": "Vereinfachter Modus wegen eines Fehlers",
     "map_error_next": "Nächsten Fehler anzeigen",

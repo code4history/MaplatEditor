@@ -109,8 +109,12 @@ for (const incrementalEdits of [false, true]) {
         // 「次のエラー表示」: 両面の地図が、その三角形へ寄る。押すたびに次の印へ進み、最後の次は最初へ戻る
         const next = page.getByTestId('gcp-error-next');
         await expect(next).toBeVisible();
+        // 番号と件数（交差のエラーと同じ部品）。まだ押していないので「–」
+        const counter = page.getByTestId('gcp-error-counter');
+        await expect(counter).toHaveText(`– / ${expectedCount}`);
         for (const index of [0, 1, 2, 0]) {
           await next.click();
+          await expect(counter).toHaveText(`${index + 1} / ${expectedCount}`);
           await expect.poll(async () => contains(await viewExtent(page, 'illstMapInfo'), marks[index].forw!),
             { timeout: 10_000 }).toBe(true);
           expect(contains(await viewExtent(page, 'mercMapInfo'), marks[index].bakw!)).toBe(true);
@@ -126,6 +130,7 @@ for (const incrementalEdits of [false, true]) {
         await expect(status).toHaveCount(0, { timeout: 60_000 });
         await expect.poll(async () => (await marksOf(page)).length, { timeout: 30_000 }).toBe(0);
         await expect(next).toBeHidden();
+        await expect(counter).toHaveCount(0);
         await shot('3-auto');
       } finally {
         try { await restoreDialogs(runtime.app); } catch { /* 後始末のみ */ }

@@ -459,6 +459,7 @@
     "map_error_outside": "Certains GCP sont en dehors de la zone de la carte. Placez les GCP à l'intérieur de la zone de la carte.",
     "map_error_crossing": "Erreur dans les lignes de correspondance (croisements, etc.). Veuillez corriger.",
     "map_no_error": "Aucune erreur",
+    "map_error_number": "{{num}} erreur(s)",
     "map_error_collapsed": "Des triangles effondrés subsistent sur une face (mis en évidence sur les cartes). Déplacez légèrement un GCP proche ou un point de brisure sur une ligne de correspondance, ou réglez « Mode erreur » sur « Automatique ».",
     "map_loose_by_error": "Mode simplifié en raison d'une erreur",
     "map_error_next": "Afficher l'erreur suivante",

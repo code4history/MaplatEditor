@@ -459,6 +459,7 @@
     "map_error_outside": "대응점이 지도 영역 범위 밖에 있습니다. 지도 영역 안에 대응점을 찍어 주세요.",
     "map_error_crossing": "대응선에 오류가 있습니다(대응선이 교차하는 등). 수정해 주세요.",
     "map_no_error": "오류 없음",
+    "map_error_number": "오류 {{num}}건",
     "map_error_collapsed": "한 면에서 납작해진 삼각형이 남아 있습니다(지도에 표시됨). 가까운 GCP 또는 대응선의 꺾임점을 조금 움직이거나, 오류 모드를 «자동»으로 설정해 주세요.",
     "map_loose_by_error": "오류로 인해 간이 모드",
     "map_error_next": "다음 오류 표시",

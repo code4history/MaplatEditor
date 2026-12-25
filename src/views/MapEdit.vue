@@ -697,11 +697,11 @@ const errorStatus = computed(() => {
     return tin.strict_status as string | undefined;
 });
 
-// kinksCount: kinks のエラー点数（strict_error 時に使用）。紙の面と地理の面の合計（「次のエラー表示」の「3 / 13」の 13 と同じ数）
+// kinksCount: kinks のエラー点数（strict_error 時に使用。「次のエラー表示」の「3 / 13」の 13 と同じ数）
 const kinksCount = computed(() => {
     const tin = tinObject.value;
     if (!tin || typeof tin !== 'object') return 0;
-    return (tin.kinks?.bakw?.features?.length ?? 0) + (tin.kinks?.forw?.features?.length ?? 0);
+    return tin.kinks?.bakw?.features?.length ?? 0;
 });
 
 // 残ったつぶれた三角形（片方の面で 3 点が一直線。MaplatTin#131）の一覧。判定は Tin が持ち、Editor は
@@ -728,7 +728,9 @@ const gcpErrorStatusMessage = computed(() => {
         case 'strict_error':
             return isCollapsedStrictError.value
                 ? t('mapedit.map_error_collapsed')
-                : t('mapedit.map_error_crossings', { count: kinksCount.value });
+                : kinksCount.value > 0
+                    ? t('mapedit.map_error_crossings', { count: kinksCount.value })
+                    : t('mapedit.map_error_number', { num: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
     }
@@ -2045,6 +2047,8 @@ if (typeof window !== 'undefined' && (window as any).isE2E) {
             forw: forw ? [...forw.getGeometry().getExtent()] : null,
             bakw: bakw ? [...bakw.getGeometry().getExtent()] : null,
         })),
+        // 「次のエラー表示」で強調している図形の範囲（交差の三角形と点。両面）
+        strictErrorHighlights: () => strictErrorHighlights(),
         mercMapInfo: () => ({ map: rt.mercMap, source: rt.illstSource }),
         // url_ を E2E 側で設定した後に illstSource を初期化するための再実行口
         loadMapTiles: async () => loadMapTiles(),
@@ -4079,13 +4083,7 @@ const tinResultUpdate = () => {
                     if (rt.mercJsonSource) rt.mercJsonSource.addFeatures(kinkFeatures);
                 }
             }
-            // 紙の面の交差も、点で示す（交差があるのは片方の面だけのこともある）
-            if (tin.kinks?.forw?.features?.length) {
-                const forwKinks = jsonReader.readFeatures(tin.kinks.forw, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
-                forwKinks.forEach((f: any) => f.setStyle(tinStyle(f)));
-                if (rt.illstJsonSource) rt.illstJsonSource.addFeatures(forwKinks);
-            }
-            if (!(tin.kinks?.bakw?.features?.length) && !(tin.kinks?.forw?.features?.length)) collapsed = collapsedTrianglesOfTin(tin);
+            if (!(tin.kinks?.bakw?.features?.length)) collapsed = collapsedTrianglesOfTin(tin);
         }
         for (const triangle of collapsed) {
             const drawn: { forw?: any; bakw?: any } = {};
@@ -4149,7 +4147,7 @@ const collapsedTriangleStyle = new Style({
     zIndex: 10,
 });
 // 「次のエラー表示」と「3 / 13」。交差とつぶれた三角形で同じ手順（mapedit/strictErrorGuide.ts）
-const { counterText: strictErrorCounter, next: viewError, clearHighlight: clearStrictErrorHighlight } = useStrictErrorGuide({
+const { counterText: strictErrorCounter, next: viewError, clearHighlight: clearStrictErrorHighlight, highlightExtents: strictErrorHighlights } = useStrictErrorGuide({
     rt, tin: () => tinObject.value, crs: () => activeLayerCrs.value, errorNumber,
     collapsedMarks: () => collapsedTriangleFeatures, collapsedStyle: collapsedTriangleStyle,
 });

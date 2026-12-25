@@ -459,6 +459,7 @@
     "map_error_outside": "控制点位于地图区域范围之外。请在地图区域内标注控制点。",
     "map_error_crossing": "对应线存在错误(如对应线交叉等)。请进行修正。",
     "map_no_error": "无错误",
+    "map_error_number": "{{num}}个错误",
     "map_error_collapsed": "有一个面残留着塌陷的三角形（已在地图上标出）。请稍微移动附近的 GCP 或对应线上的折点，或将错误模式设为「自动」。",
     "map_loose_by_error": "因存在错误而切换为简易模式",
     "map_error_next": "显示下一个错误",

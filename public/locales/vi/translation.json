@@ -459,6 +459,7 @@
     "map_error_outside": "Có điểm tương ứng nằm ngoài phạm vi bản đồ. Vui lòng đặt điểm tương ứng bên trong phạm vi bản đồ.",
     "map_error_crossing": "Có lỗi ở đường tương ứng (ví dụ các đường tương ứng cắt nhau). Vui lòng sửa lại.",
     "map_no_error": "Không có lỗi",
+    "map_error_number": "{{num}} lỗi",
     "map_error_collapsed": "Còn lại các tam giác bị dẹt trên một mặt (được đánh dấu trên bản đồ). Hãy di chuyển một chút GCP gần đó hoặc điểm gấp khúc trên đường tương ứng, hoặc đặt chế độ lỗi thành «Tự động».",
     "map_loose_by_error": "Đang ở chế độ đơn giản do có lỗi",
     "map_error_next": "Hiển thị lỗi tiếp theo",

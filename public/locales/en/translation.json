@@ -439,6 +439,7 @@
     "map_error_outside": "Some GCPs are outside the map area. Place them in the map area.",
     "map_error_crossing": "Error in corresponding lines (They intersect, etc.). Please correct it.",
     "map_no_error": "No Errors",
+    "map_error_number": "{{num}} errors",
     "map_error_collapsed": "Collapsed triangles remain on one face (highlighted on the maps). Move a nearby GCP or a bend point on a corresponding line slightly, or set Error Mode to Auto.",
     "map_loose_by_error": "In loose mode, because errors have occurred.",
     "map_error_next": "Show next error",

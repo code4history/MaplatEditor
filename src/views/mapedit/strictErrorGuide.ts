@@ -2,8 +2,8 @@
 // 数（「3 / 13」の 13）・「次のエラー表示」で両方の地図をその場所へ寄せること・今の 1 つの強調を、
 // 交差とつぶれた三角形で同じ部品・同じ形にする。判定そのものは Tin が持ち、ここでは読むだけ（交差の一覧 `kinks`・`collapsedTriangles`）。
 //
-// 交差（kinks）は、点そのものが片方の面（forw＝紙・bakw＝地理）にしか無い。もう片方の面の場所は、その点を辺の上に持つ
-// 三角形（三角網の同じ番号の三角形が、両面で対応している）から求める。点を通る 2 本の辺を含む三角形を両面で強調し、その範囲へ寄せる。
+// 交差（kinks）の点は、地理の面（bakw）にある。紙の面の場所は、その点を辺の上に持つ三角形
+// （三角網の同じ番号の三角形が、両面で対応している）から求める。点を通る 2 本の辺を含む三角形を両面で強調し、その範囲へ寄せる。
 // 倍率は固定にせず（固定にすると、近くを見ていたのに逆に引き、13 個の点が 1 か所に重なって見えた）、その範囲に合わせる。
 import { computed, type Ref } from 'vue';
 import { GeoJSON } from 'ol/format';
@@ -14,11 +14,8 @@ import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import type { CrsObject } from '@maplat/transform';
 import { compiledGeoJsonToMercator } from '../../utils/compiledGeo';
 import { COLLAPSED_TRIANGLE_COLOR, COLLAPSED_TRIANGLE_WIDTH } from '../../utils/collapsedTriangles';
-import { strictErrorTotal, trianglesTouchingPoint } from '../../utils/strictErrorSpots';
+import { strictErrorTotal, trianglesTouchingPoint, type Position, type Ring } from '../../utils/strictErrorSpots';
 import type { MapEditRuntime } from './mapRuntime';
-
-type Position = readonly number[];
-type Ring = readonly Position[];
 
 /** 今の 1 つの強調（つぶれた三角形の印と同じ赤。線を太くし、白の縁を付ける） */
 const currentStyles = [
@@ -83,30 +80,29 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
     fit(rt.mercMap, mark.bakw ? mark.bakw.getGeometry().getExtent() : null, 19);
   }
 
-  /** 交差 1 件（direction の面の点 point）を、両面で強調して寄せる */
-  function focusCrossing(direction: 'forw' | 'bakw', point: Position): void {
+  /** 交差 1 件（地理の面の点 point）を、両面で強調して寄せる */
+  function focusCrossing(point: Position): void {
     const tin = deps.tin();
     const crs = deps.crs();
     const forProj = `ZOOM:${rt.illstSource.maxZoom}`;
     const reader = new GeoJSON();
-    const polygons = (side: 'forw' | 'bakw', indices: number[]) => ({
-      type: 'FeatureCollection' as const,
-      features: indices.map((index) => ({ type: 'Feature' as const, properties: {}, geometry: tin.tins[side].features[index].geometry })),
-    });
     /** 面ごとの座標（コンパイル後の内部の座標）を、地図の座標の図形にする */
     const toMap = (side: 'forw' | 'bakw', collection: any): any[] => {
       if (side === 'forw') return reader.readFeatures(collection, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
       const mercator = compiledGeoJsonToMercator(collection, tin.yaxisMode, crs);
       return mercator === false ? [] : reader.readFeatures(mercator, { dataProjection: 'EPSG:3857' });
     };
-    const rings = (side: 'forw' | 'bakw') => (tin.tins?.[side]?.features ?? []).map((tri: any) => tri?.geometry?.coordinates?.[0] as Ring | undefined);
-    const indices = trianglesTouchingPoint(rings(direction), point);
-    const other = direction === 'forw' ? 'bakw' : 'forw';
+    // 点を辺の上に持つ三角形（交差している 2 辺を含む）。同じ番号の三角形が、紙の面にもある
+    const rings = (tin.tins?.bakw?.features ?? []).map((tri: any) => tri?.geometry?.coordinates?.[0] as Ring | undefined);
+    const indices = trianglesTouchingPoint(rings, point);
     const sources = { forw: rt.illstJsonSource, bakw: rt.mercJsonSource };
     const extents: { forw: Extent | null; bakw: Extent | null } = { forw: null, bakw: null };
-    for (const side of [direction, other] as const) {
-      const features = indices.length > 0 ? toMap(side, polygons(side, indices)) : [];
-      for (const feature of features) {
+    for (const side of ['bakw', 'forw'] as const) {
+      const collection = {
+        type: 'FeatureCollection' as const,
+        features: indices.map((index) => ({ type: 'Feature' as const, properties: {}, geometry: tin.tins[side].features[index].geometry })),
+      };
+      for (const feature of indices.length > 0 ? toMap(side, collection) : []) {
         feature.setStyle(currentStyles);
         sources[side]?.addFeature(feature);
         added.push({ source: sources[side], feature });
@@ -114,18 +110,21 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
         extents[side] = extents[side] ? extendExtent(extents[side]!, extent) : [...extent] as Extent;
       }
     }
-    // 交差の点そのもの（点のある面）に、輪を重ねる
-    const pointMap = toMap(direction, { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [point[0], point[1]] } });
+    // 交差の点そのものに、輪を重ねる
+    const pointMap = toMap('bakw', { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [point[0], point[1]] } });
     const mapPoint: number[] | null = pointMap[0]?.getGeometry().getCoordinates() ?? null;
     if (mapPoint) {
       const ring = new OlFeature(new Point(mapPoint));
-      ring.setStyle(new Style({ image: new CircleStyle({ radius: 10, stroke: new Stroke({ color: COLLAPSED_TRIANGLE_COLOR, width: 3 }), fill: new Fill({ color: 'rgba(255, 255, 0, 0.5)' }) }), zIndex: 30 }));
-      sources[direction]?.addFeature(ring);
-      added.push({ source: sources[direction], feature: ring });
-      if (!extents[direction]) extents[direction] = boundingExtent([mapPoint]);
+      ring.setStyle(new Style({
+        image: new CircleStyle({ radius: 10, stroke: new Stroke({ color: COLLAPSED_TRIANGLE_COLOR, width: 3 }), fill: new Fill({ color: 'rgba(255, 255, 0, 0.5)' }) }),
+        zIndex: 30,
+      }));
+      sources.bakw?.addFeature(ring);
+      added.push({ source: sources.bakw, feature: ring });
+      if (!extents.bakw) extents.bakw = boundingExtent([mapPoint]);
     }
-    fit(rt.illstMap, extents.forw, illstMaxZoom(), direction === 'forw' && mapPoint ? mapPoint : undefined);
-    fit(rt.mercMap, extents.bakw, 19, direction === 'bakw' && mapPoint ? mapPoint : undefined);
+    fit(rt.illstMap, extents.forw, illstMaxZoom());
+    fit(rt.mercMap, extents.bakw, 19, mapPoint ?? undefined);
   }
 
   /** 次のエラーへ。件数が 0 なら何もしない */
@@ -136,12 +135,17 @@ export function useStrictErrorGuide(deps: StrictErrorGuideDeps) {
     errorNumber.value = errorNumber.value === null ? 0 : (errorNumber.value + 1) % count;
     const index = errorNumber.value;
     clearHighlight();
-    const bakw: any[] = tin.kinks?.bakw?.features ?? [];
-    const forw: any[] = tin.kinks?.forw?.features ?? [];
-    if (bakw.length + forw.length === 0) { focusCollapsed(index); return; }
-    if (index < bakw.length) focusCrossing('bakw', bakw[index].geometry.coordinates);
-    else focusCrossing('forw', forw[index - bakw.length].geometry.coordinates);
+    const kinks: any[] = tin.kinks?.bakw?.features ?? [];
+    if (kinks.length === 0) focusCollapsed(index);
+    else focusCrossing(kinks[index].geometry.coordinates);
   }
 
-  return { total, counterText, next, clearHighlight };
+  /** 今の強調の図形の範囲（地図の座標。試験で、両面の地図がそこへ寄っていることを確かめるのに使う） */
+  const highlightExtents = () => added.map(({ source, feature }) => ({
+    side: source === rt.illstJsonSource ? 'illst' as const : 'merc' as const,
+    isPoint: feature.getGeometry().getType() === 'Point',
+    extent: [...feature.getGeometry().getExtent()] as Extent,
+  }));
+
+  return { total, counterText, next, clearHighlight, highlightExtents };
 }

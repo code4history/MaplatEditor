@@ -35,9 +35,12 @@ export function trianglesTouchingPoint(rings: ReadonlyArray<Ring | undefined>, p
   return found;
 }
 
-/** 交差の件数（紙の面と地理の面の合計）。交差が無ければつぶれた三角形の件数 */
+/**
+ * 交差の件数。交差があればその数、無ければつぶれた三角形の数。
+ * 画面の三角網は保存された compiled から読むので、交差の一覧は地理の面（bakw）のものだけが読める
+ * （compiled の `kinks_points` が持つのは地理の面の交差だけ）。
+ */
 export function strictErrorTotal(tin: unknown): number {
-  const kinks = (tin as { kinks?: { forw?: { features?: unknown[] }; bakw?: { features?: unknown[] } } } | undefined)?.kinks;
-  const crossings = (kinks?.bakw?.features?.length ?? 0) + (kinks?.forw?.features?.length ?? 0);
+  const crossings = (tin as { kinks?: { bakw?: { features?: unknown[] } } } | undefined)?.kinks?.bakw?.features?.length ?? 0;
   return crossings > 0 ? crossings : collapsedTrianglesOfTin(tin).length;
 }

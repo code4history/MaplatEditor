@@ -459,6 +459,7 @@
     "map_error_outside": "Terdapat titik korespondensi di luar area peta. Silakan tempatkan titik korespondensi di dalam area peta.",
     "map_error_crossing": "Terdapat kesalahan pada garis korespondensi (misalnya garis korespondensi saling berpotongan). Silakan perbaiki.",
     "map_no_error": "Tidak ada kesalahan",
+    "map_error_number": "{{num}} kesalahan",
     "map_error_collapsed": "Masih ada segitiga yang terlipat di satu sisi (disorot pada peta). Geser sedikit GCP terdekat atau titik tekuk pada garis korespondensi, atau atur mode kesalahan ke «Otomatis».",
     "map_loose_by_error": "Mode longgar karena adanya kesalahan",
     "map_error_next": "Tampilkan kesalahan berikutnya",

@@ -459,6 +459,7 @@
     "map_error_outside": "Algunos GCP están fuera del área del mapa. Colóquelos dentro del área del mapa.",
     "map_error_crossing": "Hay un error en las líneas de correspondencia (se cruzan, etc.). Corríjalo.",
     "map_no_error": "Sin errores",
+    "map_error_number": "{{num}} error(es)",
     "map_error_collapsed": "Quedan triángulos colapsados en una cara (resaltados en los mapas). Mueva un poco un GCP cercano o un punto de quiebre de una línea de correspondencia, o establezca el modo de error en «Automático».",
     "map_loose_by_error": "Modo simplificado debido a un error",
     "map_error_next": "Mostrar siguiente error",

@@ -67,11 +67,24 @@ binaries are distributed via GitHub Releases.
   (the notice says how many). At most 500 GCPs can be pasted at once. Cut and
   Paste are one Undo step each. While a text field has focus, and while text
   on the screen is selected, Copy and Cut still act on text
+- After the first GCP of a pair is placed on one map, the other map shows what
+  to do next (right-click the same place and choose "Add Marker"); the hint goes
+  away when the second one is placed or the pending one is cancelled
+- When the error mode is Strict and the map cannot be made strict, the bottom
+  band says why and where, for crossing triangles as well as collapsed ones:
+  the reason with the fix, the count next to **Next error** (for example
+  `3 / 13`), and the button moves both maps to the place (the two triangles whose
+  edges cross, on the ground map and the paper map), highlights the current one
+  and fits the view to it instead of a fixed zoom. Only the crossings on the
+  geographic face are listed, because that is what the saved triangulation
+  carries
 - The dialogs for drawing a rectangular extent (usage extent, coverage, and
   so on) also accept the west, south, east, and north longitude/latitude
   typed directly; the rectangle follows the values, an invalid value shows
   the reason next to the fields, and a value outside the coverage is cropped
   to it (with a notice)
+- In an app source, **Copy from coverage** explains why it is disabled (the
+  base map or map has no coverage) in the ⓘ beside it
 - The app editor's usage extent of a source can also be a polygon (3 to 256
   vertices) instead of a rectangle. In its dialog, switch between "Rectangle"
   and "Polygon", click to place vertices and click the first vertex to close
