@@ -15,6 +15,8 @@ export function skipReasonText(skip: GcpCsvSkip, t: Translate): string {
     case 'lat-mercator-range': return t('gcpcsv.reason_lat_mercator', { x: fmt(skip.x), y: fmt(skip.y) });
     case 'unclosed-quote': return t('gcpcsv.reason_unclosed_quote');
     case 'convert-failed': return t('gcpcsv.reason_convert_failed', { x: fmt(skip.x), y: fmt(skip.y) });
+    case 'same-as-existing': return t('gcpcsv.reason_same_existing', { number: skip.sameAs });
+    case 'same-in-file': return t('gcpcsv.reason_same_in_file', { line: skip.sameAs });
     case 'outside-image': return t('gcpcsv.reason_outside_image', { x: fmt(skip.x), y: fmt(skip.y) });
   }
 }

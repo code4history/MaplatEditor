@@ -14,7 +14,7 @@
       <ul
         v-for="section in sections"
         :key="section.name"
-        :class="section.name === 'header' ? 'editor-diagnostic__header' : 'editor-diagnostic__list'"
+        :class="section.name === 'header' ? 'editor-diagnostic__header' : section.name === 'overlay' ? 'editor-diagnostic__overlay' : 'editor-diagnostic__list'"
       >
         <li
           v-for="item in section.items"
@@ -25,7 +25,12 @@
           <i v-if="iconFor(item.severity)" :class="['bi', iconFor(item.severity)]" aria-hidden="true"></i>
           <!-- 印の無い行（info）が印のある行と同じ箱に並ぶときは、印の幅だけ空けて文の頭をそろえる -->
           <span v-else-if="hasIcon" class="editor-diagnostic__icon-gap" aria-hidden="true"></span>
-          <span class="editor-diagnostic__message">{{ item.message }}</span>
+          <span class="editor-diagnostic__message">{{ item.message }}<template v-if="item.action"> <button
+              type="button"
+              class="btn btn-link btn-sm p-0 align-baseline editor-diagnostic__action"
+              data-diagnostic-action
+              @click="item.action.run()"
+            >{{ item.action.label }}</button></template></span>
         </li>
       </ul>
     </div>
@@ -67,12 +72,14 @@ const { t } = useTranslation();
 const SEVERITY_RANK: Record<DiagnosticSeverity, number> = { danger: 3, warning: 2, success: 1, info: 0 };
 const isShown = (item: DiagnosticItem) => item.message.trim() !== "";
 const visibleHeaderItems = computed(() => props.headerItems.filter(isShown));
-const visibleItems = computed(() => props.items.filter(isShown));
-const shownItems = computed(() => [...visibleHeaderItems.value, ...visibleItems.value]);
+const visibleItems = computed(() => props.items.filter((item) => isShown(item) && !item.overlay));
+const overlayItems = computed(() => props.items.filter((item) => isShown(item) && item.overlay));
+const shownItems = computed(() => [...visibleHeaderItems.value, ...visibleItems.value, ...overlayItems.value]);
 // 一覧だけをスクロールさせるため、固定する行と一覧を別の ul に分ける
 const sections = computed(() => [
   ...(visibleHeaderItems.value.length ? [{ name: 'header' as const, items: visibleHeaderItems.value }] : []),
   ...(visibleItems.value.length ? [{ name: 'list' as const, items: visibleItems.value }] : []),
+  ...(overlayItems.value.length ? [{ name: 'overlay' as const, items: overlayItems.value }] : []),
 ]);
 const hasDanger = computed(() => shownItems.value.some((item) => item.severity === "danger"));
 const topSeverity = computed<DiagnosticSeverity>(() =>
@@ -132,6 +139,27 @@ const hasIcon = computed(() => shownItems.value.some((item) => iconFor(item.seve
 
 /* operation scope: 行が多いとき（移行レポート・書き出しの警告の detail）は、バナーを伸ばさず一覧をスクロールする。
    固定する行（headerItems）と閉じるボタンは一覧の外なので、スクロールしても見えたまま */
+/* 重ねて出す一覧（飛ばした行など）: 帯の下に重ね、ほかの行や地図を押し下げない */
+.editor-diagnostic--operation {
+  position: relative;
+}
+.editor-diagnostic__overlay {
+  position: absolute;
+  top: calc(100% + var(--editor-ui-space-1));
+  left: 0;
+  right: 0;
+  z-index: 30;
+  list-style: none;
+  margin: 0;
+  padding: var(--editor-ui-space-2);
+  max-height: min(45vh, 20rem);
+  overflow-y: auto;
+  background: #fff;
+  border: var(--editor-ui-border-width) solid var(--editor-ui-diag-warning-border);
+  border-radius: var(--editor-ui-radius);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
 .editor-diagnostic--operation .editor-diagnostic__list {
   max-height: var(--editor-ui-diag-operation-max-height);
   overflow-y: auto;

@@ -492,7 +492,7 @@
         "ja"
       ]
     },
-    "gcpcsv.skipped_notice_other": {
+    "gcpcsv.preview_bad_rows": {
       "by": [
         "en",
         "ja"
@@ -4403,6 +4403,18 @@
       ]
     },
     "gcpcsv.mode_replace_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.reason_same_existing": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "gcpcsv.same_existing": {
       "by": [
         "en",
         "ja"
