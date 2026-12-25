@@ -1645,7 +1645,7 @@
     "err_too_many_rows": "행 수가 상한({{max}}행)을 넘었습니다. 나누어 가져오세요.",
     "columns_more_other": "그 외 {{count}}개 열",
     "err_too_many_columns": "열 수가 상한({{max}}열)을 넘었습니다. 대응점 CSV가 아닌 것 같습니다.",
-    "proj_epsg_unsupported": "이 EPSG 번호는 사용할 수 없습니다. PROJ 문자열(+proj=…)로 입력하세요.",
+    "proj_epsg_unsupported": "이 EPSG 번호는 사용할 수 없습니다. 사용할 수 있는 번호: {{named}}, 평면직각좌표계 {{plane}}. 그 밖에는 PROJ 문자열(+proj=…)로 입력하세요.",
     "proj_grid_unsupported": "외부 격자(+nadgrids= 등)가 필요한 좌표계는 사용할 수 없습니다. 격자를 쓰지 않는 PROJ 문자열로 입력하세요.",
     "reason_lnglat_swapped": "경도와 위도가 바뀐 것 같습니다({{x}}, {{y}}). 열 대응을 확인하세요",
     "reason_lat_mercator": "위도가 구면 메르카토르 범위(약 ±85.05도)를 벗어났습니다({{x}}, {{y}})",

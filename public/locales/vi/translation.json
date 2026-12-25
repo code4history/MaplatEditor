@@ -1645,7 +1645,7 @@
     "err_too_many_rows": "Số dòng vượt giới hạn ({{max}} dòng). Hãy chia tệp và nhập từng phần.",
     "columns_more_other": "và {{count}} cột nữa",
     "err_too_many_columns": "Số cột vượt giới hạn ({{max}} cột). Có vẻ đây không phải là CSV GCP.",
-    "proj_epsg_unsupported": "Không hỗ trợ số EPSG này. Hãy viết dưới dạng chuỗi PROJ (+proj=…).",
+    "proj_epsg_unsupported": "Không hỗ trợ số EPSG này. Các số dùng được: {{named}}, hệ tọa độ phẳng vuông góc {{plane}}. Trường hợp khác, hãy viết dưới dạng chuỗi PROJ (+proj=…).",
     "proj_grid_unsupported": "Không hỗ trợ hệ tọa độ cần lưới ngoài (như +nadgrids=). Hãy viết chuỗi PROJ không dùng lưới.",
     "reason_lnglat_swapped": "kinh độ và vĩ độ có vẻ bị đảo ({{x}}, {{y}}); hãy kiểm tra việc gán cột",
     "reason_lat_mercator": "vĩ độ nằm ngoài phạm vi Mercator cầu (khoảng ±85,05°) ({{x}}, {{y}})",

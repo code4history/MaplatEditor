@@ -1645,7 +1645,7 @@
     "err_too_many_rows": "行数超过上限（{{max}} 行）。请分开导入。",
     "columns_more_other": "另有 {{count}} 列",
     "err_too_many_columns": "列数超过上限（{{max}} 列）。这似乎不是控制点的 CSV。",
-    "proj_epsg_unsupported": "不支持该 EPSG 编号。请改用 PROJ 字符串（+proj=…）。",
+    "proj_epsg_unsupported": "不支持该 EPSG 编号。可用的编号：{{named}}，平面直角坐标系 {{plane}}。其他情况请改用 PROJ 字符串（+proj=…）。",
     "proj_grid_unsupported": "不支持需要外部网格（如 +nadgrids=）的坐标系。请改用不含网格的 PROJ 字符串。",
     "reason_lnglat_swapped": "经度与纬度似乎颠倒了（{{x}}, {{y}}）；请检查列的对应",
     "reason_lat_mercator": "纬度超出球面墨卡托的范围（约 ±85.05 度）（{{x}}, {{y}}）",

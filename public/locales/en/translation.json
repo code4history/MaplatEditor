@@ -1662,7 +1662,7 @@
     "columns_more_one": "and {{count}} more column",
     "columns_more_other": "and {{count}} more columns",
     "err_too_many_columns": "There are more columns than the limit ({{max}}). This does not look like a GCP CSV file.",
-    "proj_epsg_unsupported": "This EPSG number is not supported. Write it as a PROJ string (+proj=…).",
+    "proj_epsg_unsupported": "This EPSG number is not supported. Usable numbers: {{named}}, plane rectangular {{plane}}. For anything else, write a PROJ string (+proj=…).",
     "proj_grid_unsupported": "Coordinate systems that need an external grid (such as +nadgrids=) are not supported. Write a PROJ string without a grid.",
     "reason_lnglat_swapped": "longitude and latitude look swapped ({{x}}, {{y}}); check the column mapping",
     "reason_lat_mercator": "the latitude is outside the spherical Mercator range (about ±85.05°) ({{x}}, {{y}})",

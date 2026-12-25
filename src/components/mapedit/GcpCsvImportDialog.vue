@@ -76,7 +76,8 @@ const projProblem = computed(() => {
   return resolved.ok ? null : resolved.problem;
 });
 const projTextInvalid = computed(() => projProblem.value !== null);
-const projProblemMessage = computed(() => (projProblem.value ? t(PROJ_PROBLEM_KEY[projProblem.value]) : ''));
+// 番号が使えないときは、使える番号を理由に添える（一覧は ⓘ と同じ表から作る）
+const projProblemMessage = computed(() => (projProblem.value ? t(PROJ_PROBLEM_KEY[projProblem.value], gcpCsvEpsgListText()) : ''));
 
 /** 区切りか見出しの有無が変わったとき、列の対応付けと紙の Y の反転を推定し直す */
 function guess(): void {

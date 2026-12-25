@@ -145,7 +145,7 @@ test.describe('対応点の CSV の読み込み', () => {
 
       // 確認の画面: 文字コード・区切り・見出し・列の対応付け（見出しから）・見本・件数
       await expect(page.getByTestId('gcp-csv-file')).toHaveText('points.csv');
-      await expect(page.getByTestId('gcp-csv-encoding')).toHaveText('UTF-8');
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('utf-8');
       await expect(page.getByTestId('gcp-csv-delimiter')).toHaveValue(',');
       await expect(page.getByTestId('gcp-csv-has-header')).toBeChecked();
       await expect(page.getByTestId('gcp-csv-col-pixX')).toHaveValue('0');
@@ -171,7 +171,9 @@ test.describe('対応点の CSV の読み込み', () => {
       expect(close(g1[3][1], merc(139.70, 35.60), 1e-3)).toBe(true);
       expect(g1[4][0]).toEqual([120.5, 210.25]);
       expect(g1[5][2]).toBe(0);
+      // 知らせは 1 行（飛ばした行が無いので、成功の 1 行だけ）
       await expect(notice(page)).toContainText('対応点 3 点をインポートしました（番号 4–6）');
+      await expect(notice(page).locator('li')).toHaveCount(1);
       expect((await hist(page)).length).toBe(base.length + 1);
       expect(await dirty(page)).toBe(true);
       await shot(page, 'imported-ok');
@@ -250,6 +252,14 @@ test.describe('対応点の CSV の読み込み', () => {
       await expect(page.getByTestId('gcp-csv-summary')).toContainText('対応点 2 点をインポートできます');
       await expect(page.getByTestId('gcp-csv-summary')).toContainText('4 行はインポートできません');
       const skipped = page.getByTestId('gcp-csv-skipped');
+      // 見本の表の、取り込めない行には印（行の色）と短い理由が付く
+      await expect(page.locator('[data-skipped-row]')).toHaveCount(4);
+      await expect(page.getByTestId('gcp-csv-preview-reason')).toHaveCount(4);
+      await expect(page.getByTestId('gcp-csv-preview-reason').first()).toContainText('列が足りません（4 列目が必要）');
+      await expect(page.locator('[data-testid="gcp-csv-preview"] tbody tr:not([data-skipped-row]):not(.table-danger):not(.table-light)')).toHaveCount(1);
+      // 件数の横の「理由を見る」は、飛ばす行の一覧へ移る
+      await page.getByTestId('gcp-csv-see-reasons').click();
+      await expect(skipped).toBeFocused();
       await expect(skipped).toContainText('行 3：列が足りません（4 列目が必要）');
       await expect(skipped).toContainText('行 4：1 列目が数ではありません（「abc」）');
       await expect(skipped).toContainText('行 5：経度・緯度の範囲外です');
@@ -262,12 +272,21 @@ test.describe('対応点の CSV の読み込み', () => {
       expect(g1).toHaveLength(g0.length + 2);
       expect(g1[3][0]).toEqual([100, 200]);
       expect(g1[4][0]).toEqual([150, 250]);
-      // 取り込み後の知らせ: 取り込んだ件数と、飛ばした行の行番号・理由
+      // 取り込み後の知らせは 2 行（成功の行と、飛ばした行の警告の行）。飛ばした行は「飛ばした行を見る」で開く
       await expect(notice(page)).toContainText('対応点 2 点をインポートしました');
-      await expect(notice(page)).toContainText('4 行はインポートできませんでした');
+      await expect(notice(page)).toContainText('4 行は飛ばしました');
+      await expect(notice(page).locator('li')).toHaveCount(2);
+      await expect(notice(page).locator('li').nth(0).locator('.bi-check-circle')).toHaveCount(1);
+      await expect(notice(page).locator('li').nth(1).locator('.bi-exclamation-triangle')).toHaveCount(1);
+      await expect(notice(page)).not.toContainText('行 3：列が足りません');
+      await shot(page, 'imported-skipped');
+      await notice(page).getByRole('button', { name: '飛ばした行を見る' }).click();
       await expect(notice(page)).toContainText('行 3：列が足りません');
       await expect(notice(page)).toContainText('行 6：紙の座標が画像の外です');
-      await shot(page, 'imported-skipped');
+      await expect(notice(page).locator('li')).toHaveCount(2 + 4);
+      await shot(page, 'imported-skipped-open');
+      await notice(page).getByRole('button', { name: '飛ばした行を閉じる' }).click();
+      await expect(notice(page).locator('li')).toHaveCount(2);
     } finally {
       await quitElectronApplication(app);
     }
@@ -287,7 +306,7 @@ test.describe('対応点の CSV の読み込み', () => {
       const body = Buffer.concat([Buffer.from(`${row('100', '200', '139.70', '35.60')}${TAB}`), Buffer.from('938c8b9e89770a', 'hex'), Buffer.from(`${row('300', '100', '139.75', '35.65', 'b')}\n`)]);
       await stubPick(app, dir, 'sjis-tab.txt', Buffer.concat([head, body]));
       await startImport(page);
-      await expect(page.getByTestId('gcp-csv-encoding')).toHaveText('Shift_JIS');
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('shift_jis');
       await expect(page.getByTestId('gcp-csv-delimiter')).toHaveValue(String.fromCharCode(9));
       await expect(page.getByTestId('gcp-csv-has-header')).toBeChecked();
       await expect(page.getByTestId('gcp-csv-mapping-note')).toContainText('見出しから');
@@ -303,7 +322,8 @@ test.describe('対応点の CSV の読み込み', () => {
       await key(page, 'z');
       await stubPick(app, dir, 'bom.csv', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('100,200,139.70,35.60\n300,100,139.75,35.65\n')]));
       await startImport(page);
-      await expect(page.getByTestId('gcp-csv-encoding')).toHaveText('UTF-8（BOM 付き）');
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('utf-8');
+      await expect(page.locator('[data-testid="gcp-csv-encoding"] option:checked')).toHaveText('UTF-8（BOM 付き）');
       await expect(page.getByTestId('gcp-csv-has-header')).not.toBeChecked();
       await expect(page.getByTestId('gcp-csv-mapping-note')).toContainText('左から順に');
       await expect(page.getByTestId('gcp-csv-summary')).toContainText('2 点をインポートできます');
@@ -458,12 +478,14 @@ test.describe('対応点の CSV の読み込み', () => {
       expect(Date.now() - started).toBeLessThan(15_000);
       await expect(page.getByTestId('gcp-csv-summary')).toContainText('2 点をインポートできます');
       await expect(page.locator('[data-testid="gcp-csv-col-geoX"] option')).toHaveCount(64);
-      await expect(page.locator('[data-testid="gcp-csv-preview"] thead tr:first-child th')).toHaveCount(8);
+      await expect(page.locator('[data-testid="gcp-csv-preview"] thead tr:first-child th')).toHaveCount(9); // 行番号の列 + 先頭の 8 列
       await expect(page.getByTestId('gcp-csv-hidden-columns')).toHaveText('ほか 56 列');
-      // 右の列に当てても、その列は見本に出る
+      // 右の列に当てても、その列は見本に出る（見本の列は、対応付けた列を左に寄せて 8 列のまま）
       await page.getByTestId('gcp-csv-col-geoY').selectOption('40');
       await expect(page.locator('[data-testid="gcp-csv-preview"] thead tr:first-child th')).toHaveCount(9);
-      await expect(page.getByTestId('gcp-csv-hidden-columns')).toHaveText('ほか 55 列');
+      await expect(page.getByTestId('gcp-csv-hidden-columns')).toHaveText('ほか 56 列');
+      // 対応付けた 4 列は、右にあっても左に寄って見本に出る（行番号の次から 紙の X・紙の Y・地理の X・地理の Y の順）
+      await expect(page.locator('[data-testid="gcp-csv-preview"] thead tr:first-child th').nth(4)).toHaveAttribute('data-role-column', '41');
       await page.getByTestId('gcp-csv-cancel').click();
       await stubPick(app, dir, 'cols65.csv', `${wide(65)}\n`);
       await page.getByTestId('map-function-select').selectOption('csv');
@@ -561,6 +583,246 @@ test.describe('対応点の CSV の読み込み', () => {
       }
       // 飛ばす行は、件数が取り込むボタンのそばの要約に出る（理由の一覧は見本の下で、本文を送って読む）
       await expect(page.getByTestId('gcp-csv-summary')).toContainText('5 行はインポートできません');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('同じ CSV を 2 回取り込んでも増えない: 同じ位置の行を数えて既定で飛ばし、見本に印を付け、選択を外せば取り込める', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-same-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      const g0 = await gcps(page);
+      await stubPick(app, dir, 'points.csv', BASE_CSV);
+      await startImport(page);
+      // 最初は重なる行が無い。重なりの欄は出ない
+      await expect(page.getByTestId('gcp-csv-overlap')).toHaveCount(0);
+      await page.getByTestId('gcp-csv-submit').click();
+      expect(await gcps(page)).toHaveLength(g0.length + 3);
+
+      // 同じ CSV をもう一度: 3 行すべてが、いまの対応点と同じ位置。既定で飛ばすので、取り込める行が無い
+      await startImport(page);
+      await expect(page.getByTestId('gcp-csv-skip-same')).toBeChecked();
+      await expect(page.getByTestId('gcp-csv-overlap-counts')).toContainText('いまの対応点と同じ位置の行: 3');
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('インポートできる行がありません');
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('3 行はインポートできません');
+      await expect(page.getByTestId('gcp-csv-submit')).toBeDisabled();
+      await expect(page.locator('[data-skipped-row]')).toHaveCount(3);
+      await expect(page.getByTestId('gcp-csv-skipped')).toContainText('行 2：いまの対応点（番号 4）と同じ位置です');
+      await expect(page.getByTestId('gcp-csv-skipped')).toContainText('行 4：いまの対応点（番号 6）と同じ位置です');
+      await shot(page, 'dialog-same-position');
+      // 置き換えるときは、いまの対応点が消えるので重ならない（重なりの欄も消える）
+      await page.getByTestId('gcp-csv-mode-replace').check();
+      await expect(page.getByTestId('gcp-csv-overlap')).toHaveCount(0);
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('3 点をインポートできます');
+      await page.getByTestId('gcp-csv-mode-add').check();
+      await expect(page.getByTestId('gcp-csv-submit')).toBeDisabled();
+      // 「同じ位置の行は飛ばす」を外すと、重なる行も取り込める
+      await page.getByTestId('gcp-csv-skip-same').uncheck();
+      await expect(page.getByTestId('gcp-csv-submit')).toHaveText('対応点 3 点をインポート');
+      // 取り消すと、何も変わらない
+      await page.getByTestId('gcp-csv-cancel').click();
+      expect(await gcps(page)).toHaveLength(g0.length + 3);
+      // 飛ばした結果、増えなかったことを、もう一度取り込んで確かめる（外さないまま取り込もうとしても進めない）
+      await startImport(page);
+      await expect(page.getByTestId('gcp-csv-submit')).toBeDisabled();
+      await page.getByTestId('gcp-csv-cancel').click();
+      expect(await gcps(page)).toHaveLength(g0.length + 3);
+
+      // ファイルの中で同じ位置が重なる行: 先にある行を残し、後ろの行を飛ばす
+      await stubPick(app, dir, 'dup-in-file.csv', ['pixel_x,pixel_y,lng,lat', '200,100,139.72,35.62', '200,100,139.73,35.63', '250,120,139.74,35.64', '250.2,120.1,139.74,35.64'].join('\n'));
+      await startImport(page);
+      await expect(page.getByTestId('gcp-csv-overlap-counts')).toContainText('ファイルの中で同じ位置が重なる行: 2');
+      await expect(page.getByTestId('gcp-csv-overlap-counts')).not.toContainText('いまの対応点と同じ位置の行');
+      await expect(page.getByTestId('gcp-csv-submit')).toHaveText('対応点 2 点をインポート');
+      await expect(page.getByTestId('gcp-csv-skipped')).toContainText('行 3：行 2 と同じ位置です');
+      await expect(page.getByTestId('gcp-csv-skipped')).toContainText('行 5：行 4 と同じ位置です');
+      await page.getByTestId('gcp-csv-submit').click();
+      expect(await gcps(page)).toHaveLength(g0.length + 3 + 2);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('取り込んだ後: 知らせは 2 行に畳まれ、両方の地図が取り込んだ点の範囲へ寄る（元に戻しても視点は戻らない）', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-fit-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      await resize(app, 1000, 640);
+      await settle(page);
+      const mapHeight = async () => (await page.locator('#illstMap').boundingBox())!.height;
+      const heightBefore = await mapHeight();
+      // 紙の 4 隅と中央（画像の 400×300 の内側）。地理は、この地図の範囲の内側
+      const pixels: Array<[number, number]> = [[60, 60], [340, 60], [340, 260], [60, 260], [200, 150]];
+      const lonLat = (x: number, y: number): [number, number] => {
+        const mx = 15551351.4 + (x / 400) * (15562483.3 - 15551351.4);
+        const my = 4249117.8 + ((300 - y) / 300) * (4259837.2 - 4249117.8);
+        return [mx * 180 / 20037508.342789244, (Math.atan(Math.sinh(my / 6378137)) * 180) / Math.PI];
+      };
+      const rows = ['pixel_x,pixel_y,lng,lat', ...pixels.map(([x, y]) => `${x},${y},${lonLat(x, y).join(',')}`), '10,abc,139.7,35.6', '11,12,139.7', '9999,10,139.7,35.6'];
+      await stubPick(app, dir, 'spread.csv', rows.join('\n'));
+      await startImport(page);
+      await page.getByTestId('gcp-csv-submit').click();
+      await expect(notice(page)).toContainText('対応点 5 点をインポートしました（番号 4–8）');
+      // 知らせは成功の 1 行と、飛ばした行の 1 行だけ。地図の高さは、取り込む前の 7 割以上残る
+      await expect(notice(page).locator('li')).toHaveCount(2);
+      await expect.poll(mapHeight, { timeout: 10_000 }).toBeGreaterThan(heightBefore * 0.7);
+      // 両方の地図が、取り込んだ点の範囲へ寄る（範囲が見え、遠くから眺めているだけではない）
+      const fit = async () => page.evaluate(({ pixels: pts, lngLats }) => {
+        const info = (window as any).testDebug;
+        const illst = info.illstMapInfo();
+        const merc = info.mercMapInfo();
+        const sys = pts.map(([x, y]: number[]) => illst.source.xy2SysCoord([x, y]));
+        const mercPts = lngLats.map(([lng, lat]: number[]) => [lng * 20037508.342789244 / 180, Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 6378137]);
+        const extentOf = (points: number[][]) => [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
+        const view = (map: any) => map.getView().calculateExtent(map.getSize());
+        const inside = (outer: number[], inner: number[]) => outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3];
+        const width = (e: number[]) => e[2] - e[0];
+        const ie = extentOf(sys);
+        const me = extentOf(mercPts);
+        const iv = view(illst.map);
+        const mv = view(merc.map);
+        return { illstInside: inside(iv, ie), mercInside: inside(mv, me), illstRatio: width(iv) / width(ie), mercRatio: width(mv) / width(me) };
+      }, { pixels, lngLats: pixels.map(([x, y]) => lonLat(x, y)) });
+      await expect.poll(async () => { const r = await fit(); return r.illstInside && r.mercInside; }, { timeout: 10_000 }).toBe(true);
+      const settled = await fit();
+      expect(settled.illstRatio).toBeLessThan(3);
+      expect(settled.mercRatio).toBeLessThan(3);
+      await shot(page, 'imported-fit');
+
+      // 飛ばした行は、「飛ばした行を見る」で開く
+      await expect(notice(page)).not.toContainText('行 2');
+      await notice(page).getByRole('button', { name: '飛ばした行を見る' }).click();
+      await expect(notice(page)).toContainText('紙の座標が画像の外です');
+      // 元に戻すと対応点は戻り、知らせは消える。視点は戻さない
+      const before = await page.evaluate(() => (window as any).testDebug.illstMapInfo().map.getView().getCenter());
+      await key(page, 'z');
+      expect(await gcps(page)).toHaveLength(3);
+      await expect(notice(page)).toHaveCount(0);
+      await settle(page);
+      const after = await page.evaluate(() => (window as any).testDebug.illstMapInfo().map.getView().getCenter());
+      expect(Math.abs(after[0] - before[0]) + Math.abs(after[1] - before[1])).toBeLessThan(1e-6 + Math.abs(before[0]) * 1e-9);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('最小の窓（1000×640）で、重なる行・飛ばす行・いまの対応点があっても、主な操作が送らずに見える。飛ばす行の例も見本に出る', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-min-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      await resize(app, 1000, 640);
+      await settle(page);
+      // 先に 3 点を取り込んでおき、その 3 点に重なる行と、飛ばす行（見本の先頭の外）を含む CSV を開く
+      await stubPick(app, dir, 'first.csv', BASE_CSV);
+      await startImport(page);
+      await page.getByTestId('gcp-csv-submit').click();
+      const rows = ['pixel_x,pixel_y,lng,lat,name,memo,extra1,extra2,extra3'];
+      for (let i = 0; i < 12; i += 1) rows.push(`${20 + i * 8},${30 + i * 5},${139.70 + i * 0.001},${35.60 + i * 0.001},点${i + 1},メモ,a,b,c`);
+      rows.push('100,200,139.70,35.60,重なる行,,,,', '9999,200,139.7,35.6,画像の外,,,,', '100,abc,139.7,35.6,壊れた行,,,,');
+      await stubPick(app, dir, 'second.csv', rows.join('\n'));
+      await startImport(page);
+      await settle(page);
+      await shot(page, 'dialog-min-1000');
+      const viewport = page.viewportSize() ?? { width: 1000, height: 640 };
+      const body = await page.locator('[data-testid="gcp-csv-dialog"] .modal-body').boundingBox();
+      for (const id of ['gcp-csv-skip-same', 'gcp-csv-mode-add', 'gcp-csv-crs-other', 'gcp-csv-submit', 'gcp-csv-see-reasons']) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect(box, id).not.toBeNull();
+        expect(box!.y + box!.height, id).toBeLessThanOrEqual(viewport.height);
+        if (!['gcp-csv-submit', 'gcp-csv-see-reasons'].includes(id)) expect(box!.y + box!.height, id).toBeLessThanOrEqual(body!.y + body!.height);
+      }
+      // 対応付けた 4 列は、横に送らなくても見本に出る
+      const table = page.getByTestId('gcp-csv-preview');
+      expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const tableBox = (await table.boundingBox())!;
+      for (const column of ['1', '2', '3', '4']) {
+        const th = await page.locator(`[data-testid="gcp-csv-preview"] thead [data-role-column="${column}"]`).boundingBox();
+        expect(th!.x + th!.width).toBeLessThanOrEqual(tableBox.x + tableBox.width + 1);
+      }
+      // 飛ばす行は、見本の先頭の外にあっても例として出る。印と理由が付く
+      await expect(page.getByText('インポートできない行の例')).toBeVisible();
+      await expect(page.locator('[data-skipped-row]')).toHaveCount(3); // 先頭の 5 行の外にある、重なる行・画像の外・壊れた行が例として出る
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('文字コードを画面で選び直せる。読めない文字コードは選べず、理由を出す', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-recode-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      // UTF-8 の「東京駅」を含む CSV
+      await stubPick(app, dir, 'utf8.csv', ['pixel_x,pixel_y,lng,lat,name', '100,200,139.70,35.60,東京駅', '300,100,139.75,35.65,上野駅'].join('\n'));
+      await startImport(page);
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('utf-8');
+      await expect(page.getByTestId('gcp-csv-preview')).toContainText('東京駅');
+      // Shift_JIS として読み直すと、本文が変わる（読めなければ理由が出て、元のまま）
+      await page.getByTestId('gcp-csv-encoding').selectOption('shift_jis');
+      const unreadable = await page.getByTestId('gcp-csv-encoding-unreadable').count();
+      if (unreadable > 0) {
+        await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('utf-8');
+        await expect(page.getByTestId('gcp-csv-preview')).toContainText('東京駅');
+      } else {
+        await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('shift_jis');
+        await expect(page.getByTestId('gcp-csv-preview')).not.toContainText('東京駅');
+        await page.getByTestId('gcp-csv-encoding').selectOption('utf-8');
+        await expect(page.getByTestId('gcp-csv-preview')).toContainText('東京駅');
+      }
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('2 点をインポートできます');
+      await page.getByTestId('gcp-csv-cancel').click();
+
+      // Shift_JIS のファイルを UTF-8 として読むことはできない（理由を出して、選び直しを断る）
+      const head = Buffer.from('89e6919c580989e6919c59098c6f93780988dc93780996bc914f0a', 'hex'); // 画像X画像Y経度緯度名前（Shift_JIS・タブ区切り）
+      const TAB = String.fromCharCode(9);
+      await stubPick(app, dir, 'sjis.txt', Buffer.concat([head, Buffer.from(['100', '200', '139.70', '35.60'].join(TAB) + TAB), Buffer.from('938c8b9e89770a', 'hex')]));
+      await startImport(page);
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('shift_jis');
+      await page.getByTestId('gcp-csv-encoding').selectOption('utf-8');
+      await expect(page.getByTestId('gcp-csv-encoding-unreadable')).toContainText('この文字コードでは読めません');
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('utf-8');
+      await expect(page.getByTestId('gcp-csv-preview')).toContainText('東京駅');
+      await shot(page, 'dialog-encoding-unreadable');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('座標系の「その他」: 名前に番号か PROJ 文字列と書き、入力例と使える番号の一覧（ⓘ）が出る。EPSG:6674 の行を読める', async () => {
+    test.setTimeout(300_000);
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-epsg-'));
+    const { app, page } = await launch(await mkdtemp(path.join(os.tmpdir(), 'maplat-gcp-csv-root-')));
+    try {
+      const { uid } = await seedMap(page);
+      await openMap(page, uid);
+      await stubPick(app, dir, 'plane.csv', ['pixel_x,pixel_y,x,y', '100,200,-8000,-9000', '300,100,-7000,-8000'].join('\n'));
+      await startImport(page);
+      await expect(page.getByText('その他（EPSG の番号か PROJ 文字列）')).toBeVisible();
+      await page.getByTestId('gcp-csv-crs-other').check();
+      await expect(page.getByTestId('gcp-csv-proj-text')).toHaveAttribute('placeholder', 'EPSG:6674');
+      // 使える番号の一覧は、取り込みが受ける番号の表から作られる
+      const help = page.getByTestId('gcp-csv-crs-other-help');
+      await help.focus();
+      const listed = await page.evaluate(() => document.querySelector('.popover')?.textContent ?? '');
+      expect(listed).toContain('4326, 4269, 3857, 900913, 3785, 4612, 6668');
+      expect(listed).toContain('2443–2461, 6669–6687');
+      await page.getByTestId('gcp-csv-proj-text').fill('EPSG:9999');
+      await expect(page.getByTestId('gcp-csv-proj-invalid')).toContainText('この EPSG の番号は使えません。使える番号: 4326, 4269, 3857, 900913, 3785, 4612, 6668、平面直角座標系 2443–2461, 6669–6687');
+      await page.getByTestId('gcp-csv-proj-text').fill('EPSG:6674');
+      await expect(page.getByTestId('gcp-csv-proj-invalid')).toHaveCount(0);
+      await expect(page.getByTestId('gcp-csv-summary')).toContainText('2 点をインポートできます');
     } finally {
       await quitElectronApplication(app);
     }

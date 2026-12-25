@@ -1645,7 +1645,7 @@
     "err_too_many_rows": "行数が上限（{{max}} 行）を超えています。分けてインポートしてください。",
     "columns_more_other": "ほか {{count}} 列",
     "err_too_many_columns": "列数が上限（{{max}} 列）を超えています。対応点の CSV ではないようです。",
-    "proj_epsg_unsupported": "この EPSG の番号は使えません。PROJ 文字列（+proj=… の形）で書いてください。",
+    "proj_epsg_unsupported": "この EPSG の番号は使えません。使える番号: {{named}}、平面直角座標系 {{plane}}。それ以外は PROJ 文字列（+proj=… の形）で書いてください。",
     "proj_grid_unsupported": "外部の格子（+nadgrids= など）を要する座標系は使えません。格子を使わない PROJ 文字列で書いてください。",
     "reason_lnglat_swapped": "経度と緯度が逆のようです（{{x}}, {{y}}）。列の対応付けを確かめてください",
     "reason_lat_mercator": "緯度が球面メルカトルの範囲（約 ±85.05 度）の外です（{{x}}, {{y}}）",

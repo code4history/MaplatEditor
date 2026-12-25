@@ -1645,7 +1645,7 @@
     "err_too_many_rows": "Jumlah baris melebihi batas ({{max}}). Bagi berkas dan impor secara bertahap.",
     "columns_more_other": "dan {{count}} kolom lainnya",
     "err_too_many_columns": "Jumlah kolom melebihi batas ({{max}}). Ini tampaknya bukan CSV GCP.",
-    "proj_epsg_unsupported": "Nomor EPSG ini tidak didukung. Tulis sebagai string PROJ (+proj=…).",
+    "proj_epsg_unsupported": "Nomor EPSG ini tidak didukung. Nomor yang dapat dipakai: {{named}}, sistem koordinat bidang datar {{plane}}. Untuk yang lain, tulis sebagai string PROJ (+proj=…).",
     "proj_grid_unsupported": "Sistem koordinat yang memerlukan grid eksternal (seperti +nadgrids=) tidak didukung. Tulis string PROJ tanpa grid.",
     "reason_lnglat_swapped": "bujur dan lintang tampak tertukar ({{x}}, {{y}}); periksa pemetaan kolom",
     "reason_lat_mercator": "lintang berada di luar rentang Mercator bola (sekitar ±85,05°) ({{x}}, {{y}})",

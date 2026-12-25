@@ -1679,7 +1679,7 @@
     "columns_more_many": "y {{count}} columnas más",
     "columns_more_other": "y {{count}} columnas más",
     "err_too_many_columns": "Hay más columnas que el límite ({{max}}). No parece un CSV de puntos de control.",
-    "proj_epsg_unsupported": "Este número EPSG no es compatible. Escríbalo como cadena PROJ (+proj=…).",
+    "proj_epsg_unsupported": "Este número EPSG no es compatible. Números admitidos: {{named}}, sistemas planos rectangulares {{plane}}. Para cualquier otro, escríbalo como cadena PROJ (+proj=…).",
     "proj_grid_unsupported": "No se admiten sistemas de coordenadas que requieran una rejilla externa (como +nadgrids=). Escriba una cadena PROJ sin rejilla.",
     "reason_lnglat_swapped": "la longitud y la latitud parecen invertidas ({{x}}, {{y}}); revise la asignación de columnas",
     "reason_lat_mercator": "la latitud está fuera del rango de Mercator esférico (aprox. ±85,05°) ({{x}}, {{y}})",

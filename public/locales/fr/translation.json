@@ -1679,7 +1679,7 @@
     "columns_more_many": "et {{count}} autres colonnes",
     "columns_more_other": "et {{count}} autres colonnes",
     "err_too_many_columns": "Le nombre de colonnes dépasse la limite ({{max}}). Ce ne semble pas être un CSV de GCP.",
-    "proj_epsg_unsupported": "Ce numéro EPSG n'est pas pris en charge. Saisissez une chaîne PROJ (+proj=…).",
+    "proj_epsg_unsupported": "Ce numéro EPSG n'est pas pris en charge. Numéros acceptés : {{named}}, systèmes plans rectangulaires {{plane}}. Pour tout autre, saisissez une chaîne PROJ (+proj=…).",
     "proj_grid_unsupported": "Les systèmes de coordonnées qui exigent une grille externe (comme +nadgrids=) ne sont pas pris en charge. Saisissez une chaîne PROJ sans grille.",
     "reason_lnglat_swapped": "la longitude et la latitude semblent inversées ({{x}}, {{y}}) ; vérifiez l'association des colonnes",
     "reason_lat_mercator": "la latitude est hors de la plage de Mercator sphérique (environ ±85,05°) ({{x}}, {{y}})",

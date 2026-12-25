@@ -1662,7 +1662,7 @@
     "columns_more_one": "und {{count}} weitere Spalte",
     "columns_more_other": "und {{count}} weitere Spalten",
     "err_too_many_columns": "Es gibt mehr Spalten als erlaubt ({{max}}). Das sieht nicht nach einer CSV-Datei mit Passpunkten aus.",
-    "proj_epsg_unsupported": "Diese EPSG-Nummer wird nicht unterstützt. Geben Sie eine PROJ-Zeichenkette (+proj=…) an.",
+    "proj_epsg_unsupported": "Diese EPSG-Nummer wird nicht unterstützt. Nutzbare Nummern: {{named}}, ebene rechtwinklige Koordinatensysteme {{plane}}. Für alles andere geben Sie eine PROJ-Zeichenkette (+proj=…) an.",
     "proj_grid_unsupported": "Koordinatensysteme, die ein externes Gitter benötigen (z. B. +nadgrids=), werden nicht unterstützt. Geben Sie eine PROJ-Zeichenkette ohne Gitter an.",
     "reason_lnglat_swapped": "Länge und Breite scheinen vertauscht ({{x}}, {{y}}); prüfen Sie die Spaltenzuordnung",
     "reason_lat_mercator": "die Breite liegt außerhalb des Bereichs der sphärischen Mercator-Projektion (etwa ±85,05°) ({{x}}, {{y}})",
