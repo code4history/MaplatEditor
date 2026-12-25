@@ -382,7 +382,13 @@ try {
     },
   });
 
+  // Linux の退避先（gio trash）が本物のゴミ箱へ動かすと、「失敗した対象は残る」の検査ができない。
+  // 必ず失敗する gio を PATH の先頭に置き、gio の有る機械でも無い機械でも同じ結果にする
+  const fakeBin = path.join(workDir, 'fake-bin');
+  await mkdir(fakeBin, { recursive: true });
+  await writeFile(path.join(fakeBin, 'gio'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const { stdout } = await execFileAsync(process.execPath, [bundledFile], {
+    env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` },
     cwd: projectRoot,
     timeout: 180000,
     maxBuffer: 1024 * 1024 * 8,
