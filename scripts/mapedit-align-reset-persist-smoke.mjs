@@ -252,7 +252,7 @@ try {
     const fnOf = (name) => {
       const start = mapEdit.indexOf('const ' + name);
       assert.ok(start >= 0, name + ' が定義されていない');
-      // 本体は `=> {` の波括弧から、対応する閉じ括弧まで（字下げ・並びに頼らない）
+      // 本体は `=> {` の開き括弧から、対応する閉じ括弧まで（字下げ・並びに頼らない）
       const open = mapEdit.indexOf('=> {', start) + '=> '.length;
       let depth = 0;
       for (let i = open; i < mapEdit.length; i += 1) {
