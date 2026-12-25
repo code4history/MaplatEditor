@@ -471,8 +471,8 @@ test.describe('対応点の CSV の読み込み', () => {
     try {
       const { uid } = await seedMap(page);
       await openMap(page, uid);
-      const wide = (n: number) => ['100', '200', '139.70', '35.60', ...Array.from({ length: n - 4 }, (_, i) => String(i))].join(',');
-      await stubPick(app, dir, 'cols64.csv', `${wide(64)}\n${wide(64)}\n`);
+      const wide = (n: number, x = 100) => [String(x), '200', '139.70', '35.60', ...Array.from({ length: n - 4 }, (_, i) => String(i))].join(',');
+      await stubPick(app, dir, 'cols64.csv', `${wide(64)}\n${wide(64, 150)}\n`);
       const started = Date.now();
       await startImport(page);
       expect(Date.now() - started).toBeLessThan(15_000);
@@ -514,6 +514,8 @@ test.describe('対応点の CSV の読み込み', () => {
       expect(g1).toHaveLength(g0.length + 3);
       const histLen = (await hist(page)).length;
 
+      // 同じ CSV では全行が「同じ位置」になって取り込めないので、別の位置の CSV を開く
+      await stubPick(app, dir, 'other.csv', ['pixel_x,pixel_y,lng,lat', '30,40,139.76,35.66', '60,80,139.77,35.67'].join('\n'));
       await startImport(page);
       const insideDialog = () => page.evaluate(() => !!document.activeElement?.closest('[data-testid="gcp-csv-dialog"]'));
       // Tab を回し続けても、フォーカスは画面の外へ出ない（最後のボタンの次は最初へ）
@@ -688,7 +690,10 @@ test.describe('対応点の CSV の読み込み', () => {
         const me = extentOf(mercPts);
         const iv = view(illst.map);
         const mv = view(merc.map);
-        return { illstInside: inside(iv, ie), mercInside: inside(mv, me), illstRatio: width(iv) / width(ie), mercRatio: width(mv) / width(me) };
+        const height = (e: number[]) => e[3] - e[1];
+        // 縦長・横長の枠では、どちらか一方の向きがちょうど詰まる。詰まる向きの、見えている範囲 ÷ 点の範囲
+        const tight = (v: number[], e: number[]) => Math.min(width(v) / width(e), height(v) / height(e));
+        return { illstInside: inside(iv, ie), mercInside: inside(mv, me), illstRatio: tight(iv, ie), mercRatio: tight(mv, me) };
       }, { pixels, lngLats: pixels.map(([x, y]) => lonLat(x, y)) });
       await expect.poll(async () => { const r = await fit(); return r.illstInside && r.mercInside; }, { timeout: 10_000 }).toBe(true);
       const settled = await fit();
@@ -792,7 +797,8 @@ test.describe('対応点の CSV の読み込み', () => {
       await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('shift_jis');
       await page.getByTestId('gcp-csv-encoding').selectOption('utf-8');
       await expect(page.getByTestId('gcp-csv-encoding-unreadable')).toContainText('この文字コードでは読めません');
-      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('utf-8');
+      // 選択欄は、読めている文字コードのまま（見本も変わらない）
+      await expect(page.getByTestId('gcp-csv-encoding')).toHaveValue('shift_jis');
       await expect(page.getByTestId('gcp-csv-preview')).toContainText('東京駅');
       await shot(page, 'dialog-encoding-unreadable');
     } finally {
@@ -815,9 +821,8 @@ test.describe('対応点の CSV の読み込み', () => {
       // 使える番号の一覧は、取り込みが受ける番号の表から作られる
       const help = page.getByTestId('gcp-csv-crs-other-help');
       await help.focus();
-      const listed = await page.evaluate(() => document.querySelector('.popover')?.textContent ?? '');
-      expect(listed).toContain('4326, 4269, 3857, 900913, 3785, 4612, 6668');
-      expect(listed).toContain('2443–2461, 6669–6687');
+      await expect(page.locator('.popover')).toContainText('4326, 4269, 3857, 900913, 3785, 4612, 6668');
+      await expect(page.locator('.popover')).toContainText('2443–2461, 6669–6687');
       await page.getByTestId('gcp-csv-proj-text').fill('EPSG:9999');
       await expect(page.getByTestId('gcp-csv-proj-invalid')).toContainText('この EPSG の番号は使えません。使える番号: 4326, 4269, 3857, 900913, 3785, 4612, 6668、平面直角座標系 2443–2461, 6669–6687');
       await page.getByTestId('gcp-csv-proj-text').fill('EPSG:6674');

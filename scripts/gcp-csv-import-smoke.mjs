@@ -251,13 +251,13 @@ test('壊れた中身で固まらない: 巨大なセル・大量の列・列の
 const { spotsOverlap } = await import('../src/utils/gcpClipboard.ts');
 const rowAt = (line, pixel, native) => ({ line, pixel, native });
 // 地理の座標は、取り込む層の座標をそのままウェブメルカトルとみなす（層の CRS が無い地図と同じ）
-const overlapContext = (existing, tolerance = { pixel: 1, geo: 2 }) => ({ existing, tolerance, toGeo: (native) => native });
+const overlapContext = (existing, tolerance = csv.GCP_CSV_SAME_POSITION_TOLERANCE) => ({ existing, tolerance, toGeo: (native) => native });
 
 test('同じ位置: 今の対応点と重なる行・ファイルの中で重なる行を、行の順に数える（紙か地理のどちらかが許容に入れば同じ位置）', () => {
   const existing = [{ pixel: [100, 100], geo: [1000, 1000] }, { pixel: [500, 500], geo: [5000, 5000] }];
   const rows = [
     rowAt(2, [100.5, 100.5], [9000, 9000]), // 紙が今の 1 番と重なる
-    rowAt(3, [300, 300], [5001, 5001]), // 地理が今の 2 番と重なる
+    rowAt(3, [300, 300], [5000.4, 5000.4]), // 地理が今の 2 番と重なる
     rowAt(4, [700, 700], [7000, 7000]), // どこにも重ならない
     rowAt(5, [700.4, 700.4], [8000, 8000]), // 4 行目と紙が重なる（ファイルの中）
     rowAt(6, [900, 900], [7000.5, 7000.5]), // 4 行目と地理が重なる
@@ -273,8 +273,13 @@ test('同じ位置: 今の対応点と重なる行・ファイルの中で重な
   // 今の対応点を見ない（置き換え）ときは、ファイルの中の重なりだけ
   assert.deepEqual(csv.findOverlappingRows(rows, overlapContext([])).map((o) => o.line), [5, 6]);
   // 判定は貼り付けと同じ spotsOverlap と一致する（格子で絞っても、結果は総当たりと同じ）
-  const brute = rows.filter((row) => existing.some((spot) => spotsOverlap({ pixel: row.pixel, geo: row.native }, spot, { pixel: 1, geo: 2 }))).map((row) => row.line);
+  const brute = rows.filter((row) => existing.some((spot) => spotsOverlap({ pixel: row.pixel, geo: row.native }, spot, csv.GCP_CSV_SAME_POSITION_TOLERANCE))).map((row) => row.line);
   assert.deepEqual(brute, [2, 3]);
+});
+
+test('同じ位置: 許容は画面の拡大に依らず、間隔の近い別々の点（約 100 m・8 px）は同じ位置にならない', () => {
+  const rows = Array.from({ length: 28 }, (_, i) => rowAt(i + 2, [100 + i * 8, 200 + i * 5], [15551351 + i * 111, 4249117 + i * 111]));
+  assert.deepEqual(csv.findOverlappingRows(rows, overlapContext([])), []);
 });
 
 test('同じ位置: 取り除いた行は、飛ばした行（理由つき）として返る', () => {

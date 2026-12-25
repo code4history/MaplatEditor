@@ -8,11 +8,11 @@ import type { CrsObject } from '@maplat/transform';
 import ContextHelp from '../editor-ui/ContextHelp.vue';
 import DiagnosticFeedback from '../editor-ui/DiagnosticFeedback.vue';
 import {
-  GCP_CSV_FIELDS, GCP_CSV_PREVIEW_COLUMNS, GCP_CSV_PREVIEW_ROWS, GCP_CSV_PREVIEW_SKIPPED_ROWS, GCP_CSV_SKIPPED_LISTED, buildGcpRows, columnCountOf, detectDelimiter,
+  GCP_CSV_FIELDS, GCP_CSV_PREVIEW_COLUMNS, GCP_CSV_PREVIEW_ROWS, GCP_CSV_PREVIEW_SKIPPED_ROWS, GCP_CSV_SAME_POSITION_TOLERANCE, GCP_CSV_SKIPPED_LISTED, buildGcpRows, columnCountOf, detectDelimiter,
   dropOverlappingRows, findOverlappingRows, gcpCsvEpsgListText, guessMapping, isUnclosedQuoteRecord, looksLikeHeader, resolveGcpProj, readGcpCsvTable, suggestReverseY,
   type GcpCsvDelimiter, type GcpCsvField, type GcpCsvMapping, type GcpCsvRow, type GcpCsvSkip, type GcpCsvTable,
 } from '../../utils/gcpCsvImport';
-import type { GcpOverlapTolerance, GcpSpot } from '../../utils/gcpClipboard';
+import type { GcpSpot } from '../../utils/gcpClipboard';
 import { crsToMercator } from '../../utils/crsProjection';
 import { skipLineText, skipReasonText } from '../../utils/gcpCsvMessages';
 import { decodePoiCsvBytesAs, type PoiCsvEncoding } from '../../utils/poiTableCodec';
@@ -37,9 +37,8 @@ const props = defineProps<{
   existingCount: number;
   /** 読んだままのバイト列。文字コードを選び直したときに読み直す（無ければ選び直せない） */
   bytes?: Uint8Array;
-  /** この層の今の対応点の位置（番号の順）と、同じ位置とみなす許容。貼り付けの重なりの判定と同じもの */
+  /** この層の今の対応点の位置（番号の順）。同じ位置の行を見つけるのに使う */
   existingSpots?: readonly GcpSpot[];
-  overlapTolerance?: GcpOverlapTolerance;
 }>();
 const emit = defineEmits<{ import: [GcpCsvImportPayload]; cancel: [] }>();
 const { t } = useTranslation();
@@ -209,7 +208,7 @@ const overlaps = computed(() => {
   if (!built.value) return [];
   return findOverlappingRows(built.value.rows, {
     existing: effectiveMode.value === 'add' ? props.existingSpots ?? [] : [],
-    tolerance: props.overlapTolerance ?? { pixel: 0.5, geo: 1 },
+    tolerance: GCP_CSV_SAME_POSITION_TOLERANCE,
     toGeo: (native) => {
       const geo = crsToMercator(native, props.crs);
       return geo === false ? null : [geo[0], geo[1]];

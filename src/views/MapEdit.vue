@@ -3050,10 +3050,8 @@ const gcpOverlapToleranceAt = (pixel: [number, number]): GcpOverlapTolerance => 
     const probe = shiftIllstXy(pixel, 2);
     return { pixel: Math.max(0.5, Math.abs(probe[0] - pixel[0]), Math.abs(probe[1] - pixel[1])), geo: 2 * (rt.mercMap?.getView().getResolution() || 1) };
 };
-/** CSV の確認の画面を開いている間の、同じ位置の判定の材料（開いている間は文書が変わらないので 1 回だけ作る） */
-const gcpCsvOverlapBasis = computed(() => (gcpCsvDialog.value
-    ? { spots: gcpSpotsOfLayer(), tolerance: gcpOverlapToleranceAt([Number(mapData.value.width) / 2, Number(mapData.value.height) / 2]) }
-    : null));
+/** CSV の確認の画面を開いている間の、いまの対応点の位置（開いている間は文書が変わらないので 1 回だけ作る） */
+const gcpCsvExistingSpots = computed(() => (gcpCsvDialog.value ? gcpSpotsOfLayer() : undefined));
 /** 貼った点が今の表示範囲に 1 つも入らないとき、両方の地図を貼った点の真ん中へ動かして見えるようにする（文書は変えない） */
 const revealPastedGcps = (indices: number[]) => {
     if (!rt.illstMap || !rt.mercMap || !rt.illstSource || indices.length === 0) return;
@@ -6351,8 +6349,7 @@ const goBack = async () => {
             :height="Number(mapData.height)"
             :existing-count="gcps.length"
             :bytes="gcpCsvDialog.bytes"
-            :existing-spots="gcpCsvOverlapBasis?.spots"
-            :overlap-tolerance="gcpCsvOverlapBasis?.tolerance"
+            :existing-spots="gcpCsvExistingSpots"
             @import="onGcpCsvImport"
             @cancel="gcpCsvDialog = null"
         />
