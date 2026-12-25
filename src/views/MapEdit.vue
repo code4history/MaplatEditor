@@ -37,6 +37,7 @@ import { usePanelBandLayout, watchPanelBandLayout } from './mapedit/usePanelBand
 import { createMapRuntime } from './mapedit/mapRuntime';
 import { applyIiifValues } from '../utils/iiifMetadataCopy';
 import { useMapEditMeta } from './mapedit/useMapEditMeta';
+import { tileStampOf } from './mapedit/tileStamp';
 import { useMapEditBaseMaps } from './mapedit/useMapEditBaseMaps';
 import { provideMapEdit } from './mapedit/context';
 import MapEditBaseMapTab from './mapedit/MapEditBaseMapTab.vue';
@@ -2437,8 +2438,7 @@ const mainLayerHash = computed(() => {
     }
 });
 
-// 旧実装 map.js L.211-213
-// 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
+// 旧実装 map.js L.211-213。印が無い（作った記録が無い）ときも true。「古い」と言い切れるかは tileStampOf（mapedit/tileStamp.ts）が分ける
 const wmtsDirty = computed(() => mapData.value.wmtsHash !== mainLayerHash.value);
 
 // 対応点（GCP）から、生成に使える三角網ができているか（生成できない理由の 1 つめ）
@@ -5910,7 +5910,7 @@ const mbtilesFailureMessage = (failure: MbtilesFailureInfo): string => t(MBTILES
 const mapExportConfirmable = computed(() =>
     mapExportFormat.value === 'zip' ? mapExportOptionsSelectable.value : mbtilesReady.value);
 // 地図を変えたあとにタイルを作り直していない（書き出すのは前に作ったタイル）
-const mbtilesTilesStale = computed(() => !!mbtilesSelected.value?.hasTiles && wmtsDirty.value);
+const mbtilesStamp = computed(() => tileStampOf(!!mbtilesSelected.value?.hasTiles, mapData.value.wmtsHash, mainLayerHash.value, mbtilesSelected.value?.createdAt, t, i18next.language));
 let mapExportOptionsResolve: ((value: MapExportChoice | null) => void) | null = null;
 
 const loadMbtilesSources = async (): Promise<void> => {
@@ -6491,8 +6491,8 @@ const goBack = async () => {
                                     <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-testid="map-export-mbtiles-fix-attribution"
                                             @click="goFixMbtilesAttribution">{{ t('mbtiles.go_fix_attribution') }}</button>
                                 </template>
-                                <DiagnosticFeedback v-else-if="mbtilesTilesStale" scope="field" data-testid="map-export-mbtiles-stale"
-                                                    :items="[{ key: 'mbtiles-stale', severity: 'warning', message: t('mbtiles.tiles_stale') }]" />
+                                <DiagnosticFeedback v-else-if="mbtilesStamp.items.length" scope="field" data-testid="map-export-mbtiles-stale"
+                                                    :data-tile-stamp="mbtilesStamp.state" :items="mbtilesStamp.items" />
                             </template>
                         </div>
                         <div v-show="mapExportFormat === 'zip'">

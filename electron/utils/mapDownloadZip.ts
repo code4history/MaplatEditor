@@ -50,6 +50,8 @@ export async function composeDownloadMapJson(
   delete (compiled as any).uid;
   delete (compiled as any).slug;
   delete (compiled as any).revision;
+  // タイルを作ったときの三角網の印は Editor 専用。配る地図 JSON には出さない
+  delete (compiled as any).wmtsHash;
   let warnings: string[] = [];
   let files: IconFile[] = [];
   let documents: PoiDocument[] = [];

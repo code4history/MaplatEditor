@@ -42,6 +42,8 @@ export interface MbtilesSource {
   attributionParts: MbtilesAttributionParts;
   /** 保存先を選ぶ前に分かる、タイルの置き場の問題（不完全・壊れた tilejson.json など）。無ければ null */
   tilesProblem: MbtilesFailure | null;
+  /** タイルを作り終えた日時（tilejson.json を書いた時刻。ミリ秒）。タイルが無いときは無い */
+  createdAt?: number;
 }
 
 export type MbtilesExportResult =
@@ -73,6 +75,7 @@ class MbtilesExportService {
       const dir = this.tileRootOf(item.uid);
       // 生成の最後に tilejson.json を書く。無ければ途中で止まったか、まだ作っていない
       const hasTiles = await fs.pathExists(path.join(dir, 'tilejson.json'));
+      const createdAt = hasTiles ? (await fs.stat(path.join(dir, 'tilejson.json')).catch(() => null))?.mtimeMs : undefined;
       let tilesProblem: MbtilesFailure | null = null;
       if (hasTiles) {
         try { await scanTilePyramid(dir); } catch (error) { tilesProblem = describeMbtilesFailure(error); }
@@ -86,6 +89,7 @@ class MbtilesExportService {
         attributionMissing: !hasMbtilesAttribution(attributionParts),
         attributionParts,
         tilesProblem,
+        ...(createdAt !== undefined ? { createdAt: Math.round(createdAt) } : {}),
       });
     }
     return result;
