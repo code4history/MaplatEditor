@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import DiagnosticFeedback from './editor-ui/DiagnosticFeedback.vue';
 import ContextHelp from './editor-ui/ContextHelp.vue';
+import { useModalDialog } from '../composables/useModalDialog';
 import { summarizeAppImportPlan } from '../utils/appImportPlanView';
 import type { AppImportChoice, AppImportDecisions, AppImportMissing, AppImportPlan, ImportChoice } from '../types/appImport';
 
@@ -28,9 +29,9 @@ watch(() => [props.visible, props.plan] as const, ([visible, plan]) => {
   for (const key of Object.keys(itemChoices)) delete itemChoices[key];
   for (const item of plan.items) if (item.defaultChoice) itemChoices[item.key] = item.defaultChoice;
   allowMissing.value = false;
-  // 開いたら、ダイアログの中へフォーカスを移す（Tab はダイアログの中から始まり、Esc で閉じられる）
-  void nextTick(() => dialogRoot.value?.focus());
 }, { immediate: true });
+// キーボードに対してモーダル（開いたら中へフォーカス・Tab は中で回る・どこにいても Esc で閉じる・閉じたら押した所へ戻る）は共通の部品
+useModalDialog({ root: dialogRoot, open: () => props.visible && !!props.plan, onEscape: () => emit('cancel') });
 // 欠けと POI の件数は、選んだ扱いで数える（「既存のものを使う」を選んだ地図の POI は取り込まない）
 const summary = computed(() => (props.plan ? summarizeAppImportPlan(props.plan, itemChoices) : { documents: 0, missing: [] as AppImportMissing[] }));
 const missing = computed<AppImportMissing[]>(() => summary.value.missing);
@@ -61,7 +62,7 @@ function submit(): void {
 
 <template>
   <div v-if="visible && plan" ref="dialogRoot" class="modal show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="appImportTitle"
-       data-testid="app-import-dialog" @keydown.esc="emit('cancel')">
+       data-testid="app-import-dialog">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
       <div class="modal-content">
         <div class="modal-header">

@@ -250,6 +250,7 @@
          ビジー表示 (z-index 1040) より前面の .modal (1055) に出すため、EditorBusyOverlay と兄弟の位置に置く -->
     <div
       v-if="poiExportOptionsVisible"
+      ref="poiExportDialogRoot"
       class="modal show d-block"
       tabindex="-1"
       role="dialog"
@@ -358,6 +359,7 @@ import { useOperationNotice } from "../composables/useOperationNotice";
 // 保存は useRevisionedAssetSave (revision 楽観ロック、資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり)、編集は usePoiEditSession
 // (明示 commit = 1 Undo 単位) に委譲する。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useModalDialog } from "../composables/useModalDialog";
 import { useRoute, useRouter } from "vue-router";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
@@ -1032,6 +1034,9 @@ function closePoiExportOptions(value: PoiExportOptions | null): void {
   poiExportOptionsResolve = null;
   resolve?.(value ? normalizePoiExportOptions(value) : null);
 }
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品
+const poiExportDialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: poiExportDialogRoot, open: () => poiExportOptionsVisible.value, onEscape: () => closePoiExportOptions(null) });
 
 // CSV に入らない項目の報告 (1 件でもあれば)。画像の項目は選ぶ時点で分かるので挙げない
 function csvOmittedNotice(omitted: PoiExportOmitted): string {

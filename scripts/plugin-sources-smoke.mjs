@@ -2764,7 +2764,7 @@ check('the asset picker closes the composable when it is cancelled or hidden, an
   // 閉じたとき（キャンセル・Escape・背景・親が visible を下ろす）に、選んでいる最中の答えを捨てる
   assert.match(assetPicker, /const onCancel = \(\): void => \{\s*pluginSources\.close\(\);\s*emit\("close"\);/);
   assert.match(assetPicker, /\(visible\) => \{\s*if \(!visible\) \{\s*pluginSources\.close\(\);\s*return;\s*\}\s*picked = false;\s*pluginSources\.open\(\);\s*externalError\.value = "";/);
-  assert.match(assetPicker, /if \(e\.key !== "Escape" \|\| !props\.visible\) return;\s*onCancel\(\);/);
+  assert.match(assetPicker, /useModalDialog\(\{ root: dialogRoot, open: \(\) => props\.visible, onEscape: onCancel \}\)/);
   assert.match(assetPicker, /@click\.self="onCancel"/);
 });
 
@@ -2870,8 +2870,8 @@ check('the functions of the IIIF import dialog stop at their head while it is lo
   assert.equal(firstReturnOf(script, 'chooseDeliverable'), "if (!current || current.kind !== 'deliverable' || locked.value) return;");
   assert.equal(firstReturnOf(script, 'chooseMetadataOnly'), 'if (locked.value) return;');
   assert.equal(firstReturnOf(script, 'openExternalPicker'), 'if (locked.value) return;');
-  // busy を条件として読むのは、locked の定義と、選んだ時の頭の 2 つだけ
-  assert.equal((script.match(/busy\.value(?! = )/g) ?? []).length, 2);
+  // busy を条件として読むのは、locked の定義と、選んだ時の頭と、Esc の受け取り（「やめる」と同じく、調べている間は閉じない）の 3 つだけ
+  assert.equal((script.match(/busy\.value(?! = )/g) ?? []).length, 3);
   // URL の欄の Enter は :disabled を通らない。関数の頭で止まる
   assert.match(templateOf(iiifDialog), /data-testid="iiif-import-url"\s+@keyup\.enter="inspect"/);
 });

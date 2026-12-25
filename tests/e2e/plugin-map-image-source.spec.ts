@@ -363,9 +363,9 @@ test.describe('map image sources', () => {
       await itemButtons(page).nth(0).click();
       await expect(progress(page)).toBeVisible();
       // 119 秒では閉じられない。121 秒で、応答が無い旨の文と、押せる「閉じる」
-      await expect(progress(page).getByRole('button')).toBeDisabled();
+      await expect(progress(page).getByRole('button')).toHaveCount(0);
       await page.clock.fastForward(119_000);
-      await expect(progress(page).getByRole('button')).toBeDisabled();
+      await expect(progress(page).getByRole('button')).toHaveCount(0);
       await expect(progress(page)).not.toContainText(UNRESPONSIVE_JA);
       await page.clock.fastForward(2_000);
       await expect(progress(page)).toContainText(UNRESPONSIVE_JA);

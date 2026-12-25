@@ -1,10 +1,14 @@
 <template>
-  <!-- 静的バックドロップ（ESC・外クリックで閉じない）→ 旧実装 data-backdrop="static" 相当 -->
+  <!-- 静的バックドロップ（Esc・外クリックで閉じない）→ 旧実装 data-backdrop="static" 相当。
+       出ている間は裏の画面がキーボードにもマウスにも反応せず（useModalDialog）、フォーカスは「中断」（無ければ「OK」）にある -->
   <div data-testid="operation-progress-dialog"
     v-if="visible"
+    ref="dialogRoot"
     class="modal d-block"
     tabindex="-1"
     role="dialog"
+    aria-modal="true"
+    :aria-labelledby="titleId"
     style="background: rgba(0,0,0,0.5);"
   >
     <div class="modal-dialog">
@@ -12,7 +16,7 @@
         <div class="modal-body">
           <!-- テキスト行 -->
           <div class="row mb-2">
-            <div class="col-12">{{ localText }}</div>
+            <div :id="titleId" class="col-12">{{ localText }}</div>
           </div>
           <!-- 呼び出し側が渡した文（訳し済み。文字として出す）。渡されたときだけ出す -->
           <div v-if="message" class="row mb-2">
@@ -31,11 +35,13 @@
             </div>
           </div>
           <!-- ボタン行: 旧実装 btn-default 相当。
-               中断ボタンは cancelable のときだけ出す（進み具合のすぐ下＝操作の場所） -->
-          <div class="row text-center">
+               中断ボタンは cancelable のときだけ出す（進み具合のすぐ下＝操作の場所）。
+               「OK」は終わってから出す（終わるまで押せないボタンを、主な操作の色で出さない） -->
+          <div v-if="cancelable || enableClose" class="row text-center">
             <div>
               <button
                 v-if="cancelable"
+                ref="cancelButton"
                 type="button"
                 class="btn btn-outline-secondary me-2"
                 data-testid="operation-progress-cancel"
@@ -43,9 +49,11 @@
                 @click="$emit('cancel')"
               >{{ cancelLabel }}</button>
               <button
+                v-if="enableClose"
+                ref="closeButton"
                 type="button"
                 class="btn btn-primary"
-                :disabled="!enableClose"
+                data-testid="operation-progress-close"
                 @click="$emit('close')"
               >{{ closeLabel }}</button>
             </div>
@@ -57,11 +65,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 // @ts-ignore
 import { useTranslation } from 'i18next-vue';
+import { useModalDialog } from '../composables/useModalDialog';
 
 const { t } = useTranslation();
+
+const titleId = `operation-progress-title-${Math.random().toString(36).slice(2, 10)}`;
+const dialogRoot = ref<HTMLElement | null>(null);
+const cancelButton = ref<HTMLButtonElement | null>(null);
+const closeButton = ref<HTMLButtonElement | null>(null);
 
 interface Props {
   visible: boolean;
@@ -110,6 +124,19 @@ defineEmits<{
   (e: 'close'): void;
   (e: 'cancel'): void;
 }>();
+
+// 窓の操作（フォーカス・Tab・裏を触れなくする）は共通の部品。終わるまで Esc では閉じない
+// （中断できる処理の Esc で、間違って中断しない）。閉じるのは、終わってから「OK」を押したときだけ
+const { focusInside } = useModalDialog({
+  root: dialogRoot,
+  open: () => props.visible,
+  initialFocus: () => (props.cancelable && props.cancelEnabled ? cancelButton.value : props.enableClose ? closeButton.value : null),
+});
+// 終わったら「OK」へフォーカスを移す（「中断」は終わると消えるので、フォーカスを失わない）
+watch(() => props.enableClose, (value) => {
+  if (!value || !props.visible) return;
+  void nextTick(() => focusInside(closeButton.value));
+});
 
 /**
  * 旧実装では langObj.tr(arg.text) で翻訳してから渡していた。

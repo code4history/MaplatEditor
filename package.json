@@ -428,6 +428,7 @@
     "smoke:tin-incremental-edits": "node --experimental-strip-types scripts/tin-incremental-edits-smoke.mjs",
     "smoke:supplement-points": "node --experimental-strip-types scripts/supplement-points-smoke.mjs",
     "smoke:collapsed-triangles": "node --experimental-strip-types scripts/collapsed-triangles-smoke.mjs",
+    "smoke:modal-dialog": "node scripts/modal-dialog-smoke.mjs",
     "smoke:gcp-csv-import": "node --experimental-strip-types scripts/gcp-csv-import-smoke.mjs",
     "smoke:replaceable-gcps": "node --experimental-strip-types scripts/replaceable-gcps-smoke.mjs",
     "smoke:tin-input-validation": "node --experimental-strip-types scripts/tin-input-validation-smoke.mjs",

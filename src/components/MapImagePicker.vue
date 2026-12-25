@@ -1,6 +1,7 @@
 <template>
   <div
     v-if="visible"
+    ref="dialogRoot"
     data-testid="map-image-picker-dialog"
     class="modal show d-block map-image-picker"
     tabindex="-1"
@@ -72,11 +73,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import type { PluginSourceTabs } from "../composables/usePluginSources";
 import ContextHelp from "./editor-ui/ContextHelp.vue";
 import ExternalItemBrowser from "./ExternalItemBrowser.vue";
+import { useModalDialog } from "../composables/useModalDialog";
 
 const props = defineProps<{ visible: boolean; sources: PluginSourceTabs }>();
 const emit = defineEmits<{
@@ -139,15 +141,9 @@ watch(
   },
 );
 
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === "Escape" && props.visible) onClose();
-}
-
-onMounted(() => window.addEventListener("keydown", onKeyDown));
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onKeyDown);
-});
+// キーボードに対してモーダル（フォーカス・Tab・Esc・閉じたら戻る）は共通の部品
+const dialogRoot = ref<HTMLElement | null>(null);
+useModalDialog({ root: dialogRoot, open: () => props.visible, onEscape: onClose });
 </script>
 
 <style scoped>
