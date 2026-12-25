@@ -459,7 +459,6 @@
     "map_error_outside": "控制点位于地图区域范围之外。请在地图区域内标注控制点。",
     "map_error_crossing": "对应线存在错误(如对应线交叉等)。请进行修正。",
     "map_no_error": "无错误",
-    "map_error_number": "{{num}}个错误",
     "map_error_collapsed": "有一个面残留着塌陷的三角形（已在地图上标出）。请稍微移动附近的 GCP 或对应线上的折点，或将错误模式设为「自动」。",
     "map_loose_by_error": "因存在错误而切换为简易模式",
     "map_error_next": "显示下一个错误",
@@ -739,7 +738,9 @@
     "gcp_paste_shifted_view": "该图层的 GCP 太少，无法确定局部比例尺，因此粘贴的 GCP 按地图视图当前的显示比例尺做了偏移。",
     "gcp_paste_bends_dropped": "折点会落到图像之外或无法偏移的对应线，已粘贴为直线。",
     "gcp_paste_too_many": "复制的 GCP 有 {{total}} 个，超过单次粘贴上限 {{max}} 个，因此未粘贴。请减少复制的 GCP",
-    "previous_tile_backup_failed": "地图图像已保存，但无法备份以前的图像。撤销历史将从本次保存的版本开始。"
+    "previous_tile_backup_failed": "地图图像已保存，但无法备份以前的图像。撤销历史将从本次保存的版本开始。",
+    "map_error_crossings_other": "三角形在 {{count}} 处交叉（地图上的红点）。请把红点附近的 GCP 移到正确位置，或将错误模式设为「自动」。",
+    "gcp_pending_guide": "请在另一张地图上，右键点击同一位置并选择「{{menu}}」。"
   },
   "mapupload": {
     "map_image": "地图图像",
@@ -1055,7 +1056,9 @@
     "export_blocked_missing_attribution": "由于部分地图没有署名，已停止导出。请为以下地图填写署名后再导出。",
     "source_attribution_missing_map": "此地图没有署名。查看器不会补充署名，因此无法按现状导出应用。请在地图编辑界面填写署名。",
     "source_attribution_missing_base_map": "此底图没有署名。查看器不会补充署名，因此无法按现状导出应用。请在底图编辑界面填写署名。",
-    "source_no_cache_iiif_reason": "查看器从不在设备上保留从 IIIF 提供的地图的瓦片，而是始终从 IIIF 图像服务读取。因此无需在此排除。"
+    "source_no_cache_iiif_reason": "查看器从不在设备上保留从 IIIF 提供的地图的瓦片，而是始终从 IIIF 图像服务读取。因此无需在此排除。",
+    "envelope_copy_coverage_reason_basemap": "此底图没有覆盖范围。在底图的编辑中指定后即可使用。",
+    "envelope_copy_coverage_reason_map": "地图没有覆盖范围。请用「{{pick}}」指定使用范围。"
   },
   "mapmodel": {
     "untitled": "标题未设置",

@@ -459,7 +459,6 @@
     "map_error_outside": "Einige GCPs liegen außerhalb des Kartenbereichs. Platzieren Sie die GCPs innerhalb des Kartenbereichs.",
     "map_error_crossing": "Fehler bei den Verbindungslinien (z. B. Überschneidungen). Bitte korrigieren Sie dies.",
     "map_no_error": "Keine Fehler",
-    "map_error_number": "{{num}} Fehler",
     "map_error_collapsed": "Auf einer Seite bleiben zusammengedrückte Dreiecke übrig (auf den Karten hervorgehoben). Verschieben Sie einen nahegelegenen GCP oder einen Knickpunkt auf einer Verbindungslinie leicht, oder stellen Sie den Fehlermodus auf „Automatisch“.",
     "map_loose_by_error": "Vereinfachter Modus wegen eines Fehlers",
     "map_error_next": "Nächsten Fehler anzeigen",
@@ -746,7 +745,10 @@
     "gcp_paste_shifted_view": "Diese Ebene hat zu wenige GCPs für einen lokalen Maßstab; die eingefügten wurden in der Kartenansicht um den aktuellen Anzeigemaßstab verschoben.",
     "gcp_paste_bends_dropped": "Verbindungslinien, deren Knickpunkte außerhalb des Bildes lägen oder nicht verschoben werden konnten, wurden als gerade Linien eingefügt.",
     "gcp_paste_too_many": "Es wurden {{total}} GCPs kopiert, mehr als die Grenze von {{max}} pro Einfügen; es wurde nichts eingefügt. Kopieren Sie weniger GCPs",
-    "previous_tile_backup_failed": "Das Kartenbild wurde gespeichert, aber das vorherige Bild konnte nicht gesichert werden. Der Verlauf für „Rückgängig“ beginnt mit dieser gespeicherten Version."
+    "previous_tile_backup_failed": "Das Kartenbild wurde gespeichert, aber das vorherige Bild konnte nicht gesichert werden. Der Verlauf für „Rückgängig“ beginnt mit dieser gespeicherten Version.",
+    "map_error_crossings_one": "Dreiecke kreuzen sich an {{count}} Stelle (roter Punkt auf der Karte). Verschieben Sie die GCPs in der Nähe des roten Punkts an die richtige Position, oder stellen Sie den Fehlermodus auf „Automatisch“.",
+    "map_error_crossings_other": "Dreiecke kreuzen sich an {{count}} Stellen (rote Punkte auf der Karte). Verschieben Sie die GCPs in der Nähe eines roten Punkts an die richtige Position, oder stellen Sie den Fehlermodus auf „Automatisch“.",
+    "gcp_pending_guide": "Klicken Sie in der anderen Karte mit der rechten Maustaste auf dieselbe Stelle und wählen Sie „{{menu}}“."
   },
   "mapupload": {
     "map_image": "Kartenbild",
@@ -1062,7 +1064,9 @@
     "export_blocked_missing_attribution": "Der Export wurde angehalten, weil einige Karten keine Quellenangabe haben. Ergänzen Sie die Quellenangabe der folgenden Karten und exportieren Sie erneut.",
     "source_attribution_missing_map": "Diese Karte hat keine Quellenangabe. Der Viewer ergänzt keine, daher kann die App so nicht exportiert werden. Ergänzen Sie die Quellenangabe im Karteneditor.",
     "source_attribution_missing_base_map": "Diese Basiskarte hat keine Quellenangabe. Der Viewer ergänzt keine, daher kann die App so nicht exportiert werden. Ergänzen Sie die Quellenangabe im Editor der Basiskarte.",
-    "source_no_cache_iiif_reason": "Der Viewer speichert die Kacheln einer über IIIF bereitgestellten Karte nie auf dem Gerät, sondern lädt sie immer vom IIIF-Bilddienst. Ein Ausnehmen ist hier nicht nötig."
+    "source_no_cache_iiif_reason": "Der Viewer speichert die Kacheln einer über IIIF bereitgestellten Karte nie auf dem Gerät, sondern lädt sie immer vom IIIF-Bilddienst. Ein Ausnehmen ist hier nicht nötig.",
+    "envelope_copy_coverage_reason_basemap": "Diese Basiskarte hat keinen Abdeckungsbereich. Legen Sie ihn im Editor der Basiskarte fest, dann lässt sich die Schaltfläche verwenden.",
+    "envelope_copy_coverage_reason_map": "Eine Karte hat keinen Abdeckungsbereich. Legen Sie den Nutzungsbereich mit „{{pick}}“ fest."
   },
   "mapmodel": {
     "untitled": "Titel nicht festgelegt",

@@ -1406,6 +1406,12 @@
         "ja"
       ]
     },
+    "appedit.envelope_copy_coverage_reason_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.envelope_help": {
       "by": [
         "en",
@@ -2065,6 +2071,12 @@
         "ja"
       ]
     },
+    "mapedit.gcp_pending_guide": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.iiif_image_size_help": {
       "by": [
         "en",
@@ -2194,6 +2206,12 @@
       ]
     },
     "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.map_error_crossings_other": {
       "by": [
         "en",
         "ja"
@@ -2576,6 +2594,12 @@
       ]
     },
     "appedit.builtin_source_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_copy_coverage_reason_basemap": {
       "by": [
         "en",
         "ja"
@@ -4601,6 +4625,12 @@
       ]
     },
     "mapedit.map_error_collapsed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.map_error_crossings_other": {
       "by": [
         "en",
         "ja"

@@ -439,7 +439,6 @@
     "map_error_outside": "Some GCPs are outside the map area. Place them in the map area.",
     "map_error_crossing": "Error in corresponding lines (They intersect, etc.). Please correct it.",
     "map_no_error": "No Errors",
-    "map_error_number": "{{num}} errors",
     "map_error_collapsed": "Collapsed triangles remain on one face (highlighted on the maps). Move a nearby GCP or a bend point on a corresponding line slightly, or set Error Mode to Auto.",
     "map_loose_by_error": "In loose mode, because errors have occurred.",
     "map_error_next": "Show next error",
@@ -726,7 +725,10 @@
     "gcp_paste_shifted_view": "This layer has too few GCPs to derive a local scale, so the pasted ones were shifted in the map view by the current display scale.",
     "gcp_paste_bends_dropped": "Corresponding lines whose bend points would fall outside the image or could not be shifted were pasted as straight lines.",
     "gcp_paste_too_many": "{{total}} GCPs were copied, which is more than the limit of {{max}} per paste, so none were pasted. Copy fewer GCPs",
-    "previous_tile_backup_failed": "The map image was saved, but the previous image could not be backed up. Undo history now starts from this saved version."
+    "previous_tile_backup_failed": "The map image was saved, but the previous image could not be backed up. Undo history now starts from this saved version.",
+    "map_error_crossings_one": "Triangles cross at {{count}} place (the red dot on the map). Move the GCPs near the red dot to the right position, or set Error Mode to Auto.",
+    "map_error_crossings_other": "Triangles cross at {{count}} places (the red dots on the map). Move the GCPs near a red dot to the right position, or set Error Mode to Auto.",
+    "gcp_pending_guide": "On the other map, right-click the same place and choose “{{menu}}”."
   },
   "mapupload": {
     "map_image": "Map Image",
@@ -1042,7 +1044,9 @@
     "export_blocked_missing_attribution": "Export was stopped because some maps have no attribution. Add an attribution to the following maps, then export again.",
     "source_attribution_missing_map": "This map has no attribution. The viewer does not fill one in, so the app cannot be exported as it is. Add an attribution in the map editor.",
     "source_attribution_missing_base_map": "This base map has no attribution. The viewer does not fill one in, so the app cannot be exported as it is. Add an attribution in the base map editor.",
-    "source_no_cache_iiif_reason": "The viewer never keeps the tiles of a map delivered from IIIF on the device; it always loads them from the IIIF image service. There is no need to exclude it here."
+    "source_no_cache_iiif_reason": "The viewer never keeps the tiles of a map delivered from IIIF on the device; it always loads them from the IIIF image service. There is no need to exclude it here.",
+    "envelope_copy_coverage_reason_basemap": "This base map has no coverage. Set one in the base map's editor to use this button.",
+    "envelope_copy_coverage_reason_map": "A map has no coverage. Use “{{pick}}” to set the usage range."
   },
   "mapmodel": {
     "untitled": "Untitled",

@@ -459,7 +459,6 @@
     "map_error_outside": "대응점이 지도 영역 범위 밖에 있습니다. 지도 영역 안에 대응점을 찍어 주세요.",
     "map_error_crossing": "대응선에 오류가 있습니다(대응선이 교차하는 등). 수정해 주세요.",
     "map_no_error": "오류 없음",
-    "map_error_number": "오류 {{num}}건",
     "map_error_collapsed": "한 면에서 납작해진 삼각형이 남아 있습니다(지도에 표시됨). 가까운 GCP 또는 대응선의 꺾임점을 조금 움직이거나, 오류 모드를 «자동»으로 설정해 주세요.",
     "map_loose_by_error": "오류로 인해 간이 모드",
     "map_error_next": "다음 오류 표시",
@@ -739,7 +738,9 @@
     "gcp_paste_shifted_view": "이 레이어는 GCP가 너무 적어 국소 축척을 구할 수 없어, 붙여넣은 GCP를 지도 화면의 현재 표시 축척으로 이동했습니다.",
     "gcp_paste_bends_dropped": "꺾임점이 이미지 밖으로 나가거나 이동할 수 없는 대응선은 직선으로 붙여넣었습니다.",
     "gcp_paste_too_many": "복사한 GCP가 {{total}}개로, 한 번에 붙여넣을 수 있는 {{max}}개를 넘어 붙여넣지 않았습니다. GCP를 줄여서 복사하세요",
-    "previous_tile_backup_failed": "지도 이미지는 저장했지만 이전 이미지를 백업하지 못했습니다. 실행 취소 이력은 이번에 저장한 단계부터 시작됩니다."
+    "previous_tile_backup_failed": "지도 이미지는 저장했지만 이전 이미지를 백업하지 못했습니다. 실행 취소 이력은 이번에 저장한 단계부터 시작됩니다.",
+    "map_error_crossings_other": "삼각형이 {{count}}곳에서 교차하고 있습니다(지도의 빨간 점). 빨간 점 근처의 GCP를 올바른 위치로 옮기거나, 오류 모드를 «자동»으로 설정해 주세요.",
+    "gcp_pending_guide": "다른 쪽 지도에서 같은 곳을 마우스 오른쪽 버튼으로 클릭하고 «{{menu}}»을(를) 선택하세요."
   },
   "mapupload": {
     "map_image": "지도 이미지",
@@ -1055,7 +1056,9 @@
     "export_blocked_missing_attribution": "저작자 표시가 없는 지도가 있어 내보내기를 중단했습니다. 다음 지도에 저작자 표시를 입력한 뒤 다시 내보내세요.",
     "source_attribution_missing_map": "이 지도에는 저작자 표시가 없습니다. 뷰어는 저작자 표시를 보충하지 않으므로 이대로는 앱을 내보낼 수 없습니다. 지도 편집 화면에서 저작자 표시를 입력하세요.",
     "source_attribution_missing_base_map": "이 베이스맵에는 저작자 표시가 없습니다. 뷰어는 저작자 표시를 보충하지 않으므로 이대로는 앱을 내보낼 수 없습니다. 베이스맵 편집 화면에서 저작자 표시를 입력하세요.",
-    "source_no_cache_iiif_reason": "뷰어는 IIIF에서 제공하는 지도의 타일을 기기에 남기지 않고 항상 IIIF 이미지 서비스에서 불러옵니다. 여기에서 제외할 필요가 없습니다."
+    "source_no_cache_iiif_reason": "뷰어는 IIIF에서 제공하는 지도의 타일을 기기에 남기지 않고 항상 IIIF 이미지 서비스에서 불러옵니다. 여기에서 제외할 필요가 없습니다.",
+    "envelope_copy_coverage_reason_basemap": "이 베이스맵에는 존재 범위가 없습니다. 베이스맵 편집에서 지정하면 사용할 수 있습니다.",
+    "envelope_copy_coverage_reason_map": "지도에는 존재 범위가 없습니다. «{{pick}}»(으)로 이용 범위를 지정하세요."
   },
   "mapmodel": {
     "untitled": "제목 미설정",

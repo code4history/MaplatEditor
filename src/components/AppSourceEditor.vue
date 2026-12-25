@@ -593,6 +593,13 @@ function copyCoverageToEnvelope() {
           >
             {{ t("appedit.envelope_copy_coverage") }}
           </button>
+          <!-- 押せない理由（存在範囲が無いとき）。灰色になるだけで探させない -->
+          <ContextHelp
+            v-if="!translationMode && !coverageAvailable"
+            data-testid="app-source-copy-coverage-reason"
+            :text="source.sourceType === 'maplat' ? t('appedit.envelope_copy_coverage_reason_map', { pick: t('appedit.envelope_pick') }) : t('appedit.envelope_copy_coverage_reason_basemap')"
+            :ariaLabel="t('editor_ui.help_about', { name: t('appedit.envelope_copy_coverage') })"
+          />
           <button v-if="bbox || hasEnvelopeValue" type="button" class="btn btn-outline-secondary btn-sm" :disabled="translationMode" :title="t('appedit.envelope_clear')" :aria-label="t('appedit.envelope_clear')" data-testid="app-source-clear-envelopeLngLats" @click="clearEnvelope">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>

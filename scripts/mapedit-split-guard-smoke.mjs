@@ -82,6 +82,7 @@ const EXPECTED_TEST_IDS = [
   ':`merc-generate-reason-${mercGenerateBlockReason}`',
   'base-map-google-failed',
   'base-map-google-key-missing',
+  'gcp-error-counter',
   'gcp-error-next',
   'gcp-error-status',
   'gcp-status-bar',

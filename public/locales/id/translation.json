@@ -459,7 +459,6 @@
     "map_error_outside": "Terdapat titik korespondensi di luar area peta. Silakan tempatkan titik korespondensi di dalam area peta.",
     "map_error_crossing": "Terdapat kesalahan pada garis korespondensi (misalnya garis korespondensi saling berpotongan). Silakan perbaiki.",
     "map_no_error": "Tidak ada kesalahan",
-    "map_error_number": "{{num}} kesalahan",
     "map_error_collapsed": "Masih ada segitiga yang terlipat di satu sisi (disorot pada peta). Geser sedikit GCP terdekat atau titik tekuk pada garis korespondensi, atau atur mode kesalahan ke «Otomatis».",
     "map_loose_by_error": "Mode longgar karena adanya kesalahan",
     "map_error_next": "Tampilkan kesalahan berikutnya",
@@ -739,7 +738,9 @@
     "gcp_paste_shifted_view": "Lapisan ini memiliki terlalu sedikit GCP untuk menentukan skala lokal, sehingga yang ditempel digeser di tampilan peta sesuai skala tampilan saat ini.",
     "gcp_paste_bends_dropped": "Garis korespondensi yang titik tekuknya akan keluar dari gambar atau tidak dapat digeser ditempel sebagai garis lurus.",
     "gcp_paste_too_many": "{{total}} GCP disalin, melebihi batas {{max}} per tempel, sehingga tidak ada yang ditempel. Salin lebih sedikit GCP",
-    "previous_tile_backup_failed": "Gambar peta berhasil disimpan, tetapi gambar sebelumnya tidak dapat dicadangkan. Riwayat urungkan dimulai dari versi yang disimpan ini."
+    "previous_tile_backup_failed": "Gambar peta berhasil disimpan, tetapi gambar sebelumnya tidak dapat dicadangkan. Riwayat urungkan dimulai dari versi yang disimpan ini.",
+    "map_error_crossings_other": "Segitiga bersilangan di {{count}} tempat (titik merah pada peta). Geser GCP di dekat titik merah ke posisi yang benar, atau atur mode kesalahan ke «Otomatis».",
+    "gcp_pending_guide": "Pada peta yang lain, klik kanan di tempat yang sama lalu pilih «{{menu}}»."
   },
   "mapupload": {
     "map_image": "Gambar peta",
@@ -1055,7 +1056,9 @@
     "export_blocked_missing_attribution": "Ekspor dihentikan karena ada peta tanpa atribusi. Tambahkan atribusi pada peta berikut, lalu ekspor lagi.",
     "source_attribution_missing_map": "Peta ini tidak memiliki atribusi. Penampil tidak menambahkannya, sehingga aplikasi tidak dapat diekspor apa adanya. Tambahkan atribusi di editor peta.",
     "source_attribution_missing_base_map": "Peta dasar ini tidak memiliki atribusi. Penampil tidak menambahkannya, sehingga aplikasi tidak dapat diekspor apa adanya. Tambahkan atribusi di editor peta dasar.",
-    "source_no_cache_iiif_reason": "Penampil tidak pernah menyimpan tile peta yang disajikan dari IIIF di perangkat; tile selalu dimuat dari layanan gambar IIIF. Tidak perlu dikecualikan di sini."
+    "source_no_cache_iiif_reason": "Penampil tidak pernah menyimpan tile peta yang disajikan dari IIIF di perangkat; tile selalu dimuat dari layanan gambar IIIF. Tidak perlu dikecualikan di sini.",
+    "envelope_copy_coverage_reason_basemap": "Peta dasar ini tidak memiliki cakupan wilayah. Tentukan di pengeditan peta dasar agar tombol ini dapat dipakai.",
+    "envelope_copy_coverage_reason_map": "Peta tidak memiliki cakupan wilayah. Tentukan rentang penggunaan dengan «{{pick}}»."
   },
   "mapmodel": {
     "untitled": "Belum berjudul",

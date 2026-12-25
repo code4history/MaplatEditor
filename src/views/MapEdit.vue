@@ -47,6 +47,7 @@ import { computeBboxAndCentroid, estimateZoomForBbox, expandBboxByRatio } from '
 import { resolveBaseMapLayerMetadata } from '../utils/baseMapEditorDocument';
 import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
 import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
+import { useStrictErrorGuide } from './mapedit/strictErrorGuide';
 import { gcpMarkerStyle, getTextWidth, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
@@ -667,6 +668,14 @@ const crsCurrentStateText = computed(() => t('mapedit.crs_current_state', {
 }));
 const gcpAutoRange = useGcpAutoRange({ gcps, crs: activeLayerCrs });
 const newGcp = ref<any>(undefined);
+/** 1 つ目の対応点を片方の地図に置いたあと、次の操作を案内する地図（もう一方）。2 つ目を置くか取り消すと null に戻る */
+const pendingGcpGuideSide = computed<'illst' | 'merc' | null>(() => {
+    const pending = newGcp.value;
+    if (!pending) return null;
+    if (pending[0] && !pending[1]) return 'merc';
+    if (pending[1] && !pending[0]) return 'illst';
+    return null;
+});
 const homePosition = ref<any>(undefined);
 const mercZoom = ref<number | undefined>(undefined);
 const edges = ref<any[]>([]);
@@ -688,11 +697,11 @@ const errorStatus = computed(() => {
     return tin.strict_status as string | undefined;
 });
 
-// kinksCount: kinks のエラー点数（strict_error 時に使用）
+// kinksCount: kinks のエラー点数（strict_error 時に使用）。紙の面と地理の面の合計（「次のエラー表示」の「3 / 13」の 13 と同じ数）
 const kinksCount = computed(() => {
     const tin = tinObject.value;
     if (!tin || typeof tin !== 'object') return 0;
-    return tin.kinks?.bakw?.features?.length ?? 0;
+    return (tin.kinks?.bakw?.features?.length ?? 0) + (tin.kinks?.forw?.features?.length ?? 0);
 });
 
 // 残ったつぶれた三角形（片方の面で 3 点が一直線。MaplatTin#131）の一覧。判定は Tin が持ち、Editor は
@@ -719,7 +728,7 @@ const gcpErrorStatusMessage = computed(() => {
         case 'strict_error':
             return isCollapsedStrictError.value
                 ? t('mapedit.map_error_collapsed')
-                : t('mapedit.map_error_number', { num: kinksCount.value });
+                : t('mapedit.map_error_crossings', { count: kinksCount.value });
         case 'loose': return t('mapedit.map_loose_by_error');
         default: return null; // 'strict' (エラーなし)・未確定
     }
@@ -3988,6 +3997,7 @@ const tinResultUpdate = () => {
     }
     boundsClear();
     checkClear();
+    clearStrictErrorHighlight();
     errorNumber.value = null;
 
     const forProj = `ZOOM:${rt.illstSource.maxZoom}`;
@@ -4069,7 +4079,13 @@ const tinResultUpdate = () => {
                     if (rt.mercJsonSource) rt.mercJsonSource.addFeatures(kinkFeatures);
                 }
             }
-            if (!(tin.kinks?.bakw?.features?.length)) collapsed = collapsedTrianglesOfTin(tin);
+            // 紙の面の交差も、点で示す（交差があるのは片方の面だけのこともある）
+            if (tin.kinks?.forw?.features?.length) {
+                const forwKinks = jsonReader.readFeatures(tin.kinks.forw, { dataProjection: forProj, featureProjection: 'EPSG:3857' });
+                forwKinks.forEach((f: any) => f.setStyle(tinStyle(f)));
+                if (rt.illstJsonSource) rt.illstJsonSource.addFeatures(forwKinks);
+            }
+            if (!(tin.kinks?.bakw?.features?.length) && !(tin.kinks?.forw?.features?.length)) collapsed = collapsedTrianglesOfTin(tin);
         }
         for (const triangle of collapsed) {
             const drawn: { forw?: any; bakw?: any } = {};
@@ -4131,6 +4147,11 @@ const collapsedTriangleStyle = new Style({
     fill: new Fill({ color: COLLAPSED_TRIANGLE_FILL }),
     // 三角網の辺（後から差分で描き直される）の下に隠れないようにする
     zIndex: 10,
+});
+// 「次のエラー表示」と「3 / 13」。交差とつぶれた三角形で同じ手順（mapedit/strictErrorGuide.ts）
+const { counterText: strictErrorCounter, next: viewError, clearHighlight: clearStrictErrorHighlight } = useStrictErrorGuide({
+    rt, tin: () => tinObject.value, crs: () => activeLayerCrs.value, errorNumber,
+    collapsedMarks: () => collapsedTriangleFeatures, collapsedStyle: collapsedTriangleStyle,
 });
 
 // 三角網の表示部品（外挿四辺形・補助頂点・内分点）の印。色と形は凡例と同じ出どころ（utils/mapLegend.ts）
@@ -5604,47 +5625,6 @@ const discardRestoredDraft = async () => {
     draftLifecycle.endDiscardGuard();
 };
 
-// A-3: エラー点の順送り表示
-// 旧実装 mapedit.js L.1686-1700 に準拠
-const viewError = () => {
-    const tin = tinObject.value;
-    if (!tin || typeof tin !== 'object') return;
-    const kinks = tin.kinks?.bakw?.features;
-    // 交差が 0 件の strict_error は、つぶれた三角形の残り（MaplatTin#132）。印の順送りで、両面の地図を
-    // その三角形へ寄せる（つぶれた面では線分に見えるので、面積のある面も一緒に見せる）
-    if (!kinks || kinks.length === 0) {
-        const marks = collapsedTriangleFeatures;
-        if (marks.length === 0) return;
-        if (errorNumber.value === null) {
-            errorNumber.value = 0;
-        } else {
-            errorNumber.value = (errorNumber.value + 1) % marks.length;
-        }
-        const mark = marks[errorNumber.value];
-        const fitOptions = { padding: [80, 80, 80, 80], duration: 0 };
-        if (mark.forw && rt.illstMap) {
-            rt.illstMap.getView().fit(mark.forw.getGeometry().getExtent(), fitOptions);
-        }
-        if (mark.bakw && rt.mercMap) {
-            rt.mercMap.getView().fit(mark.bakw.getGeometry().getExtent(), { ...fitOptions, maxZoom: 19 });
-        }
-        return;
-    }
-    if (errorNumber.value === null) {
-        errorNumber.value = 0;
-    } else {
-        errorNumber.value = (errorNumber.value + 1) % kinks.length;
-    }
-    const errorPoint = kinks[errorNumber.value].geometry.coordinates;
-    const converted = compiledGeoJsonToMercator({
-        type: 'Feature', geometry: { type: 'Point', coordinates: errorPoint }, properties: {},
-    }, tin.yaxisMode, activeLayerCrs.value);
-    if (converted === false) return;
-    const view = rt.mercMap.getView();
-    view.setCenter(converted.geometry.coordinates);
-    view.setZoom(17);
-};
-
 // --- サブマップ操作メソッド ---
 const addSubMap = () => {
     if (documentEditsBlocked.value) return;
@@ -7112,6 +7092,10 @@ const goBack = async () => {
                             <div v-if="selectedGcpIndices.length && !illstMenuOpen" class="map-gcp-selection" role="status" data-testid="map-gcp-selection">
                                 {{ t('mapedit.gcp_selection_label', { count: selectedGcpIndices.length, numbers: selectedGcpNumbers }) }}
                             </div>
+                            <!-- 1 つ目の対応点を置いたあとの案内（もう一方の地図の上）。2 つ目を置くか取り消すと消える -->
+                            <div v-if="pendingGcpGuideSide === 'illst'" class="map-gcp-guide" role="status" data-testid="map-pending-gcp-guide-illst">
+                                {{ t('mapedit.gcp_pending_guide', { menu: t('mapedit.context_add_marker') }) }}
+                            </div>
                             <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                             <div v-if="supplementTip?.side === 'illst'" class="map-overlay-tip" data-testid="map-supplement-tip-illst"
                                  :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
@@ -7134,6 +7118,9 @@ const goBack = async () => {
                         </div>
                         <!-- 地図の凡例（MaplatEditor#321 の三角網の印に、人が置く印を足した。普段は畳み、押すと開く） -->
                         <MapLegend side="merc" v-model:open="legendOpen" :show-tin="tinLegendVisible" />
+                        <div v-if="pendingGcpGuideSide === 'merc'" class="map-gcp-guide" role="status" data-testid="map-pending-gcp-guide-merc">
+                            {{ t('mapedit.gcp_pending_guide', { menu: t('mapedit.context_add_marker') }) }}
+                        </div>
                         <!-- 補完点を指したときの理由（MaplatEditor#321） -->
                         <div v-if="supplementTip?.side === 'merc'" class="map-overlay-tip" data-testid="map-supplement-tip-merc"
                              :style="{ left: `${supplementTip.x}px`, top: `${supplementTip.y}px` }">{{ supplementTip.text }}</div>
@@ -7299,6 +7286,8 @@ const goBack = async () => {
                                  <button class="btn btn-sm btn-outline-danger text-nowrap" data-testid="gcp-error-next" v-show="errorStatus === 'strict_error'" @click="viewError">
                                      {{ t('mapedit.map_error_next') }}
                                  </button>
+                                 <!-- 今のエラーの番号と件数（交差もつぶれた三角形も同じ） -->
+                                 <span v-if="errorStatus === 'strict_error' && strictErrorCounter" class="gcp-error-counter small text-nowrap" role="status" data-testid="gcp-error-counter">{{ strictErrorCounter }}</span>
                              </div>
                           </div>
                      </div>
@@ -7712,7 +7701,8 @@ const goBack = async () => {
         min-width: 0;
         margin: 0;
     }
-    .gcp-error-actions > button {
+    .gcp-error-actions > button,
+    .gcp-error-actions > .gcp-error-counter {
         flex: 0 0 auto;
     }
 }

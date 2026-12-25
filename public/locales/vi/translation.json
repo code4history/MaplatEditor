@@ -459,7 +459,6 @@
     "map_error_outside": "Có điểm tương ứng nằm ngoài phạm vi bản đồ. Vui lòng đặt điểm tương ứng bên trong phạm vi bản đồ.",
     "map_error_crossing": "Có lỗi ở đường tương ứng (ví dụ các đường tương ứng cắt nhau). Vui lòng sửa lại.",
     "map_no_error": "Không có lỗi",
-    "map_error_number": "{{num}} lỗi",
     "map_error_collapsed": "Còn lại các tam giác bị dẹt trên một mặt (được đánh dấu trên bản đồ). Hãy di chuyển một chút GCP gần đó hoặc điểm gấp khúc trên đường tương ứng, hoặc đặt chế độ lỗi thành «Tự động».",
     "map_loose_by_error": "Đang ở chế độ đơn giản do có lỗi",
     "map_error_next": "Hiển thị lỗi tiếp theo",
@@ -739,7 +738,9 @@
     "gcp_paste_shifted_view": "Lớp này có quá ít GCP để xác định tỷ lệ cục bộ nên các GCP đã dán được dịch chuyển trong khung nhìn bản đồ theo tỷ lệ hiển thị hiện tại.",
     "gcp_paste_bends_dropped": "Các đường tương ứng có điểm gấp khúc nằm ngoài ảnh hoặc không thể dịch chuyển được dán thành đường thẳng.",
     "gcp_paste_too_many": "Đã sao chép {{total}} GCP, vượt giới hạn {{max}} mỗi lần dán nên không dán. Hãy sao chép ít GCP hơn",
-    "previous_tile_backup_failed": "Đã lưu ảnh bản đồ, nhưng không thể sao lưu ảnh trước đó. Lịch sử hoàn tác bắt đầu từ phiên bản vừa lưu này."
+    "previous_tile_backup_failed": "Đã lưu ảnh bản đồ, nhưng không thể sao lưu ảnh trước đó. Lịch sử hoàn tác bắt đầu từ phiên bản vừa lưu này.",
+    "map_error_crossings_other": "Các tam giác cắt nhau tại {{count}} chỗ (các điểm đỏ trên bản đồ). Hãy di chuyển các GCP gần điểm đỏ về đúng vị trí, hoặc đặt chế độ lỗi thành «Tự động».",
+    "gcp_pending_guide": "Trên bản đồ còn lại, hãy nhấp chuột phải vào cùng vị trí rồi chọn «{{menu}}»."
   },
   "mapupload": {
     "map_image": "Ảnh bản đồ",
@@ -1055,7 +1056,9 @@
     "export_blocked_missing_attribution": "Đã dừng xuất vì một số bản đồ không có ghi công. Hãy thêm ghi công cho các bản đồ sau rồi xuất lại.",
     "source_attribution_missing_map": "Bản đồ này không có ghi công. Trình xem không tự bổ sung ghi công nên không thể xuất ứng dụng như hiện tại. Hãy thêm ghi công trong màn hình chỉnh sửa bản đồ.",
     "source_attribution_missing_base_map": "Bản đồ nền này không có ghi công. Trình xem không tự bổ sung ghi công nên không thể xuất ứng dụng như hiện tại. Hãy thêm ghi công trong màn hình chỉnh sửa bản đồ nền.",
-    "source_no_cache_iiif_reason": "Trình xem không bao giờ lưu tile của bản đồ cung cấp từ IIIF trên thiết bị mà luôn tải từ dịch vụ ảnh IIIF. Không cần loại trừ ở đây."
+    "source_no_cache_iiif_reason": "Trình xem không bao giờ lưu tile của bản đồ cung cấp từ IIIF trên thiết bị mà luôn tải từ dịch vụ ảnh IIIF. Không cần loại trừ ở đây.",
+    "envelope_copy_coverage_reason_basemap": "Bản đồ nền này không có phạm vi tồn tại. Hãy chỉ định trong phần chỉnh sửa bản đồ nền để dùng nút này.",
+    "envelope_copy_coverage_reason_map": "Bản đồ không có phạm vi tồn tại. Hãy chỉ định phạm vi sử dụng bằng «{{pick}}»."
   },
   "mapmodel": {
     "untitled": "Chưa có tiêu đề",

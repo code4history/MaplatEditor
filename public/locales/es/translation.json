@@ -459,7 +459,6 @@
     "map_error_outside": "Algunos GCP están fuera del área del mapa. Colóquelos dentro del área del mapa.",
     "map_error_crossing": "Hay un error en las líneas de correspondencia (se cruzan, etc.). Corríjalo.",
     "map_no_error": "Sin errores",
-    "map_error_number": "{{num}} error(es)",
     "map_error_collapsed": "Quedan triángulos colapsados en una cara (resaltados en los mapas). Mueva un poco un GCP cercano o un punto de quiebre de una línea de correspondencia, o establezca el modo de error en «Automático».",
     "map_loose_by_error": "Modo simplificado debido a un error",
     "map_error_next": "Mostrar siguiente error",
@@ -753,7 +752,11 @@
     "gcp_paste_shifted_view": "Esta capa tiene muy pocos GCP para obtener una escala local, así que los pegados se desplazaron en la vista del mapa según la escala de visualización actual.",
     "gcp_paste_bends_dropped": "Las líneas de correspondencia cuyos puntos de quiebre quedarían fuera de la imagen o no se pudieron desplazar se pegaron como líneas rectas.",
     "gcp_paste_too_many": "Se copiaron {{total}} GCP, más del límite de {{max}} por pegado; no se pegó ninguno. Copie menos GCP",
-    "previous_tile_backup_failed": "La imagen del mapa se ha guardado, pero no se pudo guardar una copia de seguridad de la imagen anterior. El historial de deshacer comienza en esta versión guardada."
+    "previous_tile_backup_failed": "La imagen del mapa se ha guardado, pero no se pudo guardar una copia de seguridad de la imagen anterior. El historial de deshacer comienza en esta versión guardada.",
+    "map_error_crossings_one": "Los triángulos se cruzan en {{count}} lugar (el punto rojo del mapa). Mueva los GCP cercanos al punto rojo a la posición correcta, o establezca el modo de error en «Automático».",
+    "map_error_crossings_many": "Los triángulos se cruzan en {{count}} lugares (los puntos rojos del mapa). Mueva los GCP cercanos a un punto rojo a la posición correcta, o establezca el modo de error en «Automático».",
+    "map_error_crossings_other": "Los triángulos se cruzan en {{count}} lugares (los puntos rojos del mapa). Mueva los GCP cercanos a un punto rojo a la posición correcta, o establezca el modo de error en «Automático».",
+    "gcp_pending_guide": "En el otro mapa, haga clic con el botón derecho en el mismo lugar y elija «{{menu}}»."
   },
   "mapupload": {
     "map_image": "Imagen del mapa",
@@ -1069,7 +1072,9 @@
     "export_blocked_missing_attribution": "Se detuvo la exportación porque algunos mapas no tienen atribución. Añada una atribución a los siguientes mapas y vuelva a exportar.",
     "source_attribution_missing_map": "Este mapa no tiene atribución. El visor no la añade, por lo que la aplicación no se puede exportar así. Añada una atribución en el editor del mapa.",
     "source_attribution_missing_base_map": "Este mapa base no tiene atribución. El visor no la añade, por lo que la aplicación no se puede exportar así. Añada una atribución en el editor del mapa base.",
-    "source_no_cache_iiif_reason": "El visor nunca guarda en el dispositivo las teselas de un mapa servido desde IIIF; siempre las carga desde el servicio de imágenes IIIF. No es necesario excluirlo aquí."
+    "source_no_cache_iiif_reason": "El visor nunca guarda en el dispositivo las teselas de un mapa servido desde IIIF; siempre las carga desde el servicio de imágenes IIIF. No es necesario excluirlo aquí.",
+    "envelope_copy_coverage_reason_basemap": "Este mapa base no tiene área de cobertura. Indíquela en la edición del mapa base para poder usar este botón.",
+    "envelope_copy_coverage_reason_map": "Un mapa no tiene área de cobertura. Indique el rango de uso con «{{pick}}»."
   },
   "mapmodel": {
     "untitled": "Título no establecido",

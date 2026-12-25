@@ -459,7 +459,6 @@
     "map_error_outside": "Certains GCP sont en dehors de la zone de la carte. Placez les GCP à l'intérieur de la zone de la carte.",
     "map_error_crossing": "Erreur dans les lignes de correspondance (croisements, etc.). Veuillez corriger.",
     "map_no_error": "Aucune erreur",
-    "map_error_number": "{{num}} erreur(s)",
     "map_error_collapsed": "Des triangles effondrés subsistent sur une face (mis en évidence sur les cartes). Déplacez légèrement un GCP proche ou un point de brisure sur une ligne de correspondance, ou réglez « Mode erreur » sur « Automatique ».",
     "map_loose_by_error": "Mode simplifié en raison d'une erreur",
     "map_error_next": "Afficher l'erreur suivante",
@@ -753,7 +752,11 @@
     "gcp_paste_shifted_view": "Cette couche a trop peu de GCP pour déterminer une échelle locale ; les GCP collés ont été décalés dans la vue de la carte selon l'échelle d'affichage actuelle.",
     "gcp_paste_bends_dropped": "Les lignes de correspondance dont les points de brisure sortiraient de l'image ou n'ont pu être décalés ont été collées en lignes droites.",
     "gcp_paste_too_many": "{{total}} GCP ont été copiés, ce qui dépasse la limite de {{max}} par collage ; aucun n'a été collé. Copiez moins de GCP",
-    "previous_tile_backup_failed": "L'image de la carte a été enregistrée, mais la sauvegarde de l'image précédente a échoué. L'historique d'annulation commence à cette version enregistrée."
+    "previous_tile_backup_failed": "L'image de la carte a été enregistrée, mais la sauvegarde de l'image précédente a échoué. L'historique d'annulation commence à cette version enregistrée.",
+    "map_error_crossings_one": "Des triangles se croisent à {{count}} endroit (le point rouge sur la carte). Déplacez les GCP proches du point rouge à la bonne position, ou réglez « Mode erreur » sur « Automatique ».",
+    "map_error_crossings_many": "Des triangles se croisent à {{count}} endroits (les points rouges sur la carte). Déplacez les GCP proches d'un point rouge à la bonne position, ou réglez « Mode erreur » sur « Automatique ».",
+    "map_error_crossings_other": "Des triangles se croisent à {{count}} endroits (les points rouges sur la carte). Déplacez les GCP proches d'un point rouge à la bonne position, ou réglez « Mode erreur » sur « Automatique ».",
+    "gcp_pending_guide": "Sur l'autre carte, faites un clic droit au même endroit et choisissez « {{menu}} »."
   },
   "mapupload": {
     "map_image": "Image de la carte",
@@ -1069,7 +1072,9 @@
     "export_blocked_missing_attribution": "L'export a été arrêté car certaines cartes n'ont pas d'attribution. Ajoutez une attribution aux cartes suivantes, puis exportez à nouveau.",
     "source_attribution_missing_map": "Cette carte n'a pas d'attribution. La visionneuse n'en ajoute pas ; l'application ne peut donc pas être exportée en l'état. Ajoutez une attribution dans l'éditeur de la carte.",
     "source_attribution_missing_base_map": "Ce fond de carte n'a pas d'attribution. La visionneuse n'en ajoute pas ; l'application ne peut donc pas être exportée en l'état. Ajoutez une attribution dans l'éditeur du fond de carte.",
-    "source_no_cache_iiif_reason": "La visionneuse ne conserve jamais sur l'appareil les tuiles d'une carte diffusée depuis IIIF ; elle les charge toujours depuis le service d'images IIIF. Il n'est pas nécessaire de l'exclure ici."
+    "source_no_cache_iiif_reason": "La visionneuse ne conserve jamais sur l'appareil les tuiles d'une carte diffusée depuis IIIF ; elle les charge toujours depuis le service d'images IIIF. Il n'est pas nécessaire de l'exclure ici.",
+    "envelope_copy_coverage_reason_basemap": "Ce fond de carte n'a pas de zone de couverture. Définissez-en une dans l'édition du fond de carte pour utiliser ce bouton.",
+    "envelope_copy_coverage_reason_map": "Une carte n'a pas de zone de couverture. Définissez la plage d'utilisation avec « {{pick}} »."
   },
   "mapmodel": {
     "untitled": "Titre non défini",
