@@ -7807,6 +7807,222 @@
         }
       },
       "additionalBindings": []
+    },
+    {
+      "id": "envelope-vertex",
+      "description": "利用範囲の多角形を作る点（頂点）。経度・緯度の組で、表の 1 行・地図の取っ手 1 つに当たる。三角網の補助頂点（システムが置く）とは別",
+      "rootKey": "appedit.envelope_vertices",
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "excludePhrases": {
+        "ja": [
+          {
+            "text": "補助頂点"
+          }
+        ],
+        "en": [
+          {
+            "text": "auxiliary vertex"
+          },
+          {
+            "text": "auxiliary vertices"
+          }
+        ]
+      },
+      "pendingKeys": [
+        "appedit.envelope_vertices",
+        "appedit.envelope_vertex_add",
+        "appedit.envelope_vertex_remove",
+        "appedit.envelope_vertex_remove_min_reason",
+        "appedit.envelope_polygon_summary",
+        "appedit.envelope_polygon_error_incomplete",
+        "appedit.envelope_polygon_error_area",
+        "appedit.envelope_modal_help_polygon"
+      ],
+      "locales": {
+        "de": {
+          "preferred": "Eckpunkt",
+          "acceptedForms": [
+            "Eckpunkt",
+            "Eckpunkte",
+            "Eckpunkten"
+          ]
+        },
+        "en": {
+          "preferred": "vertex",
+          "acceptedForms": [
+            "vertex",
+            "vertices"
+          ]
+        },
+        "es": {
+          "preferred": "vértice",
+          "acceptedForms": [
+            "vértice",
+            "vértices"
+          ]
+        },
+        "fr": {
+          "preferred": "sommet",
+          "acceptedForms": [
+            "sommet",
+            "sommets"
+          ]
+        },
+        "id": {
+          "preferred": "titik sudut",
+          "acceptedForms": [
+            "titik sudut"
+          ]
+        },
+        "ja": {
+          "preferred": "頂点",
+          "acceptedForms": [
+            "頂点"
+          ]
+        },
+        "ko": {
+          "preferred": "꼭짓점",
+          "acceptedForms": [
+            "꼭짓점"
+          ]
+        },
+        "th": {
+          "preferred": "จุดยอด",
+          "acceptedForms": [
+            "จุดยอด"
+          ]
+        },
+        "vi": {
+          "preferred": "đỉnh",
+          "acceptedForms": [
+            "đỉnh"
+          ]
+        },
+        "zh": {
+          "preferred": "顶点",
+          "acceptedForms": [
+            "顶点"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "頂點",
+          "acceptedForms": [
+            "頂點"
+          ]
+        }
+      },
+      "additionalBindings": []
+    },
+    {
+      "id": "envelope-polygon",
+      "description": "利用範囲を矩形ではなく 3 点以上の頂点で囲んだ形（多角形）。矩形（4 隅）と区別する",
+      "rootKey": "appedit.envelope_shape_polygon",
+      "requiredLocales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "id",
+        "ja",
+        "ko",
+        "th",
+        "vi",
+        "zh",
+        "zh-TW"
+      ],
+      "pendingKeys": [
+        "appedit.envelope_shape_polygon",
+        "appedit.envelope_polygon_summary",
+        "appedit.envelope_polygon_to_rect_notice",
+        "appedit.envelope_polygon_error_crossing",
+        "appedit.envelope_polygon_warn_pullback",
+        "appedit.envelope_shape_broken"
+      ],
+      "locales": {
+        "de": {
+          "preferred": "Polygon",
+          "acceptedForms": [
+            "Polygon",
+            "Polygons"
+          ]
+        },
+        "en": {
+          "preferred": "polygon",
+          "acceptedForms": [
+            "polygon",
+            "polygons"
+          ]
+        },
+        "es": {
+          "preferred": "polígono",
+          "acceptedForms": [
+            "polígono",
+            "polígonos"
+          ]
+        },
+        "fr": {
+          "preferred": "polygone",
+          "acceptedForms": [
+            "polygone",
+            "polygones"
+          ]
+        },
+        "id": {
+          "preferred": "poligon",
+          "acceptedForms": [
+            "poligon"
+          ]
+        },
+        "ja": {
+          "preferred": "多角形",
+          "acceptedForms": [
+            "多角形"
+          ]
+        },
+        "ko": {
+          "preferred": "다각형",
+          "acceptedForms": [
+            "다각형"
+          ]
+        },
+        "th": {
+          "preferred": "รูปหลายเหลี่ยม",
+          "acceptedForms": [
+            "รูปหลายเหลี่ยม"
+          ]
+        },
+        "vi": {
+          "preferred": "đa giác",
+          "acceptedForms": [
+            "đa giác"
+          ]
+        },
+        "zh": {
+          "preferred": "多边形",
+          "acceptedForms": [
+            "多边形"
+          ]
+        },
+        "zh-TW": {
+          "preferred": "多邊形",
+          "acceptedForms": [
+            "多邊形"
+          ]
+        }
+      },
+      "additionalBindings": []
     }
   ]
 }
