@@ -1,15 +1,12 @@
 /**
  * 館林 fixture（特例保存の結合試験の入力）を生成する。
- *   ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/generate-tatebayashi-exception.mjs \
+ *   node scripts/generate-tatebayashi-exception.mjs \
  *     [--tin-dir PATH] [--out PATH] [--expected-tin-sha SHA] [--expected-edits N]
  *
- * **Electron の Node で生成すること。** 三角網の補助頂点の扇形の角度（vertices_params）は
- * Math.atan2 で作り、その値は JS エンジンの V8 の版で最下位ビットが変わりうる。
- * Tin#restoreMesh はその角度をビット一致で確かめるため、Node（standalone）で作った compiled は
- * アプリ（Electron の V8）で restore できず、局所網を戻せずに全部組み直しへ落ちる
- * （2026-12 の結合試験で実測。通常の使い方〔同じアプリで保存と再読込〕では踏まない）。
- * ELECTRON_RUN_AS_NODE=1 の electron はアプリと同じ V8 を使うので、生成物はアプリとビット一致する。
- * manifest に実行エンジンと atan2 の指紋を記録する。
+ * 三角網の補助頂点の扇形の角度（vertices_params）は、Tin が四則だけで書いた三角関数で作る（MaplatTin#147）ので、
+ * どの CPU・どの JavaScript エンジンで生成しても、同じ値になる。それより前の Tin（Math.atan2 を使う版）で作った物は、
+ * 末尾の桁が違い、アプリが保存する物との 1 桁も違わない比べ（tests/e2e/helpers/incrementalMeshOracle.ts）に通らない。
+ * manifest に、実行したエンジンと Tin の版を記録する。
  *
  * - 使うのは MaplatTin の既存 fixture（tests/maps/tatebayashi_kaei_jokamachi.json）と
  *   tests/incremental/fixtures.ts の mapOptions、乱数 seed=1 の 90 編集の再生と、その後の 1 編集だけ。数値を作り直さない。
@@ -39,10 +36,6 @@ function arg(name, fallback) {
   return i < 0 ? fallback : args[i + 1];
 }
 assert(Number(process.versions.node.split('.')[0]) >= 24, 'Node 24 以上で実行する（既存 fixtures.ts の type-only import のため）');
-if (!process.versions.electron) {
-  console.warn('注意: Electron の Node ではない。vertices_params がアプリとビット一致しないため、' +
-    'ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron で実行すること（冒頭の注記を参照）');
-}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
@@ -340,7 +333,7 @@ const artifact = {
   manifest: {
     generatedAt: new Date().toISOString(), node: process.versions.node,
     electron: process.versions.electron ?? null, v8: process.versions.v8 ?? null,
-    // Math.atan2 の指紋。生成エンジンの V8 が変わると vertices_params の最下位ビットが変わる
+    // Math.atan2 の指紋（生成したエンジンの控え。vertices_params はこれに依らない）
     atan2Fingerprint: [Math.atan2(1, 2), Math.atan2(-3.5, 7.25), Math.atan2(6847 - 6000, 292.5 - 300)],
     actualTinSha, expectedTinSha: expectedTinSha || null,
     tinModuleFile: relToTin(moduleFile), tinModuleSha256: sha256(readFileSync(moduleFile)),
