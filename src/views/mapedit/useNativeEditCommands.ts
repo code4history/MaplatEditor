@@ -11,7 +11,7 @@ export interface NativeEditCommandsDeps {
 }
 
 const EDIT_EVENTS = ['cut', 'copy', 'paste', 'selectstart'];
-const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointercancel'] as const;
+const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
 /**
  * 編集メニューの「切り取り」「コピー」「貼り付け」「すべて選択」を、対応点に効かせる。
@@ -20,7 +20,8 @@ const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointercancel'] as const;
  */
 export function useNativeEditCommands({ blocked, claimed, run }: NativeEditCommandsDeps): void {
     let pointerDown = false;
-    const onPointer = (event: PointerEvent) => { pointerDown = event.type === 'pointerdown'; };
+    // 押したまま窓の外で離したときなど、pointerup が届かなくても、次に動いたときに buttons で分かる
+    const onPointer = (event: PointerEvent) => { pointerDown = event.buttons !== 0; };
     const onEdit = (event: Event) => {
         if (blocked() || isEditableElement(document.activeElement)) return;
         const target = event.target;

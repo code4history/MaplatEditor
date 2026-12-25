@@ -378,6 +378,13 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       await expect(label).toBeVisible();
       expect(await selection(page)).toEqual([0, 1, 2]);
 
+      // 地図の外を押しても閉じる（開いたまま残って、ほかの画面の Esc を奪わない）
+      await rightClickIllst(page, [350, 50], { marker: true });
+      expect((await menuTexts(page, 'illst')).length).toBeGreaterThan(0);
+      await page.getByRole('tab', { name: '対応点編集' }).click();
+      await expect.poll(async () => (await menuTexts(page, 'illst')).length).toBe(0);
+      await expect(label).toBeVisible();
+
       // 対応点の印を左クリックすると選ばれるだけで、地理の地図の中心は動かない。何も無い所のクリックでは動く（変換テスト）
       const groundCenter = () => page.evaluate(() => (window as any).testDebug.mercMapInfo().map.getView().getCenter());
       const clickIllst = async (xy: [number, number], dy: number): Promise<void> => {

@@ -2190,7 +2190,7 @@ const restoreHistoryNavigation = async (direction: 'undo' | 'redo') => {
         restoringHistoryDocuments = false;
     }
     // 取り消した（やり直した）操作の結果の知らせは、もう今の状態と合わないので消す
-    if (restored) clearGcpResultNotices();
+    if (restored) for (const origin of [GCP_CLIPBOARD_ORIGIN, GCP_CSV_ORIGIN]) clearOperationNotice(origin);
     // 履歴の位置が動いたので、下書きの保存の要否を取り直す（undo で振出しに戻れば下書きを外す）
     if (restored) scheduleDraftSync();
     if (restored) await syncRestoredTiles();
@@ -2835,8 +2835,7 @@ function estimateHomeFromGcps() {
 
 const syncLayerData = () => {
     if (documentEditsBlocked.value) return;
-    // 前の貼り付けや CSV の結果の知らせは、次の編集で消す（この編集の結果の知らせは、呼び出し側が後から出す）
-    clearGcpResultNotices();
+    clearOperationNotice(GCP_CLIPBOARD_ORIGIN); // 前の貼り付けなどの結果の知らせは、次の編集で消す
     const layerId = layerIds.value[currentEditingLayer.value];
     if (layerId) layerTransformState.value.editLayer(layerId, { gcps: gcps.value, edges: edges.value });
 };
@@ -2956,11 +2955,6 @@ const removeMarker = (arg: any) => {
 //    切り取りのあとは元の点が無いので、元の位置に戻る。
 //  - 切り取り・貼り付けは層の編集 1 回（syncLayerData）＝ Undo/Redo 1 段。保存済みの判定・下書きは層の編集に乗る。
 const GCP_CLIPBOARD_ORIGIN = 'gcp-clipboard';
-/** 対応点の切り取り・コピー・貼り付け・CSV の取り込みの、結果の知らせを消す（ほかの出どころの知らせには触らない） */
-const clearGcpResultNotices = (): void => {
-    clearOperationNotice(GCP_CLIPBOARD_ORIGIN);
-    clearOperationNotice(GCP_CSV_ORIGIN);
-};
 const gcpNotice = (type: 'info' | 'success' | 'warning', message: string) =>
     notifyOperation({ origin: GCP_CLIPBOARD_ORIGIN, type, message });
 
@@ -3823,6 +3817,7 @@ onBeforeUnmount(() => {
     stopActiveTabWatch = undefined;
     // 終端廃棄
     cancelPendingSnapshot();
+    for (const menu of [rt.illstContextMenu, rt.mercContextMenu]) menu?.closeMenu();
     window.removeEventListener('keydown', onHistoryKeydown);
     stopWatchingFieldEntries?.();
     stopWatchingFieldEntries = undefined;
