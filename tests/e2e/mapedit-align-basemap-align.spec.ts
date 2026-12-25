@@ -397,6 +397,8 @@ test.describe('ベースマップ位置合わせモード', () => {
       //  (c) 対応線の上（gcp0-gcp1 の中点）
       const gcp1 = (await mercMarkerCoord(page, '1'))!;
       const mid = [(gcp0[0] + gcp1[0]) / 2, (gcp0[1] + gcp1[1]) / 2];
+      // 中点は今の表示の外に出ることがあるので、寄せてから押す（地図の外を押すと、前のメニューが閉じるだけになる）
+      await centerMercOn(page, mid);
       await rightClickMerc(page, mid);
       await expectMercMenu(page, ['基準点を選ぶ']);
       // 地図面の右クリックではメニューが出ない（contextmenu.disable）
@@ -411,6 +413,7 @@ test.describe('ベースマップ位置合わせモード', () => {
       expect(await page.evaluate((sel) => document.querySelectorAll(sel).length, ILLST_MENU_SELECTOR)).toBe(0);
 
       // 基準点を選ぶ → 何度でも置き直せる（最後の 1 点のみ）
+      await centerMercOn(page, gcp0);
       await rightClickMerc(page, empty);
       await clickMercMenuItem(page, '基準点を選ぶ');
       let dbgRef = await alignDebug(page);
