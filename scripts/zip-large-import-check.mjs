@@ -91,7 +91,7 @@ try {
       peakRss = Math.max(peakRss, process.memoryUsage().rss);
       minFree = Math.min(minFree, await freeBytes());
     }, 200);
-    const sec = (t0) => ((Date.now() - t0) / 1000).toFixed(1);
+    const sec = (startedAt0) => ((Date.now() - startedAt0) / 1000).toFixed(1);
 
     // 1. 元のタイルと ZIP
     const slug = 'large-check';
@@ -105,7 +105,7 @@ try {
     await fsp.writeFile(thumb, 'THUMB');
     entries.push({ entryName: 'tmbs/' + slug + '.jpg', localPath: thumb });
     let tileBytes = 0;
-    const t0 = Date.now();
+    const startedAt0 = Date.now();
     for (let i = 0; i < TILES; i++) {
       const p = nodePath.join(srcDir, 'tile-' + i + '.jpg');
       const fh = await fsp.open(p, 'w');
@@ -114,20 +114,20 @@ try {
       tileBytes += TILE_MIB * MiB;
       entries.push({ entryName: 'tiles/' + slug + '/0/0/' + i + '.jpg', localPath: p });
     }
-    console.log('タイル ' + TILES + ' 枚 × ' + TILE_MIB + ' MiB（計 ' + (tileBytes / 1024 ** 3).toFixed(2) + ' GiB）を作成: ' + sec(t0) + ' 秒');
+    console.log('タイル ' + TILES + ' 枚 × ' + TILE_MIB + ' MiB（計 ' + (tileBytes / 1024 ** 3).toFixed(2) + ' GiB）を作成: ' + sec(startedAt0) + ' 秒');
     const zipPath = nodePath.join(workDir, 'large.zip');
-    const t1 = Date.now();
+    const startedAt1 = Date.now();
     await writeZipStreaming(zipPath, entries);
     const zipBytes = (await fsp.stat(zipPath)).size;
-    console.log('ZIP の書き出し（writeZipStreaming）: ' + sec(t1) + ' 秒・ZIP ' + (zipBytes / 1024 ** 3).toFixed(3) + ' GiB（2 GiB 超: ' + (zipBytes > 2 * 1024 ** 3) + '）');
+    console.log('ZIP の書き出し（writeZipStreaming）: ' + sec(startedAt1) + ' 秒・ZIP ' + (zipBytes / 1024 ** 3).toFixed(3) + ' GiB（2 GiB 超: ' + (zipBytes > 2 * 1024 ** 3) + '）');
     await fsp.rm(srcDir, { recursive: true, force: true });
 
     // 2. 取り込み
     const rssBeforeImport = process.memoryUsage().rss;
     peakRss = 0;
-    const t2 = Date.now();
+    const startedAt2 = Date.now();
     const result = await dataUploadService.extractZip(zipPath);
-    const importSec = sec(t2);
+    const importSec = sec(startedAt2);
     assert.ok(result.mapData, 'extractZip が失敗: ' + JSON.stringify(result).slice(0, 300));
     const importPeakRss = peakRss;
     console.log('取り込み（extractZip）: ' + importSec + ' 秒');
@@ -168,15 +168,15 @@ try {
       await writeZipStreaming(smallZip, smallEntries);
       await fsp.rm(smallDir, { recursive: true, force: true });
       const outNew = nodePath.join(workDir, 'small-new');
-      const t4 = Date.now();
+      const startedAt4 = Date.now();
       const archive = await openZipArchive(smallZip, 'Map package');
       await archive.extractAll(outNew);
       await archive.close();
-      const newSec = sec(t4);
+      const newSec = sec(startedAt4);
       const outOld = nodePath.join(workDir, 'small-old');
-      const t5 = Date.now();
+      const startedAt5 = Date.now();
       new AdmZip(smallZip).extractAllTo(outOld, true);
-      const oldSec = sec(t5);
+      const oldSec = sec(startedAt5);
       console.log(JSON.stringify({ smallTiles: SMALL, smallTileKiB: 20, streamingExtractAllSeconds: Number(newSec), admZipExtractAllToSeconds: Number(oldSec) }));
     }
     clearInterval(sampler);

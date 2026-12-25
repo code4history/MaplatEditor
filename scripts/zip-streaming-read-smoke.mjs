@@ -460,7 +460,7 @@ try {
       try {
         assert.equal(a.entries.length, 2001);
         const root = await fresh('h-out');
-        const t0 = Date.now();
+        const startedAt = Date.now();
         await a.extractAll(root);
         for (const i of [0, 1, 777, 1999]) {
           assert.equal(await fsp.readFile(nodePath.join(root, 'tiles/m/' + (i % 50) + '/' + Math.floor(i / 50) + '.bin'), 'utf8'), 'tile ' + i);
@@ -469,7 +469,7 @@ try {
         assert.equal((await filesUnder(root)).length, 2001);
         await assert.rejects(a.extractEntry(a.entries[5], root), (e) => e.code === 'EEXIST', '(h) 小さな entry も既にあるファイルへは書かない');
         assert.equal(await fsp.readFile(nodePath.join(root, 'tiles/m/5/0.bin'), 'utf8'), 'tile 5', '(h) 既にあったファイルは消えない');
-        console.log('ok (h): 小さな entry 2,001 件を展開できる（' + (Date.now() - t0) + ' ms）。既にあるファイルへは書かない');
+        console.log('ok (h): 小さな entry 2,001 件を展開できる（' + (Date.now() - startedAt) + ' ms）。既にあるファイルへは書かない');
       } finally { await a.close(); }
     }
 
