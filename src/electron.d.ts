@@ -498,6 +498,8 @@ export interface MbtilesSourceInfo {
     };
     /** タイルの置き場の問題（不完全・壊れた tilejson.json など）。保存先を選ぶ前に分かる。無ければ null */
     tilesProblem: MbtilesFailureInfo | null;
+    /** タイルを作り終えた日時（ミリ秒）。タイルが無いときは無い */
+    createdAt?: number;
 }
 export type MbtilesFailureKind =
     | 'tiles-incomplete' | 'tiles-bad-tilejson' | 'tiles-invalid' | 'tile-broken'

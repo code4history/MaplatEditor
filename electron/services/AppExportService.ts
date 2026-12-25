@@ -531,6 +531,8 @@ class AppExportService {
         delete (mapJson as any).uid;
         delete (mapJson as any).slug;
         delete (mapJson as any).revision;
+        // タイルを作ったときの三角網の印は Editor 専用。配る地図 JSON には出さない
+        delete (mapJson as any).wmtsHash;
         // map data_json の pois 内の {poiUid} 参照を export 形 FC へ解決 (生要素は透過)
         // 生の Array.isArray ではなく共通の readAppDocumentPois を通す。app 側 (:263,:510)
         // が既にこの関数で読んでいるのに map 側だけ生判定だったため、**単独形 (レイヤ1つを配列に

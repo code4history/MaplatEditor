@@ -1088,6 +1088,12 @@
         "ja"
       ]
     },
+    "mbtiles.tiles_unknown": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiedit.directgo_preview_note": {
       "by": [
         "en",
@@ -2454,6 +2460,12 @@
       ]
     },
     "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_unknown": {
       "by": [
         "en",
         "ja"
@@ -5063,6 +5075,12 @@
       ]
     },
     "mbtiles.tiles_stale": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.tiles_unknown": {
       "by": [
         "en",
         "ja"
