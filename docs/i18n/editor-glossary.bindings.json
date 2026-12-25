@@ -1375,6 +1375,12 @@
         "ja"
       ]
     },
+    "appedit.envelope_polygon_draw_hint": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.envelope_polygon_warn_pullback": {
       "by": [
         "en",
@@ -4697,6 +4703,12 @@
         "ja"
       ]
     },
+    "appedit.envelope_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.provider_source_note": {
       "by": [
         "en",
@@ -7038,7 +7050,19 @@
     }
   },
   "envelope-vertex": {
+    "appedit.envelope_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.envelope_modal_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_draw_hint": {
       "by": [
         "en",
         "ja"
@@ -7051,6 +7075,12 @@
       ]
     },
     "appedit.envelope_polygon_error_incomplete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_too_many": {
       "by": [
         "en",
         "ja"
@@ -7094,6 +7124,18 @@
     }
   },
   "envelope-polygon": {
+    "appedit.envelope_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.envelope_polygon_summary": {
       "by": [
         "en",

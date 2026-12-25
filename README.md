@@ -80,9 +80,13 @@ binaries are distributed via GitHub Releases.
   shape with the keyboard alone. The dialog has its own undo and redo (one
   step in the app's history when confirmed). Crossing edges and zero-area
   shapes cannot be confirmed, and a shape cropped by the coverage shows a
-  notice. The source card shows a polygon as "Polygon (N vertices)" with its
-  bounding rectangle, read-only; a malformed value is shown in red and left
-  out of the export
+  notice. While drawing, Esc cancels and Backspace removes the last vertex.
+  Switching a polygon back to "Rectangle" replaces it with its bounding
+  rectangle (Undo brings it back). The tile cache and the bulk download cover
+  the bounding rectangle, even for a polygon, and fixing the extent in an older
+  version of the Editor replaces a polygon with a rectangle. The source card
+  shows a polygon as "Polygon (N vertices)" with its bounding rectangle,
+  read-only; a malformed value is shown in red and left out of the export
 - App editor covers base map and POI source selection, per-source settings
   (built-in / TMS / WMTS), a coverage drawing tool, and PWA/OGP metadata
   (icons, splash image, keywords, canonical URL)

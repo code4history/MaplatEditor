@@ -999,7 +999,10 @@ function markHistorySaved() {
   originalAppData.value = cloneDocument(appData.value);
 }
 
+// 取り消しを持つ小窓（利用範囲の多角形）が開いている間は、小窓の取り消しに任せる。
+// キー・メニュー・ヘッダーのボタンのどこから来ても止まるよう、入口の 2 つの関数で見る
 function performUndo() {
+  if (isModalUndoScopeActive()) return;
   if (!historyStack.value?.canUndo()) return;
   historyApplying.value = true;
   historyStack.value.undo();
@@ -1010,6 +1013,7 @@ function performUndo() {
 }
 
 function performRedo() {
+  if (isModalUndoScopeActive()) return;
   if (!historyStack.value?.canRedo()) return;
   historyApplying.value = true;
   historyStack.value.redo();
@@ -1028,8 +1032,6 @@ function onEditorKeydown(event: KeyboardEvent) {
     return;
   }
   if (isEditableElement(event.target as Element | null)) return;
-  // 取り消しを持つ小窓（利用範囲の多角形）が開いている間は、小窓の取り消しに任せる
-  if (isModalUndoScopeActive()) return;
   if (saving.value || exporting.value) return;
   if (key === "z" && event.shiftKey) {
     event.preventDefault();
@@ -1045,7 +1047,6 @@ function onEditorKeydown(event: KeyboardEvent) {
 
 let removeMainProcessListener: (() => void) | undefined;
 function onMainProcessMessage(message: string) {
-  if (isModalUndoScopeActive()) return;
   if (isEditableElement(document.activeElement)) return;
   if (saving.value || exporting.value) return;
   if (message === "menu:undo") performUndo();

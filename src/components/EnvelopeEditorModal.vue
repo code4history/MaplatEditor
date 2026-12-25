@@ -14,6 +14,8 @@ import Feature from "ol/Feature";
 import { Tile as TileLayer, Vector as VectorLayer } from "ol/layer";
 import { XYZ, Vector as VectorSource } from "ol/source";
 import { Draw, Modify, Snap } from "ol/interaction";
+import { never } from "ol/events/condition";
+import MultiPoint from "ol/geom/MultiPoint";
 import type Interaction from "ol/interaction/Interaction";
 import { createBox } from "ol/interaction/Draw";
 import Polygon, { fromExtent } from "ol/geom/Polygon";
@@ -38,6 +40,7 @@ import {
   clipRingToBbox,
   isAxisAlignedRect,
   meanVertexInside,
+  midpointMercator,
   normalizeEnvelopeRing,
   ringArea,
   ringBbox,
@@ -50,7 +53,7 @@ import {
 import { UndoStack } from "../services/editorUndoStack";
 import { isEditableElement } from "../utils/nativeTextUndo";
 import { enterModalUndoScope } from "../utils/modalUndoScope";
-import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, editSketchStyleFunction, haloLineStyles, haloPointStyles } from "../utils/mapOverlayTools";
+import { layoutMapOverlayControls, mapOverlayControlDefaults, createBaseMapSwitcher, editSketchStyleFunction, handleStyles, haloLineStyles, haloPointStyles } from "../utils/mapOverlayTools";
 import type { BaseMapSwitcher } from "../utils/mapOverlayTools";
 import { createOverlayBaseMaps } from "../utils/overlayBaseMaps";
 import type { OverlayBaseMapItem } from "../utils/overlayBaseMaps";
@@ -129,13 +132,17 @@ const cropNotice = ref(false);
 type Shape = "rect" | "polygon";
 type Bbox4 = [number, number, number, number];
 interface EnvelopeState { shape: Shape; bbox: Bbox4 | null; ring: EnvelopeRing | null }
-const shape = ref<Shape>("rect");
+// 開いたときの形: 値が無い・矩形 → 矩形。それ以外（頂点 3 以上の矩形でない輪）→ 多角形。
+// setup で決める（開いた直後に形の切り替えの色が動かないように）
+const initialRing = props.allowPolygon ? normalizeEnvelopeRing(props.modelValue) : null;
+const startsAsPolygon = Boolean(initialRing && !isAxisAlignedRect(initialRing));
+const shape = ref<Shape>(startsAsPolygon ? "polygon" : "rect");
 // 多角形の輪（頂点 3 つ以上そろったときだけ持つ。そろうまでは rows の下書きだけ）
-const polygonRing = ref<EnvelopeRing | null>(null);
+const polygonRing = ref<EnvelopeRing | null>(startsAsPolygon ? initialRing : null);
 // 頂点の表。輪があるときは輪の写し、無いときは入力途中の下書き
 interface VertexRow { lng: string; lat: string }
-const rows = ref<VertexRow[]>([]);
-const rowInvalid = ref<Array<{ lng: boolean; lat: boolean }>>([]);
+const rows = ref<VertexRow[]>(startsAsPolygon && initialRing ? initialRing.map((p) => ({ lng: String(p[0]), lat: String(p[1]) })) : []);
+const rowInvalid = ref<Array<{ lng: boolean; lat: boolean }>>(rows.value.map(() => ({ lng: false, lat: false })));
 const vertexDiagnostics = ref<DiagnosticItem[]>([]);
 const toRectNotice = ref(false);
 const selectedRow = ref<number | null>(null);
@@ -146,10 +153,26 @@ const rowsElement = ref<HTMLDivElement | null>(null);
 const vertexMenu = ref<{ x: number; y: number; index: number } | null>(null);
 let history: UndoStack<EnvelopeState> | null = null;
 let leaveUndoScope: (() => void) | null = null;
-let drawing = false;
+const dialogRoot = ref<HTMLDivElement | null>(null);
+const titleId = `envelope-modal-title-${Math.random().toString(36).slice(2, 8)}`;
+const drawingActive = ref(false);
+// 描いている途中に置いた頂点の数（3 つ未満の間は「確定」を押せない）
+const sketchCount = ref(0);
 let openerElement: HTMLElement | null = null;
 const shapeFirstButton = ref<HTMLButtonElement | null>(null);
 let removeMainMessageListener: (() => void) | undefined;
+// 頂点の取っ手を、ポインタが近づく前から見えるようにする（Modify は近くへ寄るまで取っ手を出さない）。
+// 多角形の輪の頂点（閉じる点は除く）に、取っ手と同じ様式の小さな点を打つ
+const vertexDotStyles = handleStyles("#dc3545").map((style) => {
+  const dot = style.clone();
+  dot.setGeometry((feature) => {
+    const geometry = feature.getGeometry();
+    if (!(geometry instanceof Polygon)) return undefined;
+    return new MultiPoint((geometry.getCoordinates()[0] ?? []).slice(0, -1));
+  });
+  return dot;
+});
+const vertexDotStyle = (feature: any) => (polygonMode.value && feature.getGeometry() instanceof Polygon ? vertexDotStyles : []);
 const highlightSource = new VectorSource();
 const highlightStyle = haloPointStyles("#dc3545", 9, { strokeColor: "#dc3545", strokeWidth: 2 });
 const polygonMode = computed(() => Boolean(props.allowPolygon) && shape.value === "polygon");
@@ -189,14 +212,7 @@ onMounted(async () => {
   currentBbox.value = envelopeToBbox(props.modelValue);
   isGuide.value = false;
   if (props.allowPolygon) {
-    // 開いたときの形: 値が無い・矩形 → 矩形。それ以外（頂点 3 以上の矩形でない輪）→ 多角形
-    const ring = normalizeEnvelopeRing(props.modelValue);
-    if (ring && !isAxisAlignedRect(ring)) {
-      shape.value = "polygon";
-      polygonRing.value = ring;
-      currentBbox.value = null;
-      syncRowsFromRing(ring);
-    }
+    if (startsAsPolygon) currentBbox.value = null;
     history = new UndoStack<EnvelopeState>(currentState());
     refreshHistoryFlags();
     leaveUndoScope = enterModalUndoScope();
@@ -275,6 +291,7 @@ onMounted(async () => {
       new VectorLayer({ source: coverageSource, style: coverageStyle }),
       new VectorLayer({ source: guideSource, style: guideStyle }),
       new VectorLayer({ source: vectorSource, style: boxStyle }),
+      new VectorLayer({ source: vectorSource, style: vertexDotStyle as any }),
       new VectorLayer({ source: highlightSource, style: highlightStyle }),
     ],
     view: new View({ center: [0, 0], zoom: 2 }),
@@ -323,6 +340,8 @@ onMounted(async () => {
   }
   installInteractions();
   mapElement.value.addEventListener("contextmenu", onMapContextMenu);
+  // 地図を動かしたら、右クリックのメニューは閉じる（頂点の位置から離れるため）
+  map.on("movestart", () => { vertexMenu.value = null; });
 
   // 住所検索(ジオコーディング)で希望地域へ一気に移動できるようにする。
   // MapEditのベースマップ側と同じ設定・挙動(選択時にビューをfit、ピンは表示しない)
@@ -349,12 +368,13 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  // 取り消しの札は先に外す（後ろの処理が失敗しても、背後のアプリ編集の取り消しが止まったままにならない）
+  leaveUndoScope?.();
+  leaveUndoScope = null;
   disposed = true;
   document.removeEventListener("keydown", onDocumentKeydown);
   document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   removeMainMessageListener?.();
-  leaveUndoScope?.();
-  leaveUndoScope = null;
   if (openerElement?.isConnected) openerElement.focus();
   openerElement = null;
   mapElement.value?.removeEventListener("contextmenu", onMapContextMenu);
@@ -475,7 +495,7 @@ function onDocumentKeydown(event: KeyboardEvent) {
     event.stopPropagation();
     return;
   }
-  if (drawing && draw && !isEditableElement(target)) {
+  if (drawingActive.value && draw && !isEditableElement(target)) {
     if (event.key === "Escape") {
       draw.abortDrawing();
       event.stopPropagation();
@@ -483,6 +503,30 @@ function onDocumentKeydown(event: KeyboardEvent) {
       draw.removeLastPoint();
       event.preventDefault();
     }
+  }
+}
+
+// 小窓の中で Tab が回る（最後の次は最初、最初の前は最後）。背後のカードへ出ない
+function onDialogKeydown(event: KeyboardEvent) {
+  if (!props.allowPolygon || event.key !== "Tab") return;
+  const root = dialogRoot.value;
+  if (!root) return;
+  const focusable = Array.from(
+    root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'),
+  ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+  if (!(active instanceof Element) || !root.contains(active)) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
   }
 }
 
@@ -550,29 +594,59 @@ function scrollRowIntoView(index: number) {
   });
 }
 
+// 頂点の強調（地図の丸）: 表の行にフォーカスがあるときだけ、その頂点の今の位置に置く。無ければ消す
+function updateHighlight() {
+  highlightSource.clear();
+  const ring = polygonRing.value;
+  const index = selectedRow.value;
+  const active = document.activeElement;
+  if (!ring || index === null || index >= ring.length) return;
+  if (!(active instanceof Element) || !rowsElement.value?.contains(active)) return;
+  highlightSource.addFeature(new Feature({ geometry: new Point(fromLonLat(ring[index])) }));
+}
+
+interface CommitOptions {
+  /** 表の欄から入れた値。使えないときは入れた文字を消さず、その行に赤を付けて理由を出す */
+  rowIndex?: number;
+  /** 頂点が 256 を超えたための失敗（理由の文を替える） */
+  tooMany?: boolean;
+  /** 入れた頂点が画面の外なら、地図を寄せる */
+  fit?: boolean;
+}
+
+// 輪を使えないときの扱い: 前の輪へ戻し、理由を出す。表の欄から入れたときは、入れた文字を残して赤にする
+function failCommit(prev: EnvelopeRing | null, messageKey: string, key: string, options: CommitOptions): false {
+  vertexDiagnostics.value = [{ key, severity: "danger", message: t(messageKey) }];
+  renderRing(prev);
+  if (options.rowIndex !== undefined && rowInvalid.value[options.rowIndex]) {
+    rowInvalid.value[options.rowIndex] = { lng: true, lat: true };
+  } else {
+    syncRowsFromRing(prev);
+  }
+  return false;
+}
+
 /**
  * 多角形の輪を確定する。存在範囲があれば外接の矩形で切り取り（矩形の切り詰めと同じ規則・同じ知らせ）、
- * 描き直す・表を写す・履歴へ積む。入れた輪が使えないとき（頂点 257 以上・存在範囲と重ならない）は前の輪へ戻す
+ * 描き直す・表を写す・履歴へ積む。入れた輪が使えないとき（頂点が 256 を超える・存在範囲と重ならない）は前の輪へ戻して理由を出す
  */
-function commitRing(entered: EnvelopeRing | null, prev: EnvelopeRing | null) {
+function commitRing(entered: EnvelopeRing | null, prev: EnvelopeRing | null, options: CommitOptions = {}): boolean {
   if (!entered) {
-    renderRing(prev);
-    syncRowsFromRing(prev);
-    return;
+    return options.tooMany
+      ? failCommit(prev, "appedit.envelope_polygon_error_too_many", "polygon-too-many", options)
+      : failCommit(prev, "appedit.envelope_polygon_error_incomplete", "polygon-incomplete", options);
   }
   let result = entered;
   let cropped = false;
   const coverage = coverageBbox();
   if (coverage) {
     const clipped = clipRingToBbox(entered, coverage);
-    if (!clipped) {
-      vertexDiagnostics.value = [{ key: "no-overlap", severity: "danger", message: t("appedit.envelope_coord_no_overlap") }];
-      renderRing(prev);
-      syncRowsFromRing(prev);
-      return;
-    }
-    cropped = !sameRing(clipped, entered);
-    result = clipped;
+    if (!clipped) return failCommit(prev, "appedit.envelope_coord_no_overlap", "no-overlap", options);
+    // 切り取りで頂点が増えて上限（256）を超えたら、切り取り後の値は持てない。前の輪へ戻す
+    const limited = normalizeEnvelopeRing(clipped);
+    if (!limited) return failCommit(prev, "appedit.envelope_polygon_error_too_many", "polygon-too-many", options);
+    cropped = !sameRing(limited, entered);
+    result = limited;
   }
   polygonRing.value = result;
   isGuide.value = false;
@@ -581,32 +655,53 @@ function commitRing(entered: EnvelopeRing | null, prev: EnvelopeRing | null) {
   vertexDiagnostics.value = [];
   renderRing(result);
   syncRowsFromRing(result);
+  updateHighlight();
   pushHistory();
   scrollRowIntoView(changedIndex(prev, result));
+  if (options.fit) {
+    const bbox = ringBbox(result);
+    if (bbox) fitViewToBboxIfNeeded(bbox);
+  }
+  return true;
 }
 
 // ---- 地図の操作（描く・直す・吸いつく） ----
 function installInteractions() {
   if (!map) return;
-  for (const interaction of installed) map.removeInteraction(interaction);
+  for (const interaction of installed) {
+    map.removeInteraction(interaction);
+    interaction.dispose();
+  }
   installed = [];
   draw = null;
   modify = null;
-  drawing = false;
+  drawingActive.value = false;
+  sketchCount.value = 0;
   const style = editSketchStyleFunction("#dc3545");
   if (polygonMode.value && polygonRing.value) {
     // 形を持っているときは Draw を止めて Modify だけを働かせる（「クリア」で Draw に戻る）。辺をドラッグすると頂点が増え、Alt＋クリックで頂点を消す
     modify = new Modify({ source: vectorSource, style });
     modify.on("modifyend", (event) => {
       const prev = polygonRing.value;
-      const entered = ringFromGeometry(event.features.item(0)?.getGeometry());
-      commitRing(entered, prev);
+      const geometry = event.features.item(0)?.getGeometry();
+      const entered = ringFromGeometry(geometry);
+      const count = geometry instanceof Polygon ? (geometry.getCoordinates()[0]?.length ?? 1) - 1 : 0;
+      commitRing(entered, prev, { tooMany: count > ENVELOPE_MAX_VERTICES });
     });
     installed.push(modify);
   } else if (polygonMode.value) {
-    draw = new Draw({ source: vectorSource, type: "Polygon", style });
-    draw.on("drawstart", () => {
-      drawing = true;
+    // Shift＋ドラッグの手描き（freehand）は使わない。頂点は 1 つずつ置く
+    draw = new Draw({ source: vectorSource, type: "Polygon", style, freehandCondition: never });
+    draw.on("drawstart", (event) => {
+      drawingActive.value = true;
+      sketchCount.value = 0;
+      // 置いた頂点の数: 描いている輪は [頂点…, 動いている点, 先頭] なので 2 を引く
+      const sketch = event.feature.getGeometry();
+      if (sketch instanceof Polygon) {
+        sketch.on("change", () => {
+          sketchCount.value = Math.max(0, (sketch.getCoordinates()[0]?.length ?? 0) - 2);
+        });
+      }
       vectorSource.clear();
       guideSource.clear();
       rows.value = [];
@@ -614,13 +709,16 @@ function installInteractions() {
       cropNotice.value = false;
       toRectNotice.value = false;
     });
-    draw.on("drawabort", () => { drawing = false; });
+    draw.on("drawabort", () => { drawingActive.value = false; sketchCount.value = 0; });
     draw.on("drawend", (event) => {
-      drawing = false;
+      drawingActive.value = false;
+      sketchCount.value = 0;
       const entered = ringFromGeometry(event.feature.getGeometry());
+      const sketchGeometry = event.feature.getGeometry();
+      const count = sketchGeometry instanceof Polygon ? (sketchGeometry.getCoordinates()[0]?.length ?? 1) - 1 : 0;
       // Draw は drawend の後に自分の feature を source へ足すので、描き直しは次の tick に回す
       void Promise.resolve().then(() => {
-        commitRing(entered, null);
+        commitRing(entered, null, { tooMany: count > ENVELOPE_MAX_VERTICES });
         installInteractions();
       });
     });
@@ -711,6 +809,7 @@ function removeVertexFromMenu() {
 }
 
 // ---- 頂点の表 ----
+const vertexLimitReached = computed(() => Boolean(polygonRing.value && polygonRing.value.length >= ENVELOPE_MAX_VERTICES));
 const canRemoveVertex = computed(() => !polygonRing.value || polygonRing.value.length > ENVELOPE_MIN_VERTICES);
 
 function removeVertex(index: number) {
@@ -722,8 +821,9 @@ function removeVertex(index: number) {
     return;
   }
   if (ring.length <= ENVELOPE_MIN_VERTICES) return;
-  commitRing(ring.filter((_, i) => i !== index), ring);
+  // 消した後は行の番号がずれるので、選んでいる行を先に外す（地図の丸が古い位置に残らない）
   selectedRow.value = null;
+  commitRing(ring.filter((_, i) => i !== index), ring);
 }
 
 function addVertex() {
@@ -740,7 +840,7 @@ function addVertex() {
   const from = selectedRow.value !== null && selectedRow.value < ring.length ? selectedRow.value : ring.length - 1;
   const a = ring[from];
   const b = ring[(from + 1) % ring.length];
-  const mid: EnvelopePoint = [round6((a[0] + b[0]) / 2), round6((a[1] + b[1]) / 2)];
+  const mid = midpointMercator(a, b);
   const next = [...ring.slice(0, from + 1), mid, ...ring.slice(from + 1)];
   commitRing(normalizeEnvelopeRing(next), ring);
   selectedRow.value = from + 1;
@@ -788,7 +888,7 @@ function applyRow(index: number) {
     return;
   }
   const next = ring.map((p, i) => (i === index ? outcome.point : p) as EnvelopePoint);
-  commitRing(normalizeEnvelopeRing(next), ring);
+  commitRing(normalizeEnvelopeRing(next), ring, { rowIndex: index, fit: true });
 }
 
 // 下書きの行がすべて正しい値で 3 つ以上そろったら、輪を作る
@@ -802,15 +902,13 @@ function tryCreateRingFromRows() {
   }
   const ring = normalizeEnvelopeRing(points);
   if (!ring) return;
-  commitRing(ring, null);
-  installInteractions();
+  // 使えないとき（存在範囲と重ならない）は、入れた行を消さずに赤にして理由を出す
+  if (commitRing(ring, null, { rowIndex: rows.value.length - 1, fit: true })) installInteractions();
 }
 
 function onRowFocus(index: number) {
   selectedRow.value = index;
-  const point = polygonRing.value?.[index];
-  highlightSource.clear();
-  if (point) highlightSource.addFeature(new Feature({ geometry: new Point(fromLonLat(point)) }));
+  updateHighlight();
 }
 
 function onRowBlur() {
@@ -859,11 +957,14 @@ const polygonIssues = computed<DiagnosticItem[]>(() => {
   const items: DiagnosticItem[] = [];
   const ring = polygonRing.value;
   if (!ring) {
-    if (rows.value.length > 0) items.push({ key: "polygon-incomplete", severity: "danger", message: t("appedit.envelope_polygon_error_incomplete") });
+    // 描いている途中で頂点が 3 つに足りない間、または表の下書きがそろわない間は、確定させない
+    const drawingShort = drawingActive.value && sketchCount.value > 0 && sketchCount.value < ENVELOPE_MIN_VERTICES;
+    if (drawingShort || rows.value.length > 0) items.push({ key: "polygon-incomplete", severity: "danger", message: t("appedit.envelope_polygon_error_incomplete") });
     return items;
   }
-  if (ringSelfIntersects(ring)) items.push({ key: "polygon-crossing", severity: "danger", message: t("appedit.envelope_polygon_error_crossing") });
-  else if (Math.abs(ringArea(ring)) < 1e-12) items.push({ key: "polygon-area", severity: "danger", message: t("appedit.envelope_polygon_error_area") });
+  // 面積の検査を先にする（一直線の形は辺が重なって「交わる」とも判定されるが、言うべきは「広さが無い」こと）
+  if (Math.abs(ringArea(ring)) < 1e-12) items.push({ key: "polygon-area", severity: "danger", message: t("appedit.envelope_polygon_error_area") });
+  else if (ringSelfIntersects(ring)) items.push({ key: "polygon-crossing", severity: "danger", message: t("appedit.envelope_polygon_error_crossing") });
   else if (!meanVertexInside(ring)) items.push({ key: "polygon-pullback", severity: "warning", message: t("appedit.envelope_polygon_warn_pullback") });
   return items;
 });
@@ -953,7 +1054,20 @@ function clearBox() {
   }
 }
 
-function confirm() {
+async function confirm() {
+  // 描いている途中で押したとき: 頂点が 3 つ以上なら形を閉じてから確定する（3 つ未満の間は押せない）
+  if (polygonMode.value && drawingActive.value && draw) {
+    if (sketchCount.value < ENVELOPE_MIN_VERTICES) return;
+    draw.finishDrawing();
+    // drawend の後の輪の確定（次の tick）が済むのを待つ
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (!polygonRing.value || hasCoordError.value) return;
+  }
+  // 何も変えずに確定したときは、閉じるだけにする（7 桁以上の値・閉じた輪も、保存済みの値を書き換えない）
+  if (props.allowPolygon && history && !history.canUndo() && !isGuide.value) {
+    emit("close");
+    return;
+  }
   // ガイド表示中に確定しても modelValue は変更しない(手動確定なし = auto のまま)
   if (!isGuide.value) {
     if (polygonMode.value) emit("update:modelValue", polygonRing.value ? cloneRing(polygonRing.value) : null);
@@ -972,6 +1086,11 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
         return geometry ? transformExtent(geometry.getExtent(), "EPSG:3857", "EPSG:4326") : [];
       }),
     bbox: () => currentBbox.value,
+    // 頂点の強調（地図の丸）の位置（経緯度）
+    highlight: () => highlightSource.getFeatures().map((feature) => {
+      const geometry = feature.getGeometry();
+      return geometry instanceof Point ? toLonLat(geometry.getCoordinates()).map((v) => Math.round(v * 1e6) / 1e6) : [];
+    }),
     shape: () => shape.value,
     ring: () => cloneRing(polygonRing.value),
     featureCount: () => vectorSource.getFeatures().length,
@@ -1006,11 +1125,20 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
   <!-- 親がモーダル(ベースマップ編集等)でも確実に前面へ出るよう、body直下へテレポートし
        z-indexをBootstrapモーダル既定(1055)より上げる。親のスタッキング文脈の影響も受けない -->
   <Teleport to="body">
-  <div data-testid="envelope-editor-dialog" class="modal show d-block envelope-modal" tabindex="-1">
+  <div
+    ref="dialogRoot"
+    data-testid="envelope-editor-dialog"
+    class="modal show d-block envelope-modal"
+    tabindex="-1"
+    :role="allowPolygon ? 'dialog' : undefined"
+    :aria-modal="allowPolygon ? 'true' : undefined"
+    :aria-labelledby="allowPolygon ? titleId : undefined"
+    @keydown="onDialogKeydown"
+  >
     <div class="modal-dialog modal-xl">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title d-flex align-items-center gap-1" data-testid="envelope-modal-title">{{ t(titleKey || "appedit.envelope_modal_title") }} <ContextHelp :text="helpText" :ariaLabel="helpText" /></h5>
+          <h5 :id="allowPolygon ? titleId : undefined" class="modal-title d-flex align-items-center gap-1" data-testid="envelope-modal-title">{{ t(titleKey || "appedit.envelope_modal_title") }} <ContextHelp :text="helpText" :ariaLabel="helpText" /></h5>
           <button type="button" class="btn-close" @click="emit('close')"></button>
         </div>
         <div class="modal-body">
@@ -1062,10 +1190,13 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
                 class="dropdown-item"
                 role="menuitem"
                 :disabled="!canRemoveVertex"
-                :title="canRemoveVertex ? undefined : t('appedit.envelope_vertex_remove_min_reason')"
                 data-testid="envelope-vertex-menu-remove"
                 @click="removeVertexFromMenu"
               >{{ t("appedit.envelope_vertex_menu_remove") }}</button>
+              <div v-if="!canRemoveVertex" class="px-3 small text-muted d-flex align-items-center gap-1" data-testid="envelope-vertex-menu-reason">
+                <ContextHelp :text="t('appedit.envelope_vertex_remove_min_reason')" :ariaLabel="t('appedit.envelope_vertex_remove_min_reason')" />
+                <span>{{ t("appedit.envelope_vertex_remove_min_reason") }}</span>
+              </div>
             </div>
             <!-- 地図の上の道具の余白（帰属表示は layoutMapOverlayControls がここへ置く） -->
             <div class="map-overlay-tools" data-testid="map-overlay-tools-envelope"></div>
@@ -1167,15 +1298,35 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
           <div v-else class="mt-2" data-testid="envelope-vertex-table">
             <div class="d-flex align-items-center justify-content-between mb-1">
               <div class="form-label small mb-0">{{ t("appedit.envelope_vertices") }}</div>
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-primary"
-                :disabled="Boolean(polygonRing && polygonRing.length >= ENVELOPE_MAX_VERTICES)"
-                data-testid="envelope-vertex-add"
-                @click="addVertex"
-              >
-                <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t("appedit.envelope_vertex_add") }}
-              </button>
+              <div class="d-flex align-items-center gap-1">
+                <ContextHelp
+                  v-if="vertexLimitReached"
+                  data-testid="envelope-vertex-add-reason"
+                  :text="t('appedit.envelope_polygon_error_too_many')"
+                  :ariaLabel="t('appedit.envelope_polygon_error_too_many')"
+                />
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-primary"
+                  :disabled="vertexLimitReached"
+                  data-testid="envelope-vertex-add"
+                  @click="addVertex"
+                >
+                  <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t("appedit.envelope_vertex_add") }}
+                </button>
+              </div>
+            </div>
+            <!-- 形が無い間の案内（1 行）。置いた頂点が増えたら、形を閉じる方法を思い出せるよう描いている間も出す -->
+            <p v-if="!polygonRing && rows.length === 0" class="small text-muted mb-1" data-testid="envelope-polygon-draw-hint">
+              {{ t("appedit.envelope_polygon_draw_hint") }}
+            </p>
+            <!-- 経度・緯度の見出しは表の上に 1 行だけ置く（狭い画面でも、値が入ると列の見分けが付く） -->
+            <div v-if="rows.length" class="envelope-vertex-row envelope-vertex-head small text-muted" aria-hidden="true">
+              <span></span>
+              <span>{{ t("mapedit.longitude") }}</span>
+              <span>{{ t("mapedit.latitude") }}</span>
+              <span></span>
+              <span></span>
             </div>
             <div ref="rowsElement" class="envelope-vertex-rows" data-testid="envelope-vertex-rows">
               <div
@@ -1188,27 +1339,25 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
                 @focusout="onRowBlur"
               >
                 <span class="envelope-vertex-index small text-muted">{{ index + 1 }}</span>
-                <label class="small text-muted mb-0" :for="`envelope-vertex-lng-${index}`">{{ t("mapedit.longitude") }}</label>
                 <input
                   :id="`envelope-vertex-lng-${index}`"
                   v-model="row.lng"
                   type="text"
                   inputmode="decimal"
                   class="form-control form-control-sm"
-                  :placeholder="t('mapedit.longitude')"
+                  :aria-label="`${index + 1} ${t('mapedit.longitude')}`"
                   :class="{ 'is-invalid': rowInvalid[index]?.lng }"
                   :data-testid="`envelope-vertex-lng-${index}`"
                   @change="applyRow(index)"
                   @keydown.enter="applyRow(index)"
                 >
-                <label class="small text-muted mb-0" :for="`envelope-vertex-lat-${index}`">{{ t("mapedit.latitude") }}</label>
                 <input
                   :id="`envelope-vertex-lat-${index}`"
                   v-model="row.lat"
                   type="text"
                   inputmode="decimal"
                   class="form-control form-control-sm"
-                  :placeholder="t('mapedit.latitude')"
+                  :aria-label="`${index + 1} ${t('mapedit.latitude')}`"
                   :class="{ 'is-invalid': rowInvalid[index]?.lat }"
                   :data-testid="`envelope-vertex-lat-${index}`"
                   @change="applyRow(index)"
@@ -1225,11 +1374,13 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
                 >
                   <i class="bi bi-x-lg" aria-hidden="true"></i>
                 </button>
-                <ContextHelp
-                  v-if="!canRemoveVertex"
-                  :text="t('appedit.envelope_vertex_remove_min_reason')"
-                  :ariaLabel="t('appedit.envelope_vertex_remove_min_reason')"
-                />
+                <span>
+                  <ContextHelp
+                    v-if="!canRemoveVertex"
+                    :text="t('appedit.envelope_vertex_remove_min_reason')"
+                    :ariaLabel="t('appedit.envelope_vertex_remove_min_reason')"
+                  />
+                </span>
               </div>
             </div>
             <DiagnosticFeedback v-if="diagnosticItems.length" scope="field" :items="diagnosticItems" data-testid="envelope-coord-diagnostics" />
@@ -1265,7 +1416,7 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
 }
 /* 多角形のときは、頂点の表のぶん地図を低くして、「確定」がページを送らずに届くようにする */
 .envelope-map--polygon {
-  height: 40vh;
+  height: 38vh;
 }
 /* 凡例は見るだけの部品。狭い画面で地図の隅の上に重なっても、その下の頂点を置く・動かす操作を邪魔しない */
 .envelope-map--polygon :deep(.map-overlay-legend) {
@@ -1286,10 +1437,16 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
   overflow-y: auto;
 }
 .envelope-vertex-row {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 8.5rem) minmax(0, 8.5rem) auto auto;
   align-items: center;
   gap: 0.5rem;
   padding: 0.125rem 0.25rem;
+}
+.envelope-vertex-head {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .envelope-vertex-row.is-selected {
   background: var(--bs-tertiary-bg);
@@ -1297,33 +1454,5 @@ if (typeof window !== "undefined" && (window as any).isE2E) {
 .envelope-vertex-index {
   width: 2rem;
   text-align: right;
-}
-.envelope-vertex-row input {
-  flex: 1 1 6rem;
-  min-width: 0;
-  max-width: 8.5rem;
-}
-/* 狭い画面では経度・緯度の見出しを読み上げ専用にして、欄の中の薄い文字（placeholder）で示す。行が横にあふれないように */
-@media (max-width: 575.98px) {
-  .envelope-vertex-row label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .envelope-vertex-row {
-    gap: 0.25rem;
-  }
-}
-/* 経緯度の入力欄。AppSourceEditor の .envelope-input と同じ形・幅にする */
-.envelope-coord-field {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.envelope-coord-field input {
-  width: 8.5rem;
 }
 </style>

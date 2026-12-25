@@ -8,72 +8,14 @@
 //   5. 存在範囲からはみ出す形は切り取られて知らせが出る。交わる形・一直線の形は確定できない
 //   6. 「多角形」→「矩形」→「元に戻す」で元の配列に戻る
 //   7. 多角形を渡さない小窓（allowPolygon なし）は今までどおり（既存の envelope-coord-input.spec.ts）
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { historyPointer, launchApp, openSourceCard, savedEnvelope } from './helpers/appSourceCard';
 
-type Ring = [number, number][];
-
-// 存在範囲（外接の矩形 130.25, 32.5, 131.75, 33.8）の内側の 5 頂点
-const PENTAGON: Ring = [
-  [130.5, 32.6],
-  [131.4, 32.6],
-  [131.4, 33.2],
-  [131.0, 33.6],
-  [130.5, 33.2],
-];
-
-const modal = (page: Page) => page.getByTestId('envelope-editor-dialog');
-// 小窓の e2e の口（window.envelopeModalDebug。製品では置かない）を名前で呼ぶ
-const debug = (page: Page, name: string) => page.evaluate((n: string) => (window as any).envelopeModalDebug[n](), name);
-
-async function openModal(page: Page, card: ReturnType<Page['getByTestId']>) {
-  await card.getByRole('button', { name: '地図で指定' }).click();
-  await expect(modal(page)).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId('envelope-shape-bar')).toBeVisible();
-  // 地図の初期化（OSM の一覧の取得）を待つ
-  await expect.poll(() => page.evaluate(() => (window as any).envelopeModalDebug?.lngLatToScreen(130.5, 32.6) != null), { timeout: 30000 }).toBe(true);
-}
-
-async function screenPoint(page: Page, lng: number, lat: number): Promise<[number, number]> {
-  const p = await page.evaluate(([x, y]) => (window as any).envelopeModalDebug.lngLatToScreen(x, y), [lng, lat]);
-  expect(p).not.toBeNull();
-  return p as [number, number];
-}
-
-// 地図の上の点の画面位置が 3 回続けて同じになる（測り直しが終わる）まで待つ
-async function settleMap(page: Page) {
-  let last = '';
-  let same = 0;
-  for (let i = 0; i < 60 && same < 3; i++) {
-    const now = JSON.stringify(await page.evaluate(() => (window as any).envelopeModalDebug.lngLatToScreen(130.5, 32.6)));
-    same = now === last ? same + 1 : 0;
-    last = now;
-    await page.waitForTimeout(150);
-  }
-  expect(same, '地図の大きさが落ち着く').toBeGreaterThanOrEqual(3);
-}
-
-async function clickMap(page: Page, lng: number, lat: number) {
-  const [x, y] = await screenPoint(page, lng, lat);
-  await page.mouse.move(x, y);
-  // 続けて押すと OpenLayers が点を取りこぼす。人の操作の間隔（0.1 秒台）を空ける
-  await page.waitForTimeout(120);
-  await page.mouse.click(x, y);
-  await page.waitForTimeout(120);
-}
-
-async function drawPolygon(page: Page, ring: Ring) {
-  // 形を切り替える・窓の大きさが変わると地図の大きさが測り直される。位置が落ち着いてから描く
-  await settleMap(page);
-  for (const [lng, lat] of ring) await clickMap(page, lng, lat);
-  await clickMap(page, ring[0][0], ring[0][1]);
-}
-
-const currentRing = (page: Page) => page.evaluate(() => (window as any).envelopeModalDebug.ring()) as Promise<Ring | null>;
+import { PENTAGON, currentRing, debug, drawPolygon, modal, openModal, screenPoint, vertexRowCount, type Ring } from './helpers/envelopeModal';
 
 test('多角形を地図で描いて確定すると同じ配列が保存され、小窓の中の手はアプリ文書の履歴に積まれない', async () => {
   test.setTimeout(300_000);
@@ -94,7 +36,7 @@ test('多角形を地図で描いて確定すると同じ配列が保存され�
     await expect.poll(() => currentRing(page), { timeout: 15000 }).not.toBeNull();
     const drawn = (await currentRing(page))!;
     expect(drawn.length).toBe(5);
-    await expect(page.getByTestId('envelope-vertex-rows').locator('.envelope-vertex-row')).toHaveCount(5);
+    await expect(vertexRowCount(page)).toHaveCount(5);
     expect(await debug(page, 'featureCount'), '描き直した後の feature は 1 つ').toBe(1);
     // 形を持っているので、描く道具は止まり、取り消しが押せる
     await expect(page.getByTestId('envelope-undo')).toBeEnabled();
@@ -125,7 +67,7 @@ test('キーボードだけ（マウスのイベントなし）で小窓を開�
   try {
     const { card, masterSlug } = await openSourceCard(page, 'poly2');
     // フォーカスはキーボードの Tab の道の代わりに focus() で置き、Enter・文字入力・Tab だけを送る
-    await card.getByRole('button', { name: '地図で指定' }).focus();
+    await card.getByTestId('app-source-envelope-pick').focus();
     await page.keyboard.press('Enter');
     await expect(modal(page)).toBeVisible({ timeout: 30000 });
     // 開いたらフォーカスは小窓の中（形の切り替え）にある。Tab で背後のカードへ出ない
@@ -177,7 +119,7 @@ test('小窓の取り消し・やり直し: 3 手進めて 3 回戻すと開い�
     await drawPolygon(page, PENTAGON);
     await expect.poll(() => currentRing(page), { timeout: 15000 }).not.toBeNull();
     await page.getByTestId('envelope-vertex-add').click();
-    await expect(page.getByTestId('envelope-vertex-rows').locator('.envelope-vertex-row')).toHaveCount(6);
+    await expect(vertexRowCount(page)).toHaveCount(6);
     expect(await historyPointer(page), '小窓の中ではアプリ文書の履歴は増えない').toBe(start);
 
     // ボタンで 3 回戻す → 開いたときの形（矩形・範囲なし）
@@ -337,7 +279,7 @@ test('「多角形」→「矩形」→「元に戻す」で元の配列に戻�
     // 「クリア」で形を外し、描く道具へ戻る
     await modal(page).getByRole('button', { name: 'クリア' }).click();
     expect(await currentRing(page)).toBeNull();
-    await expect(page.getByTestId('envelope-vertex-rows').locator('.envelope-vertex-row')).toHaveCount(0);
+    await expect(vertexRowCount(page)).toHaveCount(0);
   } finally {
     await quitElectronApplication(app);
   }

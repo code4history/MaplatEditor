@@ -351,6 +351,12 @@ function clearEnvelope() {
   clearOverride("envelopeLngLats");
 }
 
+// 小窓を閉じたとき（確定・キャンセル）。値を変えずに閉じても、欄を範囲から同期し直し、残っていた理由と通知を消す
+function onEnvelopeClose() {
+  showEnvelopeModal.value = false;
+  resetCoordFieldsTo(overrides.value.envelopeLngLats ?? null);
+}
+
 function onEnvelopeUpdate(value: [number, number][] | null) {
   resetCoordFieldsTo(value);
   if (value) writeOverride("envelopeLngLats", value);
@@ -485,8 +491,8 @@ function copyCoverageToEnvelope() {
           <ContextHelp
             data-testid="app-source-envelope-help"
             :title="t('appedit.envelope')"
-            :text="t('appedit.envelope_help')"
-            :ariaLabel="t('appedit.envelope_help')"
+            :text="`${t('appedit.envelope_help')} ${t('appedit.envelope_help_polygon')}`"
+            :ariaLabel="`${t('appedit.envelope_help')} ${t('appedit.envelope_help_polygon')}`"
           />
         </label>
         <!-- 経緯度の直接入力。並び・検査・理由の出し方は小窓（EnvelopeEditorModal）と同じ:
@@ -637,7 +643,7 @@ function copyCoverageToEnvelope() {
       :fallback-center="fallbackCenter"
       allow-polygon
       @update:model-value="onEnvelopeUpdate"
-      @close="showEnvelopeModal = false"
+      @close="onEnvelopeClose"
     />
   </div>
 </template>
