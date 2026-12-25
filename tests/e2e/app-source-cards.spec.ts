@@ -107,7 +107,6 @@ test('1280×800: 5 枚のカードのうち 1 枚目だけ開き、全部のカ�
     }
 
     // 開き直しても、題は ID に変わらない
-    await openSourcesTab(page, appUid);
     await page.evaluate(() => { location.hash = '#/applist'; });
     await expect(page.locator('.resource-list__toolbar')).toBeVisible({ timeout: 30000 });
     await openSourcesTab(page, appUid);
