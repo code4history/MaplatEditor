@@ -481,6 +481,22 @@ export interface MbtilesSourceInfo {
     hasTiles: boolean;
     /** 帰属表記（出典）が無く、書き出せない */
     attributionMissing: boolean;
+    /** 帰属表記の素材（マスタの既定言語で引いた生の値）。renderer が洗って組み立て、書き出しのときに渡す */
+    attributionParts: {
+        image: string; imageLicense: string; imageNote: string;
+        data: string; dataLicense: string; dataNote: string;
+    };
+    /** タイルの置き場の問題（不完全・壊れた tilejson.json など）。保存先を選ぶ前に分かる。無ければ null */
+    tilesProblem: MbtilesFailureInfo | null;
+}
+export type MbtilesFailureKind =
+    | 'tiles-incomplete' | 'tiles-bad-tilejson' | 'tiles-invalid' | 'tile-broken'
+    | 'disk-full' | 'not-writable' | 'target-busy' | 'unknown';
+export interface MbtilesFailureInfo {
+    kind: MbtilesFailureKind;
+    /** 画面の文に入れる値（zoom・found・expected・tile・detail） */
+    params: Record<string, string | number>;
+    detail: string;
 }
 export type MbtilesExportResult =
     | { result: 'Success'; tileCount: number; filePath: string }
@@ -488,10 +504,10 @@ export type MbtilesExportResult =
     | { result: 'Interrupted' }
     | { result: 'NoTiles' }
     | { result: 'NoAttribution' }
-    | { result: 'Error'; message?: string };
+    | { result: 'Error'; message?: string; failure?: MbtilesFailureInfo };
 export interface MbtilesAPI {
     listSources(mapRef: string): Promise<MbtilesSourceInfo[]>;
-    exportFile(mapRef: string, baseMapUid: string): Promise<MbtilesExportResult>;
+    exportFile(mapRef: string, baseMapUid: string, attributionHtml: string): Promise<MbtilesExportResult>;
     cancel(): Promise<{ ok: boolean; reason?: string }>;
 }
 

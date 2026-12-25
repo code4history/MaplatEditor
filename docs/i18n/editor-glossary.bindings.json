@@ -956,13 +956,61 @@
         "ja"
       ]
     },
-    "mbtiles.error": {
+    "mbtiles.error_disk_full": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_not_writable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_target_busy": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tile_broken": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tiles_bad_tilejson": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tiles_incomplete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tiles_invalid": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_unknown": {
       "by": [
         "en",
         "ja"
       ]
     },
     "mbtiles.interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.options_title": {
       "by": [
         "en",
         "ja"
@@ -2291,6 +2339,12 @@
         "ja"
       ]
     },
+    "merc.generate_up_to_date": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.modal_attr_help": {
       "by": [
         "en",
@@ -2801,6 +2855,12 @@
         "ja"
       ]
     },
+    "mbtiles.go_fix_attribution": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.modal_attr_help": {
       "by": [
         "en",
@@ -3200,6 +3260,12 @@
       ]
     },
     "basemap.coverage_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_target_busy": {
       "by": [
         "en",
         "ja"
@@ -4780,6 +4846,30 @@
         "ja"
       ]
     },
+    "mbtiles.error_tile_broken": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tiles_bad_tilejson": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tiles_incomplete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_tiles_invalid": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mbtiles.format_mbtiles": {
       "by": [
         "en",
@@ -4852,9 +4942,10 @@
         "ja"
       ]
     },
-    "merc.generate_not_ready": {
+    "merc.generate_up_to_date": {
       "by": [
-        "en"
+        "en",
+        "ja"
       ]
     },
     "merc.generating_tile": {
@@ -5194,6 +5285,18 @@
       ]
     },
     "mapedit.thumbnail_requires_save": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_not_writable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mbtiles.error_target_busy": {
       "by": [
         "en",
         "ja"

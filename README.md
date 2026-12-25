@@ -429,21 +429,53 @@ Documents otherwise.
   one. If the map has no Mercator tiles yet, the dialog says so and offers a
   button to the **Mercator Tiles** tab to make them first — nothing is
   generated behind your back, and the export button stays off until the tiles
-  exist. A tile set without an attribution cannot be exported: the
+  exist. In that tab the generate button is on whenever the control points
+  are complete and either the map changed since the last generation or no tile
+  set has tiles any more (for example after its base map was deleted); when it
+  is off, the tab says which of the two reasons applies (control points
+  incomplete / already generated and up to date). A tile set without an attribution cannot be exported: the
   attribution is built from the tile set's attribution and license (image
   and data) and is never left out
+  - Which tiles go in: the tile set's `tilejson.json` (written last when the
+    tiles are generated) decides. Only tiles within its `minzoom`–`maxzoom`
+    and `bounds` are written; leftover tiles of an earlier generation outside
+    that range (the generator does not clear the folder) are ignored. The
+    generator writes every tile of the range, transparent ones included, so
+    a missing tile inside the range means the set is damaged or incomplete:
+    the export stops with the reason and asks you to generate the tiles again
+    (when `tilejson.json` has no `bounds`, it stops only when a whole zoom
+    level is missing). A broken tile (an empty file, or content that is not
+    the declared image format — checked by its first bytes) also stops the
+    export and names the tile
   - Contents: the `metadata` table has `name`, `format` (the real tile
-    format), `bounds` (west,south,east,north), `center`, `minzoom`/`maxzoom`
-    (the zoom levels that really have tiles), `attribution`, `description`,
-    `type` (`overlay`) and `version`; the `tiles` table has
-    `zoom_level`/`tile_column`/`tile_row` with `tile_row` in TMS order (Y
+    format), `bounds` (west,south,east,north — the extent of the tiles, a
+    little wider than the edge of the map, as in `tilejson.json`), `center`,
+    `minzoom`/`maxzoom` (as in `tilejson.json`), `attribution`, `description`
+    (omitted when empty), `type` (`overlay`) and `version`; the `tiles` table
+    has `zoom_level`/`tile_column`/`tile_row` with `tile_row` in TMS order (Y
     flipped: `tile_row = 2^z - 1 - y`), a unique index on those three
     columns, and the file carries `application_id` `MPBX`. Tile bytes are the
     same as the PNG files in the Mercator tile set
+  - `attribution` is HTML by the specification, and readers put it on screen
+    as it is. The source of the image and of the data (`attr`, `dataAttr`)
+    is cleaned in the editor with the same narrow allow-list as the viewer's
+    attribution (links only; `img`, `script`, `on…` attributes and
+    `javascript:` links are dropped), the main process checks the result
+    again and escapes everything as text if it is not in that narrow form;
+    licenses and notes are always escaped as text. Licenses are written with
+    the names used in the editor, and the data part is marked `Data:` so the
+    image and the data can be told apart (`Source (License) / Data: Source
+    (License)`)
   - The file is written under a working name next to the destination and
     replaces it only when it is complete, in transactions of a few hundred
     tiles. **Stop** in the progress dialog leaves nothing behind (an existing
-    file of the same name is not touched)
+    file of the same name is not touched). If replacing fails because the
+    destination is in use (Windows), it is retried a few times and then
+    reported; working files left by a crash (`.{name}.{random}.part`) are
+    removed the next time the same name is exported. When the export fails,
+    the dialog says why (a folder that cannot be written to, a full disk, a
+    destination in use, damaged tiles) and, for anything else, shows the
+    details
 - If an imported map's ID collides with an existing one, the import no longer
   fails: the map is assigned the next free ID (`{ID}-2`, `{ID}-3`, ...). The
   existing map is never overwritten — the import adds a separate map. IDs are

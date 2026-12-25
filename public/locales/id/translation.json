@@ -1048,7 +1048,7 @@
     "tab_title": "Set Tile Mercator",
     "tab_description": "Buat set tile Mercator dari titik korespondensi (GCP) peta ini dan daftarkan sebagai peta dasar.",
     "generate": "Buat Tile Mercator",
-    "generate_not_ready": "Tidak dapat dijalankan karena titik korespondensi (GCP) belum lengkap, atau tile sudah mutakhir.",
+    "generate_not_ready": "Tidak dapat dijalankan karena titik korespondensi (GCP) belum lengkap.",
     "generating_tile": "Sedang membuat tile Mercator.",
     "success_generation": "Pembuatan tile Mercator berhasil.",
     "error_generation": "Terjadi kesalahan saat membuat tile Mercator.",
@@ -1057,7 +1057,8 @@
     "modal_select_description": "Ditemukan set tile Mercator yang sudah dibuat dari peta ini. Pilih salah satu untuk diperbarui, atau buat yang baru.",
     "modal_create_new": "Buat Baru",
     "modal_create_confirm": "Buat",
-    "modal_attr_help": "Atribusi peta dasar baru. Atribusi peta asal disalin jika tersedia; jika tidak, masukkan di sini. Penampil tidak menambahkan atribusi."
+    "modal_attr_help": "Atribusi peta dasar baru. Atribusi peta asal disalin jika tersedia; jika tidak, masukkan di sini. Penampil tidak menambahkan atribusi.",
+    "generate_up_to_date": "Tile sudah mutakhir. Ubah peta untuk membuatnya ulang."
   },
   "menu": {
     "quit": "Keluar dari MaplatEditor",
@@ -1698,7 +1699,7 @@
     "format_label": "Format berkas",
     "format_zip": "ZIP (data peta dan tile)",
     "format_mbtiles": "MBTiles (tile Mercator dalam satu berkas)",
-    "format_mbtiles_help": "Menggabungkan tile yang dikonversi ke Web Mercator dan metadata seperti nama, cakupan, rentang zoom, dan atribusi ke dalam satu berkas MBTiles. Berkas ini saja sudah cukup untuk menyajikan peta dari server peta. Tile dari citra asli peta lama tidak disertakan.",
+    "format_mbtiles_help": "Menggabungkan tile yang dikonversi ke Web Mercator dan metadata seperti nama, cakupan, rentang zoom, dan atribusi ke dalam satu berkas MBTiles. Berkas ini saja sudah cukup untuk menyajikan peta dari server tile. Tile dari citra asli peta lama tidak disertakan.",
     "checking": "Memeriksa tile Mercator…",
     "source_label": "Tile yang diekspor",
     "no_tiles": "Peta ini belum memiliki tile Mercator. Buat tile terlebih dahulu di \"Set Tile Mercator\".",
@@ -1709,6 +1710,16 @@
     "finishing": "Menyelesaikan berkas MBTiles.",
     "success_other": "Berhasil diekspor ke MBTiles ({{count}} tile).",
     "interrupted": "Ekspor ke MBTiles dihentikan. Tidak ada berkas yang dibuat.",
-    "error": "Terjadi kesalahan saat mengekspor ke MBTiles."
+    "options_title": "Format dan isi ekspor",
+    "attribution_data_prefix": "Data:",
+    "go_fix_attribution": "Buka pengeditan peta dasar",
+    "error_tiles_incomplete": "Tile Mercator tidak lengkap (zoom {{zoom}} hanya memiliki {{found}} dari {{expected}} tile). Buat ulang di \"Tile Mercator\", lalu ekspor.",
+    "error_tiles_bad_tilejson": "Berkas informasi tile Mercator (tilejson.json) tidak dapat dibaca. Buat ulang tile di \"Tile Mercator\", lalu ekspor.",
+    "error_tiles_invalid": "Tile Mercator tidak dapat dikemas ke MBTiles dalam kondisi ini ({{detail}}). Buat ulang di \"Tile Mercator\", lalu ekspor.",
+    "error_tile_broken": "Tile {{tile}} rusak (berkas kosong atau isinya bukan gambar). Buat ulang tile di \"Tile Mercator\", lalu ekspor.",
+    "error_disk_full": "Ruang disk kosong tidak cukup. Kosongkan ruang atau pilih lokasi lain, lalu ekspor lagi. Tidak ada berkas yang dibuat.",
+    "error_not_writable": "Tidak dapat menyimpan ke folder tujuan karena tidak dapat ditulisi. Pilih lokasi yang dapat ditulisi, lalu ekspor lagi. Tidak ada berkas yang dibuat.",
+    "error_target_busy": "Tidak dapat menyimpan: berkas tujuan tidak dapat diganti. Jika berkas dibuka di aplikasi lain, tutup dahulu, lalu ekspor lagi. Berkas sebelumnya tetap seperti semula.",
+    "error_unknown": "Terjadi kesalahan saat mengekspor ke MBTiles. Tidak ada berkas yang dibuat. Detail: {{detail}}"
   }
 }

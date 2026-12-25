@@ -17,7 +17,7 @@ export function registerMbtilesHandlers() {
     return await MbtilesExportService.listSources(mapRef);
   });
 
-  ipc.handle('mbtiles:export', async (event, mapRef: string, baseMapUid: string) => {
+  ipc.handle('mbtiles:export', async (event, mapRef: string, baseMapUid: string, attributionHtml?: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)!;
     const senderId = event.sender.id;
     if (typeof mapRef !== 'string' || typeof baseMapUid !== 'string' || runningExports.has(senderId)) {
@@ -26,7 +26,7 @@ export function registerMbtilesHandlers() {
     const cancel = new ImportCancelToken();
     runningExports.set(senderId, cancel);
     try {
-      return await runGuarded('mbtiles:export', () => MbtilesExportService.export(win, mapRef, baseMapUid, cancel));
+      return await runGuarded('mbtiles:export', () => MbtilesExportService.export(win, mapRef, baseMapUid, attributionHtml, cancel));
     } catch (e: any) {
       console.error('Failed to handle mbtiles:export', e);
       return { result: 'Error', message: e?.message || String(e) };

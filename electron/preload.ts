@@ -94,7 +94,7 @@ contextBridge.exposeInMainWorld('wmtsGen', {
 // メルカトルタイルの MBTiles 書き出し（Editor#95）
 contextBridge.exposeInMainWorld('mbtiles', {
   listSources: (mapRef: string) => ipcRenderer.invoke('mbtiles:list-sources', mapRef),
-  exportFile: (mapRef: string, baseMapUid: string) => ipcRenderer.invoke('mbtiles:export', mapRef, baseMapUid),
+  exportFile: (mapRef: string, baseMapUid: string, attributionHtml: string) => ipcRenderer.invoke('mbtiles:export', mapRef, baseMapUid, attributionHtml),
   cancel: () => ipcRenderer.invoke('mbtiles:cancel'),
 })
 

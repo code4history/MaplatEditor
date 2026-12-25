@@ -12,12 +12,21 @@ import SettingsService from './SettingsService';
 import SqliteDataService from './SqliteDataService';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import { ProgressReporter } from '../utils/ProgressReporter';
-import { MbtilesError, writeMbtiles, type MbtilesCancel } from '../utils/mbtiles';
-import { lacksRequiredAttribution } from '../../src/utils/attributionRequirement';
 import {
-  composeMbtilesAttribution,
+  MbtilesError,
+  describeMbtilesFailure,
+  scanTilePyramid,
+  writeMbtiles,
+  type MbtilesCancel,
+  type MbtilesFailure,
+} from '../utils/mbtiles';
+import {
+  finalizeMbtilesAttribution,
+  hasMbtilesAttribution,
   mbtilesDescription,
   mbtilesName,
+  resolveMbtilesAttributionParts,
+  type MbtilesAttributionParts,
 } from '../../src/utils/mbtilesAttribution';
 import { localizeTitle } from '../../src/utils/langResource';
 
@@ -27,8 +36,12 @@ export interface MbtilesSource {
   title: string;
   /** 変換したタイルの実体がある（生成が終わっている） */
   hasTiles: boolean;
-  /** 帰属表記（出典）が無く、書き出せない */
+  /** 帰属表記（出典）が無く、書き出せない。判定は hasMbtilesAttribution の 1 か所（書き出しも同じ関数） */
   attributionMissing: boolean;
+  /** 帰属表記の素材（マスタの既定言語で引いた生の値）。renderer が洗って組み立て、書き出しのときに渡す */
+  attributionParts: MbtilesAttributionParts;
+  /** 保存先を選ぶ前に分かる、タイルの置き場の問題（不完全・壊れた tilejson.json など）。無ければ null */
+  tilesProblem: MbtilesFailure | null;
 }
 
 export type MbtilesExportResult =
@@ -37,7 +50,7 @@ export type MbtilesExportResult =
   | { result: 'Interrupted' }
   | { result: 'NoTiles' }
   | { result: 'NoAttribution' }
-  | { result: 'Error'; message?: string };
+  | { result: 'Error'; message?: string; failure?: MbtilesFailure };
 
 class MbtilesExportService {
   private tileRootOf(baseMapUid: string): string {
@@ -60,27 +73,39 @@ class MbtilesExportService {
       const dir = this.tileRootOf(item.uid);
       // 生成の最後に tilejson.json を書く。無ければ途中で止まったか、まだ作っていない
       const hasTiles = await fs.pathExists(path.join(dir, 'tilejson.json'));
+      let tilesProblem: MbtilesFailure | null = null;
+      if (hasTiles) {
+        try { await scanTilePyramid(dir); } catch (error) { tilesProblem = describeMbtilesFailure(error); }
+      }
+      const attributionParts = resolveMbtilesAttributionParts(item.data ?? {});
       result.push({
         uid: item.uid,
         slug: item.mapID,
         title: localizeTitle(item.data?.title, item.data?.lang || 'ja') || item.mapID,
         hasTiles,
-        attributionMissing: lacksRequiredAttribution(item.data),
+        attributionMissing: !hasMbtilesAttribution(attributionParts),
+        attributionParts,
+        tilesProblem,
       });
     }
     return result;
   }
 
-  async export(win: BrowserWindow, mapRef: string, baseMapUid: string, cancel: MbtilesCancel): Promise<MbtilesExportResult> {
+  /**
+   * attributionHtml は renderer が Core の許可表で洗って組み立てた帰属表記。main では検査だけして（finalizeMbtilesAttribution）、
+   * 狭い形に収まらなければ全体を文字として escape する
+   */
+  async export(win: BrowserWindow, mapRef: string, baseMapUid: string, attributionHtml: unknown, cancel: MbtilesCancel): Promise<MbtilesExportResult> {
     try {
       const { mapDoc, sets } = await this.mercSetsOf(mapRef);
       const item = sets.find((candidate) => candidate.uid === baseMapUid);
       if (!mapDoc || !item) return { result: 'Error', message: 'merc tile set not found for this map' };
       const tileRoot = this.tileRootOf(item.uid);
       if (!(await fs.pathExists(path.join(tileRoot, 'tilejson.json')))) return { result: 'NoTiles' };
-      const attribution = composeMbtilesAttribution(item.data);
+      const attribution = finalizeMbtilesAttribution(attributionHtml, resolveMbtilesAttributionParts(item.data ?? {}));
       // 保存先を選ばせる前に止める（選んだあとで失敗させない）
       if (!attribution) return { result: 'NoAttribution' };
+      await scanTilePyramid(tileRoot);
 
       const ret = await dialog.showSaveDialog(win, {
         defaultPath: dialogDefaultPath('export', `${item.mapID}.mbtiles`),
@@ -96,7 +121,7 @@ class MbtilesExportService {
         descriptor: {
           name: mbtilesName(item.data, item.mapID),
           attribution,
-          description: mbtilesDescription(item.data),
+          description: mbtilesDescription(item.data) || undefined,
           type: 'overlay',
           // 版はベースマップの revision（タイルセットの更新ごとに上がる）
           version: (item as { revision?: number }).revision ?? 1,
@@ -116,7 +141,7 @@ class MbtilesExportService {
       if (error instanceof MbtilesError && error.code === 'no-tiles') return { result: 'NoTiles' };
       if (error instanceof MbtilesError && error.code === 'attribution-missing') return { result: 'NoAttribution' };
       console.error('[MbtilesExportService.export]', error);
-      return { result: 'Error', message: error?.message ?? String(error) };
+      return { result: 'Error', message: error?.message ?? String(error), failure: describeMbtilesFailure(error) };
     }
   }
 }
