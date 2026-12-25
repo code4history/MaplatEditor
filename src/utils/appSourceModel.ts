@@ -1,5 +1,6 @@
 import { GOOGLE_PROVIDED_ATTRIBUTION_KEYS, baseMapProviderKindOf, resolveBaseMapRuntimeText, usesGoogleAttribution } from "./baseMapEditorDocument";
 import { BASE_MAP_LANG_ATTRS, BASE_MAP_META_LANG_ATTRS, normalizeLangResource } from "./langResource";
+import { normalizeEnvelopeRing } from "./envelopeShape";
 import type { LangResource } from "./langResource";
 // 書誌の表の出し方の語彙は Core が持つ（Editor に同じ union を書き写さない）。
 // 型だけの import なので実行時には消える。
@@ -646,6 +647,12 @@ export function composeViewerSource(
   if (source.label !== undefined) overrides.label = source.label;
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined || value === null || value === "") continue;
+    if (key === "envelopeLngLats") {
+      // 壊れた輪（頂点 3 未満・数でない・範囲外・257 以上）は鍵ごと出さない。出せば Viewer が地図を作れない
+      const ring = normalizeEnvelopeRing(value);
+      if (ring) out[key] = ring;
+      continue;
+    }
     if (LANG_OBJECT_KEYS.includes(key)) {
       const merged = {
         ...normalizeLangResource(masterData[key] as LangResource | undefined, masterLang),

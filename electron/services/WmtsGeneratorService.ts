@@ -13,6 +13,13 @@ import { resolveDecodeSafety, type DecodeSafety } from '../utils/decodeSafety';
 import { MapTransform, type CrsObject, type SurfaceLike } from '@maplat/transform';
 import { projectionEngineForCrs } from '../../src/utils/compiledGeo';
 import { resolveTinBuildOptions } from '../../src/utils/tinOptions';
+import {
+    resolveWorkFolder,
+    removeWorkFolder,
+    commitWorkFolder,
+    retiredOwnerOf,
+    recoverRetiredFolder,
+} from './importWorkFolder';
 
 const MERC_MAX = 20037508.342789244;
 
@@ -153,6 +160,8 @@ class WmtsGeneratorService {
         targetBaseMapUid: string,
         crs?: CrsObject
     ): Promise<{ hash: string; tileJson?: TileJsonDocument; err?: any; errorCode?: MercDecodeError['errorCode']; configuredMB?: number; configuredMP?: number; prediction?: MercDecodeError['prediction']; machine?: MercDecodeError['machine'] }> {
+        // 完成して差し替えるまでの作業用の置き場。失敗・中断ではここで片付ける
+        let workToClean: [string, string] | null = null;
         try {
             let tin: SurfaceLike;
             if (crs) {
@@ -181,10 +190,16 @@ class WmtsGeneratorService {
             }
             const imagePath = resolved.path;
             // タイルの所有者は元地図ではなく出力先ベースマップの UID
-            const tileRoot  = path.join(mercFolder, targetBaseMapUid);
+            const finalRoot = path.join(mercFolder, targetBaseMapUid);
+            // 新しいタイルは置き場の隣の作業用の置き場に作り、完成したときだけ差し替える。
+            // 途中の失敗では今ある置き場（タイルと tilejson.json）に触れない
+            const tileRoot  = resolveWorkFolder(finalRoot);
+            workToClean = [tileRoot, finalRoot];
 
-            // 実装レビュー M-2: デコードもタイル化も始める前に判定する（MapUploadService.imageCutter
-            // と同じ順序）。ここで戻る経路はタイル生成に一切着手していないため後始末は不要
+            // 前の失敗・異常終了で残った作業用の置き場は、中身を引き継がずに捨てる
+            await removeWorkFolder(tileRoot, finalRoot);
+
+            // デコードもタイル化も始める前に判定する（MapUploadService.imageCutter と同じ順序）
             const imageBufferSource = await fs.readFile(imagePath);
             const decodeOptions = resolveMercDecodeOptions(
                 imageBufferSource,
@@ -289,10 +304,16 @@ class WmtsGeneratorService {
             const tileJson = buildMercTileJson(tileXw, tileXe, tileYn, tileYs, minZoom, maxZoom);
             await fs.outputJson(path.join(tileRoot, 'tilejson.json'), tileJson);
 
+            // 完成: 作業用の置き場を置き場へ差し替える（前の置き場は新しい置き場が据わるまで消さない）
+            await commitWorkFolder(tileRoot, finalRoot);
+            workToClean = null;
+
             return { hash, tileJson };
         } catch (err: any) {
             console.error('[WmtsGeneratorService] generate error', err);
             return { hash, err };
+        } finally {
+            if (workToClean) await removeWorkFolder(workToClean[0], workToClean[1]);
         }
     }
 
@@ -418,6 +439,35 @@ class WmtsGeneratorService {
         }
         const p = ((w * y) + x) * 4;
         return { r: pixels[p], g: pixels[p+1], b: pixels[p+2], a: pixels[p+3] };
+    }
+}
+
+/**
+ * 起動時の回収: 生成の途中で落ちて merc/ に残った作業用の置き場と退避フォルダを片付ける。
+ * 退避フォルダは、置き場が無ければ置き場へ戻し（前のタイルを失わない）、あれば消す。
+ */
+export async function cleanupMercWorkFolders(mercRoot: string): Promise<void> {
+    let entries: string[];
+    try {
+        entries = await fs.readdir(mercRoot);
+    } catch {
+        return;
+    }
+    const resolve = (root: string, seg: unknown): string | null => {
+        if (typeof seg !== 'string' || seg.length === 0 || seg === '.' || seg === '..') return null;
+        if (seg.includes('/') || seg.includes('\\')) return null;
+        return path.join(root, seg);
+    };
+    for (const entry of entries) {
+        if (!entry.startsWith('.') || !entry.includes('.importwork')) continue;
+        try {
+            if (retiredOwnerOf(entry) !== null
+                && await recoverRetiredFolder(mercRoot, entry, resolve, () => true)) continue;
+            const dir = resolve(mercRoot, entry);
+            if (dir) await fs.remove(dir);
+        } catch (e) {
+            console.warn('[WmtsGeneratorService] could not collect', entry, e);
+        }
     }
 }
 
