@@ -738,7 +738,8 @@
     "gcp_paste_shifted": "Đã có GCP ở cùng vị trí nên các GCP được dán đã được dịch chuyển.",
     "gcp_paste_shifted_view": "Lớp này có quá ít GCP để xác định tỷ lệ cục bộ nên các GCP đã dán được dịch chuyển trong khung nhìn bản đồ theo tỷ lệ hiển thị hiện tại.",
     "gcp_paste_bends_dropped": "Các đường tương ứng có điểm gấp khúc nằm ngoài ảnh hoặc không thể dịch chuyển được dán thành đường thẳng.",
-    "gcp_paste_too_many": "Đã sao chép {{total}} GCP, vượt giới hạn {{max}} mỗi lần dán nên không dán. Hãy sao chép ít GCP hơn"
+    "gcp_paste_too_many": "Đã sao chép {{total}} GCP, vượt giới hạn {{max}} mỗi lần dán nên không dán. Hãy sao chép ít GCP hơn",
+    "previous_tile_backup_failed": "Đã lưu ảnh bản đồ, nhưng không thể sao lưu ảnh trước đó. Lịch sử hoàn tác bắt đầu từ phiên bản vừa lưu này."
   },
   "mapupload": {
     "map_image": "Ảnh bản đồ",
@@ -1434,7 +1435,7 @@
     "data_license_note": "Nhập chi tiết bổ sung về giấy phép dữ liệu."
   },
   "editor_ui": {
-    "thumbnail_immediate_note": "Ảnh đã thay thế được ghi vào tệp ngay lập tức (không thuộc phạm vi Lưu hoặc Hoàn tác). Để khôi phục, hãy thay thế ảnh một lần nữa.",
+    "thumbnail_pending_note": "Ảnh mới được áp dụng khi lưu. Ngay cả sau khi lưu, bạn vẫn có thể dùng “Hoàn tác” để khôi phục ảnh trước đó.",
     "slug_format_help": "Chỉ dùng chữ cái, số, dấu gạch ngang và gạch dưới.",
     "slug_label": "Slug (ID)",
     "default_lang_label": "Ngôn ngữ mặc định",
@@ -1625,6 +1626,16 @@
     "reason_lnglat_swapped": "kinh độ và vĩ độ có vẻ bị đảo ({{x}}, {{y}}); hãy kiểm tra việc gán cột",
     "reason_lat_mercator": "vĩ độ nằm ngoài phạm vi Mercator cầu (khoảng ±85,05°) ({{x}}, {{y}})",
     "reason_unclosed_quote": "dấu ngoặc kép (\") chưa được đóng"
+  },
+  "plugin_panel": {
+    "choose": "Chọn bảng của plugin",
+    "provider": "Nhà cung cấp: {{name}}",
+    "preparing": "Đang chuẩn bị…",
+    "timeout": "Việc chuẩn bị không hoàn tất đúng giờ.",
+    "failed": "Chuẩn bị không thành công.",
+    "protocol_error": "Nội dung nhận được không hợp lệ.",
+    "invalid_asset": "Tài liệu không khớp với sổ đăng ký của máy chủ.",
+    "point_count_denied": "Số điểm không được phép."
   },
   "appimport": {
     "title": "Nhập ứng dụng",

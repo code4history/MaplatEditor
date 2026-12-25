@@ -12,6 +12,8 @@ import { lacksRequiredAttribution } from '../../src/utils/attributionRequirement
 import SettingsService from './SettingsService';
 import { normalizeOriginalExt, resolveRuntimeOriginal } from './MapOriginalImageService';
 import MapMutationQueue from './MapMutationQueue';
+import { generateUid } from './assetIdentity';
+import { saveMapImage } from './mapImageSave';
 // 下書き staging (draft-tiles) のパス解決は共通バリデータのみを使う
 import { draftTileRoot, isDraftTileUrl, resolveDraftTileDir, resolveStagingDirFromUrl } from './draftTilePaths';
 // 512px の中間ファイル名と保存先パスは派生規約の単一モジュールから導く
@@ -212,10 +214,7 @@ class MapEditService {
         // v1.0.0 の下書きに残る file://…/{z}/{x}/{y}.<ext> も同じ入口で正規化する
         // （しないと staging と判定されず、Success のままタイル・原本が移らず下書き削除で失われる）
         const url_ = normalizeLegacyTileUrl(mapObject.url_ as string | undefined);
-        // 従来の imageExtension 変数は legacy 分岐(copySourceUid/renamedFromSlug)
-        // 専用に維持する (slug キーの originals ファイル名計算にそのまま使う、無変更)。
-        // normalizedExt は tmpCheck 分岐 (新規原本アップロード) の canonical(uid キー)化専用に
-        // 新設する。allowed set 外・trim 後 empty のみのフォールバックは normalizeOriginalExt に集約
+        // 旧 slug 名の原本を改名するときは元の拡張子を使う。登録画像は正規化して検査する。
         const imageExtension: string = mapObject.imageExtension || mapObject.imageExtention || 'jpg';
         const normalizedExt = normalizeOriginalExt(mapObject.imageExtension, mapObject.imageExtention);
 
@@ -231,10 +230,9 @@ class MapEditService {
         const tmpTileFolder = path.join(tmpFolder, 'tiles');
         const tmpUrl = localFileUrl(tmpTileFolder);
 
-        const regex = new RegExp(`^${tmpUrl}`);
         // tmpCheck は後方互換（過去の正規形式 = 修正前に作られ tmp が生存している draft）
         // のため存置する。新規アップロードは stagingCheck（draft-tiles）に乗る
-        const tmpCheck = url_ && url_.match(regex);
+        const tmpCheck = url_ === tmpUrl || url_?.startsWith(tmpUrl + '/');
 
         // 下書き staging (draft-tiles) 判定。移動元 dir の導出は
         // 共通バリデータ resolveStagingDirFromUrl のみ（プレフィックス判定・包含検証とも同関数系。
@@ -298,15 +296,20 @@ class MapEditService {
             // 複製元の DB 上の imageExtension/imageExtention を extHint として保持する
             let copySourceImageExtension: string | undefined;
             let renamedFromSlug: string | null = null;
+            let image: Awaited<ReturnType<typeof saveMapImage>> | undefined;
+            const write = async (id: string, saveDocument: () => Promise<number>) => {
+                if (!tmpCheck && !stagingCheck) return saveDocument();
+                image = await saveMapImage(
+                    saveFolder, id, stagingDir ?? tmpTileFolder, url_!,
+                    request.create !== true && !!uid && request.keepPreviousTiles === true, saveDocument,
+                );
+                return image.revision;
+            };
             try {
-                if (request.create === true) {
-                    // 新規作成の明示合図: rendererが事前採番したuidを採用し、
-                    // unique制約 + 予約promoteで二重作成/他者占有を防ぐ。uid有無ではなくcreateフラグで
-                    // 分岐するため、既存update経路の復活防止不変条件(lookup失敗=エラー)を侵さない。
-                    // excludeUid=事前採番uid: 自分の予約(帰属=asset_uid)を空き扱いにする
-                    if (!(await SqliteDataService.isSlugAvailable(slug, request.uid ?? undefined))) {
-                        throw new Error('Exist');
-                    }
+                if (request.create === true || !uid) {
+                    // UI の新規・複製は予約した uid を採用する。従来のサーバ採番でも画像交換前に確定する。
+                    const presetUid = request.create ? request.uid ?? undefined : undefined;
+                    if (!(await SqliteDataService.isSlugAvailable(slug, presetUid))) throw new Error('Exist');
                     // 複製は create 経路に乗る(事前採番uid=予約帰属)。複製元の
                     // tiles/tmbs/原本コピーは従来 copy 経路と同じ後段ファイル操作を使う
                     if (request.copyFromUid) {
@@ -318,10 +321,12 @@ class MapEditService {
                             inheritIiifFields(compiled, source);
                         }
                     }
-                    const created = await SqliteDataService.createMap(slug, compiled, request.uid ?? undefined);
-                    savedUid = created.uid;
-                    savedRevision = 1;
-                } else if (uid) {
+                    savedUid = presetUid ?? generateUid();
+                    savedRevision = await write(savedUid, async () => {
+                        await SqliteDataService.createMap(slug, compiled, savedUid);
+                        return 1;
+                    });
+                } else {
                     const existing = await SqliteDataService.findMap(uid);
                     if (!existing) throw new Error(`Map with uid ${uid} not found`);
                     if (existing.slug !== slug) {
@@ -339,29 +344,12 @@ class MapEditService {
                         // 残作業として引き継ぐ。旧status文字列への埋め込みは全廃した。
                         renamedFromSlug = request.renameFromSlug;
                     }
-                    const { revision } = await SqliteDataService.upsertMap(
-                        uid, slug, compiled, request.expectedRevision ?? undefined
-                    );
                     savedUid = uid;
-                    savedRevision = revision;
-                } else {
-                    // 新規 / 複製 (従来のserver採番経路、後方互換) — 新しくslugを名乗るので空きを確認
-                    if (!(await SqliteDataService.isSlugAvailable(slug))) {
-                        throw new Error('Exist');
-                    }
-                    if (request.copyFromUid) {
-                        const source = await SqliteDataService.findMap(request.copyFromUid);
-                        if (source) {
-                            copySourceUid = source.uid;
-                            copySourceSlug = source.slug;
-                            copySourceImageExtension = source.imageExtension || source.imageExtention || undefined;
-                            inheritIiifFields(compiled, source);
-                        }
-                    }
-                    const created = await SqliteDataService.createMap(slug, compiled);
-                    savedUid = created.uid;
-                    savedRevision = 1;
+                    savedRevision = await write(uid, async () => (await SqliteDataService.upsertMap(
+                        uid, slug, compiled, request.expectedRevision ?? undefined,
+                    )).revision);
                 }
+                if (image) return { ...image, slug };
             } catch (e: any) {
                 if (e instanceof RevisionConflictError) {
                     return { error: 'revision-conflict', current: e.current };
@@ -382,63 +370,10 @@ class MapEditService {
             const newOriginal = path.join(originalFolder, `${slug}.${imageExtension}`);
             const newThumbnail = path.join(thumbFolder, `${savedUid}.jpg`);
 
-            // tmpCheck 分岐でタイル本体の移動が成功した場合のみ設定する恒久タイルURL。
-            // post-commit Error 経路(405-410行)へは意図的に含めない(YAGNI)
             let newTileUrl: string | undefined;
-            // --- ファイル操作 (DBコミット後・ここでの失敗はDBを巻き戻さない) ---
+            // 画像登録以外のファイル操作
             try {
-                if (tmpCheck || stagingCheck) {
-                    // 新規原本アップロードは canonical(uid キー)へ書き込む。
-                    // normalizedExt は 両検査分岐の直前で null チェック済みのため non-null
-                    const canonicalOriginal = path.join(originalFolder, `${savedUid}.${normalizedExt}`);
-                    // 移動元は stagingCheck なら共通バリデータで導出済みの
-                    // staging dir、後方互換 tmpCheck なら従来の tmp/tiles（移動ロジック自体は不変）
-                    const moveSourceFolder = stagingCheck ? stagingDir! : tmpTileFolder;
-                    // staging/tmp フォルダからの永続フォルダへの移動 (uidパス)
-                    try { await fs.remove(newTile); } catch { /* noop */ }
-                    await fs.move(moveSourceFolder, newTile);
-                    if (stagingCheck) {
-                        // staging 分岐の newTileUrl は regex を使わず
-                        // startsWith/slice 方式で構築する（clone 分岐と同方式。
-                        // パスに regex メタ文字や $ 特殊置換が含まれる環境での破損を構造的に排除）。
-                        // url_ は resolveStagingDirFromUrl 由来のため通常必ずプレフィックスに一致する
-                        const stagingUrlPrefix = localFileUrl(stagingDir!) + '/';
-                        if (url_ && url_.startsWith(stagingUrlPrefix)) {
-                            newTileUrl = localFileUrl(newTile) + '/' + url_.slice(stagingUrlPrefix.length);
-                        }
-                    } else {
-                        // tmp プレフィックス文字列置換方式。url_ は tmpCheck 判定
-                        // により regex(^tmpUrl) に必ずマッチすることが保証されているため、
-                        // 置換後は元の {z}/{x}/{y}.ext サフィックスがそのまま保持される。
-                        // 置換を関数形式にする(設計レビューの指摘): 第2引数が文字列だと
-                        // $&/$`/$'/$n が特殊置換パターンとして解釈され、saveFolder パスに $ が
-                        // 含まれる場合に恒久URLが破損する(実測確認済み)。関数形式なら戻り値が
-                        // そのままリテラルとして挿入されるため、この種の解釈は一切発生しない
-                        newTileUrl = url_!.replace(regex, () => localFileUrl(newTile));
-                    }
-                    const tmpOriginal = path.join(newTile, `original.${normalizedExt}`);
-                    try { await fs.remove(canonicalOriginal); } catch { /* noop */ }
-                    if (await fs.pathExists(tmpOriginal)) {
-                        await fs.move(tmpOriginal, canonicalOriginal);
-                    }
-                    const tmpThumb = path.join(newTile, 'thumbnail.jpg');
-                    try { await fs.remove(newThumbnail); } catch { /* noop */ }
-                    if (await fs.pathExists(tmpThumb)) {
-                        await fs.move(tmpThumb, newThumbnail);
-                    }
-                    // タイル出力フォルダの 512px 中間ファイルを tmbs/ 配下の uid 名へ移動する。
-                    // 両辺とも派生規約の単一モジュールから導く（拡張子は THUMB_512_EXT が決める）
-                    const tmpThumb512 = path.join(newTile, THUMB_512_TMP_BASENAME);
-                    const newThumbnail512 = path.join(saveFolder, thumb512PathFor(thumb52PathFor(savedUid, 'jpg'))!);
-                    try { await fs.remove(newThumbnail512); } catch { /* noop */ }
-                    if (await fs.pathExists(tmpThumb512)) {
-                        await fs.move(tmpThumb512, newThumbnail512);
-                    }
-                    // renamedFromSlug の legacy 原本クリーンアップは削除する。canonical
-                    // 書込み先が uid キーになったことで新旧ファイル名の衝突が起こらなくなったため
-                    // 不要になった。legacy ファイルは非破壊方針により
-                    // 原本の移行と削除が扱うまで放置してよい(旧実装の掃除処理を意図的に削除)
-                } else if (copySourceUid) {
+                if (copySourceUid) {
                     // 複製: 複製元uidのtiles/tmbsを新キーへコピー
                     const oldTile = path.join(tileFolder, copySourceUid);
                     const oldThumbnail = path.join(thumbFolder, `${copySourceUid}.jpg`);
@@ -448,10 +383,6 @@ class MapEditService {
                         // 複製元タイルURL(url_)を複製先タイルURLへ置換した恒久URLを構築する。
                         // 新規原本アップロード(tmpCheck)分岐と同じ「result.url経由でapplySuccessが汎用適用する」
                         // 契約を再利用する(レンダラー側の変更は不要)。
-                        // 正規表現ではなく startsWith/slice を使う(tmpCheck分岐の正規表現方式と異なり、
-                        // oldTileのパスに正規表現特殊文字(括弧等)が含まれていても安全なため。
-                        // 詳細は設計レビューで見つかった $ 特殊シーケンスハザードの
-                        // 教訓を踏まえ、置換対象文字列に対する解釈を一切発生させない構築方式を採用する)。
                         // 設計レビューの指摘: 区切り文字(/)を跨がない前方一致は誤検出になり得るため、
                         // プレフィックス直後がパス区切りであることまで判定する(区切り込みで判定)。
                         const oldTileUrlPrefix = localFileUrl(oldTile) + '/';

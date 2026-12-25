@@ -1,12 +1,12 @@
-// smoke: サムネイル置換の永続化セマンティクス統一（静的照合）。
+// smoke: サムネイル置換の意味論（undo / redo と保存ゲート。issue #83）の静的照合。
 //
 // 本 smoke は S1-S4 を実装する。いずれも絶対数 assert であり、
 // 誰がいつどこで走らせても同じ判定になる。
 //
-//   S1  追加 i18n キー 2 本が 11 ロケール全部に非空で存在する
+//   S1  i18n キー 2 本が 11 ロケール全部に非空で存在する（注記は両画面で同一キー）
 //   S2  replaceThumbnail の実装本体が repo 内に 1 つだけ
 //   S3  512px パスのインライン組み立てが無い
-//   S4  BaseMapEdit の updateField("thumbnail", …) が 1 件（selectKind のみ）
+//   S4  置換は履歴 1 段（undo 対象）・生成のみ rebase・updateField("thumbnail") は selectKind 1 件
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -23,7 +23,7 @@ const COMPOSABLE = "src/composables/useThumbnailReplace.ts";
 // S1 : 追加 i18n キー 2 本が 11 ロケール全部に非空で存在する
 // ---------------------------------------------------------------------------
 const ADDED_KEYS = [
-  ["editor_ui", "thumbnail_immediate_note"], // 規則 T1 の注記（両画面で共用）
+  ["editor_ui", "thumbnail_pending_note"], // 保存で確定・undo 可能の注記（両画面で共用。issue #83）
   ["mapedit", "thumbnail_requires_save"], // 規則 T3 の理由（地図の未保存新規）
 ];
 
@@ -44,13 +44,15 @@ for (const loc of LOCALES) {
       `S1: ${loc} の ${ns}.${key} が空`);
   }
 }
-// 規則 T1 の注記は「両画面で同一の i18n キー」であることが要点なので、
+// 注記は「両画面で同一の i18n キー」であることが要点なので、
 // 2 名前空間へ同文言を複製していないことも見る（本タスクが是正している構図そのものを防ぐ）
 for (const loc of LOCALES) {
   const doc = JSON.parse(await read(`public/locales/${loc}/translation.json`));
   for (const ns of ["mapedit", "basemap"]) {
+    assert.equal(doc?.[ns]?.thumbnail_pending_note, undefined,
+      `S1: ${loc} の ${ns} に thumbnail_pending_note の複製がある（editor_ui へ一本化すること）`);
     assert.equal(doc?.[ns]?.thumbnail_immediate_note, undefined,
-      `S1: ${loc} の ${ns} に thumbnail_immediate_note の複製がある（editor_ui へ一本化すること）`);
+      `S1: ${loc} の ${ns} に旧キー thumbnail_immediate_note の残りがある（editor_ui へ一本化すること）`);
   }
 }
 console.log(`smoke S1: OK（${LOCALES.length} ロケール × ${ADDED_KEYS.length} キーが非空・複製なし）`);
@@ -142,10 +144,11 @@ console.log("smoke S3: OK（インライン派生 0 件 / THUMB_512_EXT の写�
 
 // ---------------------------------------------------------------------------
 // S4 : BaseMapEdit の updateField("thumbnail", …) が 1 件だけ（selectKind のみ）
-//   before = 3（selectKind / replaceThumbnail / generateIcon）
-//   after  = 1（selectKind のみ）
 //   selectKind の 1 件は「プリセット種別を選ぶとバンドル既定アイコンを指す」純粋な文書編集で
-//   あり、ファイルを 1 バイトも書かない。∴ 規則 T1 の対象外で undo 可能なままが正しい。
+//   あり、ファイルを 1 バイトも書かない。undo 可能なままが正しい。
+//   置換は onEdited で「指し先 + 確定待ち状態（thumbEdit）」を **1 commit** で履歴へ積む
+//   （issue #83: 置換は他の編集と同じ undo / redo と保存ゲートの管制下）。
+//   生成（generateIcon）だけが rebaseThumbnailPointer（即時に書く資源操作・undo 対象外）を通る。
 // ---------------------------------------------------------------------------
 const baseMapEditLines = SRC_TEXT.get(BASE_MAP_EDIT).split("\n");
 const updateFieldThumbnailLines = [];
@@ -155,7 +158,7 @@ baseMapEditLines.forEach((line, i) => {
 assert.equal(updateFieldThumbnailLines.length, 1,
   "S4: BaseMapEdit.vue の updateField(\"thumbnail\", …) は 1 件（selectKind）だけであること。\n"
   + `  実測行: ${JSON.stringify(updateFieldThumbnailLines)}\n`
-  + "  置換・生成は rebaseThumbnailPointer を通す（規則 指し先の移動は undo の対象にしない）。");
+  + "  置換は onEdited の 1 commit（指し先 + thumbEdit）、生成は rebaseThumbnailPointer を通す。");
 
 // 残った 1 件が selectKind の中であることを確認する（名指しで固定する）
 const selectKindStart = baseMapEditLines.findIndex((l) => /function selectKind\(/.test(l));
@@ -168,16 +171,31 @@ const [only] = updateFieldThumbnailLines;
 assert.ok(only > selectKindStart && only <= selectKindEnd,
   `S4: 残った updateField("thumbnail") が selectKind の外にある（実測 ${only} 行目 / selectKind = ${selectKindStart + 1}-${selectKindEnd} 行）`);
 
-// 置換・生成が rebase 経路へ移っていること
+// 置換は undo 対象（onEdited で commit）。旧規則「指し先の移動は undo の対象にしない」の
+// 実装（onPointerMoved → 全段 rebase）が戻っていないこと
+assert.ok(!/onPointerMoved/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
+  "S4: BaseMapEdit に旧規則の onPointerMoved が残っている（issue #83 で置換は undo 対象になった）");
+assert.ok(!/onPointerMoved/.test(SRC_TEXT.get(COMPOSABLE)),
+  "S4: useThumbnailReplace に旧規則の onPointerMoved が残っている");
+assert.ok(/onEdited:/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
+  "S4: BaseMapEdit に onEdited（置換の 1 commit）が無い");
+assert.ok(/thumbEdit: thumbnailReplace\.captureState\(\)/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
+  "S4: 置換の commit が thumbEdit（確定待ち状態）を履歴に載せていない");
+assert.ok(/fillThumbnailEditState/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
+  "S4: 保存の確定後の履歴の埋め戻し（fillThumbnailEditState）が無い");
+assert.ok(/commitPending/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
+  "S4: 保存時の確定書き込み（commitPending）が無い");
+
+// 生成だけが rebase 経路に残る（定義 1 + generateIcon の呼び出し 1）
 assert.ok(/function rebaseThumbnailPointer\(/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
-  "S4: rebaseThumbnailPointer が無い（規則 T2 の実装）");
+  "S4: rebaseThumbnailPointer が無い（生成の即時反映の実装）");
 const rebaseCalls = (SRC_TEXT.get(BASE_MAP_EDIT).match(/rebaseThumbnailPointer\(/g) ?? []).length;
-assert.equal(rebaseCalls, 3,
-  "S4: rebaseThumbnailPointer は定義 1 + 呼び出し 2（置換の onPointerMoved / generateIcon）の 3 出現であること。\n"
+assert.equal(rebaseCalls, 2,
+  "S4: rebaseThumbnailPointer は定義 1 + 呼び出し 1（generateIcon のみ）の 2 出現であること。\n"
   + `  実測: ${rebaseCalls}`);
 // 全段 rebase の要（markDirty を落とすと指し先が保存されず、書いた 512px が再オープン後に見えない）
 assert.ok(/history\.markDirty\(\)/.test(SRC_TEXT.get(BASE_MAP_EDIT)),
   "S4: rebase 後の markDirty() が無い（落とすと指し先が保存ゲートに載らない）");
-console.log("smoke S4: OK（updateField(\"thumbnail\") 1 件 = selectKind / rebase 経路 2 呼び出し）");
+console.log("smoke S4: OK（updateField(\"thumbnail\") 1 件 = selectKind / 置換は 1 commit / rebase は生成のみ）");
 
 console.log("smoke: ALL OK");

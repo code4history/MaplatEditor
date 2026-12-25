@@ -238,34 +238,46 @@ try {
       assert.equal((await SqliteDataService.findMapBySlug('legacy-map')).revision, beforeRename.revision);
       await access(origPath('legacy-map'));
 
-      // (1b) post-commit失敗(移動元は実在するがtiles/移動先の書込みが拒否される): DBコミット後の
-      //     fs.move が失敗し、確定した uid/slug/revision 付きの Error が返る(D5: 再試行完遂
-      //     のための意図的設計。post-commit catch は保存前の実在ガードの導入でも無変更・移動元不存在クラスの
-      //     みが(1a)へ切り出された)。移動元(tmp)を実在させ保存前ガードを通過させたうえで、
-      //     移動先 saveFolder/tiles を読み取り専用にして move の新規エントリ作成を物理的に
-      //     拒否させる(fs.ensureDir(tileFolder) は既存ディレクトリの存在確認のみで書込み権限を
-      //     要求しないため、事前 chmod は save() 冒頭の ensureDir と干渉しない)
+      // (1b) 画像の移動に失敗した場合は、DB・旧画像・下書きのすべてを保存前へ戻す。
       await mkdir(tmpTilesDir, { recursive: true });
       const tileFolderPath = ${JSON.stringify(path.join(dataDir, 'tiles'))};
       await mkdir(tileFolderPath, { recursive: true });
       await chmod(tileFolderPath, 0o555);
-      const poisoned = await StorageAdapter.saveMapForEdit({
+      const imageRequest = {
         mapObject: { ...loaded, mapID: 'legacy-map-renamed', status: 'Update',
                      url_: localFileUrl(tmpTilesDir) + '/{z}/{x}/{y}.jpg' },
         tins: ['tooLessGcps'],
         uid: legacyUid,
         slug: 'legacy-map-renamed',
-        // 機構置換(/D5改): 旧 status:'Change:{旧slug}' の代わりに明示フィールド
-        // renameFromSlug で原本(originals)改名の残作業を引き継ぐ。editorは成功まで originalSlug を保持する
+        renameFromSlug: 'legacy-map',
+        expectedRevision: beforeRename.revision,
+      };
+      const imageFailed = await StorageAdapter.saveMapForEdit(imageRequest);
+      await chmod(tileFolderPath, 0o755);
+      assert.equal(imageFailed.result, 'Error');
+      assert.equal(imageFailed.uid, undefined, '画像保存の失敗は DB へ届かない');
+      assert.equal(imageFailed.slug, undefined);
+      assert.equal(imageFailed.revision, undefined);
+      assert.equal(await StorageAdapter.isSlugAvailable('legacy-map-renamed'), true);
+      assert.equal((await SqliteDataService.findMapBySlug('legacy-map')).revision, beforeRename.revision);
+      await access(origPath('legacy-map'));
+      await access(tmpTilesDir);
+
+      // 改名後の原本移動だけを失敗させ、再試行の起点となる post-commit Error を作る。
+      await chmod(originalsDir, 0o555);
+      const poisoned = await StorageAdapter.saveMapForEdit({
+        mapObject: { ...loaded, mapID: 'legacy-map-renamed', status: 'Update' },
+        tins: ['tooLessGcps'],
+        uid: legacyUid,
+        slug: 'legacy-map-renamed',
         renameFromSlug: 'legacy-map',
         expectedRevision: beforeRename.revision,
       });
-      await chmod(tileFolderPath, 0o755);
+      await chmod(originalsDir, 0o755);
       assert.equal(poisoned.result, 'Error');
       assert.equal(poisoned.uid, legacyUid);
       assert.equal(poisoned.slug, 'legacy-map-renamed');
       assert.equal(poisoned.revision, beforeRename.revision + 1);
-      // DB上は改名コミット済み。原本(originals)の改名はまだ行われていない
       assert.equal((await SqliteDataService.findMapBySlug('legacy-map-renamed')).revision, poisoned.revision);
       await access(origPath('legacy-map'));
 

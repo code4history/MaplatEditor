@@ -201,7 +201,9 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
   // CRS 推定パネルの結論の行に、推定の内訳（件数の流れ・単位・y の向きなど）の i を足した ∴ 97
   // 補完点で代わりがきく対応点の検査の説明で +1 ∴ 98（MapEdit・#322）
   // CSV から対応点をインポートする形式の説明で +1 ∴ 99（MapEdit・#78）
-  // アプリの ZIP のインポートの確認で +1（AppEdit・一覧側）、エクスポートの形式 MBTiles の説明で +1（MapEdit）∴ 101
+  // プラグインのパネルの選択欄の、押せない行の理由で +1 ∴ 100（PluginPanelChooser）
+  // アプリの ZIP のインポートの確認で +1 ∴ 101（AppImportDialog）
+  // エクスポートの形式 MBTiles の説明で +1 ∴ 102（MapEdit・#95）
   // CRS 推定・数値説明・視点モード・地図画像選択・外部移行・一覧の説明を含む
   let total = 0;
   const walk = async (dir) => {
@@ -212,8 +214,8 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
     }
   };
   await walk(path.join(projectRoot, "src"));
-  assert.equal(total, 101, `S3-S5: src 全体の <ContextHelp タグ数は 101 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧の説明・アプリの ZIP のインポートの確認 1 件・エクスポートの形式 MBTiles の説明 1 件を含む） (got ${total})`);
-  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 31 / BaseMapEdit 13 / src 計 101: PASS");
+  assert.equal(total, 102, `S3-S5: src 全体の <ContextHelp タグ数は 102 であること（CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネル・アプリの ZIP のインポートの確認 1 件・エクスポートの形式 MBTiles の説明 1 件を含む） (got ${total})`);
+  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 31 / BaseMapEdit 13 / src 計 102: PASS");
 }
 
 // S4 続き: 旧 <p class="text-muted small"> の merc.tab_description が残っていない

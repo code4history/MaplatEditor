@@ -31,20 +31,22 @@ import { computed, ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import ResourceActionMenu from "./ResourceActionMenu.vue";
 import { buildResourceListActions } from "./buildResourceListActions";
-import { resourceBadgeClass, type ResourceListItemViewModel, type ResourceListKind } from "./resourceListTypes";
+import { resourceBadgeClass, type ResourceListAction, type ResourceListItemViewModel, type ResourceListKind } from "./resourceListTypes";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   item: ResourceListItemViewModel;
   kind: ResourceListKind;
   to: string;
   fallbackImage: string;
   draftLabel: string;
-}>();
+  /** プラグインが足した、メニューの項目（無ければ何も足さない） */
+  extraActions?: ResourceListAction[];
+}>(), { extraActions: () => [] });
 const emit = defineEmits<{ action: [key: string, item: ResourceListItemViewModel] }>();
 const { t } = useTranslation();
 
 const menuRef = ref<InstanceType<typeof ResourceActionMenu> | null>(null);
-const actions = computed(() => buildResourceListActions(props.kind, props.item));
+const actions = computed(() => [...buildResourceListActions(props.kind, props.item), ...props.extraActions]);
 const visibleBadges = computed(() => [
   ...(props.item.hasDraft ? [{ key: "__draft", label: props.draftLabel, tone: "warning" as const }] : []),
   ...props.item.badges,

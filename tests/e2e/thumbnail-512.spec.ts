@@ -2,7 +2,7 @@
 // case 5（サムネイル管理 UI: 置換ボタン・チェックボックス・512px→52px 流用）/
 // case 6（地図一覧が 512px を優先表示）/ case 7（アプリ一覧が favicon 未設定時に地図 512px を表示）を検証する。
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
@@ -96,7 +96,7 @@ test.describe('512pxアイコン活用', () => {
     }
   });
 
-  test('+Fix-2: 置換フローで 512px を置換し、プレビューが cache buster で更新される', async () => {
+  test('+Fix-2: 置換フローで 512px を確定待ちで置換し、保存で書き出される', async () => {
     test.setTimeout(240_000);
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-t15-replace-'));
     const { app, page } = await launch(e2eRoot);
@@ -115,27 +115,43 @@ test.describe('512pxアイコン活用', () => {
       await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 15000 });
 
       const metadataTab = page.getByTestId('map-title').locator('xpath=ancestor::form');
-      const img512 = metadataTab.locator('img[src*="_512.webp"]');
+      // alt で拾う（src は置換で data URL になり src*="_512.webp" が外れる）
+      const img512 = metadataTab.locator('img[alt="512px"]');
       await expect(img512).toBeVisible({ timeout: 15000 });
       const srcBefore = await img512.getAttribute('src');
 
       // 512px を置換（「52px も作成」チェックは既定 ON）
       await page.getByTestId('thumbnail-replace-512').click();
 
-      // 置換後: プレビューの src が変わる（cache buster ?v= がインクリメントされる）
+      // 置換後: プレビューの src が変わる（確定待ちの置換結果 = data URL。issue #83）
       await expect.poll(async () => img512.getAttribute('src'), { timeout: 15000 }).not.toBe(srcBefore);
+      await expect(img512).toHaveAttribute('src', /^data:image\//, { timeout: 15000 });
+
+      // 保存するまでファイルは変わらない（保存ゲート）
+      const thumb512Path = `${saveFolder}/tmbs/${uid}_512.webp`;
+      const thumb52Path = `${saveFolder}/tmbs/${uid}.jpg`;
+      const before512 = await readFile(thumb512Path);
+      const before52 = await readFile(thumb52Path);
+      expect((await readFile(thumb512Path)).equals(before512)).toBe(true);
+      expect((await readFile(thumb52Path)).equals(before52)).toBe(true);
+      await expect(page.getByTestId('editor-save')).toBeEnabled({ timeout: 15000 });
+      // 地図の保存は最初に確認ダイアログを出す（OK 扱いにする）
+      await evalMain(app, async ({ dialog }) => {
+        dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
+      });
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 30_000 });
+      expect((await readFile(thumb512Path)).equals(before512)).toBe(false);
 
       // 置換された 512px が実ファイルとして存在（緑画像から生成）
-      const thumb512Path = `${saveFolder}/tmbs/${uid}_512.webp`;
       // 512px は webp。Jimp は webp を decode できないため codec の readImageMeta を使う
       const image = (await readImageMeta(thumb512Path))!;
       expect(Math.max(image.width, image.height)).toBeLessThanOrEqual(512);
       // 「52px も作成」チェックが ON のため 52px も更新される
-      const thumb52Path = `${saveFolder}/tmbs/${uid}.jpg`;
       const image52 = await Jimp.read(thumb52Path);
       expect(Math.max(image52.width, image52.height)).toBeLessThanOrEqual(52);
 
-      console.log('  case 5+Fix-2: PASS (replace + cache buster + 52px 流用)');
+      console.log('  case 5+Fix-2: PASS (replace + data URL preview + 保存で書き出し + 52px 流用)');
     } finally {
       await quitElectronApplication(app);
     }

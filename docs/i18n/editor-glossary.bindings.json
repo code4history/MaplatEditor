@@ -2202,6 +2202,12 @@
         "ja"
       ]
     },
+    "mapedit.previous_tile_backup_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.staging.missing_tiles": {
       "by": [
         "en",
@@ -5200,7 +5206,7 @@
         "ja"
       ]
     },
-    "editor_ui.thumbnail_immediate_note": {
+    "editor_ui.thumbnail_pending_note": {
       "by": [
         "en",
         "ja"
@@ -5261,6 +5267,12 @@
       ]
     },
     "mapedit.poi_format_unsupported": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.previous_tile_backup_failed": {
       "by": [
         "en",
         "ja"
@@ -6995,6 +7007,14 @@
     },
     "mapedit.legend_map_outline": {
       "by": [
+        "ja"
+      ]
+    }
+  },
+  "plugin-panel": {
+    "plugin_panel.choose": {
+      "by": [
+        "en",
         "ja"
       ]
     }
