@@ -263,7 +263,7 @@ test.describe('map image sources', () => {
       // 項目を押す → 選ぶ画面が閉じ、進み具合の画面 → pick は (id, { mapUid, locale })
       await itemButtons(page).nth(0).click();
       await expect(pickerDialog(page)).toHaveCount(0);
-      await expect(progress(page)).toContainText('地図画像をインポートしていますです。');
+      await expect(progress(page)).toContainText('地図画像をインポートしています。');
       await expect.poll(async () => (await examplePluginCalls(page, PLUGIN)).pick.length).toBe(1);
       expect((await examplePluginCalls(page, PLUGIN)).pick[0]).toEqual({
         source: 'shelf',
