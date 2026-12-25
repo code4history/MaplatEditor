@@ -757,7 +757,7 @@
     "error_no_tmb": "데이터에 썸네일이 포함되어 있지 않습니다. 처리를 중단합니다.",
     "error_upload": "지도 데이터를 가져오는 중 오류가 발생했습니다.",
     "success_upload": "지도 데이터 가져오기에 성공했습니다.",
-    "error_too_large": "지도 데이터 ZIP이 너무 큽니다(2 GiB를 초과하는 파일은 가져올 수 없습니다).",
+    "error_too_large": "지도 데이터 ZIP이 너무 큽니다(20 GiB를 초과하는 파일은 가져올 수 없습니다).",
     "error_too_many_entries": "지도 데이터 ZIP에 파일이 너무 많아 가져올 수 없습니다.",
     "error_corrupt": "지도 데이터 ZIP이 손상되어 가져올 수 없습니다.",
     "error_poi_image_too_large": "지도 데이터의 POI 이미지가 너무 커서 가져올 수 없습니다: {{name}} (이미지당 최대 20 MiB).",

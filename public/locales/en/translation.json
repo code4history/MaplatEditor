@@ -744,7 +744,7 @@
     "error_no_tmb": "The data does not contain a thumbnail. Stopping process.",
     "error_upload": "An error occurred during map data import.",
     "success_upload": "Map data was successfully imported.",
-    "error_too_large": "The map data ZIP is too large (files over 2 GiB cannot be imported).",
+    "error_too_large": "The map data ZIP is too large (files over 20 GiB cannot be imported).",
     "error_too_many_entries": "The map data ZIP contains too many files and cannot be imported.",
     "error_corrupt": "The map data ZIP is corrupted and cannot be imported.",
     "error_poi_image_too_large": "The POI image {{name}} in the map data is too large and cannot be imported (up to 20 MiB per image).",

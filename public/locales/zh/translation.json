@@ -757,7 +757,7 @@
     "error_no_tmb": "数据中不包含缩略图。停止处理。",
     "error_upload": "导入地图数据时发生错误。",
     "success_upload": "地图数据已成功导入。",
-    "error_too_large": "地图数据的 ZIP 过大（无法导入超过 2 GiB 的文件）。",
+    "error_too_large": "地图数据的 ZIP 过大（无法导入超过 20 GiB 的文件）。",
     "error_too_many_entries": "地图数据的 ZIP 包含的文件过多，无法导入。",
     "error_corrupt": "地图数据的 ZIP 已损坏，无法导入。",
     "error_poi_image_too_large": "地图数据中的 POI 图像 {{name}} 过大，无法导入（每个图像最多 20 MiB）。",

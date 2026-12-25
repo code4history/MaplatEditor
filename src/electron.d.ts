@@ -197,7 +197,7 @@ export type PoiSourceErrorCode =
     | 'not-found'
     | 'invalid-request'
     | 'internal'
-    // ZIP の取り込み（2 GiB 超・壊れた ZIP）。message を持たない
+    // ZIP の取り込み（大きさの上限超・壊れた ZIP）。message を持たない
     | 'zip-too-large'
     | 'zip-corrupt'
     // 件数か中央ディレクトリの大きさが上限を超えた ZIP。message を持たない

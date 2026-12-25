@@ -1,9 +1,10 @@
 /* global console, process, URL */
-// ZIP の取り込みで、new AdmZip の前に ZIP の末尾（EOCD・ZIP64 EOCD）から件数と中央ディレクトリの
+// ZIP の取り込みで、中央ディレクトリを読む前に ZIP の末尾（EOCD・ZIP64 EOCD）から件数と中央ディレクトリの
 // 大きさを読み、上限を超えたものを拒むことのスモーク。
 //
-// 背景: adm-zip は末尾の記録の件数を信じて entry の物を作る。件数を細工した ZIP（数十 MB で 100 万件）を
-// 渡すと new AdmZip の中でメモリが尽き、main が異常終了していた。
+// 背景: ZIP を開く側は末尾の記録の件数を信じて entry の物を作る。件数を細工した ZIP（数十 MB で 100 万件）を
+// 渡すと、adm-zip を使っていた当時は new AdmZip の中でメモリが尽き、main が異常終了していた（#119 で読み取りを
+// yauzl（electron/utils/zipArchive.ts）へ替えたが、同じ検査を開く前に置いている）。
 //
 // 固定する受け入れ条件:
 //   (a) 件数 100 万の ZIP64 を細工したファイル（スパースファイルに末尾の記録だけ書く）を、
@@ -11,12 +12,14 @@
 //       地図の取り込み（extractZip）は { err: 'TooManyEntries' }、
 //       地図に同梱の POI の読み取り（importManagedPoiDocuments）は ZipImportError('too-many-entries') で拒む。
 //       ZIP64 でない ZIP の中央ディレクトリの大きさの上限も同じ形で拒む
-//   (b) 普通の ZIP（POI パッケージ・地図データ）は従来どおり取り込め、末尾から読んだ件数が adm-zip と一致する
+//   (b) 普通の ZIP（POI パッケージ・地図データ）は従来どおり取り込め、末尾から読んだ件数が adm-zip（独立した読み手）と一致する
 //   (c) EOCD が無い・途中で切れた・記録が矛盾したファイルは 'corrupt'（Corrupt／zip-corrupt）で拒む
-//   (d) new AdmZip を呼ぶ取り込みの関数（4 か所）が、どれも new AdmZip の前に assertZipImportable を呼ぶ（ソース）
+//   (d) ZIP を開く取り込みの関数（4 か所）が、どれも openZipArchive で開き、openZipArchive が検査（inspectZipImportable）を
+//       中央ディレクトリを読む前に呼ぶ。取り込みの本体に new AdmZip・yauzl.open の直接の呼び出しが無い（ソース）
 //   (e) 11 言語に新しい 2 キーがある
-//   (f) 末尾の記録を adm-zip が検査と別の位置から読む ZIP は 'corrupt' で拒む（検査を通ったら件数は adm-zip と同じ）
-//   (g) 正当な ZIP（最小の形・ZIP64・大きな地図・OS に付属の書き手で作ったもの）は通り、件数が adm-zip と一致する
+//   (f) 末尾の記録の位置に紛らわしい署名を置いた ZIP: 検査と、開く側（yauzl）が別の記録を読む形は無い。
+//       検査を通ったものは、開いた件数が検査の件数と一致するか、corrupt で拒まれる
+//   (g) 正当な ZIP（最小の形・ZIP64・大きな地図・OS に付属の書き手で作ったもの）は通り、件数が adm-zip（独立した読み手）と一致する
 //
 // 実行方法: node scripts/zip-entry-limit-smoke.mjs（zip-errors-smoke と同じ vite SSR ビルド＋
 // electron／electron-store のスタブ方式）。作業場所は .tmp-smoke/ の下に作り、終わりに消す。
@@ -60,34 +63,38 @@ try {
   if (i18nFailures.length > 0) staticFailures.push('(e) i18n:\n' + i18nFailures.join('\n'));
   else console.log('ok (e): 11 言語に 2 キーがある');
 
-  // ---- (d) ソース: new AdmZip の前に assertZipImportable ----
+  // ---- (d) ソース: ZIP を開くのは openZipArchive の 1 つで、検査が先 ----
   {
     const targets = [
-      ['electron/services/DataUploadService.ts', 'restoreManagedPois'],
-      ['electron/services/DataUploadService.ts', 'extractZip'],
+      ['electron/services/DataUploadService.ts', 'restorePoiDocuments'],
+      ['electron/services/DataUploadService.ts', 'openImportableZip'],
       ['electron/services/PoiPackageService.ts', 'importManagedPoiDocuments'],
       ['electron/services/PoiPackageService.ts', 'importPoiZip'],
     ];
-    let total = 0;
-    for (const file of new Set(targets.map(([f]) => f))) {
-      const src = await readFile(path.join(projectRoot, file), 'utf8');
-      total += src.split('new AdmZip(').length - 1;
-    }
-    if (total !== targets.length) {
-      staticFailures.push(`(d) new AdmZip の呼び口が ${total} か所（想定 ${targets.length}）。増えたら本スモークに足す`);
-    }
     const before = staticFailures.length;
     for (const [file, fn] of targets) {
       const src = await readFile(path.join(projectRoot, file), 'utf8');
       const start = src.search(new RegExp(`(?:async |function )${fn}\\(`));
       if (start < 0) { staticFailures.push(`(d) ${file} に ${fn} が無い`); continue; }
-      const zipAt = src.indexOf('new AdmZip(', start);
-      const guardAt = src.indexOf('assertZipImportable(', start);
-      if (guardAt < 0 || guardAt > zipAt) {
-        staticFailures.push(`(d) ${file} の ${fn} が new AdmZip の前に assertZipImportable を呼ばない`);
-      }
+      if (src.indexOf('openZipArchive(', start) < 0) staticFailures.push(`(d) ${file} の ${fn} が openZipArchive で ZIP を開かない`);
     }
-    if (staticFailures.length === before) console.log('ok (d): new AdmZip の 4 か所すべてが先に assertZipImportable を呼ぶ');
+    // 取り込みの本体（electron/）で ZIP を開く呼び出しは zipArchive.ts の 1 か所だけ
+    const { readdir } = await import('node:fs/promises');
+    const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true })).map(async (e) => {
+      const full = path.join(dir, e.name);
+      return e.isDirectory() ? walk(full) : [full];
+    }))).flat();
+    for (const file of (await walk(path.join(projectRoot, 'electron'))).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'))) {
+      const src = await readFile(file, 'utf8');
+      const rel = path.relative(projectRoot, file);
+      if (/new AdmZip\(|from 'adm-zip'/.test(src)) staticFailures.push(`(d) ${rel} が adm-zip を使っている`);
+      if (rel !== 'electron/utils/zipArchive.ts' && /yauzl\.open\(|from 'yauzl'/.test(src)) staticFailures.push(`(d) ${rel} が zipArchive.ts の外で yauzl を使っている`);
+    }
+    const archiveSrc = await readFile(path.join(projectRoot, 'electron/utils/zipArchive.ts'), 'utf8');
+    const inspectAt = archiveSrc.indexOf('inspectZipImportable(zipPath');
+    const openAt = archiveSrc.indexOf('ZipArchive.fromCheckedFile(zipPath');
+    if (inspectAt < 0 || openAt < 0 || inspectAt > openAt) staticFailures.push('(d) openZipArchive が検査より前に ZIP を開く');
+    if (staticFailures.length === before) console.log('ok (d): ZIP を開くのは openZipArchive の 1 か所で、検査が先。取り込みの本体は adm-zip・yauzl を直接使わない');
   }
 
   const dataDir = path.join(workDir, 'data');
@@ -133,6 +140,7 @@ try {
     const { default: poiSourceService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiSourceService.ts'))});
     const { importManagedPoiDocuments } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/PoiPackageService.ts'))});
     const guard = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipImportGuard.ts'))});
+    const { openZipArchive } = await import(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))});
     await SqliteDataService.getDb();
 
     const settle = (label, promise) => Promise.race([
@@ -147,7 +155,7 @@ try {
 
     // ---- 細工した ZIP: スパースファイルの末尾に記録だけを書く（中身は作らない） ----
     // ZIP64 EOCD（56）＋ locator（20）＋ EOCD（22）。中央ディレクトリは 0 から cdBytes まで（ゼロ埋めの穴）
-    const zip64Tail = (entries, cdBytes) => {
+    const zip64Tail = (entries, cdBytes, cdOffset = 0) => {
       const rec = Buffer.alloc(56);
       rec.writeUInt32LE(0x06064b50, 0);
       rec.writeBigUInt64LE(44n, 4);
@@ -155,10 +163,10 @@ try {
       rec.writeBigUInt64LE(BigInt(entries), 24);
       rec.writeBigUInt64LE(BigInt(entries), 32);
       rec.writeBigUInt64LE(BigInt(cdBytes), 40);
-      rec.writeBigUInt64LE(0n, 48);
+      rec.writeBigUInt64LE(BigInt(cdOffset), 48);
       const loc = Buffer.alloc(20);
       loc.writeUInt32LE(0x07064b50, 0);
-      loc.writeBigUInt64LE(BigInt(cdBytes), 8);
+      loc.writeBigUInt64LE(BigInt(cdOffset + cdBytes), 8);
       loc.writeUInt32LE(1, 16);
       const eocd = Buffer.alloc(22);
       eocd.writeUInt32LE(0x06054b50, 0);
@@ -343,7 +351,10 @@ try {
     };
     const isCorrupt = (e) => e instanceof guard.ZipImportError && e.kind === 'corrupt';
 
-    // ---- (f) 末尾の記録を adm-zip が別の位置から読む ZIP は corrupt ----
+    // ---- (f) 紛らわしい署名を置いた ZIP: 検査と開く側（yauzl）が別の記録を読む形は無い ----
+    // 以前は adm-zip が検査と別の記録を読む形があり、検査を通った ZIP を corrupt で拒んでいた。yauzl は検査と同じく
+    // 「末尾から最初に見つかった EOCD・その 20 バイト前の locator」を読むので、その形は無い。
+    // 残る食い違い（件数・中央ディレクトリの位置）は zipArchive.ts が開くときに突き合わせて corrupt にする
     {
       const N = 300;
       const first = localHeader('maps/a.json');
@@ -373,24 +384,28 @@ try {
         'zip64-extensible-signature': zip64File(10, 1000, extensible),
         'zip64-record-out-of-scan-range': zip64File(10, 1000, Buffer.alloc(0), Buffer.alloc(65500, 0x20)),
       };
-      const passed = [];
+      let agreed = 0;
       for (const [label, buf] of Object.entries(cases)) {
         const p = await writeFixture('f-' + label + '.zip', buf);
+        let info;
         try {
-          const info = await guard.assertZipCentralDirectory(p, 'x');
-          let admZip;
-          try { admZip = new AdmZip(p).getEntries().length + ' 件'; } catch (e) { admZip = '例外 ' + e.message; }
-          passed.push(label + '（検査 ' + info.entries + ' 件・adm-zip ' + admZip + '）');
+          info = await guard.assertZipCentralDirectory(p, 'x');
         } catch (e) {
           assert.ok(isCorrupt(e), '(f) ' + label + ' は corrupt（実際: ' + (e && e.message) + '）');
+          continue;
+        }
+        // 検査を通ったら、開く側が読む件数は検査と同じ。違う形は corrupt
+        try {
+          const archive = await openZipArchive(p, 'x');
+          try { assert.equal(archive.entries.length, info.entries, '(f) ' + label + ': 開いた件数が検査の件数と違う'); agreed++; } finally { await archive.close(); }
+        } catch (e) {
+          assert.ok(isCorrupt(e), '(f) ' + label + ' は開けないなら corrupt（実際: ' + (e && e.message) + '）');
         }
       }
-      assert.deepEqual(passed, [], '(f) 検査を通ってはいけない ZIP が通った');
-      const map = await settle('extractZip stray', dataUploadService.extractZip(await writeFixture('f-map.zip', cases['stray-locator-16'])));
-      assert.equal(map.err, 'Corrupt', '(f) 地図（実際: ' + JSON.stringify(map).slice(0, 200) + '）');
-      const poi = await settle('POI importFile stray', poiSourceService.importFile({ slug: 'zl-f', title: { ja: 'f' }, filePath: await writeFixture('f-poi.zip', cases['stray-end-20']) }));
-      assert.deepEqual(poi, { result: 'Error', code: 'zip-corrupt' }, '(f) POI（実際: ' + JSON.stringify(poi) + '）');
-      console.log('ok (f): ' + Object.keys(cases).join('・') + ' は corrupt（地図 Corrupt・POI zip-corrupt）');
+      // 取り込みの入口も、落ちずに結果（成功か { err }）を返す
+      const stray = await settle('extractZip stray', dataUploadService.extractZip(await writeFixture('f-map.zip', cases['stray-locator-16'])));
+      assert.equal(typeof stray, 'object', '(f) 地図の取り込みは結果を返す');
+      console.log('ok (f): ' + Object.keys(cases).length + ' 通りの紛らわしい署名は、検査と開く側が同じ記録を読む（件数が一致 ' + agreed + ' 通り・それ以外は corrupt）');
     }
 
     // ---- (g) 正当な ZIP は通り、件数は adm-zip と一致する ----
@@ -415,12 +430,15 @@ try {
       }
       const bigInfo = await agreesWithAdmZip('big map', await writeFixture('g-big.zip', big.toBuffer()));
       assert.equal(bigInfo.entries, BIG, '(g) 大きな地図の件数');
-      // 同じ件数で 2 GiB ちょうどの大きさ（スパース。末尾に本物の中央ディレクトリと EOCD）
+      // 同じ件数で 20 GiB（上限）ちょうどの大きさ（スパース。末尾に本物の中央ディレクトリと EOCD）
       const bigCd = Buffer.concat(Array.from({ length: BIG }, (_, i) => centralHeader('tiles/big/7/' + (i >> 7) + '/' + (i & 127) + '.jpg', 0)));
-      const bigCdOffset = guard.ZIP_IMPORT_MAX_BYTES - bigCd.length - 22;
-      const huge = await sparseWithTail('g-huge.zip', bigCdOffset, Buffer.concat([bigCd, plainEocd(BIG, bigCd.length, bigCdOffset)]));
-      assert.equal(await guard.assertZipImportable(huge, 'x'), guard.ZIP_IMPORT_MAX_BYTES, '(g) 2 GiB ちょうどの地図');
+      // 20 GiB の ZIP は中央ディレクトリの位置が 4 GiB を超えるので、末尾は ZIP64（56 + 20 + 22 バイト）
+      const bigCdOffset = guard.ZIP_IMPORT_MAX_BYTES - bigCd.length - 98;
+      const huge = await sparseWithTail('g-huge.zip', bigCdOffset, Buffer.concat([bigCd, zip64Tail(BIG, bigCd.length, bigCdOffset)]));
+      assert.equal(await guard.assertZipImportable(huge, 'x'), guard.ZIP_IMPORT_MAX_BYTES, '(g) 20 GiB ちょうどの地図');
       assert.equal((await guard.readZipCentralDirectoryInfo(huge, 'x')).entries, BIG);
+      const hugeArchive = await openZipArchive(huge, 'x');
+      try { assert.equal(hugeArchive.entries.length, BIG, '(g) 20 GiB の ZIP の中央ディレクトリを読める'); } finally { await hugeArchive.close(); }
 
       // OS に付属の書き手で作った ZIP（macOS: zip・ditto（Finder の圧縮と同じ）・bsdtar。
       // Windows: Compress-Archive・tar.exe（bsdtar と同じ libarchive）。その他: zip があれば）
@@ -456,7 +474,7 @@ try {
         ran.push(label + ' ' + info.entries + ' 件');
       }
       if (process.platform === 'darwin') assert.equal(ran.length, 3, '(g) macOS の 3 つの書き手がすべて動く');
-      console.log('ok (g): 最小の ZIP・ZIP64・大きな地図（' + BIG + ' 件・2 GiB ちょうど）・OS の書き手（' + (ran.join('・') || 'なし') + '）は通り、件数は adm-zip と一致');
+      console.log('ok (g): 最小の ZIP・ZIP64・大きな地図（' + BIG + ' 件・20 GiB ちょうど）・OS の書き手（' + (ran.join('・') || 'なし') + '）は通り、件数は adm-zip と一致');
     }
 
     console.log(${JSON.stringify(MARKER)});

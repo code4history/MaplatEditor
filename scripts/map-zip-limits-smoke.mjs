@@ -253,7 +253,7 @@ try {
     };
     await check('(v) 上限の値', () => {
       assert.deepEqual({ ...limits }, {
-        maxEntries: 50000, maxDeclaredBytes: 12 * GiB, ratioFloorBytes: GiB, maxRatio: 80, maxEntryBytes: 2 * GiB - 1,
+        maxEntries: 50000, maxDeclaredBytes: 12 * GiB, ratioFloorBytes: GiB, maxRatio: 80, maxEntryBytes: 4 * GiB - 1,
       });
     });
     await check('(v) 件数の境界', () => {
@@ -261,9 +261,26 @@ try {
       assert.equal(kindOf(() => assertLimits(entries, 1000)), null);
       assert.equal(kindOf(() => assertLimits([...entries, { size: 0 }], 1000)), 'too-many-entries');
     });
-    await check('(v) 1 entry の境界', () => {
-      assert.equal(kindOf(() => assertLimits([{ size: 2 * GiB - 1 }], GiB)), null);
-      assert.equal(kindOf(() => assertLimits([{ size: 2 * GiB }], GiB)), 'expands-too-large');
+    await check('(v) 1 entry の境界（書き出しの側が書ける 1 ファイル 4 GiB 未満に揃える・#119）', () => {
+      assert.equal(kindOf(() => assertLimits([{ size: 4 * GiB - 1 }], GiB)), null);
+      assert.equal(kindOf(() => assertLimits([{ size: 4 * GiB }], GiB)), 'expands-too-large');
+    });
+    await check('(v) 展開後の合計の上限は ZIP の大きさに比例し、下限は従来の 12 GiB（#119）', () => {
+      assert.equal(guard.mapDeclaredBytesCap(2 * GiB), 12 * GiB, '従来の ZIP の上限 2 GiB では従来どおり 12 GiB');
+      assert.equal(guard.mapDeclaredBytesCap(GiB), 12 * GiB);
+      assert.equal(guard.mapDeclaredBytesCap(10 * GiB), 55 * GiB);
+      assert.equal(guard.mapDeclaredBytesCap(20 * GiB), 110 * GiB);
+      const at = (archive) => ({ ...limits, maxDeclaredBytes: guard.mapDeclaredBytesCap(archive) });
+      const entriesOf = (total) => {
+        const out = [];
+        for (let left = total; left > 0; left -= 3 * GiB) out.push({ size: Math.min(left, 3 * GiB) });
+        return out;
+      };
+      const ok = (archive, total) => kindOf(() => assertLimits(entriesOf(total), archive, at(archive)));
+      assert.equal(ok(20 * GiB, 110 * GiB), null, '20 GiB の ZIP は 110 GiB まで');
+      assert.equal(ok(20 * GiB, 110 * GiB + 1), 'expands-too-large');
+      assert.equal(ok(2 * GiB, 12 * GiB), null, '2 GiB の ZIP は従来どおり 12 GiB まで');
+      assert.equal(ok(2 * GiB, 12 * GiB + 1), 'expands-too-large', '大きな ZIP の許容は小さな ZIP の許容を広げない');
     });
     await check('(v) 総量の境界', () => {
       const entries = Array.from({ length: 6 }, () => ({ size: 2 * GiB - 1 }));
@@ -304,10 +321,11 @@ try {
         return hits;
       };
       const structure = count('assertArchiveStructure(');
-      const adm = count('new AdmZip(');
+      const opened = count('openZipArchive(');
       assert.deepEqual(structure, { 'DataUploadService.ts': 1, 'PoiPackageService.ts': 2 });
-      assert.deepEqual(adm, { 'DataUploadService.ts': 2, 'PoiPackageService.ts': 2 });
-      return 'assertArchiveStructure( ' + JSON.stringify(structure) + ' / new AdmZip( ' + JSON.stringify(adm) + '（DataUploadService の 1 件は名前の列挙だけ）';
+      assert.deepEqual(opened, { 'DataUploadService.ts': 2, 'PoiPackageService.ts': 2 });
+      assert.deepEqual(count('new AdmZip('), {}, 'adm-zip は取り込みの本体から無くなった（#119）');
+      return 'assertArchiveStructure( ' + JSON.stringify(structure) + ' / openZipArchive( ' + JSON.stringify(opened) + '（DataUploadService の 1 件は名前の列挙と POI の読み取り）';
     });
 
     // ---- (vi) STORED の偽りと中央ディレクトリの重なり ----

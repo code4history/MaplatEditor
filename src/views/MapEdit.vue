@@ -7230,7 +7230,7 @@ const importMap = async () => {
             } else if (arg.err === 'AttributionRequired') {
                 modalFinish('mapmodel.image_copyright');
             } else if (arg.err === 'TooLarge') {
-                // 2 GiB 超。理由の分かる固定文（原文は main のログ）
+                // ZIP の大きさの上限（20 GiB）超か、展開後の大きさの上限超。理由の分かる固定文（原文は main のログ）
                 modalFinish('dataupload.error_too_large');
             } else if (arg.err === 'TooManyEntries') {
                 // 件数か中央ディレクトリの大きさが上限を超えた ZIP（末尾の記録で判定）
@@ -7242,7 +7242,7 @@ const importMap = async () => {
                 // POI の中身（POI データと画像）の件数が 512 の上限を超えた
                 modalFinish('dataupload.error_poi_too_many_entries');
             } else if (arg.err === 'Corrupt') {
-                // adm-zip・zlib の読み取りの例外。原文は出さない
+                // ZIP の読み取りの例外・zlib の例外。原文は出さない
                 modalFinish('dataupload.error_corrupt');
             } else if (arg.err === 'InvalidTinInput') {
                 // 対応点・必須エッジが三角網に合わない地図。どの層のどの対応点・どの必須エッジかを出す（MaplatEditor#375）

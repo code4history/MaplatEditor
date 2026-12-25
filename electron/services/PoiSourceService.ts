@@ -117,8 +117,8 @@ export type PoiSourceErrorCode =
   | 'not-found'
   | 'invalid-request'
   | 'internal'
-  // ZIP の取り込みで、2 GiB 超（zip-too-large）と
-  // 壊れた ZIP（adm-zip・zlib の読み取りの例外・重複名。zip-corrupt）。message を付けない
+  // ZIP の取り込みで、大きさの上限（POI 単体は 2 GiB）超（zip-too-large）と
+  // 壊れた ZIP（読み取りの部品・zlib の例外・重複名。zip-corrupt）。message を付けない
   | 'zip-too-large'
   | 'zip-corrupt'
   // 件数か中央ディレクトリの大きさが上限を超えた ZIP（末尾の記録で判定）。message を付けない
@@ -455,12 +455,12 @@ export class PoiSourceService {
       } catch (e: any) {
         if (preparedImport) logCompensationResidue('importFile/throw', await preparedImport.cleanup());
         // 大きすぎる ZIP・壊れた ZIP は利用者向けのコードへ写し、
-        // 原文（adm-zip の `{0}` やパスを含みうる）は message に載せない（PoiEdit は
+        // 原文（パスを含みうる）は message に載せない（PoiEdit は
         // invalid-request の message をそのまま出すため）。原文はログへだけ出す
         const zipError = classifyZipReadError(e);
         if (zipError) {
           console.error('[PoiSourceService] importFile zip error', e);
-          // 件数・中央ディレクトリの上限は zip-too-many-entries（「2 GiB を超える」とは別の文言）
+          // 件数・中央ディレクトリの上限は zip-too-many-entries（大きさの上限とは別の文言）
           const code = zipError.kind === 'too-large'
             ? 'zip-too-large'
             : zipError.kind === 'too-many-entries' ? 'zip-too-many-entries' : 'zip-corrupt';

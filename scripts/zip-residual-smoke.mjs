@@ -3,7 +3,7 @@
 // 固定する受け入れ条件:
 //   case 2  writeZipStreaming が危険なエントリ名（../・絶対パス・ドライブ文字・NUL・
 //        バックスラッシュ）を reject（throw）し、正常名は従来どおり書けること（#103）
-//   case 3  DataUploadService.extractZip が 2 GiB 超を ERR_FS_FILE_TOO_LARGE ではなく
+//   case 3  DataUploadService.extractZip が 20 GiB 超（#119 で 2 GiB から引き上げ）を ERR_FS_FILE_TOO_LARGE ではなく
 //        明確なエラー（{ err: <メッセージ> }）で拒否し、通常サイズの地図 ZIP は
 //        従来どおり import できること（#98 item 3・#102 読取側）
 //   （設計レビュー申し送り）mapDownloadZip.ts が writeZipStreaming 呼び出し前に
@@ -149,7 +149,7 @@ try {
     }
 
     // =====================================================================
-    // case 3: extractZip が 2 GiB 超を明確なエラーで拒否する（#98 item 3・#102 読取側）
+    // case 3: extractZip が上限（20 GiB）超を明確なエラーで拒否する（#98 item 3・#102 読取側）
     // =====================================================================
     const { default: SettingsService } = await import(${JSON.stringify(path.join(projectRoot, 'electron/services/SettingsService.ts'))});
     SettingsService.set('saveFolder', dataDir);
@@ -182,10 +182,10 @@ try {
     }
 
     {
-      // 正検査: > 2 GiB の sparse fixture が ERR_FS_FILE_TOO_LARGE ではなく明確なエラーになること
+      // 正検査: 上限（20 GiB・#119）を超える sparse fixture が明確なエラーになること
       const oversize = nodePath.join(workDir, 'oversize-map.zip');
       const fh = await fsOpen(oversize, 'w');
-      await fh.truncate(2 * 1024 * 1024 * 1024 + 1); // 2 GiB + 1 byte の sparse file（実ディスク消費ほぼ 0）
+      await fh.truncate(20 * 1024 * 1024 * 1024 + 1); // 20 GiB + 1 byte の sparse file（実ディスク消費ほぼ 0）
       await fh.close();
       const rejected = await dataUploadService.extractZip(oversize);
       assert.equal(typeof rejected, 'object', 'case 3: 拒否が { err } 形で返ること');
@@ -195,21 +195,23 @@ try {
       assert.equal(rejected.err, 'TooLarge', 'case 3: 明確なコードであること（実際: ' + JSON.stringify(rejected.err) + '）');
       assert.equal(rejected.err.includes('ERR_FS_FILE_TOO_LARGE'), false,
         'case 3: ERR_FS_FILE_TOO_LARGE ではなく意図したエラーであること（実際: ' + JSON.stringify(rejected.err) + '）');
-      console.log('ok case 3 正検査: 2 GiB 超を明確なエラーで拒否する（ERR_FS_FILE_TOO_LARGE ではない）');
+      console.log('ok case 3 正検査: 20 GiB 超を明確なエラーで拒否する（ERR_FS_FILE_TOO_LARGE ではない）');
     }
 
-    // ソース直読: extractZip のサイズ検査が adm-zip の読み取り（new AdmZip(zipFile)）より前にあること。
-    // DataUploadService.ts の new AdmZip(zipFile) は 2 箇所（restoreManagedPois / extractZip）。
-    // restoreManagedPois は extractZip のガードより後からしか呼ばれないため、
-    // ファイル末尾側（extractZip 側）の new AdmZip より前にガードがあれば両者を覆う。
+    // ソース直読: 大きさの検査が、ZIP を開く（中央ディレクトリを読む）より前にあること。
+    // ZIP を開く入口は openZipArchive の 1 つで、中で inspectZipImportable（大きさ → 末尾の記録）を先に呼ぶ。
+    // 取り込みの 5 経路（extractZip・restorePoiDocuments・AppImportService・importPoiZip・importManagedPoiDocuments）は
+    // どれも openZipArchive（openImportableZip 経由を含む）で開く
     {
-      const duSrc = await fsReadFile(${JSON.stringify(path.join(projectRoot, 'electron/services/DataUploadService.ts'))}, 'utf8');
-      const guardIdx = duSrc.indexOf('zipSize > ZIP_IMPORT_MAX_BYTES');
-      const extractAdmIdx = duSrc.lastIndexOf('new AdmZip(zipFile)');
-      assert.ok(guardIdx !== -1, 'case 3: サイズ検査（ZIP_IMPORT_MAX_BYTES 比較）が存在する');
-      assert.ok(extractAdmIdx !== -1, 'case 3: extractZip の new AdmZip が存在する');
-      assert.ok(guardIdx < extractAdmIdx, 'case 3: サイズ検査が extractZip の new AdmZip より前に走る');
-      console.log('ok case 3 ソース直読: サイズ検査が new AdmZip より前に走る');
+      const guardSrc = await fsReadFile(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipImportGuard.ts'))}, 'utf8');
+      const archiveSrc = await fsReadFile(${JSON.stringify(path.join(projectRoot, 'electron/utils/zipArchive.ts'))}, 'utf8');
+      assert.ok(guardSrc.includes('if (size > maxBytes)'), 'case 3: サイズ検査（上限との比較）が存在する');
+      const inspectIdx = archiveSrc.indexOf('inspectZipImportable(zipPath');
+      const openIdx = archiveSrc.indexOf('ZipArchive.fromCheckedFile(zipPath');
+      assert.ok(inspectIdx !== -1 && openIdx !== -1, 'case 3: openZipArchive が検査と読み取りを持つ');
+      assert.ok(inspectIdx < openIdx, 'case 3: 検査が中央ディレクトリを読む前に走る');
+      assert.equal(archiveSrc.split('yauzl.open(').length - 1, 1, 'case 3: yauzl.open を呼ぶのは 1 か所（検査を飛ばす道が無い）');
+      console.log('ok case 3 ソース直読: サイズ検査が ZIP を開く前に走る');
     }
 
     // =====================================================================

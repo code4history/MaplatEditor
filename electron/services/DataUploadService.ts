@@ -2,7 +2,6 @@ import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import fs from 'fs-extra';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
-import AdmZip from 'adm-zip';
 import { dialog, BrowserWindow } from 'electron';
 import SettingsService from './SettingsService';
 import * as storeHandler from '../utils/store_handler';
@@ -31,13 +30,12 @@ import { THUMB_512_EXT, thumb512PathFor, thumb52PathFor } from '../../src/utils/
 import { transcodeImage } from '../utils/thumbnail512Codec';
 import {
   MAP_ARCHIVE_LIMITS,
-  ZIP_IMPORT_MAX_BYTES,
-  ZipImportError,
   assertMapArchiveLimits,
-  assertZipImportable,
   classifyZipReadError,
+  mapDeclaredBytesCap,
   type MapArchiveLimits,
 } from '../utils/zipImportGuard';
+import { openZipArchive, type ZipArchive } from '../utils/zipArchive';
 import {
     DEFAULT_MAP_EXPORT_OPTIONS,
     EXPORT_MANIFEST_NAME,
@@ -57,9 +55,8 @@ import { withoutManualTileUrl } from '../utils/iiifDelivery';
 // 旧 ZIP（0.7.0 期〜期）は 512px を JPEG で同梱しており、正規形で来るとは限らない。
 const THUMB_512_IMPORT_EXT_CANDIDATES = [THUMB_512_EXT ?? 'jpg', 'jpg', 'jpeg', 'png'];
 
-// 読取側の 2 GiB 上限。adm-zip は 2 GiB 超の zip を読めない
-// （ERR_FS_FILE_TOO_LARGE を実測）。定数と判定は ZIP の異常の扱いの整理で electron/utils/zipImportGuard.ts へ
-// 移した（POI 単体の取り込み〔PoiPackageService.importPoiZip〕も同じ上限を使う）。
+// 読取側の ZIP の大きさの上限（20 GiB。POI 単体のパッケージは 2 GiB）と判定は、
+// electron/utils/zipImportGuard.ts にある。ZIP は electron/utils/zipArchive.ts がストリームで読む。
 
 // restore 失敗経路で先に走った補償の残留を、
 // throw する Error へ添えて外側へ運ぶための添え札。
@@ -219,25 +216,30 @@ class DataUploadService {
 
         // 余剰 entry: ZIP にあるのに map JSON が参照しない → warning。import しない
         // （参照されない実体を勝手に取り込むと孤児 source が増える）
-        // 件数を細工した ZIP で new AdmZip がメモリを使い切らないよう、末尾の記録を先に検査する
-        // （extractZip が同じファイルを検査済みだが、呼び口ごとに同じ関数を通す）
-        await assertZipImportable(zipFile, 'Map package');
-        if (options.warnUnreferenced !== false) {
-            const inZip = listPoiDocumentEntries(zipEntryInfos(new AdmZip(zipFile)).map((i) => i.name));
-            for (const name of inZip) {
-                if (!referenced.includes(name)) {
-                    warnings.push(`Unreferenced POI document in package: ${name}`);
+        // 大きさと末尾の記録（件数・中央ディレクトリ）は、ZIP を開く入口 openZipArchive が先に検査する
+        // （extractZip が同じファイルを検査済みだが、呼び口ごとに同じ入口を通す）
+        const zip = await openZipArchive(zipFile, 'Map package');
+        let imported: Awaited<ReturnType<typeof importManagedPoiDocuments>>;
+        try {
+            if (options.warnUnreferenced !== false) {
+                const inZip = listPoiDocumentEntries(zipEntryInfos(zip).map((i) => i.name));
+                for (const name of inZip) {
+                    if (!referenced.includes(name)) {
+                        warnings.push(`Unreferenced POI document in package: ${name}`);
+                    }
                 }
             }
-        }
 
-        // 欠損 dest は importManagedPoiDocuments が Error にする（黙って落とさない）。
-        // **POI payload の合計の上限は掛けない**（applyTotalLimit: false）: 地図 ZIP 全体は
-        // 展開前の assertMapArchiveLimits と中央ディレクトリの検査で守られており、タイルにも
-        // 合計の上限は無い。POI の中身（pois/・imgs/）の合計だけを止めた実績では、
-        // 書き出した本人が取り込めない地図ができた（2026-11-20: 合計約 143 MB の POI 画像で
-        // 「POI package is too large」）。1 枚あたり 20 MiB と 512 件の上限は残す
-        const imported = await importManagedPoiDocuments(zipFile, referenced, { applyTotalLimit: false });
+            // 欠損 dest は importManagedPoiDocuments が Error にする（黙って落とさない）。
+            // **POI payload の合計の上限は掛けない**（applyTotalLimit: false）: 地図 ZIP 全体は
+            // 展開前の assertMapArchiveLimits と中央ディレクトリの検査で守られており、タイルにも
+            // 合計の上限は無い。POI の中身（pois/・imgs/）の合計だけを止めた実績では、
+            // 書き出した本人が取り込めない地図ができた（2026-11-20: 合計約 143 MB の POI 画像で
+            // 「POI package is too large」）。1 枚あたり 20 MiB と 512 件の上限は残す
+            imported = await importManagedPoiDocuments(zip, referenced, { applyTotalLimit: false });
+        } finally {
+            await zip.close();
+        }
         warnings.push(...imported.warnings);
 
         const createdPoiUids: string[] = [];
@@ -400,10 +402,15 @@ class DataUploadService {
             await fs.ensureDir(dataTmpFolder);
 
             // 入口の検査（大きさ → 末尾の記録 → 構造・安全・件数・展開後の大きさ → POI payload）。
-            // **展開の前に、全 entry へ、無条件で**走る。中身は openImportableZip
+            // **展開の前に、全 entry へ、無条件で**走る。中身は openImportableZip。
+            // 展開は entry ごとにストリームで書き、実際に書いた byte が宣言を超えたら止める（zipArchive.ts）。
+            // 失敗しても書きかけは作業フォルダごと下の補償が消す
             const { zip } = await this.openImportableZip(zipFile, deps?.limits);
-
-            zip.extractAllTo(dataTmpFolder, true);
+            try {
+                await zip.extractAll(dataTmpFolder);
+            } finally {
+                await zip.close();
+            }
 
             // 目録を先に読む。無ければ既定の中身（タイルと JSON）とみなす。
             // 壊れた目録・未知の version は「目録なし」と同じに扱わず 'Corrupt'（途中で切れた・別物の zip）
@@ -737,47 +744,40 @@ class DataUploadService {
 
     /**
      * ZIP の取り込みの入口の検査。地図 ZIP（extractZip）とアプリ ZIP（AppImportService）が同じ検査を通す
-     * 唯一の入口で、開いた AdmZip と ZIP の大きさを返す。new AdmZip の前の検査（大きさ・末尾の記録）と、
-     * 開いた後・展開の前の検査（構造・安全・件数・展開後の大きさ・POI payload）を、この順に行う。
+     * 唯一の入口で、開いた ZipArchive と ZIP の大きさを返す（閉じるのは呼び出し側）。
+     * 開く前の検査（大きさ・末尾の記録。openZipArchive）と、開いた後・展開の前の検査
+     * （構造・安全・件数・展開後の大きさ・POI payload）を、この順に行う。検査に落ちたときは自分で閉じる。
      */
     async openImportableZip(
         zipFile: string,
         limits?: Partial<MapArchiveLimits>,
-    ): Promise<{ zip: AdmZip; zipSize: number }> {
-        // 読取側 2 GiB 上限の fail-fast ガード。
-        // new AdmZip より前にサイズ検査し、ERR_FS_FILE_TOO_LARGE ではなく決定的で
-        // ユーザー可視なエラーへ写像する（既存 catch が { err: message } へ写像するため、
-        // 孤児化や不可視の失敗にならない）。> 2 GiB の地図 ZIP を実際に import できる
-        // 完全ストリーミング読取は依存追加を要する機能追加で、脆弱性是正のタスクでは扱わない
-        // （範囲外と記録し、後の棚卸しへ回した）。
-        const zipSize = (await fs.stat(zipFile)).size;
-        // 比較の式はこの文字列のまま残す（smoke がソースで探す）。
-        // 投げる例外は ZipImportError('too-large') ∴ 外側の catch が利用者向けのコード 'TooLarge' へ写す
-        if (zipSize > ZIP_IMPORT_MAX_BYTES) {
-            throw new ZipImportError(
-                'too-large',
-                `Map package is too large to import: ${zipSize} bytes exceeds the 2 GiB limit ` +
-                '(>2 GiB streaming import is not yet supported)',
-            );
+    ): Promise<{ zip: ZipArchive; zipSize: number }> {
+        // 大きさ（20 GiB）と末尾の記録（EOCD・ZIP64 EOCD の件数と中央ディレクトリの大きさ）を、中央ディレクトリを読む前に検査する。
+        // 超えたら ZipImportError('too-large')・('too-many-entries')、壊れていたら 'corrupt'
+        // （外側の catch が利用者向けのコード 'TooLarge'・'TooManyEntries'・'Corrupt' へ写す）
+        const zip = await openZipArchive(zipFile, 'Map package');
+        try {
+            return { zip, zipSize: this.assertOpenedZip(zip, limits) };
+        } catch (error) {
+            await zip.close();
+            throw error;
         }
+    }
 
-        // 末尾の記録（EOCD・ZIP64 EOCD）の件数と中央ディレクトリの大きさを new AdmZip の前に検査する。
-        // adm-zip は件数を信じて entry を作るので、件数を細工した小さな ZIP でメモリが尽きる。
-        // 超えたら ZipImportError('too-many-entries')、壊れていたら 'corrupt'
-        await assertZipImportable(zipFile, 'Map package');
-        const zip = new AdmZip(zipFile);
+    private assertOpenedZip(zip: ZipArchive, limits?: Partial<MapArchiveLimits>): number {
+        const zipSize = zip.size;
 
-        // 安全検証は **extractAllTo の前** に、**全 entry へ**、
+        // 安全検証は **展開（extractAll）の前** に、**全 entry へ**、
         // **無条件で** 走らせる。
         //
-        // extractAllTo は全 entry を無検証のままファイルシステムへ書くため、
-        // 危険 entry が実際に書き込まれるのはこの1行である。一方 map JSON を読めるのは
+        // 展開は全 entry を名前のとおりにファイルシステムへ書くため、
+        // 危険 entry が実際に書き込まれるのは展開の 1 行である。一方 map JSON を読めるのは
         // 展開の後であり、外部 POI 参照から検証対象を絞る設計では **書き込みに間に合わない**。
         // 参照されないタイル位置に仕込まれた `..` や symlink も展開時には等しく危険であり、
         // 「参照しないから安全」ではない。∴ dests とも pois/ の有無とも無関係に走らせる。
         //
-        // adm-zip 自身の zip-slip 対策には依存しない（バージョン依存の実装詳細であり、
-        // 契約として保証されたものではない）。呼び出し側で明示的に検証する。
+        // 読み取りの部品（yauzl・zipArchive.ts）の名前の検査には依存しない（部品は名前を検査せずに返す）。
+        // 呼び出し側で明示的に検証する。
         //
         // ここで throw しても **まだファイルを1つも書いていない**（配置されたものはない）。
         // 展開先の一時フォルダだけが空のまま残るため、外側の補償がそれを消す
@@ -785,7 +785,13 @@ class DataUploadService {
         const entryInfos = zipEntryInfos(zip, 'map package');
         assertArchiveStructure(entryInfos, zipSize, 'map package');
         assertSafeArchiveEntries(entryInfos, 'map package');
-        assertMapArchiveLimits(entryInfos, zipSize, { ...MAP_ARCHIVE_LIMITS, ...limits });
+        // 展開後の合計の上限は ZIP の大きさに比例して上がる（下限は従来の 12 GiB。mapDeclaredBytesCap）。
+        // 呼び出し側が渡した上限（試験用）は、これより優先する
+        assertMapArchiveLimits(entryInfos, zipSize, {
+            ...MAP_ARCHIVE_LIMITS,
+            maxDeclaredBytes: mapDeclaredBytesCap(zipSize),
+            ...limits,
+        });
 
         // POI payload（pois/・imgs/）の **1 枚 20 MiB と 512 件**の検査も、
         // **展開の前に** isPoiPayloadEntry で絞った entry へ当てる（合計の上限は掛けない。
@@ -802,7 +808,7 @@ class DataUploadService {
             entryInfos.filter((info) => isPoiPayloadEntry(info.name)),
             { applyTotalLimit: false },
         );
-        return { zip, zipSize };
+        return zipSize;
     }
 }
 

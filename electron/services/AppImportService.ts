@@ -37,6 +37,7 @@ import dataUploadService, {
 import { resolveImportSlug } from './importSlugResolver';
 import { ImportCancelToken } from './importCancelToken';
 import { ProgressReporter } from '../utils/ProgressReporter';
+import type { ZipArchive, ZipEntry } from '../utils/zipArchive';
 import type { CompensationResidue } from './PoiPackageService';
 import type {
   AppImportDecisions,
@@ -137,11 +138,12 @@ function isThumbnailOf(entryName: string, slugs: ReadonlySet<string>): boolean {
   return false;
 }
 
-function readEntryJson(entry: { header: unknown; getData(): Buffer }, limit: number): unknown {
-  const size = Number((entry.header as { size: number }).size);
-  if (size > limit) throw new ZipImportError('too-large', `JSON entry is too large: ${size} bytes exceeds ${limit}`);
+/** JSON の entry を読んで解釈する。宣言の大きさが limit を超えるものは読まない（読む量も宣言を超えない: ZipArchive.readBuffer） */
+async function readEntryJson(zip: ZipArchive, entry: ZipEntry, limit: number): Promise<unknown> {
+  if (entry.size > limit) throw new ZipImportError('too-large', `JSON entry is too large: ${entry.size} bytes exceeds ${limit}`);
+  const bytes = await zip.readBuffer(entry, limit);
   try {
-    return JSON.parse(entry.getData().toString('utf8'));
+    return JSON.parse(bytes.toString('utf8'));
   } catch {
     throw new ZipImportError('corrupt', 'JSON entry is not valid JSON');
   }
@@ -203,7 +205,12 @@ class AppImportService {
   async inspect(zipPath: string): Promise<AppImportInspectResult> {
     try {
       const { zip } = await dataUploadService.openImportableZip(zipPath);
-      const analysis = await this.analyze(zip);
+      let analysis: Awaited<ReturnType<AppImportService['analyze']>>;
+      try {
+        analysis = await this.analyze(zip);
+      } finally {
+        await zip.close();
+      }
       const planKey = createHash('sha256').update(JSON.stringify(analysis.plan)).digest('hex');
       const sessionId = randomUUID();
       // 古い調べ中の物を溜めない（窓ごとに 1 つで足りる。念のため上限を持つ）
@@ -225,7 +232,7 @@ class AppImportService {
    * ZIP の中身と手元を突き合わせて、取り込みの計画（一覧）を作る。**読むだけ**で、書かない。
    * 取り込みの実行（run）も同じ関数で計画を作り直し、調べたときと同じであることを確かめる。
    */
-  private async analyze(zip: Awaited<ReturnType<typeof dataUploadService.openImportableZip>>['zip']): Promise<{
+  private async analyze(zip: ZipArchive): Promise<{
     plan: AppImportPlan;
     parsed: ParsedAppZip;
     names: Set<string>;
@@ -235,15 +242,15 @@ class AppImportService {
     viewer: ViewerSettingsReadback | null;
     baseMapRoles: Map<string, 'base' | 'overlay'>;
   }> {
-    const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
-    const names = new Set(entries.map((entry) => entry.entryName));
-    const nameKeys = new Set(entries.map((entry) => entryNameKey(entry.entryName)));
-    const appEntries = entries.filter((entry) => appIdOfEntry(entry.entryName) !== null);
+    const entries = zip.entries.filter((entry) => !entry.isDirectory);
+    const names = new Set(entries.map((entry) => entry.name));
+    const nameKeys = new Set(entries.map((entry) => entryNameKey(entry.name)));
+    const appEntries = entries.filter((entry) => appIdOfEntry(entry.name) !== null);
     if (appEntries.length === 0) throw 'NoApp';
     if (appEntries.length > 1) throw 'MultipleApps';
     const appEntry = appEntries[0];
-    const appID = appIdOfEntry(appEntry.entryName) as string;
-    const parsed = parseAppZipJson(readEntryJson(appEntry, APP_JSON_MAX_BYTES), appID);
+    const appID = appIdOfEntry(appEntry.name) as string;
+    const parsed = parseAppZipJson(await readEntryJson(zip, appEntry, APP_JSON_MAX_BYTES), appID);
 
     // 地図の名前とベースマップの名前は、ZIP の中の maps/<名前>.json で同じ場所を使う。両方に現れる ZIP は壊れている
     const mapSlugs = new Set(parsed.refs.filter((ref) => ref.kind === 'map').map((ref) => ref.slug));
@@ -259,7 +266,7 @@ class AppImportService {
     for (const ref of parsed.refs) {
       const jsonName = `maps/${ref.slug}.json`;
       const inZip = names.has(jsonName);
-      const settingJson = inZip ? (readEntryJson(entries.find((e) => e.entryName === jsonName)!, ENTRY_JSON_MAX_BYTES) as any) : null;
+      const settingJson = inZip ? ((await readEntryJson(zip, entries.find((e) => e.name === jsonName)!, ENTRY_JSON_MAX_BYTES)) as any) : null;
       if (ref.kind === 'map') {
         const local = await SqliteDataService.findMapBySlug(ref.slug);
         if (inZip) mapJsons.set(ref.slug, settingJson);
@@ -302,10 +309,10 @@ class AppImportService {
 
     // Viewer の設定（index.html にだけ書かれる値）。読めなければ null（既定にして、結果の知らせに出す）
     let viewer: ViewerSettingsReadback | null = null;
-    const indexEntry = entries.find((entry) => entry.entryName === 'index.html');
-    if (indexEntry && Number((indexEntry.header as { size: number }).size) <= INDEX_HTML_MAX_BYTES) {
+    const indexEntry = entries.find((entry) => entry.name === 'index.html');
+    if (indexEntry && indexEntry.size <= INDEX_HTML_MAX_BYTES) {
       try {
-        viewer = readViewerSettingsFromIndexHtml(indexEntry.getData().toString('utf8'));
+        viewer = readViewerSettingsFromIndexHtml((await zip.readBuffer(indexEntry, INDEX_HTML_MAX_BYTES)).toString('utf8'));
       } catch {
         viewer = null;
       }
@@ -455,9 +462,27 @@ class AppImportService {
     post: PostCommit,
     onPoiRestored: (restored: { createdPoiUids: string[]; cleanupAssets: Awaited<ReturnType<typeof dataUploadService.restorePoiDocuments>>['cleanupAssets'] }) => void,
   ): Promise<AppImportRunResult> {
-    const saveFolder = this.saveFolder;
     // 入口の検査は、調べたときと同じものを、取り込みの直前にもう一度通す（その間に ZIP が差し替わっても、検査を通ったものだけを使う）
     const { zip } = await dataUploadService.openImportableZip(session.zipPath);
+    try {
+      return await this.executeWithZip(zip, win, token, session, decisions, workFolder, undo, post, onPoiRestored);
+    } finally {
+      await zip.close();
+    }
+  }
+
+  private async executeWithZip(
+    zip: ZipArchive,
+    win: BrowserWindow,
+    token: ImportCancelToken,
+    session: Session,
+    decisions: AppImportDecisions,
+    workFolder: string,
+    undo: UndoStack,
+    post: PostCommit,
+    onPoiRestored: (restored: { createdPoiUids: string[]; cleanupAssets: Awaited<ReturnType<typeof dataUploadService.restorePoiDocuments>>['cleanupAssets'] }) => void,
+  ): Promise<AppImportRunResult> {
+    const saveFolder = this.saveFolder;
     const analysis = await this.analyze(zip);
     const planKey = createHash('sha256').update(JSON.stringify(analysis.plan)).digest('hex');
     if (planKey !== session.planKey) throw 'Changed';
@@ -494,19 +519,20 @@ class AppImportService {
       if (top === 'tmbs') return parts.length === 2 && isThumbnailOf(name, importSlugs);
       return false;
     };
-    const toExtract = zip.getEntries().filter((entry) => !entry.isDirectory && wantedEntry(entry.entryName));
+    const toExtract = zip.entries.filter((entry) => !entry.isDirectory && wantedEntry(entry.name));
     const reporter = new ProgressReporter('appimport:progress', toExtract.length + importing.length + 4, 'appimport.progress', 'appimport.done', { minPercentDelta: 0 });
     reporter.setWindow(win);
     let step = 0;
     reporter.update(step);
     await fs.ensureDir(workFolder);
+    // 1 entry ずつストリームで書く。大きな entry の途中でも、チャンクごとに中断の要求を見て止める
+    // （止めたら書きかけのファイルをその場で消す。作業フォルダの残りは呼び出し側の補償が消す）
+    const onChunk = (): void => this.interruptionPoint(token);
     for (const entry of toExtract) {
-      zip.extractEntryTo(entry, workFolder, true, true);
+      await zip.extractEntry(entry, workFolder, onChunk);
       step++;
-      // イベントループを譲る（中断の要求は IPC で届く。同期の展開が続くと受け付けられない）
       if (step % 25 === 0) {
         reporter.update(step);
-        await new Promise<void>((resolve) => setImmediate(resolve));
         this.interruptionPoint(token);
       }
     }

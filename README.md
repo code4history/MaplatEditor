@@ -423,14 +423,23 @@ Documents otherwise.
   existing map is never overwritten — the import adds a separate map. IDs are
   unique across maps, apps, POI sources, and image assets, so the same rule
   applies to every kind of import
-- Imported ZIPs (maps and POI packages) are checked before anything is
-  extracted: a ZIP file over 2 GiB, too many entries, sizes that do not
-  match the data, or an excessive total expansion are refused. Map ZIPs
-  are bounded as a whole before extraction — up to 50,000 entries, up to
-  12 GiB of declared expanded total, no single entry of 2 GiB or more,
-  and an expansion ratio of at most 80 (once the declared expanded total
-  reaches 1 GiB). POI packages may hold up to 512 entries and 1 GiB in
-  total after expansion. The bundled POI payload of a map ZIP (`pois/`
+- Imported ZIPs (maps, apps, and POI packages) are read as a stream, never
+  loaded whole: the central directory is read first (ZIP64 is supported),
+  then each entry is decompressed one at a time straight to disk, so memory
+  use does not grow with the size of the ZIP. The ZIP is checked before
+  anything is extracted: a ZIP file over the size limit, too many entries,
+  sizes that do not match the data, or an excessive total expansion are
+  refused. While extracting, the bytes actually produced are counted and
+  compared with the declared size (and the CRC-32), so an entry that
+  decompresses to more than it declares, or to something else, stops the
+  import and leaves nothing behind; the declared sizes are never trusted.
+  Map and app ZIPs are bounded as a whole before extraction — a ZIP file of
+  up to 20 GiB, up to 50,000 entries, up to the larger of 12 GiB and 5.5
+  times the ZIP's size of declared expanded total (about 110 GiB for a
+  20 GiB ZIP), no single entry of 4 GiB or more, and an expansion ratio of
+  at most 80 (once the declared expanded total reaches 1 GiB). POI packages
+  may be up to 2 GiB, hold up to 512 entries and 1 GiB in total after
+  expansion. The bundled POI payload of a map ZIP (`pois/`
   and `imgs/`) has no total limit, but both routes share the per-image
   limit of 20 MiB and the payload limit of 512 entries. Also refused are
   ZIPs with entry names that cannot be stored on every OS (Windows
@@ -439,6 +448,19 @@ Documents otherwise.
   differ only in letter case or Unicode normalization). Exports keep the
   letter case of names and number names that differ only in case
   (`foo-2`), so such an exported ZIP can still be imported back
+  - **Disk space**: an import extracts into the work folder (the temporary
+    folder in the settings) first, so it needs free space of about the
+    expanded size. When the work folder and the library are on different
+    volumes, placing the tiles copies them, so up to twice that is needed
+    for a moment. If the disk fills up the import stops with an error and
+    everything written so far is removed
+  - **Round trip** (exports are written as ZIP64 when needed, so a map
+    export over 2 GiB works): a ZIP the export wrote can be imported back as
+    long as it stays within the import limits above — at most 20 GiB, 50,000
+    entries, and no single file of 4 GiB or more (the export refuses such a
+    file). An export beyond these limits is still written but cannot be
+    imported again; the import reports that the file is too large or has too
+    many files
 - **Import** on the app list reads a ZIP made by an app export (the fixed
   layout) and registers it as an app. Choosing a ZIP first inspects it and
   opens a confirmation (nothing is registered or extracted at this point):
@@ -498,7 +520,7 @@ Documents otherwise.
     overlay off, so its original overlay setting is unknown, and an app
     without a MapLibre base map does not get the MapLibre version written, so
     the version takes the default (5)
-  - The same checks as a map ZIP (2 GiB, 50,000 files, 12 GiB expanded,
+  - The same checks as a map ZIP (20 GiB, 50,000 files, expanded total,
     expansion ratio, `../`, absolute paths, symlinks, duplicate names and
     damaged ZIPs are refused; see the item above) run on every path in the
     ZIP before anything is extracted

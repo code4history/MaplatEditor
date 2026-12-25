@@ -757,7 +757,7 @@
     "error_no_tmb": "資料中不包含縮圖。停止處理。",
     "error_upload": "匯入地圖資料時發生錯誤。",
     "success_upload": "地圖資料已成功匯入。",
-    "error_too_large": "地圖資料的 ZIP 過大（無法匯入超過 2 GiB 的檔案）。",
+    "error_too_large": "地圖資料的 ZIP 過大（無法匯入超過 20 GiB 的檔案）。",
     "error_too_many_entries": "地圖資料的 ZIP 包含的檔案過多，無法匯入。",
     "error_corrupt": "地圖資料的 ZIP 已損壞，無法匯入。",
     "error_poi_image_too_large": "地圖資料中的 POI 圖像 {{name}} 過大，無法匯入（每個圖像最多 20 MiB）。",

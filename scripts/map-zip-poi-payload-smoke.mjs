@@ -290,7 +290,8 @@ try {
 
     // ---- (B3) 外部 POI 文書を参照しない地図 zip でも、展開の前の検査で拒否される ----
     // （展開後の restoreManagedPois の検査だけでは、参照が無いと検査ごと省略される）
-    // 観察: adm-zip は展開を node:fs の openSync（＋writeSync）で書く。一時展開先へのファイルの作成を数え、
+    // 観察: 展開は fs.promises.open（＋書き込みのストリーム）でファイルを作る（#119。以前の adm-zip は openSync）。
+    // 一時展開先へのファイルの作成を数え、
     // 0 件であることで「展開の前に止まった」ことを直接確かめる（失敗後の後片付けで消えた、とは区別する）
     await check('(B3) POI 参照なしの地図 zip も展開前に拒否され一時フォルダに何も残らない', async () => {
       const imgs: Record<string, Buffer> = {};
@@ -302,9 +303,14 @@ try {
       }));
       const writesUnderWork: string[] = [];
       const originalOpen = nodeFs.openSync;
+      const originalPromisesOpen = nodeFs.promises.open;
       (nodeFs as any).openSync = function (target: any, ...rest: any[]) {
         if (String(target).startsWith(zipWorkRoot)) writesUnderWork.push(String(target));
         return (originalOpen as any).call(this, target, ...rest);
+      };
+      (nodeFs.promises as any).open = function (target: any, ...rest: any[]) {
+        if (String(target).startsWith(zipWorkRoot)) writesUnderWork.push(String(target));
+        return (originalPromisesOpen as any).call(this, target, ...rest);
       };
       try {
         const result = await dataUploadService.extractZip(zipPath);
@@ -317,6 +323,7 @@ try {
         forbidden('(B3)', result);
       } finally {
         (nodeFs as any).openSync = originalOpen;
+        (nodeFs.promises as any).open = originalPromisesOpen;
       }
     });
 
@@ -347,8 +354,8 @@ try {
       // 失敗する側の取り込みを始める。失敗する側の開始時の削除・失敗時の後片付けは、
       // 正常な側が展開物を読む前に走る（共有の展開先だと、ここで正常な側の展開物が消える）
       let badRun: Promise<any> | null = null;
-      const originalOpen = nodeFs.openSync;
-      (nodeFs as any).openSync = function (target: any, ...rest: any[]) {
+      const originalOpen = nodeFs.promises.open;
+      (nodeFs.promises as any).open = function (target: any, ...rest: any[]) {
         if (!badRun && String(target).startsWith(zipWorkRoot)) {
           badRun = dataUploadService.extractZip(missingPath);
         }
@@ -358,7 +365,7 @@ try {
       try {
         good = await dataUploadService.extractZip(goodPath);
       } finally {
-        (nodeFs as any).openSync = originalOpen;
+        (nodeFs.promises as any).open = originalOpen;
       }
       assert.ok(badRun, '正常な側の展開の途中で、失敗する側の取り込みが始まったこと');
       const bad = await badRun;

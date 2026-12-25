@@ -81,13 +81,14 @@ export function entryNameKey(name: string): string {
 /**
  * ZIP の構造の検査。展開の前に呼ぶ。
  *
- * adm-zip は DEFLATED では宣言の展開後サイズで出力を打ち切るが、STORED では宣言を見ずに圧縮後の
- * サイズ分を書く。(A) STORED の宣言と実体の一致を求めることで、どちらの方式でも
- * 「書かれる量 ≤ Σ max(size, 1)」が成り立ち、宣言サイズに掛ける上限が意味を持つ。
- * (B) は複数の entry が同じデータを指す ZIP を早く落とすための保険で、上限の根拠は (A) にある。
+ * 展開は実際に出てきた byte を数え、宣言の展開後サイズを超えたら止める（electron/utils/zipArchive.ts の EntryVerifier）。
+ * ∴ どの方式でも「書かれる量 ≤ Σ 宣言の展開後サイズ」が成り立ち、宣言サイズに掛ける上限が意味を持つ。
+ * (A) STORED の宣言と実体の一致（size === compressedSize）は、STORED の entry が ZIP 自身の大きさを超えて
+ * 「膨らむ」宣言を持てないことを保証する。
+ * (B) は複数の entry が同じデータを指す ZIP を早く落とすための保険で、上限の根拠は (A) と EntryVerifier にある。
  *
  * 検査と展開は同じ中央ディレクトリの値を見るので、別の値を見せる隙は無い。
- * 依存の版が上がったら smoke の map-zip-limits がこの前提を見張る。
+ * 読み取りの部品や依存の版が上がったら smoke の map-zip-limits がこの前提を見張る。
  */
 export function assertArchiveStructure(
   entries: readonly PoiPackageEntryInfo[],

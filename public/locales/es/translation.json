@@ -771,7 +771,7 @@
     "error_no_tmb": "Los datos no contienen una miniatura. Deteniendo el proceso.",
     "error_upload": "Se ha producido un error al importar los datos del mapa.",
     "success_upload": "Los datos del mapa se han importado correctamente.",
-    "error_too_large": "El ZIP de datos del mapa es demasiado grande (no se pueden importar archivos de más de 2 GiB).",
+    "error_too_large": "El ZIP de datos del mapa es demasiado grande (no se pueden importar archivos de más de 20 GiB).",
     "error_too_many_entries": "El ZIP de datos del mapa contiene demasiados archivos y no se puede importar.",
     "error_corrupt": "El ZIP de datos del mapa está dañado y no se puede importar.",
     "error_poi_image_too_large": "La imagen de POI {{name}} de los datos del mapa es demasiado grande y no se puede importar (máximo 20 MiB por imagen).",

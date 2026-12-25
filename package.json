@@ -316,6 +316,7 @@
     "smoke:map-zip-limits": "node scripts/map-zip-limits-smoke.mjs",
     "smoke:map-zip-poi-payload": "node scripts/map-zip-poi-payload-smoke.mjs",
     "smoke:zip-entry-limit": "node scripts/zip-entry-limit-smoke.mjs",
+    "smoke:zip-streaming-read": "node scripts/zip-streaming-read-smoke.mjs",
     "smoke:archive-entry-names": "node --experimental-strip-types scripts/archive-entry-names-smoke.mjs",
     "smoke:slug-case-fold": "node scripts/slug-case-fold-smoke.mjs",
     "smoke:tmp-folder": "node --experimental-strip-types scripts/tmp-folder-smoke.mjs",
@@ -442,7 +443,6 @@
     "@types/geojson": "^7946.0.16",
     "@types/lodash-es": "^4.17.12",
     "@xmldom/xmldom": "0.8.15",
-    "adm-zip": "^0.6.0",
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.1",
     "bootstrap-sass": "^3.4.3",
@@ -465,7 +465,8 @@
     "semver": "^7.8.6",
     "tiny-emitter": "^2.1.0",
     "vue": "^3.5.32",
-    "vue-router": "^4.6.4"
+    "vue-router": "^4.6.4",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@electron/notarize": "^3.1.2",
@@ -478,6 +479,7 @@
     "@typescript-eslint/eslint-plugin": "^8.66.0",
     "@typescript-eslint/parser": "^8.66.0",
     "@vitejs/plugin-vue": "^6.0.5",
+    "adm-zip": "^0.6.0",
     "app-builder-bin": "4.0.0",
     "dotenv": "^18.0.8",
     "electron": "^45.8.2",

@@ -757,7 +757,7 @@
     "error_no_tmb": "Data tidak berisi thumbnail. Proses dihentikan.",
     "error_upload": "Terjadi kesalahan saat mengimpor data peta.",
     "success_upload": "Data peta berhasil diimpor.",
-    "error_too_large": "ZIP data peta terlalu besar (file lebih dari 2 GiB tidak dapat diimpor).",
+    "error_too_large": "ZIP data peta terlalu besar (file lebih dari 20 GiB tidak dapat diimpor).",
     "error_too_many_entries": "ZIP data peta berisi terlalu banyak file sehingga tidak dapat diimpor.",
     "error_corrupt": "ZIP data peta rusak sehingga tidak dapat diimpor.",
     "error_poi_image_too_large": "Gambar POI {{name}} dalam data peta terlalu besar sehingga tidak dapat diimpor (maksimal 20 MiB per gambar).",
