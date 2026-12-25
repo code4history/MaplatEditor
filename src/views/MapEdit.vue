@@ -104,7 +104,8 @@ import { createBaseMapVisibilityListAdapter } from '../views/resource-adapters/b
 import type { BaseMapVisibilityItem } from '../../electron/services/SqliteDataService';
 import { runEditorExportDecision } from '../composables/useEditorExportDecision';
 import type { EditorSaveState, DiagnosticItem } from '../components/editor-ui/editorUiTypes';
-import type { MapSaveResult } from '../electron';
+import type { MapSaveResult, MbtilesFailureInfo, MbtilesSourceInfo } from '../electron';
+import { buildMbtilesAttributionHtml } from '../utils/mbtilesAttributionHtml';
 // @ts-ignore
 import { useTranslation } from 'i18next-vue';
 import { sha1 } from 'js-sha1';
@@ -3287,14 +3288,27 @@ const mainLayerHash = computed(() => {
 // 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
 const wmtsDirty = computed(() => mapData.value.wmtsHash !== mainLayerHash.value);
 
-// 旧実装 map.js L.172-175 (Tin.STATUS_STRICT = 'strict')
-// 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
-const wmtsEditReady = computed(() => {
+// 対応点（GCP）から、生成に使える三角網ができているか（生成できない理由の 1 つめ）
+const mercTinReady = computed(() => {
     const tin = tinObjects.value[0];
     if (mapData.value.tinEnabled === false) return false;
-    return !!(mainLayerHash.value && wmtsDirty.value &&
-              tin && typeof tin === 'object' && tin.strict_status === 'strict');
+    return !!(mainLayerHash.value && tin && typeof tin === 'object' && tin.strict_status === 'strict');
 });
+// この地図から作ったメルカトルタイルのセットで、タイルの実体があるもの（使えるもの）が 1 つ以上あるか。null は確認中
+// （ベースマップを削除するとタイルは消えるが、地図の wmtsHash は残る。「最新の状態で生成済み」だけで止めると、
+//  タイルが 1 つも無いのに作り直せなくなる）
+const mercHasUsableSet = ref<boolean | null>(null);
+// 生成できない理由。無ければ null。対応点が未完了と、最新の状態で生成済みは、別の理由として分けて出す
+const mercGenerateBlockReason = computed<'gcp' | 'up-to-date' | null>(() => {
+    if (!mercTinReady.value) return 'gcp';
+    // タイルのあるセットが無いときは、地図が変わっていなくても作れる
+    if (!wmtsDirty.value && mercHasUsableSet.value !== false) return 'up-to-date';
+    return null;
+});
+
+// 旧実装 map.js L.172-175 (Tin.STATUS_STRICT = 'strict')
+// 休眠パネル専用（削除禁止・地図からのタイル生成へ転用予定）
+const wmtsEditReady = computed(() => mercGenerateBlockReason.value === null);
 
 const normalizeImportance = (arr: any[]) => {
     const zeroIndex = arr.indexOf(0);
@@ -6562,6 +6576,8 @@ const modalProgressText = ref('');
 const modalEnableClose = ref(false);
 // 中断ボタンの有無。地図画像の取り込みの間だけ立てる（エクスポート・タイル生成では出さない）
 const modalCancelable = ref(false);
+// 中断の宛先。地図画像の取り込み（既定）か、MBTiles の書き出し
+const modalCancelTarget = ref<'import' | 'mbtiles'>('import');
 // 中断を要求したあと（その場の応答。ボタンを押せなくして、結果を待つ）
 const modalCancelPending = ref(false);
 // 中断を頼んでから結果が届くまでの間。進み具合の文を「中断しています…」に替える
@@ -6569,13 +6585,14 @@ const modalCancelPending = ref(false);
 const modalCancelWaiting = computed(() => modalCancelPending.value && !modalEnableClose.value);
 
 /** vueModal.show(text) 相当。cancelable を付けると進み具合の下に中断ボタンが出る */
-const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { cancelable?: boolean }) => {
+const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { cancelable?: boolean; cancelTarget?: 'import' | 'mbtiles' }) => {
     modalText.value = textKey;
     modalTextParams.value = params;
     modalPercent.value = 0;
     modalProgressText.value = '';
     modalEnableClose.value = false;
     modalCancelable.value = opts?.cancelable === true;
+    modalCancelTarget.value = opts?.cancelTarget ?? 'import';
     modalCancelPending.value = false;
     modalVisible.value = true;
 };
@@ -6859,9 +6876,10 @@ const onProgressCancel = async (): Promise<void> => {
     if (!modalCancelable.value || modalCancelPending.value || modalEnableClose.value) return;
     modalCancelPending.value = true;
     try {
-        await window.mapupload?.cancelMapImport();
+        if (modalCancelTarget.value === 'mbtiles') await window.mbtiles.cancel();
+        else await window.mapupload?.cancelMapImport();
     } catch (error) {
-        // 中断の要求が届かなかった。走っている取り込みは続き、結果は通常どおり出る
+        // 中断の要求が届かなかった。走っている取り込み（書き出し）は続き、結果は通常どおり出る
         console.error('[mapupload] cancel failed:', error);
     }
 };
@@ -7325,30 +7343,100 @@ const chooseMapExport = async (hasSaved: boolean) => {
 // tins組み立てロジックはserver側(MapPurposeService.downloadSavedMap())へ移管したため削除
 // （#113）: 書き出す中身の選択。開くたびに既定（タイル・JSON あり、原画像なし）へ戻す
 // （選択を覚えない。人間の判断「まずはこの形。改善は使ってから」）
+// （Editor#95）: ファイルの形式も同じ窓で選ぶ。ZIP は従来どおり。MBTiles は Web メルカトルに変換したタイルを 1 ファイルにまとめる
 const mapExportOptionsVisible = ref(false);
 const mapExportOptions = ref<MapExportOptions>({ ...DEFAULT_MAP_EXPORT_OPTIONS });
 const mapExportOptionsSelectable = computed(() => hasAnyMapExportContent(mapExportOptions.value));
-let mapExportOptionsResolve: ((value: MapExportOptions | null) => void) | null = null;
+type MapExportChoice = { format: 'zip'; options: MapExportOptions } | { format: 'mbtiles'; baseMapUid: string; attributionHtml: string };
+const mapExportFormat = ref<'zip' | 'mbtiles'>('zip');
+// null は確認中。空の配列は、この地図にメルカトルタイルのセットが 1 つも無い
+const mbtilesSources = ref<MbtilesSourceInfo[] | null>(null);
+const mbtilesSelectedUid = ref('');
+const mbtilesSelected = computed(() => mbtilesSources.value?.find((item) => item.uid === mbtilesSelectedUid.value) ?? null);
+const mbtilesReady = computed(() => !!mbtilesSelected.value?.hasTiles && !mbtilesSelected.value.attributionMissing && !mbtilesSelected.value.tilesProblem);
+// 失敗の種類ごとの文（保存先を選ぶ前の検査と、書き出しの失敗の両方で使う）
+const MBTILES_FAILURE_KEYS: Record<MbtilesFailureInfo['kind'], string> = {
+    'tiles-incomplete': 'mbtiles.error_tiles_incomplete',
+    'tiles-bad-tilejson': 'mbtiles.error_tiles_bad_tilejson',
+    'tiles-invalid': 'mbtiles.error_tiles_invalid',
+    'tile-broken': 'mbtiles.error_tile_broken',
+    'disk-full': 'mbtiles.error_disk_full',
+    'not-writable': 'mbtiles.error_not_writable',
+    'target-busy': 'mbtiles.error_target_busy',
+    unknown: 'mbtiles.error_unknown',
+};
+const mbtilesFailureMessage = (failure: MbtilesFailureInfo): string => t(MBTILES_FAILURE_KEYS[failure.kind], failure.params);
+const mapExportConfirmable = computed(() =>
+    mapExportFormat.value === 'zip' ? mapExportOptionsSelectable.value : mbtilesReady.value);
+// 地図を変えたあとにタイルを作り直していない（書き出すのは前に作ったタイル）
+const mbtilesTilesStale = computed(() => !!mbtilesSelected.value?.hasTiles && wmtsDirty.value);
+let mapExportOptionsResolve: ((value: MapExportChoice | null) => void) | null = null;
 
-const askMapExportOptions = (): Promise<MapExportOptions | null> => {
+const loadMbtilesSources = async (): Promise<void> => {
+    mbtilesSources.value = null;
+    mbtilesSelectedUid.value = '';
+    const uid = mapUid.value;
+    if (!uid) { mbtilesSources.value = []; return; }
+    try {
+        const list = await window.mbtiles.listSources(uid);
+        mbtilesSources.value = list;
+        // 作り終えているセットを先に選ぶ
+        mbtilesSelectedUid.value = (list.find((item) => item.hasTiles) ?? list[0])?.uid ?? '';
+    } catch (e) {
+        console.error('[mbtiles] listSources', e);
+        mbtilesSources.value = [];
+    }
+};
+const selectMapExportFormat = (format: 'zip' | 'mbtiles'): void => {
+    mapExportFormat.value = format;
+    if (format === 'mbtiles' && mbtilesSources.value === null) void loadMbtilesSources();
+};
+
+const askMapExportOptions = (): Promise<MapExportChoice | null> => {
     mapExportOptions.value = { ...DEFAULT_MAP_EXPORT_OPTIONS };
+    mapExportFormat.value = 'zip';
+    mbtilesSources.value = null;
+    mbtilesSelectedUid.value = '';
     mapExportOptionsVisible.value = true;
     return new Promise((resolve) => {
         mapExportOptionsResolve = resolve;
     });
 };
-const closeMapExportOptions = (value: MapExportOptions | null) => {
-    if (value && !hasAnyMapExportContent(value)) return;
+const closeMapExportOptions = (value: MapExportChoice | null) => {
     mapExportOptionsVisible.value = false;
     const resolve = mapExportOptionsResolve;
     mapExportOptionsResolve = null;
-    resolve?.(value ? { ...value } : null);
+    resolve?.(value);
+};
+const confirmMapExportOptions = () => {
+    if (!mapExportConfirmable.value) return;
+    closeMapExportOptions(mapExportFormat.value === 'zip'
+        ? { format: 'zip', options: { ...mapExportOptions.value } }
+        : {
+            format: 'mbtiles',
+            baseMapUid: mbtilesSelectedUid.value,
+            // 出典は Core の許可表で洗い、ライセンスは画面の名前で組み立てる（main は受け取った文字列の検査だけをする）
+            attributionHtml: mbtilesSelected.value ? buildMbtilesAttributionHtml(mbtilesSelected.value.attributionParts, t) : '',
+        });
+};
+// タイルが無いときの案内: 窓を閉じて、タイルを作る「メルカトルタイル」のタブへ移る
+const goMakeMercTiles = () => {
+    closeMapExportOptions(null);
+    activeTab.value = 'merc';
+};
+// 帰属表記が無いときの案内: 窓を閉じて、直す場所（このタイルセットのベースマップの編集）へ移る
+const goFixMbtilesAttribution = () => {
+    const uid = mbtilesSelectedUid.value;
+    closeMapExportOptions(null);
+    void router.push({ name: 'BaseMapList', query: uid ? { uid } : {} });
 };
 
 const downloadSavedMap = async (): Promise<boolean> => {
     if (!mapUid.value) return false;
-    const exportOptions = await askMapExportOptions();
-    if (!exportOptions) return false; // 選択の画面で取り消した
+    const choice = await askMapExportOptions();
+    if (!choice) return false; // 選択の画面で取り消した
+    if (choice.format === 'mbtiles') return await exportMbtiles(mapUid.value, choice.baseMapUid, choice.attributionHtml);
+    const exportOptions = choice.options;
     modalShow('editor_ui.busy_exporting');
     const unsubscribe = window.mapedit.onProgress((progress) => {
         modalProgress(progress.text, progress.percent, progress.progress);
@@ -7373,6 +7461,62 @@ const downloadSavedMap = async (): Promise<boolean> => {
         // 進捗モーダルが開いたまま残留することを防ぐ保険として維持する。
         console.error('[exportMap]', e);
         modalFinish('mapedit.export_error');
+        return false;
+    } finally {
+        unsubscribe();
+    }
+};
+
+// （Editor#95）メルカトルタイルを MBTiles 1 ファイルに書き出す。
+// 書き出しの窓は、保存先を選び終えて最初の進み具合が届いてから出す（保存先を選んでいる間に「書いています」と出さない）。
+// 書き出しの間は進み具合の下に「中断」を出す
+const exportMbtiles = async (mapRef: string, baseMapUid: string, attributionHtml: string): Promise<boolean> => {
+    let shown = false;
+    const show = (textKey: string, opts?: { cancelable?: boolean }) => {
+        modalShow(textKey, undefined, opts && { ...opts, cancelTarget: 'mbtiles' });
+        shown = true;
+    };
+    // 窓がまだ出ていないときは、結果の文を出す窓を開いてから終える
+    const finish = (textKey: string, params?: Record<string, unknown>) => {
+        if (!shown) show(textKey);
+        modalFinish(textKey, params);
+    };
+    const unsubscribe = window.mapedit.onProgress((progress) => {
+        if (!shown) show('mbtiles.writing_tiles', { cancelable: true });
+        modalProgress(progress.text, progress.percent, progress.progress);
+    });
+    try {
+        const result = await window.mbtiles.exportFile(mapRef, baseMapUid, attributionHtml);
+        switch (result.result) {
+            case 'Success':
+                finish('mbtiles.success', { count: result.tileCount });
+                return true;
+            case 'Canceled':
+                finish('mapedit.imexport_canceled');
+                return false;
+            case 'Interrupted':
+                finish('mbtiles.interrupted');
+                return false;
+            case 'NoTiles':
+                finish('mbtiles.no_tiles');
+                return false;
+            case 'NoAttribution':
+                finish('mbtiles.attribution_missing');
+                return false;
+            default: {
+                console.error('[exportMbtiles]', result);
+                const failure = result.result === 'Error' ? result.failure : undefined;
+                // 種類が分かるものは種類ごとの文、分からないものは元のメッセージを詳細として出す
+                finish(
+                    MBTILES_FAILURE_KEYS[failure?.kind ?? 'unknown'],
+                    failure?.params ?? { detail: (result.result === 'Error' && result.message) || '' },
+                );
+                return false;
+            }
+        }
+    } catch (e) {
+        console.error('[exportMbtiles]', e);
+        finish('mbtiles.error_unknown', { detail: e instanceof Error ? e.message : String(e) });
         return false;
     } finally {
         unsubscribe();
@@ -7523,6 +7667,7 @@ async function generateMercTileSet(target: MercGenerationTarget): Promise<void> 
             }
         }
         modalFinish('merc.success_generation');
+        void refreshMercUsableSet();
     } catch (cause) {
         console.error('[generateMercTileSet]', cause);
         modalFinish('merc.error_generation');
@@ -7530,6 +7675,21 @@ async function generateMercTileSet(target: MercGenerationTarget): Promise<void> 
         unsubscribe();
     }
 }
+
+// タイルのあるセットが 1 つでもあるかを確かめる（メルカトルタイルのタブを開くとき・生成が終わったとき）
+const refreshMercUsableSet = async (): Promise<void> => {
+    const uid = mapUid.value;
+    if (!uid) { mercHasUsableSet.value = null; return; }
+    try {
+        const list = await window.mbtiles.listSources(uid);
+        // 待っている間に地図が替わっていたら捨てる
+        if (mapUid.value === uid) mercHasUsableSet.value = list.some((item) => item.hasTiles);
+    } catch (e) {
+        console.error('[mercUsableSet]', e);
+        mercHasUsableSet.value = null;
+    }
+};
+watch([activeTab, mapUid], ([tab]) => { if (tab === 'merc') void refreshMercUsableSet(); }, { immediate: true });
 
 // 旧実装: vueMap.$on('wmtsGenerate') 相当
 // 本ロジックはMapEdit.vueの新規「メルカトルタイル」タブから到達可能になった
@@ -7739,9 +7899,62 @@ const goBack = async () => {
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2 class="modal-title fs-5">{{ t('mapedit.export_options_title') }}</h2>
+                        <h2 class="modal-title fs-5">{{ t('mbtiles.options_title') }}</h2>
                     </div>
                     <div class="modal-body">
+                        <!-- （Editor#95）ファイルの形式。ZIP が既定。MBTiles を選ぶと中身の選択は出さず、書き出すタイルセットを見せる -->
+                        <fieldset class="mb-3" data-testid="map-export-format">
+                            <legend class="form-label fs-6 mb-1">{{ t('mbtiles.format_label') }}</legend>
+                            <div class="form-check">
+                                <input id="mapExportFormatZip" type="radio" class="form-check-input" name="mapExportFormat"
+                                       data-testid="map-export-format-zip" :checked="mapExportFormat === 'zip'" @change="selectMapExportFormat('zip')" />
+                                <label class="form-check-label" for="mapExportFormatZip">{{ t('mbtiles.format_zip') }}</label>
+                            </div>
+                            <div class="form-check">
+                                <input id="mapExportFormatMbtiles" type="radio" class="form-check-input" name="mapExportFormat"
+                                       data-testid="map-export-format-mbtiles" :checked="mapExportFormat === 'mbtiles'" @change="selectMapExportFormat('mbtiles')" />
+                                <label class="form-check-label" for="mapExportFormatMbtiles">{{ t('mbtiles.format_mbtiles') }}</label>
+                                <ContextHelp class="ms-1" :text="t('mbtiles.format_mbtiles_help')" :ariaLabel="t('editor_ui.help_about', { name: t('mbtiles.format_mbtiles') })" data-testid="map-export-format-mbtiles-help" />
+                            </div>
+                        </fieldset>
+                        <div v-if="mapExportFormat === 'mbtiles'" data-testid="map-export-mbtiles">
+                            <div v-if="mbtilesSources === null" class="small text-muted" data-testid="map-export-mbtiles-loading">{{ t('mbtiles.checking') }}</div>
+                            <template v-else>
+                                <div v-if="mbtilesSources.length > 1" class="mb-2">
+                                    <label class="form-label" for="mbtilesSourceSelect">{{ t('mbtiles.source_label') }}</label>
+                                    <select id="mbtilesSourceSelect" class="form-select form-select-sm" data-testid="map-export-mbtiles-source" v-model="mbtilesSelectedUid">
+                                        <option v-for="item in mbtilesSources" :key="item.uid" :value="item.uid">{{ item.title }}</option>
+                                    </select>
+                                </div>
+                                <div v-else-if="mbtilesSources.length === 1" class="mb-2 small" data-testid="map-export-mbtiles-source-name">
+                                    <span class="text-muted">{{ t('mbtiles.source_label') }}</span>: {{ mbtilesSources[0].title }}
+                                </div>
+                                <!-- タイルがまだ無い: 理由と、タイルを作る操作への入口を同じ場所に出す -->
+                                <template v-if="mbtilesSources.length === 0 || (mbtilesSelected && !mbtilesSelected.hasTiles)">
+                                    <DiagnosticFeedback scope="field" data-testid="map-export-mbtiles-no-tiles"
+                                                        :items="[{ key: 'mbtiles-no-tiles', severity: 'warning', message: t('mbtiles.no_tiles') }]" />
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-testid="map-export-mbtiles-make-tiles"
+                                            @click="goMakeMercTiles">{{ t('mbtiles.go_make_tiles') }}</button>
+                                </template>
+                                <!-- タイルの置き場が不完全・壊れている: 理由と、作り直す操作への入口を同じ場所に出す -->
+                                <template v-else-if="mbtilesSelected?.tilesProblem">
+                                    <DiagnosticFeedback scope="field" data-testid="map-export-mbtiles-tiles-problem"
+                                                        :items="[{ key: 'mbtiles-tiles-problem', severity: 'danger', message: mbtilesFailureMessage(mbtilesSelected.tilesProblem) }]" />
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-testid="map-export-mbtiles-remake-tiles"
+                                            @click="goMakeMercTiles">{{ t('mbtiles.go_make_tiles') }}</button>
+                                </template>
+                                <!-- 帰属表記が無い: 理由と、直す場所（ベースマップの編集）への入口を、タイルが無いときと同じ作りで出す -->
+                                <template v-else-if="mbtilesSelected?.attributionMissing">
+                                    <DiagnosticFeedback scope="field" data-testid="map-export-mbtiles-no-attribution"
+                                                        :items="[{ key: 'mbtiles-no-attribution', severity: 'danger', message: t('mbtiles.attribution_missing') }]" />
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-testid="map-export-mbtiles-fix-attribution"
+                                            @click="goFixMbtilesAttribution">{{ t('mbtiles.go_fix_attribution') }}</button>
+                                </template>
+                                <DiagnosticFeedback v-else-if="mbtilesTilesStale" scope="field" data-testid="map-export-mbtiles-stale"
+                                                    :items="[{ key: 'mbtiles-stale', severity: 'warning', message: t('mbtiles.tiles_stale') }]" />
+                            </template>
+                        </div>
+                        <div v-show="mapExportFormat === 'zip'">
                         <div class="form-check">
                             <input id="mapExportOptionTiles" type="checkbox" class="form-check-input"
                                    data-testid="map-export-option-tiles" v-model="mapExportOptions.tiles" />
@@ -7768,14 +7981,16 @@ const goBack = async () => {
                                                 :items="[{ key: 'export-originals', severity: 'warning', message: t('mapedit.export_option_originals_warning') }]"
                                                 data-testid="map-export-option-originals-warning" />
                         </div>
+                    
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary" data-testid="map-export-options-cancel"
                                 @click="closeMapExportOptions(null)">{{ t('common.cancel') }}</button>
                         <button type="button" class="btn btn-primary" data-testid="map-export-options-confirm"
-                                :disabled="!mapExportOptionsSelectable"
-                                @click="closeMapExportOptions(mapExportOptions)">{{ t('editor_ui.export_button') }}</button>
-                        <ContextHelp v-if="!mapExportOptionsSelectable" :text="t('mapedit.export_option_none_selected')" :ariaLabel="t('editor_ui.unavailable_reason', { name: t('editor_ui.export_button') })" data-testid="map-export-options-none-selected" />
+                                :disabled="!mapExportConfirmable"
+                                @click="confirmMapExportOptions">{{ t('editor_ui.export_button') }}</button>
+                        <ContextHelp v-if="mapExportFormat === 'zip' && !mapExportOptionsSelectable" :text="t('mapedit.export_option_none_selected')" :ariaLabel="t('editor_ui.unavailable_reason', { name: t('editor_ui.export_button') })" data-testid="map-export-options-none-selected" />
                     </div>
                 </div>
             </div>
@@ -8610,16 +8825,17 @@ const goBack = async () => {
                         <ContextHelp :title="t('merc.tab_title')" :text="t('merc.tab_description')" :ariaLabel="t('merc.tab_description')" />
                     </div>
                     <div class="card-body">
-                        <!-- 旧実装 wmtsGenerate() の有効条件をそのまま踏襲 -->
+                        <!-- 押せない理由は 2 つ: 対応点（GCP）が未完了／既に最新の状態で生成済み。ただしタイルのあるセットが無ければ、地図が変わっていなくても作れる -->
                         <div class="mb-2">
                             <button type="button" class="btn btn-primary" data-testid="merc-generate-button"
                                     :disabled="!wmtsEditReady"
                                     @click="wmtsGenerate">{{ t("merc.generate") }}</button>
                             <DiagnosticFeedback
-                                v-if="!wmtsEditReady"
+                                v-if="mercGenerateBlockReason"
                                 class="mt-2"
                                 scope="section"
-                                :items="[{ key: 'merc-not-ready', severity: 'info', message: t('merc.generate_not_ready') }]"
+                                :data-testid="`merc-generate-reason-${mercGenerateBlockReason}`"
+                                :items="[{ key: 'merc-not-ready', severity: 'info', message: mercGenerateBlockReason === 'gcp' ? t('merc.generate_not_ready') : t('merc.generate_up_to_date') }]"
                             />
                         </div>
                     </div>
