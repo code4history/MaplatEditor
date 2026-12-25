@@ -132,6 +132,7 @@
     "smoke:api-key-tiers": "node scripts/api-key-tiers-smoke.mjs",
     "smoke:tilejson-import": "node scripts/tilejson-import-smoke.mjs",
     "smoke:merc-tile-set": "node scripts/merc-tile-set-smoke.mjs",
+    "smoke:merc-tile-regenerate": "node scripts/merc-tile-regenerate-smoke.mjs",
     "smoke:preview-bundle-provider-url-guard": "node scripts/preview-bundle-provider-url-guard-smoke.mjs",
     "smoke:icon-refs": "node scripts/icon-refs-smoke.mjs",
     "smoke:attribution-license": "node scripts/attribution-license-smoke.mjs",
