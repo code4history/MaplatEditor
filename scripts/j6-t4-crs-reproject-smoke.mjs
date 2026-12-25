@@ -17,7 +17,7 @@ import {
 import { compiledGeoJsonToMercator } from '../src/utils/compiledGeo.ts';
 import { WorldFileSurface } from '@maplat/transform';
 import { projectionEngineForCrs } from '../src/utils/compiledGeo.ts';
-import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
+import { functionSource, readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const planeVi = {
   epsg: 6674, authority: 'EPSG', code: '6674',
@@ -157,7 +157,7 @@ test('MapEdit の採用中拒否・世代照合・保存と CSV/ホーム経路�
   assert.doesNotMatch(source, /StoredOuterTin/);
   for (const field of ['layerIds', 'layerTransformIntents', 'layerBuildOptions']) assert.match(source, new RegExp(field));
   for (const fn of ['restoreHistoryNavigation', 'onMainProcessMessage', 'saveMap', 'saveMapAfterConfirm', 'pickGcpCsv', 'onGcpCsvImport', 'addSubMap', 'removeSubMap', 'mapUpload', 'applyExternalPick', 'runLocalUpload']) {
-    const body = source.match(new RegExp(`(?:const|async function) ${fn}\\b[\\s\\S]*?\\n\\};`))?.[0] ?? '';
+    const body = functionSource(source, fn);
     assert.match(body, /\{\s*if\s*\([^)]*documentEditsBlocked/, `${fn} の入口に採用中の拒否が必要`);
   }
   assert.match(source, /const documentEditsBlocked = computed\(\(\) => adoptionInProgress\.value \|\| saveWriting\.value \|\| historyRestoring\.value\)/);
@@ -277,7 +277,7 @@ test('crs と compiled.yaxisMode が食い違う層は、crs から導いた inv
   assert.notDeepEqual(rebuilt.tin.getCompiled().points, compiled.points);
   // 読み込みは食い違う compiled を種にしない（診断を出して作り直す）
   const source = readMapEditBundle().text;
-  const seed = source.match(/function seedTinObjects[\s\S]*?\n\}\n/)?.[0] ?? '';
+  const seed = functionSource(source, 'seedTinObjects');
   assert.ok(seed);
   assert.match(seed, /const mismatch = compiledYaxisMismatch\(layer, compiled\);\s*if \(mismatch\) \{[\s\S]*?code: 'yaxis_mismatch'[\s\S]*?return;\s*\}\s*seeds\.set/);
   assert.match(source, /layerLoadDiagnostics,\n/, '診断は expose する');
@@ -350,7 +350,7 @@ test('想定外の生成エラーは、次の依頼でやり直す（ready の u
   assert.equal(shouldRebuildTin({ status: 'stale' }), true);
   // updateTin の入口は shouldRebuildTin で判断する
   const source = readMapEditBundle().text;
-  const body = source.match(/const updateTin = async \(\): Promise<boolean> => \{[\s\S]*?\n\};/)?.[0] ?? '';
+  const body = functionSource(source, 'updateTin');
   assert.match(body, /if \(!shouldRebuildTin\(model\.getTinState\(targetLayerId\)\)\) \{\s*tinResultUpdate\(\);\s*return true;/);
 });
 
@@ -489,7 +489,7 @@ test('M1: MapEdit の変換は util を通し、ホームマーカーは逆変�
   assert.match(source, /from '\.\.\/utils\/layerCoordTransform/);
   // 画面側の関数は util への委譲だけで、Tin を直接呼ばない
   for (const fn of ['transformMercatorToXy', 'transformXyToMercator']) {
-    const body = source.match(new RegExp(`function ${fn}\\([\\s\\S]*?\\n\\}`))?.[0] ?? '';
+    const body = functionSource(source, fn);
     assert.ok(body, `${fn} が見つからない`);
     assert.doesNotMatch(body, /\.transform\(/, `${fn} は util へ委譲する`);
   }
@@ -497,7 +497,7 @@ test('M1: MapEdit の変換は util を通し、ホームマーカーは逆変�
 
 test('M2: updateTin は文書の編集ではないので、履歴の復元の抑止中でも依頼する', async () => {
   const source = readMapEditBundle().text;
-  const body = source.match(/const updateTin = async \(\): Promise<boolean> => \{[\s\S]*?\n\};/)?.[0] ?? '';
+  const body = functionSource(source, 'updateTin');
   assert.ok(body, 'updateTin が見つからない');
   assert.doesNotMatch(body, /documentEditsBlocked|historyRestoring/, '入口で抑止を見ると、読み込み直後の生成が依頼されない');
   assert.match(body, /adoptionInProgress\.value \|\| saveWriting\.value/, '採用中・保存中は引き続き断る');
@@ -563,12 +563,12 @@ test('Minor 7: 非 3857 の主図でも util が CRS を挟み、画像⇄メル
 
 test('Minor 2: 描画の軸は Tin の属性から読み、描き直しのたびに compiled を作らない', async () => {
   const source = readMapEditBundle().text;
-  const redraw = source.match(/const tinResultUpdate = [\s\S]*?\n\};/)?.[0] ?? '';
+  const redraw = functionSource(source, 'tinResultUpdate');
   assert.ok(redraw);
   assert.doesNotMatch(redraw, /tin\.getCompiled/);
   assert.match(redraw, /const yaxisMode = tin\.yaxisMode;/);
-  assert.doesNotMatch(source.match(/const viewError = [\s\S]*?\n\};/)?.[0] ?? '', /tin\.getCompiled/);
-  assert.match(source.match(/const viewError = [\s\S]*?\n\};/)?.[0] ?? '', /tin\.yaxisMode/);
+  assert.doesNotMatch(functionSource(source, 'viewError'), /tin\.getCompiled/);
+  assert.match(functionSource(source, 'viewError'), /tin\.yaxisMode/);
   // 旧 V2 の follow も、保存された向きで外部へ戻して描く（鏡像にしない）
   const { compiledPointToMercator } = await import('../src/utils/compiledGeo.ts');
   assert.deepEqual(compiledPointToMercator([10, 20], 'follow'), [10, -20]);
@@ -577,13 +577,13 @@ test('Minor 2: 描画の軸は Tin の属性から読み、描き直しのたび
 
 test('Minor 1・3・4: 枠の描き直し・ラジオの見た目の復元・書き出し中の採用拒否が接続されている', async () => {
   const source = readMapEditBundle().text;
-  const bounds = source.match(/const boundsModifyEnd = [\s\S]*?\n\};/)?.[0] ?? '';
+  const bounds = functionSource(source, 'boundsModifyEnd');
   assert.ok(bounds);
   assert.match(bounds, /documentEditsBlocked\.value\) \{ tinResultUpdate\(\); return; \}/, '拒否時は枠を描き直す');
   assert.match(bounds, /layerId === 'main'[\s\S]*?tinResultUpdate\(\)/, '主図は枠を文書の形へ戻す');
-  const select = source.match(/function selectTinBuildOption[\s\S]*?\n\}\n/)?.[0] ?? '';
+  const select = functionSource(source, 'selectTinBuildOption');
   assert.match(select, /radio\.checked = radio\.value === current/, '拒否されたラジオの見た目を戻す');
   assert.equal(Array.from(source.matchAll(/@click="selectTinBuildOption\('\w+', '\w+', \$event\)"/g)).length, 5);  // 外郭判定 2・エラーモード 3（厳格・自動・簡易）
-  const adopt = source.match(/async function adoptCrsEstimation[\s\S]*?\n\}\n/)?.[0] ?? '';
+  const adopt = functionSource(source, 'adoptCrsEstimation');
   assert.match(adopt, /preparingSave\.value \|\| exporting\.value/, '書き出し中の採用を拒否する');
 });

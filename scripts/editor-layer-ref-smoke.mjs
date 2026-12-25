@@ -17,7 +17,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { makeSmokeScratch } from './smoke-scratch.mjs';
-import { readViewSource } from './lib/mapedit-bundle.mjs';
+import { functionSource, readViewSource } from './lib/mapedit-bundle.mjs';
 
 // 純関数層のみを vite SSR で束ねて読む（他 smoke と同じ作法。extensionless import を解決するため）
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
@@ -246,11 +246,11 @@ const URL_A = 'pois/a.geojson';
       /import \{[^}]*writeDocumentPois[^}]*\} from ['"]\.\.\/utils\/appPoisFormat['"]/,
       `${name}.vue が writeDocumentPois を import していない`,
     );
-    const body = src.match(/function onPoisChange\([^)]*\)[^{]*\{[\s\S]*?\n\}/);
+    const body = functionSource(src, 'onPoisChange');
     assert.ok(body, `${name}.vue に onPoisChange が見つからない`);
-    assert.match(body[0], /writeDocumentPois\(/, `${name}.vue の onPoisChange が関所を通っていない`);
+    assert.match(body, /writeDocumentPois\(/, `${name}.vue の onPoisChange が関所を通っていない`);
     assert.doesNotMatch(
-      body[0],
+      body,
       /delete\s+\w+(\.value)?\.pois/,
       `${name}.vue の onPoisChange に保存形の分岐が残っている（キー削除は関所の責務）`,
     );

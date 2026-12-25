@@ -99,3 +99,66 @@ export function arrowFunctionSource(source, name) {
   }
   throw new Error(`${name} の本体の括弧が閉じていない`);
 }
+
+// 文字列・注釈・テンプレートリテラルを読み飛ばして、`open` の位置の括弧に対応する閉じ括弧の位置を返す。
+function matchingClose(source, open) {
+  const pairs = { '{': '}', '(': ')', '[': ']' };
+  const stack = [pairs[source[open]]];
+  let i = open + 1;
+  const skipTemplate = (from) => {
+    let k = from + 1;
+    while (k < source.length) {
+      if (source[k] === '\\') k += 2;
+      else if (source[k] === '`') return k + 1;
+      else if (source[k] === '$' && source[k + 1] === '{') k = matchingClose(source, k + 1) + 1;
+      else k += 1;
+    }
+    throw new Error('テンプレートリテラルが閉じていない');
+  };
+  while (i < source.length) {
+    const c = source[i];
+    if (c === '/' && source[i + 1] === '/') i = source.indexOf('\n', i) < 0 ? source.length : source.indexOf('\n', i);
+    else if (c === '/' && source[i + 1] === '*') i = source.indexOf('*/', i + 2) + 2;
+    else if (c === "'" || c === '"') {
+      i += 1;
+      while (i < source.length && source[i] !== c) i += source[i] === '\\' ? 2 : 1;
+      i += 1;
+    } else if (c === '`') i = skipTemplate(i);
+    else if (pairs[c]) { stack.push(pairs[c]); i += 1; }
+    else if (c === stack[stack.length - 1]) {
+      stack.pop();
+      if (stack.length === 0) return i;
+      i += 1;
+    } else i += 1;
+  }
+  throw new Error('括弧が閉じていない');
+}
+
+// 関数（`function name(…)`・`async function name(…)`・`const name = (…) => { … }`）の、定義から本体の閉じ括弧までを切り出す。
+// 「次の行頭の `}` まで」の正規表現では、字下げの付く composable の中で切り出しが空になるか後ろへ伸びるので、括弧の対応で取る。
+// 見つからない・本体が無いときは例外にする（切り出しが空のまま「無いこと」の確かめが通らないように）。
+export function functionSource(source, name) {
+  const escaped = name.replace(/[$]/g, '\\$&');
+  const declaration = source.search(new RegExp(`(?:async\\s+)?function\\s+${escaped}\\b`));
+  const variable = source.search(new RegExp(`\\bconst\\s+${escaped}\\s*(?::[^=]+)?=`));
+  const start = declaration >= 0 && (variable < 0 || declaration < variable) ? declaration : variable;
+  if (start < 0) throw new Error(`${name} が定義されていない`);
+  let open;
+  if (start === declaration) {
+    const paren = source.indexOf('(', start);
+    open = source.indexOf('{', matchingClose(source, paren));
+  } else {
+    let k = source.indexOf('=', start) + 1;
+    while (/\s/.test(source[k])) k += 1;
+    if (source.startsWith('async', k) && /\s/.test(source[k + 5])) k += 5;
+    while (/\s/.test(source[k])) k += 1;
+    if (source[k] !== '(') throw new Error(`${name} は括弧つきの引数の矢印関数でない`);
+    const arrow = source.indexOf('=>', matchingClose(source, k));
+    k = arrow + 2;
+    while (/\s/.test(source[k])) k += 1;
+    if (source[k] !== '{') throw new Error(`${name} の本体が { で始まらない`);
+    open = k;
+  }
+  if (open < 0) throw new Error(`${name} の本体が無い`);
+  return source.slice(start, matchingClose(source, open) + 1);
+}

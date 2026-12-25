@@ -17,7 +17,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { readViewSource } from './lib/mapedit-bundle.mjs';
+import { functionSource, readViewSource } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const read = async (rel) => readViewSource(rel, projectRoot);
@@ -206,7 +206,7 @@ try {
   );
 
   assert.equal(countOf(mapEdit, 'const pairingMarker = ('), 1, 'pairingMarker の定義が 1 本でない');
-  const pairing = mapEdit.match(/const pairingMarker = \([\s\S]*?\n\};/);
+  const pairing = [functionSource(mapEdit, 'pairingMarker')];
   assert.ok(pairing, 'pairingMarker の本体を取得できない');
   assert.match(pairing[0], /illstView\.setCenter\(/, 'pairingMarker が地図面をセンタリングしていない');
   assert.match(pairing[0], /mercView\.setCenter\(/, 'pairingMarker が地理面をセンタリングしていない');
