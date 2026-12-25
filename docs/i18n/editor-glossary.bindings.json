@@ -1291,6 +1291,18 @@
         "ja"
       ]
     },
+    "appedit.envelope_polygon_warn_pullback": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_shape_broken": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.export_blocked_missing_attribution": {
       "by": [
         "en",
@@ -5341,6 +5353,12 @@
         "ja"
       ]
     },
+    "appedit.envelope_polygon_warn_pullback": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.hide_marker_ui_note": {
       "by": [
         "en",
@@ -6766,6 +6784,86 @@
       ]
     }
   },
-  "envelope-vertex": {},
-  "envelope-polygon": {}
+  "envelope-vertex": {
+    "appedit.envelope_modal_help_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_area": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_error_incomplete": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_summary": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_add": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_menu_remove": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_remove": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_remove_min_reason": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertices": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  },
+  "envelope-polygon": {
+    "appedit.envelope_polygon_summary": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_polygon_to_rect_notice": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_shape_polygon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.envelope_vertex_remove_min_reason": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    }
+  }
 }

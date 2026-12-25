@@ -71,6 +71,18 @@ binaries are distributed via GitHub Releases.
   typed directly; the rectangle follows the values, an invalid value shows
   the reason next to the fields, and a value outside the coverage is cropped
   to it (with a notice)
+- The app editor's usage extent of a source can also be a polygon (3 to 256
+  vertices) instead of a rectangle. In its dialog, switch between "Rectangle"
+  and "Polygon", click to place vertices and click the first vertex to close
+  the shape, drag a vertex to move it, drag an edge to add a vertex, and delete
+  a vertex with Alt+click, the right-click menu, or the table below the map.
+  The vertex table (longitude and latitude fields) also lets you build the
+  shape with the keyboard alone. The dialog has its own undo and redo (one
+  step in the app's history when confirmed). Crossing edges and zero-area
+  shapes cannot be confirmed, and a shape cropped by the coverage shows a
+  notice. The source card shows a polygon as "Polygon (N vertices)" with its
+  bounding rectangle, read-only; a malformed value is shown in red and left
+  out of the export
 - App editor covers base map and POI source selection, per-source settings
   (built-in / TMS / WMTS), a coverage drawing tool, and PWA/OGP metadata
   (icons, splash image, keywords, canonical URL)

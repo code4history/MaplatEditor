@@ -209,7 +209,9 @@ test('AppSourceEditor の書き込み経路（ラベル・数値・範囲・コ�
 
     // ---- (d) 存在範囲からコピー ----
     await baseCard.getByTestId('app-source-copy-coverage-envelopeLngLats').click();
-    for (let i = 0; i < 4; i += 1) await expect(envelopeInputs.nth(i)).toHaveValue(COVERAGE_INPUT_ORDER[i]);
+    // 存在範囲は矩形でない形（5 頂点）なので、4 欄の代わりに多角形の要約と外接の矩形（読み取り専用）が出る
+    await expect(baseCard.getByTestId('app-source-envelope-polygon-summary')).toContainText('多角形（頂点 5）');
+    for (let i = 0; i < 4; i += 1) await expect(baseCard.getByTestId('app-source-envelope-polygon-bbox')).toContainText(COVERAGE_INPUT_ORDER[i]);
     await saveNow(page);
     base = await savedSource(page, appUid, { sourceType: 'tms', mapUid: masterSlug });
     expect(base.overrides, '(d) 存在範囲の生の点列がそのまま写る').toEqual({ envelopeLngLats: COVERAGE_LNG_LATS });

@@ -11,7 +11,9 @@
 //   4. 外からの操作（「地図で指定」の確定・「存在範囲からコピー」）で範囲が今と同じ値になっても、
 //      欄は範囲から同期し直され、残っていた正しくない入力と理由が消える
 //   5. 正しくない結果が出たら、前の「切り詰めました」の通知は下りる
-//   6. 何も変えずに Enter・欄から離れても書き込まない（7 桁以上の値・非矩形の形を変えず、undo の履歴も増やさない）
+//   6. 何も変えずに Enter・欄から離れても書き込まない（7 桁以上の値を変えず、undo の履歴も増やさない）
+//   8. 矩形以外の形（多角形）の値では 4 欄を出さず、要約と外接の矩形を読み取り専用で出す。何も押さずに保存しても配列が変わらない。
+//      壊れた値（頂点 2 つ）は赤の診断を出し、プレビューの sources から利用範囲が落ちる。平均の点が形の外なら黄の警告を出す
 //   7. 正しくない入力では undo の履歴が増えない。全欄を空にすると × と同じクリアになる
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { mkdtemp } from 'node:fs/promises';
@@ -261,20 +263,27 @@ test('外からの操作で同じ値になっても欄を同期し直し、正�
     const diagnostics = envelopeDiagnostics(card);
     const copyButton = card.getByTestId('app-source-copy-coverage-envelopeLngLats');
 
-    // 存在範囲からコピーして、欄に bbox が出る
-    await copyButton.click();
-    await expect.poll(async () => savedEnvelope(page, masterSlug), { timeout: 15000 }).toEqual(COVERAGE_LNG_LATS);
-    await expect.poll(() => fieldValues(card), { timeout: 15000 }).toEqual(['130.25', '131.75', '32.5', '33.8']);
+    // 存在範囲の外接の矩形（4 隅）を欄に入れて反映する
+    await fillCoord(card, 'west', '130.25');
+    await fillCoord(card, 'south', '32.5');
+    await fillCoord(card, 'north', '33.8');
+    await fillCoord(card, 'east', '131.75');
+    await coordInput(card, 'east').press('Enter');
+    await expect.poll(async () => savedEnvelope(page, masterSlug), { timeout: 15000 })
+      .toEqual([[130.25, 32.5], [131.75, 32.5], [131.75, 33.8], [130.25, 33.8]]);
 
-    // 正しくない入力で理由が出たあと、同じ値になる「存在範囲からコピー」を押す → 欄が戻り理由が消える
+    // 正しくない入力で理由が出たあと、「存在範囲からコピー」を押す → 理由が消える。
+    // 存在範囲は矩形でない形（5 頂点）なので、4 欄の代わりに多角形の要約が出る
     await fillCoord(card, 'west', 'abc');
     await coordInput(card, 'west').press('Enter');
     await expect(diagnostics).toContainText('数字で入力', { timeout: 15000 });
     await copyButton.click();
     await expect(diagnostics).toHaveCount(0, { timeout: 15000 });
-    await expect(coordInput(card, 'west')).not.toHaveClass(/is-invalid/);
-    expect(await fieldValues(card)).toEqual(['130.25', '131.75', '32.5', '33.8']);
+    await expect(card.getByTestId('app-source-envelope-polygon-summary')).toContainText('多角形（頂点 5）');
     expect(await savedEnvelope(page, masterSlug)).toEqual(COVERAGE_LNG_LATS);
+    // × で外すと、4 欄が空で戻る
+    await card.getByTestId('app-source-clear-envelopeLngLats').click();
+    expect(await fieldValues(card)).toEqual(['', '', '', '']);
 
     // 矩形の値を入れ、切り詰めの通知を出す（欄から離れるたびに反映されるので、
     // いったん東を内側の 131.5 で反映してから、存在範囲の外へ出る 133 を入れる）
@@ -317,13 +326,12 @@ test('何も変えずに Enter・欄から離れても書き込まず、正し�
   const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-source-coord-5-'));
   const { app, page } = await launch(e2eRoot);
   try {
-    // 小数 7 桁以上・非矩形（5 隅）の保存済みの値
+    // 小数 7 桁以上の矩形（4 隅）の保存済みの値。非矩形の形（多角形）は 4 欄を出さない（次の試験）
     const stored: [number, number][] = [
       [130.51234567, 32.61234567],
       [131.41234567, 32.61234567],
-      [131.41234567, 33.41234567],
-      [130.9, 33.71234567],
-      [130.51234567, 33.41234567],
+      [131.41234567, 33.71234567],
+      [130.51234567, 33.71234567],
     ];
     const { card, masterSlug } = await openSourceCard(page, 'srccoord5', { envelopeLngLats: stored });
     await expect.poll(() => fieldValues(card), { timeout: 15000 })
@@ -336,7 +344,7 @@ test('何も変えずに Enter・欄から離れても書き込まず、正し�
     await coordInput(card, 'west').press('Tab');
     await coordInput(card, 'north').focus();
     await coordInput(card, 'north').press('Enter');
-    expect(await savedEnvelope(page, masterSlug), '7 桁以上・非矩形の値を変えない').toEqual(stored);
+    expect(await savedEnvelope(page, masterSlug), '7 桁以上の値を変えない').toEqual(stored);
     expect(await historyPointer(page), '何も変えないと履歴は増えない').toBe(start);
 
     // 同じ 6 桁の値を書き直しただけでも書き込まない
@@ -373,5 +381,98 @@ test('何も変えずに Enter・欄から離れても書き込まず、正し�
     expect(hasKey).toBe(false);
   } finally {
     await quitElectronApplication(app);
+  }
+});
+
+test('多角形の利用範囲は 4 欄を出さず要約を出し、触らなければ配列が変わらない。壊れた値は赤の診断を出し、書き出しから落ちる', async () => {
+  test.setTimeout(300_000);
+  const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-source-coord-poly-'));
+  const { app, page } = await launch(e2eRoot);
+  try {
+    // 存在範囲の内側の 5 頂点（へこみの浅い凸の形）
+    const pentagon: [number, number][] = [
+      [130.5, 32.6],
+      [131.4, 32.6],
+      [131.4, 33.2],
+      [131.0, 33.7],
+      [130.5, 33.2],
+    ];
+    const { card, masterSlug } = await openSourceCard(page, 'srcpoly', { envelopeLngLats: pentagon });
+    const summary = card.getByTestId('app-source-envelope-polygon-summary');
+    await expect(summary).toBeVisible({ timeout: 15000 });
+    await expect(summary).toContainText('多角形（頂点 5）');
+    await expect(card.getByTestId('app-source-envelope-polygon-bbox')).toContainText('130.5');
+    // 4 欄を出さない（1 欄を直しただけで矩形に置き換わるのを防ぐ）
+    await expect(card.locator('.envelope-input input')).toHaveCount(0);
+    await expect(card.getByTestId('app-source-override-envelopeLngLats')).toBeVisible();
+    // 凸の形は警告を出さない。× と「地図で指定」は使える
+    await expect(envelopeDiagnostics(card)).toHaveCount(0);
+    await expect(card.getByTestId('app-source-clear-envelopeLngLats')).toBeVisible();
+    // 何も押さなければ配列も履歴も変わらない
+    const start = await historyPointer(page);
+    expect(await savedEnvelope(page, masterSlug)).toEqual(pentagon);
+    expect(await historyPointer(page)).toBe(start);
+    // × で外すと 4 欄が空で戻る
+    await card.getByTestId('app-source-clear-envelopeLngLats').click();
+    await expect(card.locator('.envelope-input input')).toHaveCount(4);
+    await expect(summary).toHaveCount(0);
+    expect(await savedEnvelope(page, masterSlug)).toBeNull();
+  } finally {
+    await quitElectronApplication(app);
+  }
+});
+
+test('壊れた利用範囲（頂点 2 つ）は赤の診断を出し、閉じた輪の矩形は 4 欄のまま。平均の点が形の外の多角形は黄の警告を出す', async () => {
+  test.setTimeout(300_000);
+  const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-source-coord-broken-'));
+  const { app, page } = await launch(e2eRoot);
+  try {
+    // 頂点 2 つ（壊れた値）
+    const broken = await openSourceCard(page, 'srcbroken', { envelopeLngLats: [[130.5, 32.6], [131.4, 33.2]] });
+    await expect(envelopeDiagnostics(broken.card)).toContainText('利用範囲の形が正しくありません', { timeout: 15000 });
+    await expect(broken.card.getByTestId('app-source-envelope-polygon-summary')).toHaveCount(0);
+    await expect(broken.card.locator('.envelope-input input')).toHaveCount(0);
+    // 壊れた値は保存済みのまま消えず、× で外せる
+    expect(await savedEnvelope(page, broken.masterSlug)).toEqual([[130.5, 32.6], [131.4, 33.2]]);
+    // プレビューへ渡す sources には利用範囲が出ない（壊れた出力を作らない）
+    await page.locator('[role="tab"]').filter({ hasText: /プレビュー/ }).click();
+    await expect(page.locator('iframe.preview-map')).toBeVisible({ timeout: 60000 });
+    const previewSrc = (await page.locator('iframe.preview-map').getAttribute('src'))!;
+    const token = previewSrc.match(/\/preview\/([^/]+)\//)![1];
+    const appJson: any = await page.evaluate(async (u: string) => (await fetch(u)).json(), `${previewSrc.replace(/\/$/, '')}/apps/${token}.json`);
+    const element = appJson.sources.find((src: any) => src && typeof src === 'object' && src.mapID === broken.masterSlug);
+    expect(element, 'ソースは出る').toBeTruthy();
+    expect(element.envelopeLngLats, '壊れた利用範囲は出ない').toBeUndefined();
+    await page.getByTestId('app-sources-tab').click();
+    await broken.card.getByTestId('app-source-clear-envelopeLngLats').click();
+    await expect(broken.card.locator('.envelope-input input')).toHaveCount(4);
+    await expect(envelopeDiagnostics(broken.card)).toHaveCount(0);
+  } finally {
+    await quitElectronApplication(app);
+  }
+
+  const e2eRoot2 = await mkdtemp(path.join(os.tmpdir(), 'maplat-source-coord-closed-'));
+  const second = await launch(e2eRoot2);
+  try {
+    // 閉じた輪の矩形（最初の点を末尾に繰り返す）は矩形として扱う
+    const closed = await openSourceCard(second.page, 'srcclosed', {
+      envelopeLngLats: [[130.5, 32.6], [131.4, 32.6], [131.4, 33.2], [130.5, 33.2], [130.5, 32.6]],
+    });
+    await expect(closed.card.locator('.envelope-input input')).toHaveCount(4);
+    await expect(closed.card.getByTestId('app-source-envelope-polygon-summary')).toHaveCount(0);
+  } finally {
+    await quitElectronApplication(second.app);
+  }
+
+  const e2eRoot3 = await mkdtemp(path.join(os.tmpdir(), 'maplat-source-coord-u-'));
+  const third = await launch(e2eRoot3);
+  try {
+    // コの字（頂点の平均の点が形の外）
+    const u: [number, number][] = [[130.3, 32.6], [131.7, 32.6], [131.7, 33.7], [131.3, 33.7], [131.3, 33.0], [130.7, 33.0], [130.7, 33.7], [130.3, 33.7]];
+    const { card } = await openSourceCard(third.page, 'srcu', { envelopeLngLats: u });
+    await expect(card.getByTestId('app-source-envelope-polygon-summary')).toContainText('多角形（頂点 8）');
+    await expect(envelopeDiagnostics(card)).toContainText('範囲の中へ戻らない向き', { timeout: 15000 });
+  } finally {
+    await quitElectronApplication(third.app);
   }
 });

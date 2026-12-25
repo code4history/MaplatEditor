@@ -253,11 +253,13 @@ test('差分保持フォーム（プレースホルダ・×による解除・url
       await expect(envelopeInputs.nth(i), 'コピー(a): コピー前は空欄').toHaveValue('');
     }
     await covCopy.click();
+    // 存在範囲は矩形でない形（5 頂点）なので、4 欄の代わりに多角形の要約と外接の矩形（読み取り専用）が出る
+    await expect(covCard.getByTestId('app-source-envelope-polygon-summary'), 'コピー(a): 5 頂点の形のまま写る').toContainText('多角形（頂点 5）');
     for (let i = 0; i < 4; i += 1) {
       await expect(
-        envelopeInputs.nth(i),
-        `コピー(a): コピー後の利用範囲がマスタの存在範囲の外接矩形になる（${i}）`,
-      ).toHaveValue(COVERAGE_INPUT_ORDER[i]);
+        covCard.getByTestId('app-source-envelope-polygon-bbox'),
+        `コピー(a): コピー後の利用範囲がマスタの存在範囲の外接矩形を示す（${i}）`,
+      ).toContainText(COVERAGE_INPUT_ORDER[i]);
     }
     // コピー(c): 値が入ったので × が現れ、押すと解除される（従来どおりの挙動）
     const covClear = covCard.getByTestId('app-source-clear-envelopeLngLats');
@@ -269,8 +271,9 @@ test('差分保持フォーム（プレースホルダ・×による解除・url
     await expect(covClear, 'コピー(c): 解除後は × が消える').toHaveCount(0);
     // 再コピーで同じ値へ戻る（4 隅をそのまま保持しており、bbox 化で情報が落ちていない）
     await covCopy.click();
+    await expect(covCard.getByTestId('app-source-envelope-polygon-summary')).toContainText('多角形（頂点 5）');
     for (let i = 0; i < 4; i += 1) {
-      await expect(envelopeInputs.nth(i)).toHaveValue(COVERAGE_INPUT_ORDER[i]);
+      await expect(covCard.getByTestId('app-source-envelope-polygon-bbox')).toContainText(COVERAGE_INPUT_ORDER[i]);
     }
 
     // ---- case 13(UI 面): builtin osm にも tms と同一のフォームが出る ----
