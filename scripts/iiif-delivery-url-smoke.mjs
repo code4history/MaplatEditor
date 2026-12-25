@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readMapEditBundle } from './lib/mapedit-bundle.mjs';
+import { functionSource, readMapEditBundle } from './lib/mapedit-bundle.mjs';
 
 const projectRoot = path.resolve(new URL('..', import.meta.url).pathname);
 const ipClassifyPath = path.join(projectRoot, 'src/utils/ipClassify.ts');
@@ -73,9 +73,7 @@ assert.ok(extractMatch, 'ZIP の取り込みの関数 extractZip の定義が見
 assert.match(extractMatch[0], /this\.prepareExtractedMap\(/u, 'extractZip は prepareExtractedMap を通ること');
 console.log('ok: call-in-zip-import-body');
 
-const reopenMatch = mapEditSource.match(
-  /const deliveryForSource = \([\s\S]*?\n\};/u,
-);
+const reopenMatch = [functionSource(mapEditSource, 'deliveryForSource')];
 assert.ok(reopenMatch, '開き直しの関数 deliveryForSource の定義が見つからない');
 assert.match(
   reopenMatch[0],
