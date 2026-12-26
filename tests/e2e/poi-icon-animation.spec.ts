@@ -239,6 +239,8 @@ test.describe('POI のピンの動き', () => {
 
       // ---- レイヤの欄: 「従う」が無い。選ぶと POI 1 件の欄の「いまは〇〇」に出る ----
       await rows.nth(0).click();
+      // 最小の窓でも、レイヤの欄を開いたまま POI 1 件の欄を押せる（開いた欄が下の画面を押しつぶさない）
+      await resizeWindow(app, 1000, 640);
       const layer = layerField(page);
       await layer.scrollIntoViewIfNeeded();
       // レイヤの欄は、値が無いあいだは閉じている。開いて選ぶ
@@ -251,6 +253,8 @@ test.describe('POI のピンの動き', () => {
       await layer.getByTestId('icon-animation-option-pulse').click();
       await save(page);
       expect((await savedFc(page, uid)).iconAnimation).toBe('pulse'); // レイヤの値は FC の layer metadata
+      await expect(layer.getByTestId('icon-animation-option-pulse')).toBeVisible(); // 開いたまま
+      if (shotDir) { await mkdir(shotDir, { recursive: true }); await takeScreenshot(page, path.join(shotDir, 'poi-layer-open-1000x640-ja.png')); }
       await featureField(page).getByTestId('icon-animation-option-inherit').click();
       await expect(featureField(page).getByTestId('icon-animation-option-inherit')).toContainText('レイヤの設定に従う（いまは脈打つ）');
       await expect(layerField(page).getByTestId('icon-animation-summary')).toContainText('脈打つ');

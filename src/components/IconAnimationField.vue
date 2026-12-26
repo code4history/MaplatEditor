@@ -499,11 +499,30 @@ defineExpose({ iconImage });
   border: 0;
   padding: 0;
 }
+/* レイヤの欄は、開いても下の地図と POI の欄を押し下げず、地図の上に重ねる（低い画面で POI の欄がつぶれて押せなくなるため）。
+   右の POI の欄（.poi-side-pane）は隠さない幅にする。狭い画面では幅いっぱいに重なり、見出しを押せば閉じる */
+details.icon-anim-body {
+  position: relative;
+}
 .icon-anim-scroll {
-  max-height: 18rem;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: min(44rem, 100vw - 26rem);
+  max-height: min(24rem, 50vh);
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.375rem;
+  background: var(--bs-body-bg, #fff);
+  box-shadow: 0 0.5rem 1rem rgb(0 0 0 / 15%);
+}
+@media (max-width: 800px) {
+  .icon-anim-scroll {
+    width: calc(100vw - 3rem);
+  }
 }
 .icon-anim-options {
   display: grid;
