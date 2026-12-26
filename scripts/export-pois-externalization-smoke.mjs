@@ -213,7 +213,8 @@ try {
           [
             // E1: 参照 + 上書き4種 (icon は asset UUID = 参照文法)
             { poiUid: uidA, cachedTitle: '京都POI', hide: true, title: { ja: '差替タイトル' },
-              icon: assetUid, selectedIcon: 'builtin:defaultpin' },
+              icon: assetUid, selectedIcon: 'builtin:defaultpin',
+              iconAnimation: { type: 'ripple', color: '#c0392b' } },
             // E2: 生 FC
             rawFc,
             // E3: 裸 URL 文字列
@@ -228,7 +229,7 @@ try {
 
         // --- E1 ---
         const w0: any = result.pois[0];
-        assert.deepEqual(Object.keys(w0).sort(), ['hide', 'icon', 'layer', 'selectedIcon', 'title'],
+        assert.deepEqual(Object.keys(w0).sort(), ['hide', 'icon', 'iconAnimation', 'layer', 'selectedIcon', 'title'],
           'E1: wrapper は layer + 有効な上書きのみを持つ (cachedTitle は出力しない): ' + JSON.stringify(w0));
         assert.equal(w0.layer, 'pois/kyoto-poi.geojson', 'E1: layer は pois/<slug>.geojson');
         assert.equal(w0.hide, true, 'E1: hide が wrapper に載る');
@@ -239,6 +240,8 @@ try {
           'E1: wrapper の selectedIcon も icon set 参照が解決されるはず');
         assert.ok(result.files.some((f: any) => f.dest === 'imgs/temple-mark.png'),
           'E1: wrapper icon の実体コピー要求が files に載るはず');
+        assert.deepEqual(w0.iconAnimation, { type: 'ripple', color: '#c0392b' },
+          'E1: 手で書いた iconAnimation が wrapper にそのまま載るはず（上書きキー）');
 
         // --- 外部ファイル側に上書きが焼き込まれていない  ---
         const docA = result.documents.find((d: any) => d.dest === 'pois/kyoto-poi.geojson');
@@ -249,6 +252,8 @@ try {
           '外部ファイルの name はソース側の title のまま (上書き title を焼き込まない)');
         assert.equal(docA.json.properties?.hide, undefined,
           '外部ファイルに hide が焼き込まれていないはず');
+        assert.equal(docA.json.properties?.iconAnimation, undefined,
+          '外部ファイルに iconAnimation の上書きが焼き込まれていないはず');
         assert.equal(docA.json.properties?.icon, 'imgs/icons/builtin/defaultpin.png',
           'ソース側 FC 自身の icon 参照は従来どおり解決される (上書き icon で置き換えない)');
 

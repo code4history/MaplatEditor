@@ -139,6 +139,7 @@
               ref="layerIconFieldRef"
               :model-value="layerIconValue"
               :label="t('poiedit.layer_icon')"
+              :sprite="layerSprite"
               :read-only="readOnly || translationMode"
               @update:model-value="onLayerIconChange"
             />
@@ -148,6 +149,7 @@
               ref="layerSelectedIconFieldRef"
               :model-value="layerSelectedIconValue"
               :label="t('poiedit.layer_selected_icon')"
+              :sprite="layerSprite"
               :read-only="readOnly || translationMode"
               @update:model-value="onLayerSelectedIconChange"
             />
@@ -164,6 +166,15 @@
             </button>
           </div>
         </div>
+        <IconAnimationField
+          class="mt-2"
+          mode="layer"
+          :model-value="layerIconAnimationValue"
+          :icon-ref="layerIconValue"
+          :read-only="readOnly || translationMode"
+          id-base="layer"
+          @update:model-value="onLayerIconAnimationChange"
+        />
       </div>
 
       <!-- 診断領域 (内容があるときのみ表示)。共通の DiagnosticFeedback 文法
@@ -369,6 +380,8 @@ import PoiEditMap from "../components/PoiEditMap.vue";
 import PoiFeatureList from "../components/PoiFeatureList.vue";
 import PoiRawPane from "../components/PoiRawPane.vue";
 import IconRefField from "../components/IconRefField.vue";
+import IconAnimationField from "../components/IconAnimationField.vue";
+import { resolveSpriteAnimation } from "../utils/poiMarkerStyle";
 import SlugField from "../components/editor-ui/SlugField.vue";
 import DiagnosticFeedback from "../components/editor-ui/DiagnosticFeedback.vue";
 import type { DiagnosticItem } from "../components/editor-ui/editorUiTypes";
@@ -444,6 +457,12 @@ const onLayerIconChange = (value: string): void => {
 const onLayerSelectedIconChange = (value: string): void => {
   if (value === layerSelectedIconValue.value) return;
   patchLayerMeta({ selectedIcon: value });
+};
+
+const layerIconAnimationValue = computed<unknown>(() => editState.value?.layerMeta?.iconAnimation);
+const layerSprite = computed(() => resolveSpriteAnimation(undefined, editState.value?.layerMeta));
+const onLayerIconAnimationChange = (value: unknown): void => {
+  patchLayerMeta({ iconAnimation: value });
 };
 
 // pickerOpen 中のグローバルキー抑止
@@ -1044,6 +1063,7 @@ function csvOmittedNotice(omitted: PoiExportOmitted): string {
     ["html", "poiio.label_html"],
     ["url", "poiio.label_url"],
     ["directgo", "poiio.label_directgo"],
+    ["iconAnimation", "poiio.label_icon_animation"],
     ["otherProperties", "poiio.label_other"],
   ];
   const items = labels

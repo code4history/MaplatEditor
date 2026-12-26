@@ -1337,7 +1337,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "Pin-Animation",
+    "icon_anim_help": "Lässt den Pin sich bewegen. Auf Geräten mit „Bewegung reduzieren“ bleibt der Pin still.",
+    "icon_anim_inherit": "Der Ebene folgen (derzeit: {{current}})",
+    "icon_anim_off": "Nicht animieren",
+    "icon_anim_pulse": "Pulsieren",
+    "icon_anim_ripple": "Wellen",
+    "icon_anim_bounce": "Hüpfen",
+    "icon_anim_sprite": "Bildfolge (Einzelbilder)",
+    "icon_anim_current_foreign": "ein Wert, den dieser Editor nicht bearbeiten kann",
+    "icon_anim_foreign_title": "Ein Wert, den dieser Editor nicht bearbeiten kann",
+    "icon_anim_foreign_body": "Er wird unverändert gespeichert, solange Sie ihn nicht anfassen. Wenn Sie oben eine Art wählen, wird er ersetzt.",
+    "icon_anim_preview_caption": "Beispiel der Bewegung",
+    "icon_anim_still": "Ihr Gerät ist auf „Bewegung reduzieren“ eingestellt, daher steht das Beispiel still.",
+    "icon_anim_when": "Animieren",
+    "icon_anim_when_always": "Immer",
+    "icon_anim_when_selected": "Nur wenn ausgewählt",
+    "icon_anim_color": "Farbe der Wellen",
+    "icon_anim_color_reset": "Standardfarbe verwenden",
+    "icon_anim_width": "Bildbreite (px)",
+    "icon_anim_height": "Bildhöhe (px)",
+    "icon_anim_frames": "Anzahl der Bilder",
+    "icon_anim_columns": "Bilder pro Zeile",
+    "icon_anim_fps": "Geschwindigkeit (Bilder pro Sekunde)",
+    "icon_anim_fit_button": "An Bildgröße anpassen",
+    "icon_anim_sprite_needs_icon": "Für die Bildfolge ist ein Bild nötig. Wählen Sie oben ein Bild für das Symbol (hat die Ebene ein Symbol, wird dieses verwendet).",
+    "icon_anim_sprite_needs_layer_icon": "Für die Bildfolge ist ein Bild nötig. Wählen Sie zuerst ein Bild für das Ebenensymbol.",
+    "icon_anim_sprite_image_loading": "Bildgröße wird geprüft …",
+    "icon_anim_sprite_image_error": "Das Bild kann nicht geladen werden, daher ist die Bildfolge nicht wählbar.",
+    "icon_anim_error_required": "Bitte einen Wert eingeben.",
+    "icon_anim_error_integer": "Bitte eine ganze Zahl eingeben.",
+    "icon_anim_error_range": "Bitte eine ganze Zahl von {{min}} bis {{max}} eingeben.",
+    "icon_anim_fits": "Die Anordnung der Bilder passt zur Bildgröße ({{iw}} × {{ih}} px).",
+    "icon_anim_mismatch": "Das Bild ist {{iw}} × {{ih}} px groß, für {{columns}} Spalten × {{rows}} Zeilen sind aber {{ew}} × {{eh}} px nötig. So wird nichts animiert, und das ganze Bild erscheint als ein einzelnes Bild.",
+    "icon_anim_mismatch_fix": "Mit Einzelbildern von {{w}} × {{h}} px passt es.",
+    "icon_anim_mismatch_fix_none": "Die Bildgröße lässt sich nicht in {{columns}} Spalten × {{rows}} Zeilen teilen. Prüfen Sie die Anzahl der Bilder und die Bilder pro Zeile."
   },
   "poiio": {
     "export_format_label": "Format",
@@ -1415,7 +1450,8 @@
       "kml_id_ignored": "Die id des Placemark ist als ID nicht verwendbar und wurde ignoriert",
       "kml_extended_data_conflict": "Eine ExtendedData-Spalte überschneidet sich mit einem Placemark-Element; der Elementwert wird verwendet",
       "kml_undefined_entity": "Undefinierte Zeichenverweise (&name;) bleiben in Werten stehen (Anzahl)"
-    }
+    },
+    "label_icon_animation": "Pin-Animation"
   },
   "assetlist": {
     "master_detail": {

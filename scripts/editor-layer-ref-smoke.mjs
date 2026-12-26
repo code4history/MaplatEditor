@@ -62,7 +62,7 @@ const URL_A = 'pois/a.geojson';
 // Part A: isPoiLayerRef（viewer 正本 normalize_pois.ts:36-46 と同一規則）
 // ============================================================
 {
-  assert.deepEqual([...POI_OVERRIDE_KEYS], ['hide', 'title', 'icon', 'selectedIcon'],
+  assert.deepEqual([...POI_OVERRIDE_KEYS], ['hide', 'title', 'icon', 'selectedIcon', 'iconAnimation'],
     '許可キーは viewer 正本 :23 と同一のはず');
   const cases = [
     [{ layer: URL_A }, true, 'layer が string'],

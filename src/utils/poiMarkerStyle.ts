@@ -1,6 +1,8 @@
 // POI エディタ地図の markerStyle icon 解決ロジック（純粋関数）。
 // viewer (MaplatCore createIconSet + setMarker) と整合する icon 起点ペア継承モデル。
 // window/document に依存せず Node 安全（E2E spec から直接 import 可能）。
+import { iconSpriteFits, iconSpriteRect, normalizeIconAnimation, resolveIconAnimation } from "@maplat/core/common";
+import type { NormalizedIconAnimation } from "@maplat/core/common";
 
 /**
  * viewer (MaplatCore createIconSet) と整合する icon ペア解決。
@@ -71,4 +73,33 @@ export function resolveIconPairForTest(
   const source =
     typeof fIcon === "string" && fIcon.trim() !== "" ? "feature" : "layer";
   return { resolvedIcon: display, source };
+}
+
+type SpriteAnimation = Extract<NormalizedIconAnimation, { type: "sprite" }>;
+
+/**
+ * POI に効くコマ送り（sprite）の指定。値の決まり方（POI 自身 → レイヤ）は Core の resolveIconAnimation、
+ * 読み方は normalizeIconAnimation。コマ送りでない・読めない・動かさない（false）なら null。
+ */
+export function resolveSpriteAnimation(
+  properties: Record<string, unknown> | undefined,
+  layerMeta: Record<string, unknown> | undefined,
+): SpriteAnimation | null {
+  const value = resolveIconAnimation(properties?.iconAnimation, undefined, layerMeta?.iconAnimation);
+  if (value === undefined || value === false) return null;
+  const normalized = normalizeIconAnimation(value);
+  return normalized && normalized.type === "sprite" ? normalized : null;
+}
+
+/**
+ * 編集画面の地図に出すコマ送りの画像の 1 コマ目の四角（画像の中）。画像の大きさがコマの並べ方と合わないときは
+ * Core と同じく 1 枚の画像として出すので null（呼び出し側が全体を出す）。
+ */
+export function spriteFirstFrame(
+  sprite: SpriteAnimation,
+  imageWidth: number,
+  imageHeight: number,
+): { x: number; y: number; width: number; height: number } | null {
+  if (!iconSpriteFits(sprite, imageWidth, imageHeight)) return null;
+  return iconSpriteRect(sprite, 0);
 }

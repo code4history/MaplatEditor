@@ -1324,6 +1324,24 @@
       ],
       "role": "item"
     },
+    "poiedit.icon_anim_help": {
+      "by": [
+        "ja"
+      ],
+      "role": "item"
+    },
+    "poiedit.icon_anim_inherit": {
+      "by": [
+        "ja"
+      ],
+      "role": "item"
+    },
+    "poiedit.icon_anim_still": {
+      "by": [
+        "ja"
+      ],
+      "role": "item"
+    },
     "resource_list.load_error_fix_not_found": {
       "by": [
         "en",
@@ -5656,6 +5674,12 @@
         "ja"
       ]
     },
+    "poiedit.icon_anim_foreign_body": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "poiedit.save_issues": {
       "by": [
         "en",
@@ -6077,6 +6101,24 @@
       ]
     },
     "mapedit.tin_replaceable_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "poiedit.icon_anim_inherit": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "poiedit.icon_anim_sprite_needs_icon": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "poiedit.icon_anim_sprite_needs_layer_icon": {
       "by": [
         "en",
         "ja"

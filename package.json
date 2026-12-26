@@ -203,6 +203,7 @@
     "smoke:export-pois-externalization": "node scripts/export-pois-externalization-smoke.mjs",
     "smoke:preview-pois-parity": "node scripts/preview-pois-parity-smoke.mjs",
     "smoke:editor-layer-ref": "node scripts/editor-layer-ref-smoke.mjs",
+    "smoke:icon-animation-edit": "node scripts/icon-animation-edit-smoke.mjs",
     "smoke:export-url-canonical": "node scripts/export-url-canonical-smoke.mjs",
     "smoke:url-type": "node scripts/url-type-smoke.mjs",
     "smoke:url-derivation-unification": "node scripts/url-derivation-unification-smoke.mjs",

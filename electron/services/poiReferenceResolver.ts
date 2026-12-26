@@ -26,6 +26,7 @@ import PoiSourceService from './PoiSourceService';
 import SqliteDataService from './SqliteDataService';
 import SettingsService from './SettingsService';
 import { UUID_PATTERN } from '../adapters/StorageAdapter';
+import { isIconAnimationValue } from '@maplat/core/common';
 import { parseIconRef, listIconSets } from '../../src/utils/iconRefs';
 import { compactLangResource, type LangResource } from '../../src/utils/langResource';
 import { DEFAULT_LANG } from '../../src/utils/poiGeoJson';
@@ -298,6 +299,10 @@ function applyReferenceIconOverrides(
   if (entry.hide === true) {
     if (!props) props = { ...existingProps };
     props.hide = true;
+  }  // iconAnimation は有効な形の値だけ上書きする（false は「動かさない」という値）。形の判定は Core の isIconAnimationValue
+  if (isIconAnimationValue(entry.iconAnimation)) {
+    if (!props) props = { ...existingProps };
+    props.iconAnimation = entry.iconAnimation;
   }
   const title = compactLangResource(entry.title as LangResource | null | undefined, DEFAULT_LANG);
   if (title !== undefined) {
@@ -434,7 +439,8 @@ async function emitPoiDocument(
 // 参照側オブジェクト (ラッパー) を組み立てる。上書きは **FC へ焼き込まず** ここへ載せる
 // (これが上書き仕様の存在意義)。
 // 有効値の判定は applyReferenceIconOverrides と同一 — hide は true のみ、title は
-// compactLangResource が undefined を返さない場合のみ、icon/selectedIcon は非空 string のみ。
+// compactLangResource が undefined を返さない場合のみ、icon/selectedIcon は非空 string のみ、
+// iconAnimation は Core の isIconAnimationValue が通す値（false を含む）。
 //
 // 【落とし穴】従来は上書きを FC.properties へ載せてから後段の resolveIconRefsInFc が
 // icon 参照文法 (icon set 参照 / asset UUID) を imgs/... へ解決していた。ラッパーへ移す以上、
@@ -446,6 +452,7 @@ async function buildPoiLayerRef(
 ): Promise<Record<string, unknown>> {
   const wrapper: Record<string, unknown> = { layer: dest };
   if (entry.hide === true) wrapper.hide = true;
+  if (isIconAnimationValue(entry.iconAnimation)) wrapper.iconAnimation = entry.iconAnimation;
   const title = compactLangResource(entry.title as LangResource | null | undefined, DEFAULT_LANG);
   if (title !== undefined) wrapper.title = title;
   for (const key of ['icon', 'selectedIcon'] as const) {

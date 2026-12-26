@@ -338,6 +338,23 @@ the GCP editing tab.
 - Each managed POI source carries its own layer metadata — a Layer Icon and
   Layer Selected Icon, edited on the POI source's own screen — used as that
   source's default icon and selected-state icon
+- **Pin animation** (`iconAnimation`) can be set per POI and per POI source
+  (layer). Choose *Pulse*, *Ripple*, *Bounce*, or *Frame animation (image)* —
+  each choice shows a small moving sample — and, only for the chosen type, the
+  detail fields appear: when to move (always / only when selected), the ripple
+  color, and for frame animation the frame width, height, count, frames per
+  row, and speed. Frame animation needs an icon image; the editor proposes the
+  frame size from the image size and, when the image does not match the frame
+  layout, shows why and which frame size would fit. A POI's field also offers
+  "Follow the layer" (the key is not written) and "No animation" (`false`,
+  which cancels the layer's animation). Unknown or hand-written values are
+  shown as "a value this editor cannot edit" and are saved untouched. The map
+  in the editor shows the first frame of a frame-animation image instead of the
+  whole sheet; the motion is shown in the field. The value reaches saving,
+  the app/map export, and the preview; a per-reference override written by hand
+  in a map or app (`{ poiUid, iconAnimation }`) is kept and exported. CSV cannot
+  hold it, so the CSV export counts it in its list of dropped fields. See
+  [docs/poi-icon-animation.md](docs/poi-icon-animation.md)
 - Each POI source reference in a map or app can carry per-reference overrides
   — title, icon, selected icon, and a "hidden by default" flag. The flag hides
   that layer when the map/app is first opened (viewers can turn it back on)

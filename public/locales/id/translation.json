@@ -1328,7 +1328,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "Animasi pin",
+    "icon_anim_help": "Menganimasikan pin. Pada perangkat dengan setelan “kurangi gerakan”, pin tetap diam.",
+    "icon_anim_inherit": "Ikuti lapisan (saat ini: {{current}})",
+    "icon_anim_off": "Tanpa animasi",
+    "icon_anim_pulse": "Berdenyut",
+    "icon_anim_ripple": "Riak",
+    "icon_anim_bounce": "Memantul",
+    "icon_anim_sprite": "Gambar berurutan",
+    "icon_anim_current_foreign": "nilai yang tidak dapat diedit editor ini",
+    "icon_anim_foreign_title": "Nilai yang tidak dapat diedit editor ini",
+    "icon_anim_foreign_body": "Nilai disimpan apa adanya jika tidak disentuh. Memilih jenis di atas akan menggantinya.",
+    "icon_anim_preview_caption": "Contoh gerakan",
+    "icon_anim_still": "Perangkat Anda disetel “kurangi gerakan”, jadi contoh tetap diam.",
+    "icon_anim_when": "Animasikan",
+    "icon_anim_when_always": "Selalu",
+    "icon_anim_when_selected": "Hanya saat dipilih",
+    "icon_anim_color": "Warna riak",
+    "icon_anim_color_reset": "Gunakan warna bawaan",
+    "icon_anim_width": "Lebar bingkai (px)",
+    "icon_anim_height": "Tinggi bingkai (px)",
+    "icon_anim_frames": "Jumlah bingkai",
+    "icon_anim_columns": "Bingkai per baris",
+    "icon_anim_fps": "Kecepatan (bingkai per detik)",
+    "icon_anim_fit_button": "Sesuaikan dengan ukuran gambar",
+    "icon_anim_sprite_needs_icon": "Gambar berurutan memerlukan gambar. Pilih gambar pada Ikon di atas (jika lapisan punya ikon, ikon itu yang dipakai).",
+    "icon_anim_sprite_needs_layer_icon": "Gambar berurutan memerlukan gambar. Pilih dulu gambar pada Ikon Lapisan.",
+    "icon_anim_sprite_image_loading": "Memeriksa ukuran gambar…",
+    "icon_anim_sprite_image_error": "Gambar tidak dapat dimuat, sehingga gambar berurutan tidak dapat dipilih.",
+    "icon_anim_error_required": "Masukkan nilai.",
+    "icon_anim_error_integer": "Masukkan bilangan bulat.",
+    "icon_anim_error_range": "Masukkan bilangan bulat dari {{min}} sampai {{max}}.",
+    "icon_anim_fits": "Susunan bingkai cocok dengan ukuran gambar ({{iw}} × {{ih}} px).",
+    "icon_anim_mismatch": "Gambar berukuran {{iw}} × {{ih}} px, tetapi {{columns}} kolom × {{rows}} baris memerlukan {{ew}} × {{eh}} px. Dengan begini gambar tidak bergerak dan seluruh gambar tampil sebagai satu gambar.",
+    "icon_anim_mismatch_fix": "Bingkai berukuran {{w}} × {{h}} px akan cocok.",
+    "icon_anim_mismatch_fix_none": "Ukuran gambar tidak habis dibagi {{columns}} kolom × {{rows}} baris. Periksa jumlah bingkai dan bingkai per baris."
   },
   "poiio": {
     "export_format_label": "Format",
@@ -1406,7 +1441,8 @@
       "kml_id_ignored": "id Placemark tidak dapat dipakai sebagai ID sehingga diabaikan",
       "kml_extended_data_conflict": "Kolom ExtendedData tumpang tindih dengan elemen Placemark, sehingga nilai elemen yang dipakai",
       "kml_undefined_entity": "Masih ada rujukan karakter yang tidak terdefinisi (&nama;) pada nilai (jumlah)"
-    }
+    },
+    "label_icon_animation": "Animasi pin"
   },
   "assetlist": {
     "master_detail": {

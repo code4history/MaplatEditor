@@ -1328,7 +1328,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "圖釘動畫",
+    "icon_anim_help": "讓圖釘動起來。裝置開啟「減少動態效果」時，圖釘會保持靜止。",
+    "icon_anim_inherit": "跟隨圖層（目前：{{current}}）",
+    "icon_anim_off": "不動",
+    "icon_anim_pulse": "脈動",
+    "icon_anim_ripple": "漣漪擴散",
+    "icon_anim_bounce": "彈跳",
+    "icon_anim_sprite": "逐格影像",
+    "icon_anim_current_foreign": "此編輯器無法編輯的值",
+    "icon_anim_foreign_title": "此編輯器無法編輯的值",
+    "icon_anim_foreign_body": "不去更動的話，會原樣儲存。在上方選擇類型後，這個值會被取代。",
+    "icon_anim_preview_caption": "動畫示例",
+    "icon_anim_still": "裝置已開啟「減少動態效果」，因此示例保持靜止。",
+    "icon_anim_when": "動畫時機",
+    "icon_anim_when_always": "一律",
+    "icon_anim_when_selected": "僅在選取時",
+    "icon_anim_color": "漣漪顏色",
+    "icon_anim_color_reset": "還原為預設顏色",
+    "icon_anim_width": "格寬（px）",
+    "icon_anim_height": "格高（px）",
+    "icon_anim_frames": "格數",
+    "icon_anim_columns": "每列格數",
+    "icon_anim_fps": "速度（每秒格數）",
+    "icon_anim_fit_button": "依影像大小調整",
+    "icon_anim_sprite_needs_icon": "逐格影像需要一張影像。請先在上方「圖示」選擇影像（圖層有圖示時會使用該圖示）。",
+    "icon_anim_sprite_needs_layer_icon": "逐格影像需要一張影像。請先在「圖層圖示」選擇影像。",
+    "icon_anim_sprite_image_loading": "正在檢查影像大小…",
+    "icon_anim_sprite_image_error": "無法載入影像，因此無法選擇逐格影像。",
+    "icon_anim_error_required": "請輸入值。",
+    "icon_anim_error_integer": "請輸入整數。",
+    "icon_anim_error_range": "請輸入 {{min}} 到 {{max}} 的整數。",
+    "icon_anim_fits": "格的排列與影像大小（{{iw}} × {{ih}} px）相符。",
+    "icon_anim_mismatch": "影像為 {{iw}} × {{ih}} px，但排成 {{columns}} 欄 × {{rows}} 列需要 {{ew}} × {{eh}} px。這樣不會動，而是整張影像以一張圖顯示。",
+    "icon_anim_mismatch_fix": "格大小為 {{w}} × {{h}} px 時即可吻合。",
+    "icon_anim_mismatch_fix_none": "影像大小無法被 {{columns}} 欄 × {{rows}} 列整除。請檢查格數與每列格數。"
   },
   "poiio": {
     "export_format_label": "格式",
@@ -1406,7 +1441,8 @@
       "kml_id_ignored": "Placemark 的 id 不能作為 ID 使用，已忽略",
       "kml_extended_data_conflict": "ExtendedData 的欄與 Placemark 的元素重複，使用元素的值",
       "kml_undefined_entity": "值中殘留未定義的字元參照（&名稱;）（數量）"
-    }
+    },
+    "label_icon_animation": "圖釘動畫"
   },
   "assetlist": {
     "master_detail": {

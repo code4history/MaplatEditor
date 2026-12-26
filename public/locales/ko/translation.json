@@ -1328,7 +1328,42 @@
     "directgo_blank": "Open in a new tab",
     "directgo_examples": "Examples: https://example.org/ (external page) / #!s:<mapID>/x:<X>/y:<Y>/z:<zoom> (a position on another map in the same app; works when the app setting \"State URL\" is on)",
     "directgo_preview_note": "Links do not open in the preview. Check them in the exported app.",
-    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}"
+    "directgo_hidden_content": "The link mode shows no info window, so the following content is not displayed (the data is kept): {{fields}}",
+    "icon_anim_label": "핀 움직임",
+    "icon_anim_help": "핀을 움직입니다. ‘동작 줄이기’로 설정된 기기에서는 핀이 멈춘 채로 보입니다.",
+    "icon_anim_inherit": "레이어 설정을 따름(현재: {{current}})",
+    "icon_anim_off": "움직이지 않음",
+    "icon_anim_pulse": "맥박처럼 뜀",
+    "icon_anim_ripple": "물결이 퍼짐",
+    "icon_anim_bounce": "튀어 오름",
+    "icon_anim_sprite": "프레임 이미지",
+    "icon_anim_current_foreign": "이 편집기에서 편집할 수 없는 값",
+    "icon_anim_foreign_title": "이 편집기에서 편집할 수 없는 값",
+    "icon_anim_foreign_body": "건드리지 않으면 그대로 저장됩니다. 위에서 종류를 고르면 이 값이 바뀝니다.",
+    "icon_anim_preview_caption": "움직임 예시",
+    "icon_anim_still": "기기가 ‘동작 줄이기’로 설정되어 있어 예시가 멈춰 있습니다.",
+    "icon_anim_when": "움직일 때",
+    "icon_anim_when_always": "항상",
+    "icon_anim_when_selected": "선택했을 때만",
+    "icon_anim_color": "물결 색",
+    "icon_anim_color_reset": "기본 색으로 되돌리기",
+    "icon_anim_width": "프레임 너비(px)",
+    "icon_anim_height": "프레임 높이(px)",
+    "icon_anim_frames": "프레임 수",
+    "icon_anim_columns": "한 줄의 프레임 수",
+    "icon_anim_fps": "속도(초당 프레임 수)",
+    "icon_anim_fit_button": "이미지 크기에 맞추기",
+    "icon_anim_sprite_needs_icon": "프레임 이미지에는 이미지가 필요합니다. 위의 ‘아이콘’에 이미지를 고르세요(레이어에 아이콘이 있으면 그것을 씁니다).",
+    "icon_anim_sprite_needs_layer_icon": "프레임 이미지에는 이미지가 필요합니다. 먼저 ‘레이어 아이콘’에 이미지를 고르세요.",
+    "icon_anim_sprite_image_loading": "이미지 크기를 확인하는 중…",
+    "icon_anim_sprite_image_error": "이미지를 불러올 수 없어 프레임 이미지를 고를 수 없습니다.",
+    "icon_anim_error_required": "값을 입력하세요.",
+    "icon_anim_error_integer": "정수를 입력하세요.",
+    "icon_anim_error_range": "{{min}}~{{max}}의 정수를 입력하세요.",
+    "icon_anim_fits": "프레임 배치가 이미지 크기({{iw}} × {{ih}} px)와 맞습니다.",
+    "icon_anim_mismatch": "이미지는 {{iw}} × {{ih}} px인데, {{columns}}열 × {{rows}}행으로 놓으려면 {{ew}} × {{eh}} px가 필요합니다. 이대로는 움직이지 않고 이미지 전체가 한 장으로 나옵니다.",
+    "icon_anim_mismatch_fix": "프레임을 {{w}} × {{h}} px로 하면 맞습니다.",
+    "icon_anim_mismatch_fix_none": "이미지 크기가 {{columns}}열 × {{rows}}행으로 나누어떨어지지 않습니다. 프레임 수와 한 줄의 프레임 수를 확인하세요."
   },
   "poiio": {
     "export_format_label": "형식",
@@ -1406,7 +1441,8 @@
       "kml_id_ignored": "Placemark의 id를 ID로 쓸 수 없어 무시했습니다",
       "kml_extended_data_conflict": "ExtendedData 열이 Placemark 요소와 겹쳐 요소의 값을 사용합니다",
       "kml_undefined_entity": "정의되지 않은 문자 참조(&이름;)가 값에 남아 있습니다(건수)"
-    }
+    },
+    "label_icon_animation": "핀 움직임"
   },
   "assetlist": {
     "master_detail": {

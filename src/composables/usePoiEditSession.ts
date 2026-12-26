@@ -50,6 +50,14 @@ export interface PoiEditSession {
   toSaveFc(): PoiEditorFC;
 }
 
+// 値が undefined のキーを外す（JSON には出ないが、キーが残ると空の properties が書かれたり比較がずれたりする）
+function dropUndefined<T extends Record<string, unknown>>(object: T): T {
+  for (const key of Object.keys(object)) {
+    if (object[key] === undefined) delete object[key];
+  }
+  return object;
+}
+
 function featureUid(feature: PoiEditorFeature): unknown {
   return feature.properties?._maplatUid;
 }
@@ -202,14 +210,15 @@ export function usePoiEditSession(): PoiEditSession {
     if (index < 0) return;
     commit((draft) => {
       const cloned = structuredClone(draft.features[index]) as PoiEditorFeature;
-      cloned.properties = { ...cloned.properties, ...patch };
+      cloned.properties = dropUndefined({ ...cloned.properties, ...patch });
       draft.features[index] = cloned;
     });
   };
 
   const patchLayerMeta = (patch: Record<string, unknown>): void => {
     commit((draft) => {
-      draft.layerMeta = { ...draft.layerMeta, ...patch };
+      // undefined は「書かない」。キーを残すと、保存した FC.properties が空の {} で出てしまう
+      draft.layerMeta = dropUndefined({ ...draft.layerMeta, ...patch });
     });
   };
 

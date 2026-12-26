@@ -5,8 +5,15 @@
       v-if="display.kind !== 'empty'"
       class="d-flex align-items-center gap-2 small mb-1"
     >
+      <span
+        v-if="display.thumb && thumbFrameStyle"
+        class="icon-thumb-frame"
+        :style="thumbFrameStyle"
+        data-testid="icon-thumb-frame"
+        aria-hidden="true"
+      />
       <img
-        v-if="display.thumb"
+        v-else-if="display.thumb"
         :src="display.thumb"
         class="icon-thumb"
         alt=""
@@ -64,18 +71,21 @@
 // 確定粒度は呼び出し側の責務: change/選択/クリアのたびに update:modelValue を emit し、
 // PoiAttributeForm は onIconChange (session 1 commit)、PoiReferenceEditor は pois 配列差し替え
 // につなぐ。modelValue (committed 値) の変化でローカル入力バッファを再初期化する。
-import { ref, watch, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import { useTranslation } from "i18next-vue";
 import i18next from "i18next";
 import AssetPicker from "./AssetPicker.vue";
 import { parseIconRef, isRegisteredIconSet, listIconSets } from "../utils/iconRefs";
 import { localizeTitle as resolveLocalizedTitle } from "../utils/langResource";
 import type { ImageAssetRow } from "../electron";
+import { spriteFirstFrame, type resolveSpriteAnimation } from "../utils/poiMarkerStyle";
 
 const props = defineProps<{
   modelValue?: string;
   readOnly?: boolean;
   label: string;
+  /** コマ送りの指定（効くとき）。画像の全体ではなく 1 コマ目をサムネにする */
+  sprite?: ReturnType<typeof resolveSpriteAnimation>;
 }>();
 
 const emit = defineEmits<{
@@ -172,6 +182,38 @@ const createIconDisplay = (source: Ref<string>): Ref<IconDisplay> => {
 
 const display = createIconDisplay(input);
 
+// コマ送りの画像は、並べ方と合うときだけ 1 コマ目をサムネにする（合わないときは Core と同じく 1 枚の画像のまま）
+const thumbImageSize = ref<{ width: number; height: number } | null>(null);
+watch(
+  () => display.value.thumb,
+  (thumb) => {
+    thumbImageSize.value = null;
+    if (!thumb) return;
+    const probe = new Image();
+    probe.onload = () => {
+      if (display.value.thumb === thumb) thumbImageSize.value = { width: probe.naturalWidth, height: probe.naturalHeight };
+    };
+    probe.src = thumb;
+  },
+  { immediate: true },
+);
+const THUMB_MAX = 24;
+const thumbFrameStyle = computed(() => {
+  const thumb = display.value.thumb;
+  const size = thumbImageSize.value;
+  if (!thumb || !size || !props.sprite) return null;
+  const frame = spriteFirstFrame(props.sprite, size.width, size.height);
+  if (!frame) return null;
+  const k = Math.min(1, THUMB_MAX / Math.max(frame.width, frame.height));
+  return {
+    width: `${frame.width * k}px`,
+    height: `${frame.height * k}px`,
+    backgroundImage: `url("${thumb}")`,
+    backgroundSize: `${size.width * k}px ${size.height * k}px`,
+    backgroundPosition: `${-frame.x * k}px ${-frame.y * k}px`,
+  };
+});
+
 // --- AssetPicker (mode:'icon' 固定) ---
 const pickerVisible = ref(false);
 
@@ -192,6 +234,11 @@ defineExpose({ pickerOpen: pickerVisible });
 <style scoped>
 .icon-ref-field {
   font-size: 0.875rem;
+}
+.icon-thumb-frame {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
 }
 .icon-thumb {
   max-width: 24px;

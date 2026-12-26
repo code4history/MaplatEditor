@@ -13,6 +13,7 @@ export interface PoiExportOmitted {
   directgo: number;
   icon: number;
   selectedIcon: number;
+  iconAnimation: number;
   otherProperties: number;
   imageAssetRefs: number;
   imageUnrepresentable: number;
@@ -26,12 +27,12 @@ export interface PoiTableExport {
 
 // CSV の列に対応する property。これ以外の property は CSV に出ない (otherProperties に数える)
 const CSV_PROPERTIES = new Set(['name', 'desc', 'address', 'image']);
-const OMITTED_NAMED = ['html', 'url', 'directgo', 'icon', 'selectedIcon'] as const;
+const OMITTED_NAMED = ['html', 'url', 'directgo', 'icon', 'selectedIcon', 'iconAnimation'] as const;
 const LANG_FIELDS = ['name', 'desc', 'address'] as const;
 
 function emptyOmitted(): PoiExportOmitted {
   return {
-    html: 0, url: 0, directgo: 0, icon: 0, selectedIcon: 0,
+    html: 0, url: 0, directgo: 0, icon: 0, selectedIcon: 0, iconAnimation: 0,
     otherProperties: 0, imageAssetRefs: 0, imageUnrepresentable: 0, iconAssetRefs: 0,
   };
 }

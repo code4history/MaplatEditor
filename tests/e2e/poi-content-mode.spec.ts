@@ -104,7 +104,7 @@ test.describe('POI Content Mode', () => {
       await urlTab.click();
       await confirmation.answer(0);
       await expect(urlTab).toHaveClass(/active/);
-      await expect(page.locator('label:has-text("画像")')).toHaveCount(0);
+      await expect(page.locator('label.form-label:has-text("画像")')).toHaveCount(0);
 
       // javascript: URL のライブエラーが i18n 文言で表示される
       // (人間検証Round1: 生コード "content-mode-url-format" が表示されていた回帰防止)

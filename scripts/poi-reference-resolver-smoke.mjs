@@ -539,6 +539,18 @@ try {
       assert.equal(noOverrideFc.properties.selectedIcon, undefined, '非文字列 selectedIcon 上書きは無視されるはず');
       console.log('ok: (14) reference-level icon/selectedIcon overrides win over source values and resolve');
 
+      // --- (14b) 参照要素の iconAnimation 上書き: 手で書いた値が消えずに解決後 FC へ届く（false も値） ---
+      for (const value of ['pulse', { type: 'ripple', color: '#c0392b' }, { type: 'sprite', width: 32, height: 48, frames: 8, fps: 10 }, false]) {
+        const animated = await resolvePoisArray([{ poiUid: srcUid, cachedTitle: '京都POI', iconAnimation: value }]);
+        assert.deepEqual((animated.pois[0] as any).properties.iconAnimation, value,
+          'iconAnimation の上書きが解決後 FC の layer metadata に届くはず: ' + JSON.stringify(value));
+      }
+      // 「無い」値（空の文字列・数・null）は読み飛ばし、ソース側の値が残る（Core の isIconAnimationValue と同じ判定）
+      const ignoredAnimation = await resolvePoisArray([{ poiUid: srcUid, iconAnimation: '' }, { poiUid: srcUid, iconAnimation: 3 }]);
+      assert.equal((ignoredAnimation.pois[0] as any).properties.iconAnimation, undefined, '空の文字列の iconAnimation 上書きは無視されるはず');
+      assert.equal((ignoredAnimation.pois[1] as any).properties.iconAnimation, undefined, '数の iconAnimation 上書きは無視されるはず');
+      console.log('ok: (14b) reference-level iconAnimation overrides reach the resolved FC');
+
       // --- (17) 参照要素の title 上書き (GUI 検証 D1) ---
       // 参照側 title (LangResource) が非空なら、toExportForm が FC.name に書くのと同じ交換形
       // (compactLangResource collapse) でソース側 title (FC.name='京都POI') より参照側が勝つ
