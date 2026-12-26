@@ -71,6 +71,20 @@ function submit(): void {
         <div class="modal-body">
           <p class="small mb-3 text-break"><span class="fw-bold">{{ t('appimport.file_label') }}:</span> <span data-testid="app-import-file">{{ fileName }}</span></p>
 
+          <!-- 欠けている参照（ZIP にも手元にも無いもの）。取り込む前に、ここで見せて選ばせる。
+               「インポート」が押せない理由と、押せるようにする欄なので、一覧より上（ファイル名のすぐ下）に置く -->
+          <div v-if="missing.length > 0" class="mb-3" data-testid="app-import-missing">
+            <DiagnosticFeedback scope="section" :items="[{ key: 'missing', severity: 'warning', message: t('appimport.missing_summary', { count: missing.length }) }]" />
+            <p class="small mt-1 mb-1" data-testid="app-import-missing-hint">{{ t(hasPoiMissing ? 'appimport.missing_hint_poi' : 'appimport.missing_hint') }}</p>
+            <ul class="small mt-1 mb-2 app-import-missing-list">
+              <li v-for="(entry, index) in missing" :key="index" class="text-break">{{ kindLabel(entry.kind) }}: {{ entry.name }}</li>
+            </ul>
+            <div class="form-check">
+              <input id="appImportAllowMissing" v-model="allowMissing" class="form-check-input" type="checkbox" data-testid="app-import-allow-missing">
+              <label class="form-check-label" for="appImportAllowMissing">{{ t('appimport.allow_missing') }}</label>
+            </div>
+          </div>
+
           <!-- アプリ -->
           <div class="fw-bold small mb-1">{{ t('appimport.app_heading') }}</div>
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="app-import-app">
@@ -117,18 +131,6 @@ function submit(): void {
 
           <p v-if="summary.documents > 0" class="small mb-3" data-testid="app-import-poi">{{ t('appimport.poi_summary', { count: summary.documents }) }}</p>
 
-          <!-- 欠けている参照（ZIP にも手元にも無いもの）。取り込む前に、ここで見せて選ばせる -->
-          <div v-if="missing.length > 0" class="mb-2" data-testid="app-import-missing">
-            <DiagnosticFeedback scope="section" :items="[{ key: 'missing', severity: 'warning', message: t('appimport.missing_summary', { count: missing.length }) }]" />
-            <p class="small mt-1 mb-1" data-testid="app-import-missing-hint">{{ t(hasPoiMissing ? 'appimport.missing_hint_poi' : 'appimport.missing_hint') }}</p>
-            <ul class="small mt-1 mb-2 app-import-missing-list">
-              <li v-for="(entry, index) in missing" :key="index" class="text-break">{{ kindLabel(entry.kind) }}: {{ entry.name }}</li>
-            </ul>
-            <div class="form-check">
-              <input id="appImportAllowMissing" v-model="allowMissing" class="form-check-input" type="checkbox" data-testid="app-import-allow-missing">
-              <label class="form-check-label" for="appImportAllowMissing">{{ t('appimport.allow_missing') }}</label>
-            </div>
-          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-testid="app-import-cancel" @click="emit('cancel')">{{ t('common.cancel') }}</button>

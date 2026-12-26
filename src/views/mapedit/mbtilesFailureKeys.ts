@@ -11,3 +11,11 @@ export const MBTILES_FAILURE_KEYS: Record<MbtilesFailureInfo['kind'], string> = 
     'target-busy': 'mbtiles.error_target_busy',
     unknown: 'mbtiles.error_unknown',
 };
+
+// ZIP の書き出しが書けなかったときの文のキー。書けない場所・ディスク不足・保存先が使用中は、MBTiles と同じ文を使う
+// （理由と次の手が同じ。どちらも書き出しの途中のファイルは残さない）。ここに無い失敗は共通の文
+export const ZIP_EXPORT_FAILURE_KEYS: Record<string, string | undefined> = {
+    DiskFull: MBTILES_FAILURE_KEYS['disk-full'],
+    NotWritable: MBTILES_FAILURE_KEYS['not-writable'],
+    TargetBusy: MBTILES_FAILURE_KEYS['target-busy'],
+};

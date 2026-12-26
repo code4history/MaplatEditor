@@ -1648,7 +1648,7 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       const importBtn = page.locator('[data-resource-import]');
       await expect(importBtn).toBeVisible({ timeout: 30_000 });
       await importBtn.click();
-      await expect(page.getByText('地図データを正常にインポートできました。')).toBeVisible({ timeout: 120_000 });
+      await expect(page.getByText(/地図「.*」（ID: .+）をインポートしました。/)).toBeVisible({ timeout: 120_000 });
 
       const reimportedDoc = await page.evaluate((slug) => window.mapedit.request(slug), copySlug);
       expect(reimportedDoc.crs).toEqual(editedDoc.crs);

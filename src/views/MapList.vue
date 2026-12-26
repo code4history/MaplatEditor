@@ -26,7 +26,7 @@
     >
       <template #secondary>
         <div class="d-flex gap-2">
-          <ImportSlot kind="map" @import="onImportMap" />
+          <ImportSlot kind="map" :disabled="mapZipImport.busy.value || mapZipImport.run.visible" @import="mapZipImport.start" />
           <button
             type="button"
             class="btn btn-outline-secondary btn-sm"
@@ -80,6 +80,18 @@
       :close-label="t('common.close')"
       @close="mapActions.closeUnresponsive()"
     />
+    <!-- 地図データの ZIP のインポートの進み具合（止められる。結果は画面上部の通知。成功したときだけ編集画面へ移る） -->
+    <ProgressModal
+      :visible="mapZipImport.run.visible"
+      :text="mapZipImport.run.committed ? 'dataupload.progress_committed' : mapZipImport.run.cancelPending ? 'mapedit.import_interrupting' : 'dataupload.progress'"
+      :percent="mapZipImport.run.percent"
+      :progress-text="mapZipImport.run.progressText"
+      :enable-close="false"
+      :cancelable="true"
+      :cancel-label="t('mapedit.import_cancel_button')"
+      :cancel-enabled="!mapZipImport.run.cancelPending && !mapZipImport.run.committed"
+      @cancel="mapZipImport.cancel"
+    />
     <IiifImportDialog v-if="iiifDialogOpen" @close="iiifDialogOpen = false" />
     <DeleteConfirmDialog
       :visible="deletion.dialog.visible" :title="deletion.dialog.title"
@@ -100,6 +112,7 @@ import { useTranslation } from "i18next-vue";
 import noImage from "../assets/img/no_image.png";
 import ProgressModal from "../components/ProgressModal.vue";
 import { usePluginActions } from "../composables/usePluginActions";
+import { useMapZipImport } from "../composables/useMapZipImport";
 import { useAssetDraftBadges } from "../composables/useAssetDraftBadges";
 import { useInfiniteResourceList } from "../composables/useInfiniteResourceList";
 import { useResourceDelete } from "../composables/useResourceDelete";
@@ -283,8 +296,9 @@ function createNewMap(): void {
   const pending = latestNewDraft.value;
   void router.push(pending ? `/mapedit?draftUid=${pending.assetUid}` : "/mapedit");
 }
-// インポート導線 — MapEdit の新規モードで既存 importMap フローを自動起動
-function onImportMap(): void { void router.push("/mapedit?new=1&import=1"); }
+// 地図データの ZIP のインポート: 一覧の上で選び、進み具合と「中断」を出し、成功したときだけ編集画面へ移る
+// （取り消し・失敗・中断のあとは、この一覧に残る。アプリの ZIP のインポートと同じ形）
+const mapZipImport = useMapZipImport({ onSuccess: (uid) => { void router.push(`/mapedit?uid=${uid}`); } });
 
 async function onAction(key: string, vm: ResourceListItemViewModel): Promise<void> {
   // プラグインの操作は、key の「plugin:」の後ろが操作の名前

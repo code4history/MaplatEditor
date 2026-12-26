@@ -184,6 +184,40 @@ try {
       assert.equal(await fs.readFile(path.join(mercRoot, 'gone', '1', 'a.png'), 'utf8'), 'old', '(4) 置き場が無い退避は置き場へ戻る');
       assert.deepEqual(await listFiles(path.join(mercRoot, T)), fresh, '(4) 健在な置き場には触れない');
       console.log('ok: (4) 起動時の回収');
+
+      // (5) 中断: 中断の札を途中で立てると、途中のタイルは残らず、今あるタイルセットもそのまま。
+      //     タイルを 1 枚作るごとに札を見るので、3 回目の確認で立てる
+      const genWith = (tin, target, token) => WmtsGeneratorService.generate(undefined, SRC, SRC + '-slug', 400, 300, tin, 'jpg', 'h', target, undefined, token);
+      const countingToken = (stopAt, commits = true) => {
+        let looks = 0;
+        return { get interrupted() { return ++looks >= stopAt; }, tryCommit() { return commits; } };
+      };
+      const beforeCancel = new Map();
+      for (const f of await listFiles(path.join(mercRoot, T))) beforeCancel.set(f, await fs.readFile(path.join(mercRoot, T, f)));
+      const interrupted = await genWith(wide, T, countingToken(3));
+      assert.equal(interrupted.interrupted, true, '(5) 中断を返すはず: ' + JSON.stringify(interrupted.err));
+      assert.equal(interrupted.err, undefined, '(5) 中断は失敗ではない');
+      assert.equal(interrupted.tileJson, undefined, '(5) 中断なら tileJson は無い');
+      assert.deepEqual(await listFiles(path.join(mercRoot, T)), [...beforeCancel.keys()], '(5) 中断しても今のタイルセットのファイル一覧は変わらない');
+      for (const [f, buf] of beforeCancel) assert.ok(buf.equals(await fs.readFile(path.join(mercRoot, T, f))), '(5) 中身も変わらない: ' + f);
+      assert.deepEqual((await fs.readdir(mercRoot)).filter((n) => n.startsWith('.')), [], '(5) 途中の作業用の置き場は片付く');
+      // 初回の生成の中断は、置き場を作らない
+      const FIRST = 'eeeeeeee-4444-4444-8444-444444444444';
+      const interruptedFirst = await genWith(wide, FIRST, countingToken(2));
+      assert.equal(interruptedFirst.interrupted, true);
+      assert.ok(!(await fse.pathExists(path.join(mercRoot, FIRST))), '(5) 中断した初回生成は置き場を残さない');
+      assert.deepEqual((await fs.readdir(mercRoot)).filter((n) => n.startsWith('.')), [], '(5) 作業用の置き場も残らない');
+      // 全部作り終えたあとで中断が先に届いていたら（確定できない）、差し替えずに中断になる
+      const lateCancel = await genWith(wide, T, countingToken(Number.MAX_SAFE_INTEGER, false));
+      assert.equal(lateCancel.interrupted, true, '(5) 確定の前に中断が届いたら中断');
+      assert.deepEqual(await listFiles(path.join(mercRoot, T)), [...beforeCancel.keys()], '(5) 差し替えていない');
+      // 中断が来なければ、枚数を返して通常どおり終わる
+      const done = await genWith(narrow, T, countingToken(Number.MAX_SAFE_INTEGER));
+      assert.equal(done.err, undefined);
+      assert.equal(done.interrupted, undefined);
+      assert.ok(done.tileCount > 0, '(5) 作った枚数を返す');
+      assert.equal(done.tileCount, (await listFiles(path.join(mercRoot, T))).filter((f) => f.endsWith('.png')).length, '(5) 枚数は置き場の PNG の数と同じ');
+      console.log('ok: (5) 中断は途中のタイルを残さず、今のタイルセットも変えない');
     `,
   );
 

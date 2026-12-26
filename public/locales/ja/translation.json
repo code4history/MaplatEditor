@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "地図データに含まれる POI の文書 {{name}} が大きすぎるためインポートできません（1 件あたり 256 MiB まで）。",
     "extracting": "地図データの ZIP を展開しています",
     "error_poi_too_many_entries": "地図データに含まれる POI のデータと画像が多すぎるためインポートできません（合計 512 件まで）。",
-    "error_no_json": "地図の設定ファイル（JSON）が含まれていないためインポートできません"
+    "error_no_json": "地図の設定ファイル（JSON）が含まれていないためインポートできません",
+    "error_app_zip": "この ZIP はアプリのデータです。アプリの一覧の「インポート」で開いてください。",
+    "progress": "地図データをインポートしています",
+    "progress_committed": "地図を登録しています。この段階では中断できません。",
+    "result_success": "地図「{{title}}」（ID: {{slug}}）をインポートしました。",
+    "result_renamed": "同じ ID「{{from}}」の地図が既存にあるため、「{{to}}」の ID で登録しました。既存の地図は変えていません。",
+    "result_canceled": "地図データのインポートを中断しました。何も登録していません。"
   },
   "database": {
     "migrating": "新型DB形式に移行中です。",
@@ -1080,7 +1086,10 @@
     "generate_not_ready": "対応点（GCP）が未完了のため実行できません。",
     "generating_tile": "メルカトルタイル生成中です。",
     "success_generation": "メルカトルタイル生成に成功しました。",
+    "success_generation_count_other": "メルカトルタイルを {{count}} 枚生成しました。",
     "error_generation": "メルカトルタイル生成でエラーが発生しました。",
+    "export_next": "MBTiles にエクスポートする",
+    "interrupted": "メルカトルタイルの生成を中断しました。タイルは変わっていません。",
     "default_title_suffix": "メルカトルタイル",
     "modal_title": "メルカトルタイルセットの選択",
     "modal_select_description": "この地図から生成済みのメルカトルタイルセットが見つかりました。更新するものを選ぶか、新規に作成してください。",
@@ -1704,9 +1713,9 @@
     "done": "アプリのインポートが終わりました",
     "result_success": "アプリ「{{title}}」（ID: {{slug}}）をインポートしました。",
     "result_counts": "登録したもの: 地図 {{maps}} 件・ベースマップ {{baseMaps}} 件・POI ソース {{pois}} 件。",
-    "result_renamed": "{{kind}}「{{from}}」は同じ ID が既存にあったため、「{{to}}」の ID で登録しました。",
-    "result_overwritten": "{{kind}}「{{slug}}」を上書きしました。",
-    "result_existing": "{{kind}}「{{slug}}」は既存のものを使いました。",
+    "result_renamed_list": "同じ ID が既存にあったため、別の ID で登録したもの: {{items}}。",
+    "result_overwritten_list": "上書きしたもの: {{items}}。",
+    "result_existing_list": "既存のものを使ったもの: {{items}}。",
     "result_residue": "元に戻せなかったものが残っています。詳しくはログを見てください。",
     "result_canceled": "アプリのインポートを中断しました。何も登録していません。",
     "error": {

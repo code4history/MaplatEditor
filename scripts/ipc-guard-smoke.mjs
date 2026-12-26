@@ -16,6 +16,8 @@ const TARGETS = [
   ["electron/ipc/mapedit.ts", ["mapedit:updateTin", "mapedit:download", "mapedit:download-saved", "mapedit:pickGcpCsv"]],
   ["electron/ipc/poisource.ts", ["poisource:exportFile", "poisource:exportTable", "poisource:pickAndParseMerge", "poisource:importFile", "poisource:refreshRemote", "poisource:cloneToLocal"]],
   ["electron/ipc/dataupload.ts", ["dataupload:showDataSelectDialog"]],
+  // 地図データの ZIP のインポート（一覧から）。選ぶ窓と取り込みは長く走る
+  ["electron/ipc/maps.ts", ["maplist:import-zip-inspect", "maplist:import-zip-run"]],
   ["electron/ipc/mapupload.ts", ["mapupload:showMapSelectDialog"]],
   ["electron/ipc/wmts.ts", ["wmtsGen:generate"]],
   ["electron/ipc/mbtiles.ts", ["mbtiles:export"]],

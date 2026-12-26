@@ -11,6 +11,7 @@ import { setTileHistoryActive } from '../services/AssetDraftService';
 import MapDataService from '../services/MapDataService';
 import SqliteDataService from '../services/SqliteDataService';
 import SettingsService from '../services/SettingsService';
+import { fileDialogLabel } from '../utils/fileDialogLabels';
 import StorageAdapter from '../adapters/ElectronStorageAdapter';
 import * as readFacade from '../mcp/readFacade';
 import MapPurposeService from '../services/MapPurposeService';
@@ -214,7 +215,7 @@ export const registerMapEditHandlers = () => {
 
         const ret = await dialog.showSaveDialog(win, {
             defaultPath: dialogDefaultPath('export', `${slug}.zip`),
-            filters: [{ name: 'Output file', extensions: ['zip'] }],
+            filters: [{ name: fileDialogLabel(SettingsService.get('lang') as string | undefined, 'zipFile'), extensions: ['zip'] }],
         });
         if (ret.canceled || !ret.filePath) return 'Canceled';
         rememberDialogPath('export', ret.filePath, 'file');

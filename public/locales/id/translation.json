@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "Dokumen POI {{name}} dalam data peta terlalu besar dan tidak dapat diimpor (maksimal 256 MiB per dokumen).",
     "extracting": "Mengekstrak ZIP data peta",
     "error_poi_too_many_entries": "Data peta berisi terlalu banyak data dan gambar POI sehingga tidak dapat diimpor (maksimal 512 secara total).",
-    "error_no_json": "Tidak dapat diimpor karena file pengaturan peta (JSON) tidak disertakan"
+    "error_no_json": "Tidak dapat diimpor karena file pengaturan peta (JSON) tidak disertakan",
+    "error_app_zip": "ZIP ini berisi data aplikasi. Buka dengan impor di daftar aplikasi.",
+    "progress": "Mengimpor data peta",
+    "progress_committed": "Mendaftarkan peta. Pada tahap ini proses tidak dapat dihentikan lagi.",
+    "result_success": "Peta “{{title}}” (ID: {{slug}}) berhasil diimpor.",
+    "result_renamed": "Peta dengan ID “{{from}}” sudah ada, jadi didaftarkan dengan ID “{{to}}”. Peta yang sudah ada tidak diubah.",
+    "result_canceled": "Impor data peta dihentikan. Tidak ada yang didaftarkan."
   },
   "database": {
     "migrating": "Sedang memigrasikan ke format basis data baru.",
@@ -1080,7 +1086,10 @@
     "generate_not_ready": "Tidak dapat dijalankan karena titik korespondensi (GCP) belum lengkap.",
     "generating_tile": "Sedang membuat tile Mercator.",
     "success_generation": "Pembuatan tile Mercator berhasil.",
+    "success_generation_count_other": "{{count}} tile Mercator berhasil dibuat.",
     "error_generation": "Terjadi kesalahan saat membuat tile Mercator.",
+    "export_next": "Ekspor ke MBTiles",
+    "interrupted": "Pembuatan tile Mercator dihentikan. Tile tidak berubah.",
     "default_title_suffix": "Tile Mercator",
     "modal_title": "Pilih Set Tile Mercator",
     "modal_select_description": "Ditemukan set tile Mercator yang sudah dibuat dari peta ini. Pilih salah satu untuk diperbarui, atau buat yang baru.",
@@ -1704,9 +1713,9 @@
     "done": "Impor aplikasi selesai",
     "result_success": "Aplikasi “{{title}}” (ID: {{slug}}) berhasil diimpor.",
     "result_counts": "Terdaftar: {{maps}} peta, {{baseMaps}} peta dasar, {{pois}} sumber POI.",
-    "result_renamed": "{{kind}} “{{from}}” sudah ada di komputer ini, jadi didaftarkan sebagai “{{to}}”.",
-    "result_overwritten": "{{kind}} “{{slug}}” telah ditimpa.",
-    "result_existing": "{{kind}} “{{slug}}” di komputer ini dipakai.",
+    "result_renamed_list": "Didaftarkan dengan ID lain karena ID sudah ada: {{items}}.",
+    "result_overwritten_list": "Ditimpa: {{items}}.",
+    "result_existing_list": "Memakai yang ada di komputer ini: {{items}}.",
     "result_residue": "Sebagian perubahan tidak dapat dibatalkan. Lihat log untuk rinciannya.",
     "result_canceled": "Impor aplikasi dihentikan. Tidak ada yang didaftarkan.",
     "error": {

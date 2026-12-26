@@ -220,34 +220,41 @@ function importResultNotice(result: AppImportRunResult): void {
     notifyOperation({ type: "error", message: importErrorMessage(result.err, result.errEntry, result.errSpace), detail: result.residue?.length ? t("appimport.result_residue") : undefined });
     return;
   }
-  // 変わった値そのものを書く（登録した ID・別名になったもの・上書きしたもの・手元のものを使ったもの）
+  // 成功は ✓ の 1 行。続く行は、登録したもの・ID を変えたもの・上書きしたもの・手元のものを使ったもの（どれも 1 行に畳む）と、
+  // 手を入れるべきこと（欠け・外した POI・ビューアの設定）だけを ⚠ で出す。変わった値（ID）そのものを書く
   const plan = importDialog.plan;
-  const lines: string[] = [];
+  const items: Array<{ type: 'info' | 'warning'; message: string }> = [];
   const count = (kind: "map" | "basemap") => result.items.filter((item) => item.kind === kind && item.action !== "existing").length;
   // 何も登録していない（すべて手元のものを使った）ときは、0 件の行を出さない
   if (count("map") + count("basemap") + result.poiSources > 0) {
-    lines.push(t("appimport.result_counts", { maps: count("map"), baseMaps: count("basemap"), pois: result.poiSources }));
+    items.push({ type: 'info', message: t("appimport.result_counts", { maps: count("map"), baseMaps: count("basemap"), pois: result.poiSources }) });
   }
   const kindOf = (kind: "map" | "basemap") => t(kind === "map" ? "appimport.kind_map" : "appimport.kind_basemap");
-  if (result.app.action === "overwritten") lines.push(t("appimport.result_overwritten", { kind: t("appimport.kind_app"), slug: result.app.slug }));
-  else if (result.app.slug !== result.app.requestedSlug) lines.push(t("appimport.result_renamed", { kind: t("appimport.kind_app"), from: result.app.requestedSlug, to: result.app.slug }));
+  const renamed: string[] = [];
+  const overwritten: string[] = [];
+  const existing: string[] = [];
+  if (result.app.action === "overwritten") overwritten.push(`${t("appimport.kind_app")} ${result.app.slug}`);
+  else if (result.app.slug !== result.app.requestedSlug) renamed.push(`${t("appimport.kind_app")} ${result.app.requestedSlug} → ${result.app.slug}`);
   for (const item of result.items) {
-    if (item.action === "overwritten") lines.push(t("appimport.result_overwritten", { kind: kindOf(item.kind), slug: item.savedSlug }));
-    else if (item.action === "existing") { if (!item.builtin) lines.push(t("appimport.result_existing", { kind: kindOf(item.kind), slug: item.savedSlug })); }
-    else if (item.savedSlug !== item.slug) lines.push(t("appimport.result_renamed", { kind: kindOf(item.kind), from: item.slug, to: item.savedSlug }));
+    if (item.action === "overwritten") overwritten.push(`${kindOf(item.kind)} ${item.savedSlug}`);
+    else if (item.action === "existing") { if (!item.builtin) existing.push(`${kindOf(item.kind)} ${item.savedSlug}`); }
+    else if (item.savedSlug !== item.slug) renamed.push(`${kindOf(item.kind)} ${item.slug} → ${item.savedSlug}`);
   }
+  const join = (list: string[]) => list.join(t("appimport.list_separator"));
+  if (renamed.length > 0) items.push({ type: 'info', message: t("appimport.result_renamed_list", { items: join(renamed) }) });
+  if (overwritten.length > 0) items.push({ type: 'info', message: t("appimport.result_overwritten_list", { items: join(overwritten) }) });
+  if (existing.length > 0) items.push({ type: 'info', message: t("appimport.result_existing_list", { items: join(existing) }) });
   // 欠けたまま取り込んだもの（名前）と、POI の文書は外して取り込んだこと
   if (result.missing.length > 0) {
-    lines.push(t("appimport.missing_summary", { count: result.missing.length }));
-    lines.push(t("appimport.result_missing_names", { names: result.missing.map((entry) => `${missingKindLabel(entry.kind)}: ${entry.name}`).join(t("appimport.list_separator")) }));
+    items.push({ type: 'warning', message: t("appimport.result_missing_names", { names: join(result.missing.map((entry) => `${missingKindLabel(entry.kind)}: ${entry.name}`)) }) });
     const dropped = result.missing.filter((entry) => entry.kind === "poi").length;
-    if (dropped > 0) lines.push(t("appimport.result_poi_dropped", { count: dropped }));
+    if (dropped > 0) items.push({ type: 'warning', message: t("appimport.result_poi_dropped", { count: dropped }) });
   }
-  if (result.viewerSettings === "defaulted") lines.push(t("appimport.result_viewer_defaulted"));
+  if (result.viewerSettings === "defaulted") items.push({ type: 'warning', message: t("appimport.result_viewer_defaulted") });
   notifyOperation({
-    type: result.missing.length > 0 || result.viewerSettings === "defaulted" ? "warning" : "success",
+    type: "success",
     message: t("appimport.result_success", { title: plan?.app.title ?? result.app.slug, slug: result.app.slug }),
-    detail: lines.join("\n"),
+    lines: items,
   });
 }
 function missingKindLabel(kind: "map" | "basemap" | "poi" | "image"): string {

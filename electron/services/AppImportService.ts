@@ -24,6 +24,7 @@ import fs from 'fs-extra';
 import { BrowserWindow, dialog } from 'electron';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import SettingsService from './SettingsService';
+import { fileDialogLabel } from '../utils/fileDialogLabels';
 import SqliteDataService from './SqliteDataService';
 import dataUploadService, {
   collectManagedPoiDests,
@@ -195,7 +196,7 @@ class AppImportService {
     const picked = await dialog.showOpenDialog(win, {
       defaultPath: dialogDefaultPath('import'),
       properties: ['openFile'],
-      filters: [{ name: 'App zip', extensions: ['zip'] }],
+      filters: [{ name: fileDialogLabel(SettingsService.get('lang') as string | undefined, 'appZip'), extensions: ['zip'] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) return { result: 'Canceled' };
     rememberDialogPath('import', picked.filePaths[0], 'file');

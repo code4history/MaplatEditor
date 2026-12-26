@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "지도 데이터에 포함된 POI 문서 {{name}}이(가) 너무 커서 가져올 수 없습니다(문서 1개당 256 MiB까지).",
     "extracting": "지도 데이터 ZIP을 푸는 중입니다",
     "error_poi_too_many_entries": "지도 데이터에 POI 데이터와 이미지가 너무 많아 가져올 수 없습니다(합계 최대 512개).",
-    "error_no_json": "지도 설정 파일(JSON)이 포함되어 있지 않아 가져올 수 없습니다"
+    "error_no_json": "지도 설정 파일(JSON)이 포함되어 있지 않아 가져올 수 없습니다",
+    "error_app_zip": "이 ZIP은 앱 데이터입니다. 앱 목록의 가져오기로 여세요.",
+    "progress": "지도 데이터를 가져오는 중",
+    "progress_committed": "지도를 등록하고 있습니다. 이 단계에서는 더 이상 중단할 수 없습니다.",
+    "result_success": "지도 \"{{title}}\"(ID: {{slug}}) 가져오기를 마쳤습니다.",
+    "result_renamed": "ID \"{{from}}\"인 지도가 이미 있어 ID \"{{to}}\"(으)로 등록했습니다. 기존 지도는 바꾸지 않았습니다.",
+    "result_canceled": "지도 데이터 가져오기를 중단했습니다. 아무것도 등록하지 않았습니다."
   },
   "database": {
     "migrating": "신형 DB 형식으로 이전 중입니다.",
@@ -1080,7 +1086,10 @@
     "generate_not_ready": "대응점(GCP)이 완료되지 않아 실행할 수 없습니다.",
     "generating_tile": "메르카토르 타일을 생성하는 중입니다.",
     "success_generation": "메르카토르 타일 생성에 성공했습니다.",
+    "success_generation_count_other": "메르카토르 타일 {{count}}개를 생성했습니다.",
     "error_generation": "메르카토르 타일 생성 중 오류가 발생했습니다.",
+    "export_next": "MBTiles로 내보내기",
+    "interrupted": "메르카토르 타일 생성을 중단했습니다. 타일은 바뀌지 않았습니다.",
     "default_title_suffix": "메르카토르 타일",
     "modal_title": "메르카토르 타일 세트 선택",
     "modal_select_description": "이 지도로부터 생성된 메르카토르 타일 세트가 있습니다. 갱신할 항목을 선택하거나 새로 만드세요.",
@@ -1704,9 +1713,9 @@
     "done": "앱 가져오기가 끝났습니다",
     "result_success": "앱 \"{{title}}\"(ID: {{slug}}) 가져오기를 마쳤습니다.",
     "result_counts": "등록한 것: 지도 {{maps}}개, 베이스맵 {{baseMaps}}개, POI 소스 {{pois}}개.",
-    "result_renamed": "{{kind}} \"{{from}}\"은(는) 이 컴퓨터에 이미 있어 \"{{to}}\"(으)로 등록했습니다.",
-    "result_overwritten": "{{kind}} \"{{slug}}\" 덮어쓰기를 마쳤습니다.",
-    "result_existing": "{{kind}} \"{{slug}}\"은(는) 이 컴퓨터에 있는 것을 사용했습니다.",
+    "result_renamed_list": "같은 ID가 이미 있어 다른 ID로 등록한 것: {{items}}.",
+    "result_overwritten_list": "덮어쓰기한 것: {{items}}.",
+    "result_existing_list": "이 컴퓨터에 있는 것을 사용한 것: {{items}}.",
     "result_residue": "되돌리지 못한 변경이 남아 있습니다. 자세한 내용은 로그를 확인하세요.",
     "result_canceled": "앱 가져오기를 중단했습니다. 아무것도 등록하지 않았습니다.",
     "error": {

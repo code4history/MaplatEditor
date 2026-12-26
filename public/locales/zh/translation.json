@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "地图数据中的 POI 文档 {{name}} 过大，无法导入（每个文档最大 256 MiB）。",
     "extracting": "正在解压地图数据的 ZIP",
     "error_poi_too_many_entries": "地图数据中的 POI 数据与图像过多，无法导入（合计最多 512 个）。",
-    "error_no_json": "未包含地图设置文件（JSON），无法导入"
+    "error_no_json": "未包含地图设置文件（JSON），无法导入",
+    "error_app_zip": "此 ZIP 是应用数据。请在应用列表中用“导入”打开。",
+    "progress": "正在导入地图数据",
+    "progress_committed": "正在登记地图。此阶段已无法中断。",
+    "result_success": "已导入地图“{{title}}”（ID：{{slug}}）。",
+    "result_renamed": "已存在 ID 为“{{from}}”的地图，因此以 ID“{{to}}”登记。已有的地图没有改动。",
+    "result_canceled": "已中止地图数据导入。没有登记任何内容。"
   },
   "database": {
     "migrating": "正在迁移到新型数据库格式。",
@@ -1080,7 +1086,10 @@
     "generate_not_ready": "由于对应点（GCP）未完成，无法执行。",
     "generating_tile": "正在生成墨卡托瓦片。",
     "success_generation": "墨卡托瓦片生成成功。",
+    "success_generation_count_other": "已生成 {{count}} 个墨卡托瓦片。",
     "error_generation": "生成墨卡托瓦片时发生错误。",
+    "export_next": "导出为 MBTiles",
+    "interrupted": "已停止生成墨卡托瓦片。瓦片没有变化。",
     "default_title_suffix": "墨卡托瓦片",
     "modal_title": "选择墨卡托瓦片集",
     "modal_select_description": "找到了由此地图生成的墨卡托瓦片集。请选择要更新的一项，或新建一个。",
@@ -1704,9 +1713,9 @@
     "done": "应用导入完成",
     "result_success": "已导入应用“{{title}}”（ID：{{slug}}）。",
     "result_counts": "已登记：地图 {{maps}} 个、底图 {{baseMaps}} 个、POI 源 {{pois}} 个。",
-    "result_renamed": "{{kind}}“{{from}}”在本机已存在，已登记为“{{to}}”。",
-    "result_overwritten": "已覆盖{{kind}}“{{slug}}”。",
-    "result_existing": "已使用本机的{{kind}}“{{slug}}”。",
+    "result_renamed_list": "因 ID 已存在而以其他 ID 登记的内容：{{items}}。",
+    "result_overwritten_list": "已覆盖的内容：{{items}}。",
+    "result_existing_list": "已使用本机的内容：{{items}}。",
     "result_residue": "有些更改无法撤销。详情请查看日志。",
     "result_canceled": "已中止应用导入。没有登记任何内容。",
     "error": {

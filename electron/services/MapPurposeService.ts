@@ -1,11 +1,22 @@
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
 import { dialog, type BrowserWindow } from 'electron';
 import SqliteDataService from './SqliteDataService';
+import SettingsService from './SettingsService';
+import { fileDialogLabel } from '../utils/fileDialogLabels';
+import { classifyWriteFailure, type WriteFailureKind } from '../utils/writeFailure';
 import MapEditService, { hasStrictError } from './MapEditService';
 import { normalizeAppSource } from '../../src/utils/appSourceModel';
 import { buildAndWriteMapZip } from '../utils/mapDownloadZip';
 import { lacksRequiredAttribution } from '../../src/utils/attributionRequirement';
 import { normalizeMapExportOptions, type MapExportOptions } from '../../src/utils/exportOptions';
+
+/** 地図の ZIP の書き出しの結果。Error 以外の失敗は、書けなかった理由（画面が理由と次の手を出す） */
+export type MapZipExportResult = 'Success' | 'Canceled' | 'Error' | 'DiskFull' | 'NotWritable' | 'TargetBusy';
+const ZIP_WRITE_FAILURE_RESULT: Record<WriteFailureKind, MapZipExportResult> = {
+    'disk-full': 'DiskFull',
+    'not-writable': 'NotWritable',
+    'target-busy': 'TargetBusy',
+};
 
 // App save/preview/export と Viewer runtime ingress の入口ゲート。
 // MapEditService.ts の requestPreviewSource() 内 strict throw (保存済み地図読み出し時) や
@@ -64,7 +75,7 @@ class MapPurposeService {
     // Promise<'Success'|'Canceled'|'Error'> は常にこの3値のいずれかで resolve する契約と解釈)
     // #113: options は書き出す中身。省略時は既定（現行と同じ中身）。
     // 3 つとも false は書かずに 'Error'（画面は選べないようにしているので防御）
-    async downloadSavedMap(win: BrowserWindow, mapRef: string, options?: Partial<MapExportOptions>): Promise<'Success' | 'Canceled' | 'Error'> {
+    async downloadSavedMap(win: BrowserWindow, mapRef: string, options?: Partial<MapExportOptions>): Promise<MapZipExportResult> {
         try {
             const exportOptions = normalizeMapExportOptions(options);
             const previewJson = await MapEditService.buildPreviewSource(mapRef); // strict-free
@@ -92,7 +103,7 @@ class MapPurposeService {
             const fileKey = mapDoc?.uid || slug;
             const ret = await dialog.showSaveDialog(win, {
                 defaultPath: dialogDefaultPath('export', `${slug}.zip`),
-                filters: [{ name: 'Output file', extensions: ['zip'] }],
+                filters: [{ name: fileDialogLabel(SettingsService.get('lang') as string | undefined, 'zipFile'), extensions: ['zip'] }],
             });
             if (ret.canceled || !ret.filePath) return 'Canceled';
             rememberDialogPath('export', ret.filePath, 'file');
@@ -100,7 +111,9 @@ class MapPurposeService {
             return 'Success';
         } catch (e) {
             console.error('[MapPurposeService.downloadSavedMap]', e);
-            return 'Error';
+            // 書けなかった理由が分かるときは、画面が理由と次の手を出せるよう種類を返す（MBTiles の書き出しと同じ分け方）
+            const writeFailure = classifyWriteFailure(e);
+            return writeFailure ? ZIP_WRITE_FAILURE_RESULT[writeFailure] : 'Error';
         }
     }
 }

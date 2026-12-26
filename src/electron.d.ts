@@ -15,6 +15,11 @@ export interface SettingsAPI {
 export interface MapListAPI {
     request(query?: string, page?: number, pageSize?: number): Promise<any>;
     onRefresh(listener: () => void): () => void;
+    // 地図データの ZIP のインポート: 調べる（ZIP を選ぶ。何も書かない）→ 取り込む（止められる。進み具合は mapedit.onProgress）
+    importZipInspect(): Promise<import('./types/mapZipImport').MapZipImportInspectResult>;
+    importZipRun(sessionId: string): Promise<import('./types/mapZipImport').MapZipImportRunResult>;
+    importZipCancel(): Promise<{ ok: boolean; reason: 'accepted' | 'already_finished' | 'idle' }>;
+    importZipDiscard(sessionId: string): Promise<void>;
 }
 
 export interface AssetDraftsAPI {
@@ -438,7 +443,7 @@ export interface MapEditAPI {
     download(mapObject: any, tins: any[]): Promise<any>;
     // 保存済み地図専用のstrict-free搬出
     // #113: options は書き出す中身（省略時は既定＝現行と同じ中身）
-    downloadSaved(mapRef: string, options?: Partial<import('./utils/exportOptions').MapExportOptions>): Promise<'Success' | 'Canceled' | 'Error'>;
+    downloadSaved(mapRef: string, options?: Partial<import('./utils/exportOptions').MapExportOptions>): Promise<'Success' | 'Canceled' | 'Error' | 'DiskFull' | 'NotWritable' | 'TargetBusy'>;
     // 対応点の CSV を選んで読む（Editor#78）。文字コードの判定までを main が行い、本文を返す
     pickGcpCsv(filterName: string): Promise<import('./utils/gcpCsvImport').GcpCsvPickResult>;
     setTileHistoryActive(url: string, active: boolean): Promise<void>;
@@ -472,6 +477,10 @@ export interface WmtsGenAPI {
     ): Promise<{
         hash: string;
         tileJson?: MercTileJsonDocument;
+        /** 作ったタイルの枚数（全ズームの合計） */
+        tileCount?: number;
+        /** 利用者の中断で止めた（途中のタイルは残さず、今あるタイルも変えていない） */
+        interrupted?: true;
         err?: any;
         // 実装レビューの指摘: JPEG デコード予算超過の構造化エラー（MapUploadResult と同型）
         errorCode?: 'jpeg_machine_limit' | 'jpeg_memory_limit' | 'jpeg_resolution_limit';
@@ -480,6 +489,8 @@ export interface WmtsGenAPI {
         prediction?: { requiredMemoryMB: number; recommendedMemoryMB: number } | { megapixels: number; recommendedResolutionMP: number };
         machine?: { requiredHeapMB: number; availableHeapMB: number; megapixels: number };
     }>;
+    /** 走っている生成の中断を頼む。受理されると、走っている generate の応答が { interrupted: true } になる */
+    cancel(): Promise<{ ok: boolean; reason?: string }>;
 }
 
 // メルカトルタイルの MBTiles 書き出し（Editor#95）

@@ -23,6 +23,7 @@
 //
 // electron に依存しない（main の処理と smoke の両方から読める）。
 import { DatabaseSync } from 'node:sqlite';
+import { classifyWriteFailure } from './writeFailure';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -444,13 +445,8 @@ export function describeMbtilesFailure(error: unknown): MbtilesFailure {
       default: break;
     }
   }
-  const code = typeof e?.code === 'string' ? e.code : '';
-  if (code === 'ENOSPC' || code === 'EDQUOT' || /database or disk is full|no space left|disk quota/i.test(message)) {
-    return { kind: 'disk-full', params: {}, detail: message };
-  }
-  if (code === 'EBUSY') return { kind: 'target-busy', params: {}, detail: message };
-  if (['EACCES', 'EPERM', 'EROFS', 'ENOTDIR'].includes(code) || /unable to open database file|readonly database|permission denied|read-only/i.test(message)) {
-    return { kind: 'not-writable', params: {}, detail: message };
-  }
+  // 書けない失敗（ディスク不足・保存先が使用中・書けない場所）の分け方は、ZIP の書き出しと同じ（writeFailure.ts）
+  const writeFailure = classifyWriteFailure(error);
+  if (writeFailure) return { kind: writeFailure, params: {}, detail: message };
   return { kind: 'unknown', params: { detail: message }, detail: message };
 }

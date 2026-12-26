@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('settings', {
 contextBridge.exposeInMainWorld('maplist', {
   request: (query: string, page: number, pageSize?: number) => ipcRenderer.invoke('maplist:request', query, page, pageSize),
   delete: (mapID: string, condition: string, page: number) => ipcRenderer.invoke('maplist:delete', mapID, condition, page),
+  // 地図データの ZIP のインポート（調べる → 取り込む。取り込みは止められる。進み具合は mapedit.onProgress）
+  importZipInspect: () => ipcRenderer.invoke('maplist:import-zip-inspect'),
+  importZipRun: (sessionId: string) => ipcRenderer.invoke('maplist:import-zip-run', sessionId),
+  importZipCancel: () => ipcRenderer.invoke('maplist:import-zip-cancel'),
+  importZipDiscard: (sessionId: string) => ipcRenderer.invoke('maplist:import-zip-discard', sessionId),
   onRefresh(listener: () => void): () => void {
     const wrapper = () => listener();
     ipcRenderer.on('maplist:refresh', wrapper);
@@ -91,6 +96,7 @@ contextBridge.exposeInMainWorld('wmtsGen', {
   // targetBaseMapUid を末尾に追加（出力先ベースマップの UID。メルカトルタイルは元の地図ではなく出力先のベースマップ自身の uid が持つ決まり）
   generate: (uid: string, mapID: string, width: number, height: number, tinSerial: any, extKey: string, hash: string, targetBaseMapUid: string, crs?: CrsObject) =>
     ipcRenderer.invoke('wmtsGen:generate', uid, mapID, width, height, tinSerial, extKey, hash, targetBaseMapUid, crs),
+  cancel: () => ipcRenderer.invoke('wmtsGen:cancel'),
 })
 
 // メルカトルタイルの MBTiles 書き出し（Editor#95）

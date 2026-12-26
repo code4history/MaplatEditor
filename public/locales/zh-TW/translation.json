@@ -769,7 +769,13 @@
     "error_poi_document_too_large": "地圖資料中的 POI 文件 {{name}} 過大，無法匯入（每份文件最大 256 MiB）。",
     "extracting": "正在解壓縮地圖資料的 ZIP",
     "error_poi_too_many_entries": "地圖資料中的 POI 資料與圖像過多，無法匯入（合計最多 512 個）。",
-    "error_no_json": "未包含地圖設定檔（JSON），無法匯入"
+    "error_no_json": "未包含地圖設定檔（JSON），無法匯入",
+    "error_app_zip": "此 ZIP 是應用程式資料。請在應用程式清單中以「匯入」開啟。",
+    "progress": "正在匯入地圖資料",
+    "progress_committed": "正在登錄地圖。此階段已無法中斷。",
+    "result_success": "已匯入地圖「{{title}}」（ID：{{slug}}）。",
+    "result_renamed": "已存在 ID 為「{{from}}」的地圖，因此以 ID「{{to}}」登錄。既有的地圖沒有變動。",
+    "result_canceled": "已中止地圖資料匯入。沒有登錄任何內容。"
   },
   "database": {
     "migrating": "正在遷移至新型資料庫格式。",
@@ -1080,7 +1086,10 @@
     "generate_not_ready": "由於對應點（GCP）未完成，無法執行。",
     "generating_tile": "正在產生麥卡托圖磚。",
     "success_generation": "麥卡托圖磚產生成功。",
+    "success_generation_count_other": "已產生 {{count}} 個麥卡托圖磚。",
     "error_generation": "產生麥卡托圖磚時發生錯誤。",
+    "export_next": "匯出為 MBTiles",
+    "interrupted": "已停止產生麥卡托圖磚。圖磚沒有變動。",
     "default_title_suffix": "麥卡托圖磚",
     "modal_title": "選擇麥卡托圖磚集",
     "modal_select_description": "找到了由此地圖產生的麥卡托圖磚集。請選擇要更新的項目，或新增一個。",
@@ -1704,9 +1713,9 @@
     "done": "應用程式匯入完成",
     "result_success": "已匯入應用程式「{{title}}」（ID：{{slug}}）。",
     "result_counts": "已登錄：地圖 {{maps}} 個、底圖 {{baseMaps}} 個、POI 來源 {{pois}} 個。",
-    "result_renamed": "{{kind}}「{{from}}」在本機已存在，已登錄為「{{to}}」。",
-    "result_overwritten": "已覆寫{{kind}}「{{slug}}」。",
-    "result_existing": "已使用本機的{{kind}}「{{slug}}」。",
+    "result_renamed_list": "因 ID 已存在而以其他 ID 登錄的項目：{{items}}。",
+    "result_overwritten_list": "已覆寫的項目：{{items}}。",
+    "result_existing_list": "已使用本機的項目：{{items}}。",
     "result_residue": "有些變更無法復原。詳情請查看記錄。",
     "result_canceled": "已中止應用程式匯入。沒有登錄任何內容。",
     "error": {
