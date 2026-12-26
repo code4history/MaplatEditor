@@ -168,18 +168,18 @@ test.describe('edge split (addMarkerOnEdge)', () => {
       // エッジ描画とビュー確定を待つ（edge feature が hit 判定できる状態）
       await expect.poll(async () => (await debugState(page)).edges.length, { timeout: 15000 }).toBe(1);
 
-      // case 4: edge 中点 [200,300] を右クリック → 対応線削除 + 対応線上にマーカー追加 の両 menu
+      // case 4: edge 中点 [200,300] を右クリック → 対応線削除 + 対応線上に対応点を追加 の両 menu
       await rightClickOnIllstMap(page, [200, 250]);
       await expect.poll(async () => (await contextMenuTexts(page)).join('|'), { timeout: 10000 })
-        .toContain('対応線上にマーカー追加');
+        .toContain('対応線上に対応点を追加');
       const texts = await contextMenuTexts(page);
       expect(texts.some((text) => text.includes('対応線削除'))).toBe(true);
-      expect(texts.some((text) => text.includes('対応線上にマーカー追加'))).toBe(true);
+      expect(texts.some((text) => text.includes('対応線上に対応点を追加'))).toBe(true);
 
-      // case 5: 対応線上にマーカー追加 → GCP 追加・edge 二分割
+      // case 5: 対応線上に対応点を追加 → GCP 追加・edge 二分割
       await page.evaluate(() => {
         const items = Array.from(document.querySelectorAll('.ol-ctx-menu-container li')) as HTMLElement[];
-        items.find((el) => el.innerText.includes('対応線上にマーカー追加'))?.click();
+        items.find((el) => el.innerText.includes('対応線上に対応点を追加'))?.click();
       });
       await expect.poll(async () => (await debugState(page)).gcpCount, { timeout: 10000 }).toBe(4);
       let state = await debugState(page);
@@ -254,10 +254,10 @@ test.describe('edge split (addMarkerOnEdge)', () => {
       // mercator 側 edge 中点を右クリック（merc 座標の中点を OL の getPixelFromCoordinate で page 座標化）
       await rightClickOnMercatorMap(page);
       await expect.poll(async () => (await contextMenuTexts(page)).join('|'), { timeout: 10000 })
-        .toContain('対応線上にマーカー追加');
+        .toContain('対応線上に対応点を追加');
       await page.evaluate(() => {
         const items = Array.from(document.querySelectorAll('.ol-ctx-menu-container li')) as HTMLElement[];
-        items.find((el) => el.innerText.includes('対応線上にマーカー追加'))?.click();
+        items.find((el) => el.innerText.includes('対応線上に対応点を追加'))?.click();
       });
       await expect.poll(async () => (await debugState(page)).gcpCount, { timeout: 10000 }).toBe(4);
       const state = await debugState(page);

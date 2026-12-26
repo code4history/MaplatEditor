@@ -196,7 +196,7 @@ const mapDelivery = (page: Page) =>
 const settleFrames = (page: Page) =>
   page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-/** 「地図画像登録」を押して、選ぶ画面を出す */
+/** 「地図画像をインポート」を押して、選ぶ画面を出す */
 async function openPicker(page: Page): Promise<void> {
   await uploadButton(page).click();
   await expect(pickerDialog(page)).toBeVisible({ timeout: 30_000 });
@@ -263,7 +263,7 @@ test.describe('map image sources', () => {
       // 項目を押す → 選ぶ画面が閉じ、進み具合の画面 → pick は (id, { mapUid, locale })
       await itemButtons(page).nth(0).click();
       await expect(pickerDialog(page)).toHaveCount(0);
-      await expect(progress(page)).toContainText('地図画像登録中です。');
+      await expect(progress(page)).toContainText('地図画像をインポートしています。');
       await expect.poll(async () => (await examplePluginCalls(page, PLUGIN)).pick.length).toBe(1);
       expect((await examplePluginCalls(page, PLUGIN)).pick[0]).toEqual({
         source: 'shelf',
@@ -273,7 +273,7 @@ test.describe('map image sources', () => {
       // 答え（注意の文つき）→ 成功の文 → OK → 地図に、2 つの欄だけの配信先と、大きさ
       await takeScreenshot(page, testInfo.outputPath('map-image-progress.png'));
       expect(await settleExamplePick(page, PLUGIN, 'shelf', answerFor(REPLACED_SERVICE, { warnings: [{ ja: '画像の向きを確かめてください。', en: 'Check the orientation.' }] }))).toBe(1);
-      await expect(progress(page)).toContainText('正常に地図画像が登録できました。');
+      await expect(progress(page)).toContainText('地図画像をインポートしました。');
       await progress(page).getByRole('button').click();
       await expect(progress(page)).toHaveCount(0);
       expect(await mapDelivery(page)).toEqual({ delivery: { type: 'iiifImage', url: REPLACED_SERVICE }, width: 2000, height: 1500 });
@@ -379,7 +379,7 @@ test.describe('map image sources', () => {
       expect(await settleExamplePick(page, PLUGIN, 'shelf', answerFor(REPLACED_SERVICE))).toBe(1);
       await expect(page.getByTestId('operation-notice')).toHaveCount(0);
       expect(await mapDelivery(page)).toEqual(original);
-      // もう一度、「地図画像登録」から選べる（選んでいる最中の印が残っていない）
+      // もう一度、「地図画像をインポート」から選べる（選んでいる最中の印が残っていない）
       await openPicker(page);
       await openSourceTab(page, 0);
       await itemButtons(page).nth(1).click();
@@ -421,7 +421,7 @@ test.describe('map image sources', () => {
       await itemButtons(page).first().click();
       await expect.poll(async () => (await examplePluginCalls(page, PLUGIN)).pick.length).toBe(1);
       expect(await settleExamplePick(page, PLUGIN, 'shelf', answerFor(SECOND_REPLACED_SERVICE))).toBe(1);
-      await expect(progress(page)).toContainText('正常に地図画像が登録できました。');
+      await expect(progress(page)).toContainText('地図画像をインポートしました。');
       await progress(page).getByRole('button').click();
       expect(await mapDelivery(page)).toEqual({ delivery: { type: 'iiifImage', url: SECOND_REPLACED_SERVICE }, width: 2000, height: 1500 });
       await expect(page.getByTestId('map-image-extension')).toHaveCount(0);
@@ -438,7 +438,7 @@ test.describe('map image sources', () => {
       await expect(uploadButton(page)).toBeEnabled();
       const none = { confirm: 0, open: 0, pending: 0 };
 
-      // (a) 登録を外した同じ同期の区間で「地図画像登録」を押す: 確かめも手元の選択も出ず、選ぶ画面も出ない
+      // (a) 登録を外した同じ同期の区間で「地図画像をインポート」を押す: 確かめも手元の選択も出ず、選ぶ画面も出ない
       await unregisterExamplePluginAndClick(page, PLUGIN, '[data-testid="map-upload-image"]');
       await expect(uploadButton(page)).toBeDisabled();
       await expect(reasonIcon(page)).toHaveCount(1);
@@ -456,7 +456,7 @@ test.describe('map image sources', () => {
       await expect(uploadButton(page)).toBeDisabled();
       expect(await dialogCounts(app)).toEqual({ confirm: 1, open: 0, pending: 0 });
 
-      // (c) 登録し直して「地図画像登録」を押し、確かめを待たせたまま、登録を外す → 確かめに OK: 選ぶ画面も手元の選択も開かず、入口が止まっている
+      // (c) 登録し直して「地図画像をインポート」を押し、確かめを待たせたまま、登録を外す → 確かめに OK: 選ぶ画面も手元の選択も開かず、入口が止まっている
       await registerExamplePlugin(page, { id: PLUGIN, sources: [sourceSpec()] });
       await expect(uploadButton(page)).toBeEnabled();
       await holdConfirm(app, true);

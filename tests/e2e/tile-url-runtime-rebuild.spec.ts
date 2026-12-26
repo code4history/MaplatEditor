@@ -136,7 +136,7 @@ async function prepareMapWithImage(app: ElectronApplication, page: Page, e2eRoot
   await page.getByTestId('map-title').fill(slug);
   await page.getByTestId('map-slug').fill(slug);
   await installDialogHarness(app, imagePath);
-  await page.getByRole('button', { name: '地図画像登録' }).click();
+  await page.getByRole('button', { name: '地図画像をインポート' }).click();
   const okButton = page.getByRole('button', { name: 'OK' });
   await expect(okButton).toBeEnabled({ timeout: 60_000 });
   await okButton.click();

@@ -6,7 +6,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
 import { modalDialogOpen, useModalDialog } from '../composables/useModalDialog';
-import { MBTILES_FAILURE_KEYS } from './mapedit/mbtilesFailureKeys';
+import { MBTILES_FAILURE_KEYS, ZIP_EXPORT_FAILURE_KEYS } from './mapedit/mbtilesFailureKeys';
 import EnvelopeEditorModal from '../components/EnvelopeEditorModal.vue';
 import PoiReferenceEditor from '../components/PoiReferenceEditor.vue';
 import ResourceRangeFilterButton from '../components/resource-list/ResourceRangeFilterButton.vue';
@@ -37,6 +37,7 @@ import { usePanelBandLayout, watchPanelBandLayout } from './mapedit/usePanelBand
 import { createMapRuntime } from './mapedit/mapRuntime';
 import { applyIiifValues } from '../utils/iiifMetadataCopy';
 import { useMapEditMeta } from './mapedit/useMapEditMeta';
+import { useProgressModal } from './mapedit/useProgressModal';
 import { tileStampOf } from './mapedit/tileStamp';
 import { useMapEditBaseMaps } from './mapedit/useMapEditBaseMaps';
 import { provideMapEdit } from './mapedit/context';
@@ -3631,8 +3632,7 @@ onMounted(async () => {
           // IIIF の取り込みから来た新規の道: 預かり所から中身を 1 回だけ受け取る。
           // 画像を切り出さず（タイルを作らず）、配信先・大きさ・結び付きを地図のデータへ入れる。
           const draftId = typeof route.query.draft === 'string' ? route.query.draft : '';
-          // 配信の道（import=iiif）と、書誌だけの道（import=iiif-image）。地図データの ZIP の
-          // 取り込み（import=1）は別の道で、預かりを使わない。
+          // 配信の道（import=iiif）と、書誌だけの道（import=iiif-image）。
           const importMode = route.query.import === 'iiif'
             ? 'delivery'
             : route.query.import === 'iiif-image' ? 'metadata-only' : null;
@@ -3697,11 +3697,6 @@ onMounted(async () => {
             if (Array.isArray(draftPayload.warnings) && draftPayload.warnings.length > 0) {
               iiifImportWarnings.push(...draftPayload.warnings);
             }
-          }
-          // MapList のインポート導線から遷移した場合、
-          // 新規初期化後に既存の importMap フロー(ファイル選択→展開)を自動起動する
-          if (route.query.import === '1') {
-            void nextTick(() => { void importMap(); });
           }
           // 書誌だけの道: 画像のファイルの選択を自動で開く（地図データの ZIP の選択ではない）
           if (importMode === 'metadata-only') {
@@ -5103,62 +5098,13 @@ const changeBaseMap = async () => {
 */
 
 // =========================================================
-// ProgressModal: 旧実装の vueModal 相当
-// vueModal.show() / .progress() / .finish() / .hide() を
-// Vue 3 のリアクティブ state として再実装
+// ProgressModal: 旧実装の vueModal 相当（状態と操作は mapedit/useProgressModal.ts）
 // =========================================================
-const modalVisible = ref(false);
-const modalText = ref('');
-// modalText と対になる i18n 補間パラメータ。
-// 更新は必ず**オブジェクトごと差し替える**（プロパティ単位で書き換えると ref の参照が
-// 変わらず ProgressModal 側の computed が再評価されない）
-const modalTextParams = ref<Record<string, unknown> | undefined>(undefined);
-const modalPercent = ref(0);
-const modalProgressText = ref('');
-const modalEnableClose = ref(false);
-// 中断ボタンの有無。地図画像の取り込みの間だけ立てる（エクスポート・タイル生成では出さない）
-const modalCancelable = ref(false);
-// 中断の宛先。地図画像の取り込み（既定）か、MBTiles の書き出し
-const modalCancelTarget = ref<'import' | 'mbtiles'>('import');
-// 中断を要求したあと（その場の応答。ボタンを押せなくして、結果を待つ）
-const modalCancelPending = ref(false);
-// 中断を頼んでから結果が届くまでの間。進み具合の文を「中断しています…」に替える
-// （原寸デコードの最中は割り込めず、結果まで時間がかかることがある。その間も頼んだことが見える）
-const modalCancelWaiting = computed(() => modalCancelPending.value && !modalEnableClose.value);
-
-/** vueModal.show(text) 相当。cancelable を付けると進み具合の下に中断ボタンが出る */
-const modalShow = (textKey: string, params?: Record<string, unknown>, opts?: { cancelable?: boolean; cancelTarget?: 'import' | 'mbtiles' }) => {
-    modalText.value = textKey;
-    modalTextParams.value = params;
-    modalPercent.value = 0;
-    modalProgressText.value = '';
-    modalEnableClose.value = false;
-    modalCancelable.value = opts?.cancelable === true;
-    modalCancelTarget.value = opts?.cancelTarget ?? 'import';
-    modalCancelPending.value = false;
-    modalVisible.value = true;
-};
-/** vueModal.progress(text, percent, progressText) 相当 — IPC progress イベントから呼ぶ */
-const modalProgress = (textKey: string, percent: number, progressText: string, params?: Record<string, unknown>) => {
-    // 結果（modalFinish）を出した後に届いた進み具合は捨てる。main からの進み具合と結果は届く順が決まっておらず、
-    // 小さい ZIP の取り込みでは後から届いて、結果の文を「展開しています」で上書きする
-    if (modalEnableClose.value) return;
-    modalText.value = textKey;
-    modalTextParams.value = params;
-    modalPercent.value = percent;
-    modalProgressText.value = progressText;
-};
-/** vueModal.finish(text) 相当 — 処理完了時に呼ぶ */
-const modalFinish = (textKey: string, params?: Record<string, unknown>) => {
-    modalText.value = textKey;
-    // オブジェクトごと差し替える（リアクティビティ設計）
-    modalTextParams.value = params;
-    modalEnableClose.value = true;
-};
-/** vueModal.hide() 相当 — OK ボタンクリック or 自動非表示 */
-const modalHide = () => {
-    modalVisible.value = false;
-};
+const {
+    modalVisible, modalText, modalTextParams, modalPercent, modalProgressText, modalEnableClose, modalFailed, modalNext,
+    modalCancelable, modalCancelTarget, modalCancelPending, modalCancelWaiting,
+    modalShow, modalProgress, modalFinish, modalFail, modalHide,
+} = useProgressModal();
 // 進み具合の窓が出ている間は true。進み具合の窓を使う入口は、画面のボタンを止めるだけでなく、処理の入口でもこれを見て二重に始めない
 const progressBusy = (): boolean => modalVisible.value || mapActions.running.value;
 
@@ -5281,25 +5227,25 @@ const runLocalUpload = async (): Promise<void> => {
             if (arg.errorCode === 'jpeg_machine_limit') {
                 // この機械では構造的に扱えない。machine は「全部入りか無しか」で
                 // あり、この errorCode のときは必ず揃っている
-                modalFinish('mapedit.error_image_machine_limit', {
+                modalFail('mapedit.error_image_machine_limit', {
                     megapixels: Math.round(arg.machine.megapixels),
                     required: arg.machine.requiredHeapMB,
                     available: arg.machine.availableHeapMB,
                 });
             } else if (arg.errorCode === 'jpeg_memory_limit' && arg.prediction) {
-                modalFinish('mapedit.error_image_memory_limit', {
+                modalFail('mapedit.error_image_memory_limit', {
                     required: arg.prediction.requiredMemoryMB,
                     configured: arg.configuredMB,
                     recommended: arg.prediction.recommendedMemoryMB,
                 });
             } else if (arg.errorCode === 'jpeg_resolution_limit' && arg.prediction) {
-                modalFinish('mapedit.error_image_resolution_limit', {
+                modalFail('mapedit.error_image_resolution_limit', {
                     megapixels: Math.round(arg.prediction.megapixels),
                     configured: arg.configuredMP,
                     recommended: arg.prediction.recommendedResolutionMP,
                 });
             } else {
-                modalFinish('mapedit.error_image_upload');
+                modalFail('mapedit.error_image_upload');
             }
             return;
         }
@@ -5411,6 +5357,12 @@ const onProgressModalClose = (): void => {
     if (mapImageSources.picking.value) mapImageSources.close();
     modalHide();
 };
+// 終わったあとの次の操作（「OK」の隣）。窓を閉じてから続ける
+const onProgressModalNext = (): void => {
+    const next = modalNext.value;
+    modalHide();
+    next?.run();
+};
 
 /**
  * 進み具合の下の「中断」。地図画像の取り込みの間だけ出る。
@@ -5425,6 +5377,7 @@ const onProgressCancel = async (): Promise<void> => {
     modalCancelPending.value = true;
     try {
         if (modalCancelTarget.value === 'mbtiles') await window.mbtiles.cancel();
+        else if (modalCancelTarget.value === 'merc') await window.wmtsGen.cancel();
         else await window.mapupload?.cancelMapImport();
     } catch (error) {
         // 中断の要求が届かなかった。走っている取り込み（書き出し）は続き、結果は通常どおり出る
@@ -5744,50 +5697,50 @@ const importMap = async () => {
             if (arg.err === 'Canceled') {
                 modalHide();
             } else if (arg.err === 'Exist') {
-                modalFinish('dataupload.error_exist');
+                modalFail('dataupload.error_exist');
             } else if (arg.err === 'NoTile') {
-                modalFinish('dataupload.error_no_tile');
+                modalFail('dataupload.error_no_tile');
             } else if (arg.err === 'NoTmb') {
-                modalFinish('dataupload.error_no_tmb');
+                modalFail('dataupload.error_no_tmb');
             } else if (arg.err === 'NoJson') {
                 // 地図の設定（JSON）を外して書き出した zip
-                modalFinish('dataupload.error_no_json');
+                modalFail('dataupload.error_no_json');
             } else if (arg.err === 'AttributionRequired') {
-                modalFinish('mapmodel.image_copyright');
+                modalFail('mapmodel.image_copyright');
             } else if (arg.err === 'TooLarge') {
                 // ZIP ファイルそのものが上限（20 GiB）を超えた。理由の分かる固定文（原文は main のログ）
-                modalFinish('dataupload.error_too_large');
+                modalFail('dataupload.error_too_large');
             } else if (arg.err === 'ExpandsTooLarge') {
                 // 展開後の合計か展開率が上限を超えた
-                modalFinish('dataupload.error_expands_too_large');
+                modalFail('dataupload.error_expands_too_large');
             } else if (arg.err === 'EntryTooLarge') {
                 // ZIP の中の 1 ファイルが上限（4 GiB 未満）を超えた
-                modalFinish('dataupload.error_entry_too_large');
+                modalFail('dataupload.error_entry_too_large');
             } else if (arg.err === 'NoSpace') {
                 // 展開先の空きが足りない。必要な大きさと空きを出す
-                modalFinish('dataupload.error_no_space', { required: arg.errSpace?.required ?? '', free: arg.errSpace?.free ?? '' });
+                modalFail('dataupload.error_no_space', { required: arg.errSpace?.required ?? '', free: arg.errSpace?.free ?? '' });
             } else if (arg.err === 'TooManyEntries') {
                 // 件数か中央ディレクトリの大きさが上限を超えた ZIP（末尾の記録で判定）
-                modalFinish('dataupload.error_too_many_entries');
+                modalFail('dataupload.error_too_many_entries');
             } else if (arg.err === 'PoiImageTooLarge') {
                 // POI の画像1枚が 20 MiB の上限を超えた。どの画像かを ZIP 内の名前で添える
-                modalFinish('dataupload.error_poi_image_too_large', { name: arg.errEntry ?? '' });
+                modalFail('dataupload.error_poi_image_too_large', { name: arg.errEntry ?? '' });
             } else if (arg.err === 'PoiDocumentTooLarge') {
                 // POI の文書 1 件が 256 MiB の上限を超えた。どの文書かを ZIP 内の名前で添える
-                modalFinish('dataupload.error_poi_document_too_large', { name: arg.errEntry ?? '' });
+                modalFail('dataupload.error_poi_document_too_large', { name: arg.errEntry ?? '' });
             } else if (arg.err === 'PoiTooManyEntries') {
                 // POI の中身（POI データと画像）の件数が 512 の上限を超えた
-                modalFinish('dataupload.error_poi_too_many_entries');
+                modalFail('dataupload.error_poi_too_many_entries');
             } else if (arg.err === 'Corrupt') {
                 // ZIP の読み取りの例外・zlib の例外。原文は出さない
-                modalFinish('dataupload.error_corrupt');
+                modalFail('dataupload.error_corrupt');
             } else if (arg.err === 'InvalidTinInput') {
                 // 対応点・必須エッジが三角網に合わない地図。どの層のどの対応点・どの必須エッジかを出す（MaplatEditor#375）
                 const message = tinInputIssueMessageOf(arg.errIssue);
-                modalFinish(message.key, message.params);
+                modalFail(message.key, message.params);
             } else {
                 console.error('[importMap]', arg.err);
-                modalFinish('dataupload.error_upload');
+                modalFail('dataupload.error_upload');
             }
         } else {
             modalFinish('dataupload.success_upload');
@@ -5815,7 +5768,7 @@ const importMap = async () => {
             }
             // 取込のホストになった新規エディタの下書きを畳む。
             //
-            // 取込導線は /mapedit?new=1&import=1 で **新規エディタ**を開くため、mount 時に
+            // 取込は新規の編集画面（「入出力」の「地図データのインポート」）で行うため、mount 時に
             // newMapUid が採番され draftLifecycle がその identity で開かれる。取込が成功すると
             // adoptLoaded がサーバ採番 uid を正本に引き取るが、identity は newMapUid のままで、
             // かつ **履歴が dirty のまま**残る。∴ debounce 後の下書き書き込みが走り、
@@ -5900,11 +5853,15 @@ const selectMapExportFormat = (format: 'zip' | 'mbtiles'): void => {
     if (format === 'mbtiles' && mbtilesSources.value === null) void loadMbtilesSources();
 };
 
+// 書き出しの窓を開くときに選んでおく形式。タイルを作り終えたあとの書き出しだけが MBTiles にする（使ったら ZIP へ戻す）
+let mapExportStartFormat: 'zip' | 'mbtiles' = 'zip';
 const askMapExportOptions = (): Promise<MapExportChoice | null> => {
     mapExportOptions.value = { ...DEFAULT_MAP_EXPORT_OPTIONS };
-    mapExportFormat.value = 'zip';
+    mapExportFormat.value = mapExportStartFormat;
+    mapExportStartFormat = 'zip';
     mbtilesSources.value = null;
     mbtilesSelectedUid.value = '';
+    if (mapExportFormat.value === 'mbtiles') void loadMbtilesSources();
     mapExportOptionsVisible.value = true;
     return new Promise((resolve) => {
         mapExportOptionsResolve = resolve;
@@ -5929,10 +5886,12 @@ const confirmMapExportOptions = () => {
             attributionHtml: mbtilesSelected.value ? buildMbtilesAttributionHtml(mbtilesSelected.value.attributionParts, t) : '',
         });
 };
-// タイルが無いときの案内: 窓を閉じて、タイルを作る「メルカトルタイル」のタブへ移る
+// タイルが無いときの案内: 窓を閉じて、メルカトルタイルのタブへ移り、作れるときはそのまま作り始める
+// （作り終えると、進み具合の窓の「MBTiles にエクスポートする」から書き出しへ戻れる。作れない理由はタブに出ている）
 const goMakeMercTiles = () => {
     closeMapExportOptions(null);
     activeTab.value = 'merc';
+    if (wmtsEditReady.value) void wmtsGenerate();
 };
 // 帰属表記が無いときの案内: 窓を閉じて、直す場所（このタイルセットのベースマップの編集）へ移る
 const goFixMbtilesAttribution = () => {
@@ -5957,10 +5916,12 @@ const downloadSavedMap = async (): Promise<boolean> => {
             modalFinish('mapedit.export_success');
             return true;
         } else if (result === 'Canceled') {
-            modalFinish('mapedit.imexport_canceled');
+            // 保存先を選ばずに閉じた: 何も出さず、元の画面に戻す（ファイル選びの取り消しは、どこでも同じ出方）
+            modalHide();
         } else {
             console.error('[exportMap]', result);
-            modalFinish('mapedit.export_error');
+            // 書けない場所・ディスク不足・保存先が使用中は、MBTiles と同じ理由と次の手を出す
+            modalFail(ZIP_EXPORT_FAILURE_KEYS[result] ?? 'mapedit.export_error');
         }
         return false;
     } catch (e) {
@@ -5970,7 +5931,7 @@ const downloadSavedMap = async (): Promise<boolean> => {
         // (HMRによるhandler未登録の隙間等)で reject し得るため、その場合に
         // 進捗モーダルが開いたまま残留することを防ぐ保険として維持する。
         console.error('[exportMap]', e);
-        modalFinish('mapedit.export_error');
+        modalFail('mapedit.export_error');
         return false;
     } finally {
         unsubscribe();
@@ -5987,9 +5948,9 @@ const exportMbtiles = async (mapRef: string, baseMapUid: string, attributionHtml
         shown = true;
     };
     // 窓がまだ出ていないときは、結果の文を出す窓を開いてから終える
-    const finish = (textKey: string, params?: Record<string, unknown>) => {
+    const finish = (textKey: string, params?: Record<string, unknown>, failed = false) => {
         if (!shown) show(textKey);
-        modalFinish(textKey, params);
+        (failed ? modalFail : modalFinish)(textKey, params);
     };
     const unsubscribe = window.mapedit.onProgress((progress) => {
         if (!shown) show('mbtiles.writing_tiles', { cancelable: true });
@@ -6002,16 +5963,16 @@ const exportMbtiles = async (mapRef: string, baseMapUid: string, attributionHtml
                 finish('mbtiles.success', { count: result.tileCount });
                 return true;
             case 'Canceled':
-                finish('mapedit.imexport_canceled');
+                modalHide();
                 return false;
             case 'Interrupted':
                 finish('mbtiles.interrupted');
                 return false;
             case 'NoTiles':
-                finish('mbtiles.no_tiles');
+                finish('mbtiles.no_tiles', undefined, true);
                 return false;
             case 'NoAttribution':
-                finish('mbtiles.attribution_missing');
+                finish('mbtiles.attribution_missing', undefined, true);
                 return false;
             default: {
                 console.error('[exportMbtiles]', result);
@@ -6020,13 +5981,14 @@ const exportMbtiles = async (mapRef: string, baseMapUid: string, attributionHtml
                 finish(
                     MBTILES_FAILURE_KEYS[failure?.kind ?? 'unknown'],
                     failure?.params ?? { detail: (result.result === 'Error' && result.message) || '' },
+                    true,
                 );
                 return false;
             }
         }
     } catch (e) {
         console.error('[exportMbtiles]', e);
-        finish('mbtiles.error_unknown', { detail: e instanceof Error ? e.message : String(e) });
+        finish('mbtiles.error_unknown', { detail: e instanceof Error ? e.message : String(e) }, true);
         return false;
     } finally {
         unsubscribe();
@@ -6048,6 +6010,7 @@ const exportMap = async () => {
         });
     } finally {
         exporting.value = false;
+        mapExportStartFormat = 'zip';
     }
 };
 
@@ -6081,7 +6044,8 @@ async function generateMercTileSet(target: MercGenerationTarget): Promise<void> 
     // wmtsEditReady（呼び出し前提）が mainLayerHash の真値を要求するため実質到達しないが、
     // window.wmtsGen.generate() の hash 引数が string 必須のため型を絞る
     if (!mainLayerHash.value) return;
-    modalShow('merc.generating_tile');
+    // 生成の間は「中断」を出す（中断すると、途中のタイルは残らず、今あるタイルも変わらない）
+    modalShow('merc.generating_tile', undefined, { cancelable: true, cancelTarget: 'merc' });
     const unsubscribe = window.mapedit.onProgress((progress) => {
         modalProgress(progress.text, progress.percent, progress.progress);
     });
@@ -6098,30 +6062,34 @@ async function generateMercTileSet(target: MercGenerationTarget): Promise<void> 
             target.uid,
             mapData.value.crs,
         );
+        if (arg.interrupted) {
+            modalFinish('merc.interrupted');
+            return;
+        }
         if (arg.err || !arg.tileJson) {
             console.error('[generateMercTileSet]', arg.err);
             // 実装レビューの指摘: JPEG デコード予算超過を、画像アップロード（:3311-3333）と同型で
             // 差別化表示する。分岐鍵は arg.errorCode（未知/未設定は従来どおり汎用文言）
             if (arg.errorCode === 'jpeg_machine_limit' && arg.machine) {
-                modalFinish('mapedit.error_image_machine_limit', {
+                modalFail('mapedit.error_image_machine_limit', {
                     megapixels: Math.round(arg.machine.megapixels),
                     required: arg.machine.requiredHeapMB,
                     available: arg.machine.availableHeapMB,
                 });
             } else if (arg.errorCode === 'jpeg_memory_limit' && arg.prediction && 'requiredMemoryMB' in arg.prediction) {
-                modalFinish('mapedit.error_image_memory_limit', {
+                modalFail('mapedit.error_image_memory_limit', {
                     required: arg.prediction.requiredMemoryMB,
                     configured: arg.configuredMB,
                     recommended: arg.prediction.recommendedMemoryMB,
                 });
             } else if (arg.errorCode === 'jpeg_resolution_limit' && arg.prediction && 'megapixels' in arg.prediction) {
-                modalFinish('mapedit.error_image_resolution_limit', {
+                modalFail('mapedit.error_image_resolution_limit', {
                     megapixels: Math.round(arg.prediction.megapixels),
                     configured: arg.configuredMP,
                     recommended: arg.prediction.recommendedResolutionMP,
                 });
             } else {
-                modalFinish('merc.error_generation');
+                modalFail('merc.error_generation');
             }
             return;
         }
@@ -6177,11 +6145,16 @@ async function generateMercTileSet(target: MercGenerationTarget): Promise<void> 
                 });
             }
         }
-        modalFinish('merc.success_generation');
+        // 作った枚数を書き、続けて書き出せるようにする（書き出しの窓は MBTiles を選んだ形で開く）
+        modalFinish(
+            arg.tileCount === undefined ? 'merc.success_generation' : 'merc.success_generation_count',
+            arg.tileCount === undefined ? undefined : { count: arg.tileCount },
+            { label: t('merc.export_next'), run: () => { mapExportStartFormat = 'mbtiles'; void exportMap(); } },
+        );
         void refreshMercUsableSet();
     } catch (cause) {
         console.error('[generateMercTileSet]', cause);
-        modalFinish('merc.error_generation');
+        modalFail('merc.error_generation');
     } finally {
         unsubscribe();
     }
@@ -6194,7 +6167,8 @@ const refreshMercUsableSet = async (): Promise<void> => {
     try {
         const list = await window.mbtiles.listSources(uid);
         // 待っている間に地図が替わっていたら捨てる
-        if (mapUid.value === uid) mercHasUsableSet.value = list.some((item) => item.hasTiles);
+        // 置き場が壊れているセットは、使えるセットに数えない（作り直せるようにする）
+        if (mapUid.value === uid) mercHasUsableSet.value = list.some((item) => item.hasTiles && !item.tilesProblem);
     } catch (e) {
         console.error('[mercUsableSet]', e);
         mercHasUsableSet.value = null;
@@ -6226,7 +6200,7 @@ async function wmtsGenerate(): Promise<void> {
         const reserved = await reserveSequencedSlug(mapData.value.mapID, MERC_SLUG_SUFFIX, 'base-map', mapData.value.mapID);
         if (reserved === null) {
             modalShow('merc.generating_tile');
-            modalFinish('merc.error_generation');
+            modalFail('merc.error_generation');
             return;
         }
         mercNewUid.value = reserved.uid;
@@ -6294,11 +6268,14 @@ const goBack = async () => {
             :percent="modalPercent"
             :progress-text="modalProgressText"
             :enable-close="modalEnableClose || mapImageSources.unresponsive.value"
+            :failed="modalFailed"
+            :next-label="modalNext?.label"
             :cancelable="modalCancelable && !modalEnableClose"
             :cancel-label="t('mapedit.import_cancel_button')"
             :cancel-enabled="modalCancelable && !modalCancelPending && !modalEnableClose && !mapImageSources.unresponsive.value"
             :close-label="mapImageSources.unresponsive.value ? t('common.close') : undefined"
             @close="onProgressModalClose"
+            @next="onProgressModalNext"
             @cancel="onProgressCancel"
         />
         <!-- プラグインの操作の進み具合。終わるまで閉じられず、済んだら閉じる。応答が無いときだけ閉じられる -->

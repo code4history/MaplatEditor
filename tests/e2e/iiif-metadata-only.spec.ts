@@ -208,7 +208,7 @@ test.describe('IIIF metadata only import', () => {
 
       // 画像の取り込みの完了の知らせ（OK で閉じる）を閉じる。開いたままだとクリックが奪われる
       const progressModal = page.locator('.modal.d-block');
-      await expect(progressModal).toContainText('正常に地図画像が登録できました。', { timeout: 120_000 });
+      await expect(progressModal).toContainText('地図画像をインポートしました。', { timeout: 120_000 });
       await progressModal.getByRole('button', { name: 'OK' }).click();
       await expect(progressModal).toHaveCount(0);
 

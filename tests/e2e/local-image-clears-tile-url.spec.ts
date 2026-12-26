@@ -1,7 +1,7 @@
 // 地図タイル URL を持つ地図へのローカル画像の登録と、欄の URL の競合の回帰 E2E。
 //
 // 検証すること（Issue #373）:
-//   case 1  「地図画像登録」でローカル画像を選ぶと「地図タイル URL」の欄が消える
+//   case 1  「地図画像をインポート」でローカル画像を選ぶと「地図タイル URL」の欄が消える
 //           （配信先から画像を選んだときと同じ扱い）
 //   case 2  その状態で保存して読み直すと、登録した画像のタイルになる（元の URL のタイルにならない）
 //   case 3  登録より前に打った欄の URL の確定が、最初の保存の途中に届いても登録した画像が勝つ
@@ -141,7 +141,7 @@ async function seedMapWithTileUrl(page: Page): Promise<{ uid: string; slug: stri
   }, EXT_URL);
 }
 
-/** 実 imageCutter を走らせる「地図画像登録」（実ボタン + dialog ハーネス） */
+/** 実 imageCutter を走らせる「地図画像をインポート」（実ボタン + dialog ハーネス） */
 async function uploadLocalImage(app: ElectronApplication, page: Page, e2eRoot: string): Promise<{ width: number; height: number }> {
   const imagePath = path.join(e2eRoot, `upload-${Date.now()}.png`);
   const { Jimp } = await import('jimp');
@@ -149,7 +149,7 @@ async function uploadLocalImage(app: ElectronApplication, page: Page, e2eRoot: s
   const height = 480;
   await new Jimp({ width, height, color: 0x0000ffff }).write(imagePath as `${string}.${string}`);
   await installDialogHarness(app, imagePath);
-  await page.getByRole('button', { name: '地図画像登録' }).click();
+  await page.getByRole('button', { name: '地図画像をインポート' }).click();
   const okButton = page.getByRole('button', { name: 'OK' });
   await expect(okButton).toBeEnabled({ timeout: 60_000 });
   await okButton.click();

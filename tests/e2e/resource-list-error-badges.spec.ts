@@ -195,7 +195,7 @@ test.describe('resource list error badges', () => {
       expect(rejectResult.result).toBe('Error');
 
       await openHash(page, '#/maplist', '[data-resource-list="map"]');
-      await expect(page.locator(`[data-resource-uid="${strictMap.uid}"] .badge`, { hasText: 'strictエラー' })).toBeVisible();
+      await expect(page.locator(`[data-resource-uid="${strictMap.uid}"] .badge`, { hasText: '厳格モードのエラー' })).toBeVisible();
       await expect(page.locator(`[data-resource-uid="${missingPoiMap.uid}"] .badge`, { hasText: 'POI参照欠損' })).toBeVisible();
       await expect(page.locator(`[data-resource-uid="${normalMap.uid}"] .badge`)).toHaveCount(0);
       await expect(page.locator(`[data-resource-uid="${inlineMap.uid}"] .badge`)).toHaveCount(0);

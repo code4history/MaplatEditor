@@ -124,7 +124,7 @@ async function expectIiifDerivedFields(page: Page): Promise<void> {
   await expectPopover(page, 'map-tile-url-iiif-reason', 'インポートした IIIF の情報で決まるため');
 
   await expect(page.getByTestId('map-upload-image')).toBeDisabled();
-  await expect(page.getByTestId('map-upload-image-iiif-reason')).toHaveAttribute('aria-label', '「地図画像登録」を使えない理由');
+  await expect(page.getByTestId('map-upload-image-iiif-reason')).toHaveAttribute('aria-label', '「地図画像をインポート」を使えない理由');
   await expectPopover(page, 'map-upload-image-iiif-reason', '大きさが合わなくなり地図が壊れる');
 
   await expect(page.getByTestId('map-image-extension')).toHaveCount(0);

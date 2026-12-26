@@ -24,6 +24,12 @@ const TINY_PNG = Buffer.from(
   'base64',
 );
 
+/** 新しい地図の編集画面で、地図データの ZIP のインポート（「入出力」の取り込みと同じ経路）を走らせる */
+async function importInNewEditor(page: Page): Promise<void> {
+  await page.waitForFunction(() => typeof (window as unknown as { testDebug?: { importMap?: unknown } }).testDebug?.importMap === 'function', undefined, { timeout: 30_000 });
+  await page.evaluate(() => { void (window as unknown as { testDebug: { importMap(): Promise<void> } }).testDebug.importMap(); });
+}
+
 async function launch(e2eRoot: string): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({
     args: [projectRoot, `--user-data-dir=${e2eRoot}`],
@@ -448,7 +454,8 @@ test.describe('inline POI 保全・変換', () => {
       await evalMain(app, async ({ dialog }, filePath) => {
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [filePath] })) as typeof dialog.showOpenDialog;
       }, inlineZip);
-      await openHash(page, '#/mapedit?import=1');
+      await openHash(page, '#/mapedit?new=1');
+      await importInNewEditor(page);
       await expect.poll(async () => (await recordedMessages(app)).some((m) => m.includes('地図内定義型のPOI指定は編集に対応していません')),
         { timeout: 60000 }).toBe(true);
 
@@ -458,7 +465,8 @@ test.describe('inline POI 保全・変換', () => {
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [filePath] })) as typeof dialog.showOpenDialog;
       }, plainZip);
       await openHash(page, '#/maplist');
-      await openHash(page, '#/mapedit?import=1');
+      await openHash(page, '#/mapedit?new=1');
+      await importInNewEditor(page);
       // インポート完了 (地図一覧に 2 件目が載る) まで待ってから、アラートが出ていないことを確認
       await expect.poll(async () => page.evaluate(async () => (await window.maplist.request('', 1)).docs.length),
         { timeout: 60000 }).toBe(2);

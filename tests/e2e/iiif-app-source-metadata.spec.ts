@@ -94,6 +94,8 @@ test('アプリのソースの書誌の表の出し方: 選んだソースにだ
     await page.evaluate((uid: string) => { location.hash = `#/appedit?uid=${uid}`; }, appUid);
     await expect(page.getByTestId('app-id')).toBeVisible({ timeout: 30000 });
     await page.getByTestId('app-sources-tab').click();
+    // 開いた直後は 1 枚目のカードだけ開いている。2 枚とも見るので、すべて開く
+    await page.getByTestId('app-source-cards-expand').click();
 
     const card1 = page.getByTestId(`app-selected-source-${mapUid1}`);
     const card2 = page.getByTestId(`app-selected-source-${mapUid2}`);

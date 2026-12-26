@@ -438,7 +438,7 @@ async function rightClickCoord(page: Page, face: MapFace, coord: number[]): Prom
   await page.mouse.click(point.x, point.y, { button: 'right' });
 }
 
-/** 対応点を 1 組、両側の地図の同じ操作の道（右クリック → マーカー追加）で足す（lifecycle と同型） */
+/** 対応点を 1 組、両側の地図の同じ操作の道（右クリック → 対応点を追加）で足す（lifecycle と同型） */
 async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
   const illstCoord = await page.evaluate((target) => {
     const info = (window as any).testDebug.illstMapInfo();
@@ -450,8 +450,8 @@ async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
   await rightClickCoord(page, 'illst', illstCoord);
   await expect
     .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー追加');
-  await clickMenuItem(page, 'illst', 'マーカー追加');
+    .toContain('対応点を追加');
+  await clickMenuItem(page, 'illst', '対応点を追加');
 
   const mercPoint = await page.evaluate(({ dx, dy }) => {
     const info = (window as any).testDebug.mercMapInfo();
@@ -463,8 +463,8 @@ async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
   await page.mouse.click(mercPoint.x, mercPoint.y, { button: 'right' });
   await expect
     .poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー追加');
-  await clickMenuItem(page, 'merc', 'マーカー追加');
+    .toContain('対応点を追加');
+  await clickMenuItem(page, 'merc', '対応点を追加');
 }
 
 /** 上帯・下帯の内側（境界線とスクロールバーを除く）に矩形が収まるか */
@@ -2343,8 +2343,8 @@ async function measureContextMenuContainment(page: Page, face: MapFace): Promise
     const mapEl = document.getElementById(mapId)!;
     const menu = mapEl.querySelector('.ol-ctx-menu-container:not(.ol-ctx-menu-hidden)') as HTMLElement | null;
     if (!menu) throw new Error(`open context menu not found on ${f}`);
-    const li = Array.from(menu.querySelectorAll('li')).find((el) => el.innerText.trim() === 'マーカー追加') as HTMLElement | undefined;
-    if (!li) throw new Error(`マーカー追加 menu item not found on ${f}`);
+    const li = Array.from(menu.querySelectorAll('li')).find((el) => el.innerText.trim() === '対応点を追加') as HTMLElement | undefined;
+    if (!li) throw new Error(`対応点を追加 menu item not found on ${f}`);
     const mr = menu.getBoundingClientRect();
     const mapR = mapEl.getBoundingClientRect();
     const lr = li.getBoundingClientRect();
@@ -2408,7 +2408,7 @@ test('狭い画面でパネルを開いている間だけ右クリックメニ�
     return { x: r.left + r.width - 60, y: r.top + r.height / 2 };
   });
   await page.mouse.click(unregRightPoint.x, unregRightPoint.y, { button: 'right' });
-  await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('マーカー追加');
+  await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('対応点を追加');
   const unregGeom = await page.evaluate(() => {
     const mapR = document.getElementById('illstMap')!.getBoundingClientRect();
     const menu = document.querySelector('#illstMap .ol-ctx-menu-container:not(.ol-ctx-menu-hidden)') as HTMLElement;
@@ -2446,7 +2446,7 @@ test('狭い画面でパネルを開いている間だけ右クリックメニ�
     // 左端寄りの座標を選び、左右どちらも画面・地図の外へはみ出さない事を確かめる
     const illstPt = await pickClearMapPoint(page, 'illst', true);
     await page.mouse.click(illstPt.x, illstPt.y, { button: 'right' });
-    await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('マーカー追加');
+    await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('対応点を追加');
     const illstMenu = await measureContextMenuContainment(page, 'illst');
     expect(illstMenu.insideMap, `${size.width}: illst メニューが地図外 ${JSON.stringify(illstMenu)}`).toBe(true);
     expect(illstMenu.insideAncestors, `${size.width}: illst メニューが切取り祖先外`).toBe(true);
@@ -2457,7 +2457,7 @@ test('狭い画面でパネルを開いている間だけ右クリックメニ�
 
     const mercPt = await pickClearMapPoint(page, 'merc', true);
     await page.mouse.click(mercPt.x, mercPt.y, { button: 'right' });
-    await expect.poll(async () => (await menuTexts(page, 'merc')).join('|')).toContain('マーカー追加');
+    await expect.poll(async () => (await menuTexts(page, 'merc')).join('|')).toContain('対応点を追加');
     const mercMenu = await measureContextMenuContainment(page, 'merc');
     expect(mercMenu.insideMap, `${size.width}: merc メニューが地図外 ${JSON.stringify(mercMenu)}`).toBe(true);
     expect(mercMenu.insideAncestors, `${size.width}: merc メニューが切取り祖先外`).toBe(true);
@@ -2491,7 +2491,7 @@ test('狭い画面でパネルを開いている間だけ右クリックメニ�
 
     const illstZoomPt = await pickClearMapPoint(page, 'illst', true);
     await page.mouse.click(illstZoomPt.x, illstZoomPt.y, { button: 'right' });
-    await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('マーカー追加');
+    await expect.poll(async () => (await menuTexts(page, 'illst')).join('|')).toContain('対応点を追加');
     const illstZoomMenu = await measureContextMenuContainment(page, 'illst');
     expect(illstZoomMenu.insideMap, `1.25x illst メニューが地図外 ${JSON.stringify(illstZoomMenu)}`).toBe(true);
     expect(illstZoomMenu.insideAncestors).toBe(true);
@@ -2501,7 +2501,7 @@ test('狭い画面でパネルを開いている間だけ右クリックメニ�
 
     const mercZoomPt = await pickClearMapPoint(page, 'merc', true);
     await page.mouse.click(mercZoomPt.x, mercZoomPt.y, { button: 'right' });
-    await expect.poll(async () => (await menuTexts(page, 'merc')).join('|')).toContain('マーカー追加');
+    await expect.poll(async () => (await menuTexts(page, 'merc')).join('|')).toContain('対応点を追加');
     const mercZoomMenu = await measureContextMenuContainment(page, 'merc');
     expect(mercZoomMenu.insideMap, `1.25x merc メニューが地図外 ${JSON.stringify(mercZoomMenu)}`).toBe(true);
     expect(mercZoomMenu.insideAncestors).toBe(true);

@@ -97,6 +97,8 @@ function onKeydown(event: KeyboardEvent, tab: EditorTabItem): void {
 .editor-ui-tabs {
   flex-wrap: nowrap;
   overflow-x: auto;
+  /* overflow-x だけを auto にすると、縦も auto 扱いになり、タブの右端に小さな縦の送りの棒が出ることがある */
+  overflow-y: hidden;
 }
 
 .editor-ui-tabs .nav-link {

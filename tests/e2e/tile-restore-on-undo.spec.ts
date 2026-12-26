@@ -51,7 +51,7 @@ async function stubMessageBoxOk(app: ElectronApplication): Promise<void> {
 // 実 imageCutter を走らせる画像アップロード操作（upload-tile-refresh の同名ヘルパと同型）
 async function uploadImageViaUi(page: Page, app: ElectronApplication, imagePath: string): Promise<void> {
   await installDialogHarness(app, imagePath);
-  await page.getByRole('button', { name: '地図画像登録' }).click();
+  await page.getByRole('button', { name: '地図画像をインポート' }).click();
   const okButton = page.getByRole('button', { name: 'OK' });
   await expect(okButton).toBeEnabled({ timeout: 60_000 });
   await okButton.click();
@@ -465,13 +465,13 @@ test.describe('undo/redo でのタイルソース復元', () => {
         .poll(async () => page.evaluate(() => (window as any).testDebug.edges.value.length), { timeout: 15_000 })
         .toBe(1);
 
-      // GCP を実 UI 操作で1点追加する（対応線上にマーカー追加。edge-split の実績経路）
+      // GCP を実 UI 操作で1点追加する（対応線上に対応点を追加。edge-split の実績経路）
       await rightClickOnIllstMap(page, [200, 250]);
       await expect.poll(async () => (await contextMenuTexts(page)).join('|'), { timeout: 10_000 })
-        .toContain('対応線上にマーカー追加');
+        .toContain('対応線上に対応点を追加');
       await page.evaluate(() => {
         const items = Array.from(document.querySelectorAll('.ol-ctx-menu-container li')) as HTMLElement[];
-        items.find((el) => el.innerText.includes('対応線上にマーカー追加'))?.click();
+        items.find((el) => el.innerText.includes('対応線上に対応点を追加'))?.click();
       });
       await expect.poll(async () => await gcpCount(page), { timeout: 10_000 }).toBe(4);
       await waitHistoryQuiet(page);

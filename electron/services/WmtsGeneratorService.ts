@@ -13,6 +13,7 @@ import { resolveDecodeSafety, type DecodeSafety } from '../utils/decodeSafety';
 import { MapTransform, type CrsObject, type SurfaceLike } from '@maplat/transform';
 import { projectionEngineForCrs } from '../../src/utils/compiledGeo';
 import { resolveTinBuildOptions } from '../../src/utils/tinOptions';
+import type { ImportCancelToken } from './importCancelToken';
 import {
     resolveWorkFolder,
     removeWorkFolder,
@@ -139,6 +140,9 @@ export function resolveMercDecodeOptions(
 // 新規「メルカトルタイル」タブから到達可能になった（以前から転用を予定していた
 // 地図からのタイル生成に対応）。ロジック・i18nキー（wmtsgenerate.* 全5キー、public/locales/*/
 // translation.json）は削除しない。
+/** 利用者の中断で止めたことを表す印 */
+const WMTS_INTERRUPTED = Symbol('wmts-generate-interrupted');
+
 class WmtsGeneratorService {
     private get folders() {
         const saveFolder = SettingsService.get('saveFolder') as string;
@@ -158,8 +162,9 @@ class WmtsGeneratorService {
         extKey: string,
         hash: string,
         targetBaseMapUid: string,
-        crs?: CrsObject
-    ): Promise<{ hash: string; tileJson?: TileJsonDocument; err?: any; errorCode?: MercDecodeError['errorCode']; configuredMB?: number; configuredMP?: number; prediction?: MercDecodeError['prediction']; machine?: MercDecodeError['machine'] }> {
+        crs?: CrsObject,
+        token?: ImportCancelToken,
+    ): Promise<{ hash: string; tileJson?: TileJsonDocument; tileCount?: number; interrupted?: true; err?: any; errorCode?: MercDecodeError['errorCode']; configuredMB?: number; configuredMP?: number; prediction?: MercDecodeError['prediction']; machine?: MercDecodeError['machine'] }> {
         // 完成して差し替えるまでの作業用の置き場。失敗・中断ではここで片付ける
         let workToClean: [string, string] | null = null;
         try {
@@ -288,6 +293,8 @@ class WmtsGeneratorService {
             const imageBuffer = imageJimp.bitmap.data as Buffer;
 
             for (let i = 0; i < processArray.length; i++) {
+                // 中断の要求は、タイル 1 枚ごとに見て止める（作業用の置き場は下の finally が消す。今ある置き場には触れない）
+                if (token?.interrupted) throw WMTS_INTERRUPTED;
                 const [z, x, y] = processArray[i];
                 if (z === maxZoom) {
                     await this.maxZoomTileLoop(tin, z, x, y, imageBuffer, width, height, tileRoot);
@@ -304,12 +311,16 @@ class WmtsGeneratorService {
             const tileJson = buildMercTileJson(tileXw, tileXe, tileYn, tileYs, minZoom, maxZoom);
             await fs.outputJson(path.join(tileRoot, 'tilejson.json'), tileJson);
 
-            // 完成: 作業用の置き場を置き場へ差し替える（前の置き場は新しい置き場が据わるまで消さない）
+            // 完成: 作業用の置き場を置き場へ差し替える（前の置き場は新しい置き場が据わるまで消さない）。
+            // 差し替えの直前に確定し、確定した後に届いた中断は受理しない（作ったタイルが残る）
+            if (token && !token.tryCommit()) throw WMTS_INTERRUPTED;
             await commitWorkFolder(tileRoot, finalRoot);
             workToClean = null;
 
-            return { hash, tileJson };
+            return { hash, tileJson, tileCount: processArray.length };
         } catch (err: any) {
+            // 中断は失敗ではない（利用者が頼んだこと）。何も置かずに、今ある置き場のまま返す
+            if (err === WMTS_INTERRUPTED) return { hash, interrupted: true };
             console.error('[WmtsGeneratorService] generate error', err);
             return { hash, err };
         } finally {

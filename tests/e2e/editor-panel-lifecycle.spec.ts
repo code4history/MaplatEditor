@@ -424,7 +424,7 @@ async function rightClickCoord(page: Page, face: MapFace, coord: number[]): Prom
   await page.mouse.click(point.x, point.y, { button: 'right' });
 }
 
-/** 対応点を 1 組、両側の地図の同じ操作の道（右クリック → マーカー追加）で足す（iiif-delivery-editing と同型） */
+/** 対応点を 1 組、両側の地図の同じ操作の道（右クリック → 対応点を追加）で足す（iiif-delivery-editing と同型） */
 async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
   const illstCoord = await page.evaluate((target) => {
     const info = (window as any).testDebug.illstMapInfo();
@@ -436,8 +436,8 @@ async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
   await rightClickCoord(page, 'illst', illstCoord);
   await expect
     .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー追加');
-  await clickMenuItem(page, 'illst', 'マーカー追加');
+    .toContain('対応点を追加');
+  await clickMenuItem(page, 'illst', '対応点を追加');
 
   // 地図側の空き部分（中心から少しずらす）を右クリックして、対応する地理の点を決める
   const mercPoint = await page.evaluate(({ dx, dy }) => {
@@ -450,8 +450,8 @@ async function addGcpPair(page: Page, xy: [number, number]): Promise<void> {
   await page.mouse.click(mercPoint.x, mercPoint.y, { button: 'right' });
   await expect
     .poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー追加');
-  await clickMenuItem(page, 'merc', 'マーカー追加');
+    .toContain('対応点を追加');
+  await clickMenuItem(page, 'merc', '対応点を追加');
 }
 
 /** 入力欄の外に焦点を移してから、「元に戻す」を打つ */
@@ -980,8 +980,8 @@ test('点の組の数え方の一連の操作を、同じ本文で通す', async
   await page.mouse.click(pendingPoint.x, pendingPoint.y, { button: 'right' });
   await expect
     .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー追加');
-  await clickMenuItem(page, 'illst', 'マーカー追加');
+    .toContain('対応点を追加');
+  await clickMenuItem(page, 'illst', '対応点を追加');
   await page.waitForTimeout(800);
   expect(await pointCountText(page)).toBe('42');
   expect(await appliedCount(page)).toBe(appliedAtOpen);
@@ -991,19 +991,23 @@ test('点の組の数え方の一連の操作を、同じ本文で通す', async
   await rightClickCoord(page, 'merc', [15002650, 3999748]);
   await expect
     .poll(async () => (await menuTexts(page, 'merc')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー追加');
-  await clickMenuItem(page, 'merc', 'マーカー追加');
+    .toContain('対応点を追加');
+  await clickMenuItem(page, 'merc', '対応点を追加');
   await expect.poll(() => pointCountText(page)).toBe('43');
   expect(await appliedCount(page)).toBe(appliedAtOpen + 1);
 
   // 追加した組を削除すると 42 に戻る（印の上を狙うため、点から少し上を右クリックする）
   await expect.poll(() => markerHitAt(page, freeXy)).toBe(42);
-  const addedPoint = await illstScreenPoint(page, freeXy);
-  await page.mouse.click(addedPoint.x, addedPoint.y - 8, { button: 'right' });
-  await expect
-    .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
-    .toContain('マーカー削除');
-  await clickMenuItem(page, 'illst', 'マーカー削除');
+  // 開いたメニューは、地図が動く・大きさが変わると閉じる。直前に足した点の後始末と重なることがあるので、
+  // 開いて押すまでを 1 組にし、途中で閉じたら開き直す
+  await expect(async () => {
+    const addedPoint = await illstScreenPoint(page, freeXy);
+    await page.mouse.click(addedPoint.x, addedPoint.y - 8, { button: 'right' });
+    await expect
+      .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 2_000 })
+      .toContain('対応点を削除');
+    await clickMenuItem(page, 'illst', '対応点を削除');
+  }).toPass({ timeout: 20_000 });
   await expect.poll(() => pointCountText(page)).toBe('42');
   expect(await appliedCount(page)).toBe(appliedAtOpen + 2);
 

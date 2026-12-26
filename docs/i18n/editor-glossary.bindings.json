@@ -402,6 +402,12 @@
         "ja"
       ]
     },
+    "dataupload.error_app_zip": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "dataupload.error_corrupt": {
       "by": [
         "en",
@@ -463,6 +469,24 @@
       ]
     },
     "dataupload.error_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.progress": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_canceled": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_success": {
       "by": [
         "en",
         "ja"
@@ -588,13 +612,43 @@
         "ja"
       ]
     },
+    "mapedit.error_image_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.iiif_map_tile_reason": {
       "by": [
         "en",
         "ja"
       ]
     },
+    "mapedit.image_uploading": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.import_interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.thumbnail_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.success_image_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.upload_map": {
       "by": [
         "en",
         "ja"
@@ -1089,6 +1143,12 @@
       ]
     },
     "mbtiles.tiles_unknown": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "merc.export_next": {
       "by": [
         "en",
         "ja"
@@ -1862,6 +1922,36 @@
       ]
     },
     "dataupload.extracting": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.progress": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.progress_committed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_canceled": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_renamed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "dataupload.result_success": {
       "by": [
         "en",
         "ja"
@@ -3421,6 +3511,12 @@
         "ja"
       ]
     },
+    "dataupload.error_app_zip": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mbtiles.error_target_busy": {
       "by": [
         "en",
@@ -4456,6 +4552,18 @@
         "ja"
       ]
     },
+    "mapedit.context_add_marker": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_cancel_add_marker": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.context_gcp_copy": {
       "by": [
         "en",
@@ -4475,6 +4583,18 @@
       ]
     },
     "mapedit.context_gcp_select_all": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_marker_on_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_remove_marker": {
       "by": [
         "en",
         "ja"
@@ -5152,6 +5272,12 @@
         "ja"
       ]
     },
+    "merc.interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "merc.modal_select_description": {
       "by": [
         "en",
@@ -5165,6 +5291,12 @@
       ]
     },
     "merc.success_generation": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "merc.success_generation_count_other": {
       "by": [
         "en",
         "ja"
@@ -5629,7 +5761,7 @@
       ],
       "sharedForm": "ja:上書き"
     },
-    "appimport.result_overwritten": {
+    "appimport.result_overwritten_list": {
       "by": [
         "en",
         "shared:ja:上書き"

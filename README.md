@@ -68,7 +68,7 @@ binaries are distributed via GitHub Releases.
   Paste are one Undo step each. While a text field has focus, and while text
   on the screen is selected, Copy and Cut still act on text
 - After the first GCP of a pair is placed on one map, the other map shows what
-  to do next (right-click the same place and choose "Add Marker"); the hint goes
+  to do next (right-click the same place and choose "Add GCP"); the hint goes
   away when the second one is placed or the pending one is cancelled
 - When the error mode is Strict and the map cannot be made strict, the bottom
   band says why and where, for crossing triangles as well as collapsed ones:
@@ -101,6 +101,15 @@ binaries are distributed via GitHub Releases.
   version of the Editor replaces a polygon with a rectangle. The source card
   shows a polygon as "Polygon (N vertices)" with its bounding rectangle,
   read-only; a malformed value is shown in red and left out of the export
+- In the app editor's map-selection tab, a selected source's card folds to
+  one line with its title, ID, role and the move/remove buttons (the ▸ opens
+  and closes it; only the first card is open when the app is opened, a card
+  you add is open, and "Expand all" / "Collapse all" are there too). The
+  title is the app's own display label, otherwise the base map's title, so it
+  does not turn into the ID when the app is reopened. When the tab is narrow
+  (too narrow for a 280 px list beside the cards), the list to add from sits
+  on top and the selected sources below it in one column, without being cut
+  off sideways
 - App editor covers base map and POI source selection, per-source settings
   (built-in / TMS / WMTS), a coverage drawing tool, and PWA/OGP metadata
   (icons, splash image, keywords, canonical URL)
@@ -432,7 +441,9 @@ the GCP editing tab.
   much is needed, what is currently configured, and what to set**. Very
   large images (over 100 MP) also show a confirmation dialog before import,
   since decoding takes a long time at that size (roughly 5 minutes at
-  100 MP, over an hour at 400 MP) and cannot be canceled once started.
+  100 MP, over an hour at 400 MP). **Stop** in the progress window stops an
+  import that has started and leaves nothing behind (the decoding itself
+  cannot be interrupted midway, so the stop takes effect when it finishes).
   These are arithmetic thresholds that guard against decompression
   blow-ups; they **do not reserve actual memory**, so raising them will not
   help if the machine runs out of physical memory
@@ -485,7 +496,11 @@ Documents otherwise.
   per POI layer together with the images they reference — POI data always
   leaves the map definition as an external file, referenced through a
   layer-ref wrapper; importing such a ZIP restores those layers as managed
-  POI sources
+  POI sources. When the export cannot write (a folder that cannot be written
+  to, a full disk, a destination in use), the dialog gives the same reason
+  and next step as MBTiles, and a failed progress window shows no bar, only a
+  warning mark and red text. Closing the save dialog without choosing a
+  destination shows nothing and returns to the screen you were on
 - A map's Web Mercator tiles also export as one **MBTiles** file (MBTiles
   1.3): in the map's **Export** dialog, choose the file format **MBTiles**.
   The file holds the tiles converted to Web Mercator (the ones made in the
@@ -495,9 +510,15 @@ Documents otherwise.
   are not a Web Mercator tile set. One map's tile set becomes one file
   (`{slug}.mbtiles`); if a map has several tile sets, the dialog lets you pick
   one. If the map has no Mercator tiles yet, the dialog says so and offers a
-  button to the **Mercator Tiles** tab to make them first — nothing is
-  generated behind your back, and the export button stays off until the tiles
-  exist. In that tab the generate button is on whenever the control points
+  **Generate Mercator tiles** button. It closes the dialog, opens the
+  **Mercator Tiles** tab and, when the control points are complete, starts
+  generating right away; otherwise the tab says why it cannot. **Stop** in the
+  progress window stops the generation without leaving partial tiles and
+  without touching the tiles that already exist (a stop that arrives after the
+  tiles are committed is not accepted, so the generated tiles stay). When it
+  finishes, the window says how many tiles were generated and offers
+  **Export to MBTiles** (it saves first, then opens the export dialog with
+  MBTiles selected). The export button stays off until the tiles exist. In that tab the generate button is on whenever the control points
   are complete and either the map changed since the last generation or no tile
   set has tiles any more (for example after its base map was deleted); when it
   is off, the tab says which of the two reasons applies (control points
@@ -548,7 +569,16 @@ Documents otherwise.
   fails: the map is assigned the next free ID (`{ID}-2`, `{ID}-3`, ...). The
   existing map is never overwritten — the import adds a separate map. IDs are
   unique across maps, apps, POI sources, and image assets, so the same rule
-  applies to every kind of import
+  applies to every kind of import. **Import** in the map list has the same
+  shape as in the app list: you choose the ZIP on the list (closing the file
+  dialog shows nothing and leaves the list as it was; an app ZIP chosen by
+  mistake is stopped before extraction with a message that points to the app
+  list), and **Stop** in the progress window stops it (stopping or failing
+  leaves no map, tiles, thumbnails, POI sources, or work folder behind, and
+  you stay on the list). Only a successful import opens the new map's edit
+  screen, and the result names the ID it was registered under; when the ID was
+  reassigned it also names the original and the new ID (there is no
+  "overwrite" choice for maps, unlike app ZIPs)
 - Imported ZIPs (maps, apps, and POI packages) are read as a stream, never
   loaded whole: the central directory is read first (ZIP64 is supported),
   then each entry is decompressed one at a time straight to disk, so memory
@@ -629,9 +659,13 @@ Documents otherwise.
     anything is imported, and you cannot continue until you select **Import
     with the missing references**. A missing map or base map stays as a
     reference by name, so adding that map or base map later reconnects it;
-    a missing POI document is dropped (that POI is not connected). The notice
-    after the import names what was missing and says that POI documents were
-    left out
+    a missing POI document is dropped (that POI is not connected). That
+    section is above the list, right under the file name. The notice after
+    the import is one success line plus plain lines (what was registered, and
+    what was registered under another ID, overwritten, or taken from this
+    computer, one line each); a warning mark is used only for what needs
+    attention: the names of what was missing, POI documents that were left
+    out, and viewer settings that fell back to the defaults
   - While importing, **Stop** under the progress bar stops it. Stopping puts
     back everything registered so far (maps, base maps, POI sources, images,
     files) and leaves nothing behind. A stop that arrives after the commit
