@@ -44,6 +44,7 @@ const headerAction: ExampleActionSpec = {
 };
 const rowAction: ExampleActionSpec = { ...headerAction, places: ['assetList.row'] };
 const mapRowAction: ExampleActionSpec = { ...headerAction, places: ['mapList.row'] };
+const appHeaderAction: ExampleActionSpec = { ...headerAction, places: ['appList.header'] };
 
 // 同じ大きさ（1×1）の、別の絵 2 枚。地図タイル URL として使う
 const PICTURE_A = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
@@ -108,6 +109,68 @@ async function openAssetsWithOne(session: Session): Promise<string> {
   await page.reload();
   await expect(page.getByTestId(`asset-row-${ASSET_SLUG}`)).toBeVisible({ timeout: 30_000 });
   return seeded.uid as string;
+}
+
+/** 隔離した root で起動し、日本語にする。アプリは用意しない（0 件の一覧） */
+async function startAppList(prefix: string, lang = 'ja'): Promise<{ app: ElectronApplication; page: Page }> {
+  const e2eRoot = await mkdtemp(path.join(os.tmpdir(), prefix));
+  const { app, page } = await launch(e2eRoot);
+  await page.evaluate((value) => window.settings.set('lang', value), lang);
+  await page.reload();
+  await page.waitForLoadState('domcontentloaded');
+  return { app, page };
+}
+
+/** アプリを 1 件保存する（保存すると main が一覧へ applist:refresh を送る） */
+const saveApp = (page: Page, slug: string, title: string) =>
+  page.evaluate(async ({ id, name }) => {
+    const saved = await window.appedit.save({
+      uid: crypto.randomUUID(), slug: id, create: true,
+      document: {
+        appID: id, appName: { ja: name }, title: { ja: name }, description: {}, keywords: '', siteUrl: '', lang: 'ja',
+        sources: [], pois: [], httpSettings: {}, appSettings: {}, manifestSettings: {},
+      },
+    });
+    if (!saved || saved.result !== 'Success') throw new Error(JSON.stringify(saved));
+    return saved.uid as string;
+  }, { id: slug, name: title });
+
+const appToolbar = (page: Page) => page.locator('[data-resource-toolbar]');
+/** ツールバーの DOM の文字列。値の無い style 属性（ブラウザが入力欄に付けることがある）は、見た目に関わらないので除く */
+const toolbarHtml = (page: Page) => appToolbar(page).evaluate((el) => el.outerHTML.replaceAll(' style=""', ''));
+
+/** ツールバーの中の物が、幅からはみ出さず、互いに重ならないことを、寸法で確かめる */
+async function expectToolbarFits(page: Page): Promise<void> {
+  const report = await page.evaluate(() => {
+    const toolbar = document.querySelector<HTMLElement>('[data-resource-toolbar]')!;
+    const frame = toolbar.getBoundingClientRect();
+    const problems: string[] = [];
+    const root = document.scrollingElement!;
+    if (root.scrollWidth > root.clientWidth) problems.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
+    if (toolbar.scrollWidth > toolbar.clientWidth) problems.push(`toolbar scrolls sideways: ${toolbar.scrollWidth} > ${toolbar.clientWidth}`);
+    const boxes = Array.from(toolbar.children).map((el) => ({ el: el as HTMLElement, rect: el.getBoundingClientRect() }));
+    for (const { el, rect } of boxes) {
+      const name = el.getAttribute('data-testid') ?? el.className ?? el.tagName;
+      if (rect.left < frame.left - 0.5 || rect.right > frame.right + 0.5) problems.push(`${name} leaves the toolbar: ${rect.left}..${rect.right} in ${frame.left}..${frame.right}`);
+    }
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i].rect;
+        const b = boxes[j].rect;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 1 && down > 1) problems.push(`items ${i} and ${j} overlap`);
+      }
+    }
+    for (const button of Array.from(toolbar.querySelectorAll<HTMLElement>('[data-testid="plugin-action"]'))) {
+      if (button.scrollWidth > button.clientWidth + 1 || button.scrollHeight > button.clientHeight + 1) problems.push(`the text of ${button.textContent} is cut off`);
+      const group = button.parentElement!.getBoundingClientRect();
+      const mine = button.getBoundingClientRect();
+      if (mine.right > group.right + 0.5 || mine.left < group.left - 0.5) problems.push(`${button.textContent} leaves its group`);
+    }
+    return problems;
+  });
+  expect(report).toEqual([]);
 }
 
 const headerButtons = (page: Page) => page.getByTestId('plugin-action');
@@ -680,6 +743,217 @@ test.describe('plugin actions', () => {
       await quitElectronApplication(app);
     }
   });
+
+  test('app list header: nothing without a registration, in place for an empty list and an empty search, and a run re-reads the list', async ({}, testInfo) => {
+    const { app, page } = await startAppList('maplat-plugin-actions-applist-');
+    try {
+      await page.evaluate(() => { location.hash = '#/applist'; });
+      await expect(page.locator('[data-resource-list="app"]')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-resource-toolbar] [data-resource-new]')).toBeVisible();
+      // 登録が無いうちは、何も増えない（ボタンも、余白も、DOM も）
+      const toolbarBefore = await toolbarHtml(page);
+      await expect(headerButtons(page)).toHaveCount(0);
+      await takeScreenshot(page, testInfo.outputPath('app-list-no-plugin.png'));
+
+      // 出さない（false）と答える登録も、同じ画面
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [appHeaderAction], canRun: { '*': false }, run: { kind: 'wait' } });
+      await expect.poll(async () => (await examplePluginCalls(page, PLUGIN)).canRun.length).toBeGreaterThan(0);
+      await expect(headerButtons(page)).toHaveCount(0);
+      expect(await toolbarHtml(page)).toBe(toolbarBefore);
+      await unregisterExamplePlugin(page, PLUGIN);
+
+      // 0 件の一覧でも、新規作成の隣に出る。対象はいつも決まった 1 件
+      await registerExamplePlugin(page, { id: PLUGIN, actions: [appHeaderAction], canRun: { '*': true }, run: { kind: 'wait' } });
+      const button = headerButtons(page);
+      await expect(button).toHaveText('外の置き場へ移す');
+      await expect(button).toBeEnabled();
+      await expect(page.locator('[data-resource-list="app"] [data-resource-uid]')).toHaveCount(0);
+      expect(await appToolbar(page).locator(':scope > *').evaluateAll((items) =>
+        items.map((item) => item.hasAttribute('data-resource-new') ? 'new' : item.hasAttribute('data-resource-import') ? 'import'
+          : item.getAttribute('data-testid') ?? item.tagName))).toEqual(
+        ['new', 'import', 'plugin-action-group', 'INPUT', 'app-range-filter']);
+      expect((await examplePluginCalls(page, PLUGIN)).canRun.at(-1)).toEqual({
+        action: 'move',
+        targets: [{ kind: 'appList', uid: 'appList' }],
+      });
+      await takeScreenshot(page, testInfo.outputPath('app-list-empty-action.png'));
+
+      // 検索で 0 件になっても、同じ所に出て、聞き直した対象も変わらない
+      await saveApp(page, 'other-app', 'ほかのアプリ');
+      await page.evaluate(() => { location.hash = '#/applist?q=zzzz-no-match'; });
+      await expect(page.locator('[data-resource-list="app"] [data-resource-uid]')).toHaveCount(0);
+      await expect(button).toBeEnabled();
+      await takeScreenshot(page, testInfo.outputPath('app-list-search-empty-action.png'));
+      expect((await examplePluginCalls(page, PLUGIN)).canRun.every((call) => call.targets.length === 1 && call.targets[0].uid === 'appList')).toBe(true);
+
+      // 読み込みの失敗でも、同じ所に出る
+      await evalMain(app, ({ ipcMain }) => {
+        const state = globalThis as any;
+        const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+        state.__searchAppsOriginal = handlers.get('search:apps');
+        if (!state.__searchAppsOriginal) throw new Error('search:apps の handler がない');
+        ipcMain.removeHandler('search:apps');
+        ipcMain.handle('search:apps', async () => { throw new Error('search failed on purpose'); });
+      });
+      await page.evaluate(() => { location.hash = '#/applist?q=zzzz-failing'; });
+      await expect(page.locator('[data-resource-list="app"] [data-resource-retry]').first()).toBeVisible({ timeout: 30_000 });
+      await expect(button).toBeEnabled();
+      await takeScreenshot(page, testInfo.outputPath('app-list-failed-action.png'));
+      await evalMain(app, ({ ipcMain }) => {
+        const state = globalThis as any;
+        ipcMain.removeHandler('search:apps');
+        ipcMain.handle('search:apps', state.__searchAppsOriginal);
+      });
+
+      // 検索の語を残したまま、押す → 確かめ → 進み具合 → 成功の知らせ → 一覧の読み直し。
+      // 取り込まれた物を知らせる applist:refresh を止めて、この画面の読み直しだけで見えることを確かめる
+      await page.evaluate(() => { location.hash = '#/applist?q=imported'; });
+      await expect(page.locator('[data-resource-list="app"] [data-resource-uid]')).toHaveCount(0);
+      await evalMain(app, ({ BrowserWindow, ipcMain }) => {
+        const state = globalThis as any;
+        const contents = BrowserWindow.getAllWindows()[0].webContents;
+        state.__sendOriginal = contents.send.bind(contents);
+        contents.send = ((channel: string, ...rest: unknown[]) => (channel === 'applist:refresh' ? undefined : state.__sendOriginal(channel, ...rest))) as typeof contents.send;
+        const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>;
+        const original = handlers.get('search:apps')!;
+        state.__appListReads = [] as Array<string | undefined>;
+        ipcMain.removeHandler('search:apps');
+        ipcMain.handle('search:apps', async (event, filter: { q?: string }) => {
+          state.__appListReads.push(filter?.q);
+          return original(event, filter);
+        });
+      });
+      const listReads = () => evalMain(app, () => [...((globalThis as any).__appListReads as Array<string | undefined>)]);
+      const confirmation = await captureNativeConfirmation(app);
+      await button.click();
+      expect((await confirmation.wait()).message).toBe(CONFIRM.ja);
+      await confirmation.answer(0);
+      const progress = page.getByTestId('operation-progress-dialog');
+      await expect(progress).toBeVisible();
+      await reportExampleProgress(page, PLUGIN, { message: '取り込んでいます（1/2）', percent: 50 });
+      await expect(page.getByTestId('operation-progress-message')).toHaveText('取り込んでいます（1/2）');
+      // 実行中は押せない
+      await expect(button).toBeDisabled();
+      await takeScreenshot(page, testInfo.outputPath('app-list-action-progress.png'));
+      const importedUid = await saveApp(page, 'imported-app', 'imported app');
+      const readsBefore = (await listReads()).length;
+      expect(await settleExampleRun(page, PLUGIN, { ok: true })).toBe(1);
+      await expect(progress).toHaveCount(0);
+      expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」が済みました。');
+      expect((await readOperationNotice(page)).detail).toBe('');
+      await expect(page.locator(`[data-resource-uid="${importedUid}"]`)).toBeVisible({ timeout: 30_000 });
+      // 読み直しは、検索の語を残し、ほかのアプリは混ぜない
+      const reads = (await listReads()).slice(readsBefore);
+      expect(reads.length).toBeGreaterThan(0);
+      expect(reads.every((q) => q === 'imported')).toBe(true);
+      await expect(page.locator('[data-resource-list="app"] [data-resource-uid]')).toHaveCount(1);
+      expect(await page.evaluate(() => location.hash)).toContain('q=imported');
+      expect((await examplePluginCalls(page, PLUGIN)).run.at(-1)?.args.targets).toEqual([{ kind: 'appList', uid: 'appList' }]);
+      await expect(button).toBeEnabled();
+      await takeScreenshot(page, testInfo.outputPath('app-list-after-run.png'));
+      await confirmation.restore();
+
+      // 取り込みが main の通知（applist:refresh）と同時に届いても、読み直しは失敗にならず、知らせは成功のまま
+      await evalMain(app, ({ BrowserWindow }) => {
+        const state = globalThis as any;
+        BrowserWindow.getAllWindows()[0].webContents.send = state.__sendOriginal;
+      });
+      await setExampleRun(page, PLUGIN, { kind: 'wait' });
+      const confirmationAgain = await captureNativeConfirmation(app);
+      await button.click();
+      await confirmationAgain.wait();
+      await confirmationAgain.answer(0);
+      await expect(progress).toBeVisible();
+      const [secondUid] = await page.evaluate(async () => {
+        const handle = (window as any).__examplePluginHost['@example/storage'];
+        return [await Promise.all([
+          window.appedit.save({
+            uid: crypto.randomUUID(), slug: 'imported-app-2', create: true,
+            document: {
+              appID: 'imported-app-2', appName: { ja: 'imported app 2' }, title: { ja: 'imported app 2' }, description: {},
+              keywords: '', siteUrl: '', lang: 'ja', sources: [], pois: [], httpSettings: {}, appSettings: {}, manifestSettings: {},
+            },
+          }).then((saved: any) => saved.uid as string),
+          new Promise<void>((resolve) => { for (const settle of handle.pendingRuns.splice(0)) settle({ ok: true }); resolve(); }),
+        ]).then(([uid]) => uid)];
+      });
+      await expect(progress).toHaveCount(0);
+      expect((await readOperationNotice(page)).message).toBe('「外の置き場へ移す」が済みました。');
+      await expect(page.locator(`[data-resource-uid="${secondUid}"]`)).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-resource-list="app"] [data-resource-uid]')).toHaveCount(2);
+      await confirmationAgain.restore();
+
+      // 解除すると、ボタンが消える
+      await unregisterExamplePlugin(page, PLUGIN);
+      await expect(headerButtons(page)).toHaveCount(0);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('app list header: a reason from the plugin sits next to the disabled button', async ({}, testInfo) => {
+    const { app, page } = await startAppList('maplat-plugin-actions-applist-reason-');
+    try {
+      await page.evaluate(() => { location.hash = '#/applist'; });
+      await expect(page.locator('[data-resource-list="app"]')).toBeVisible({ timeout: 30_000 });
+      await registerExamplePlugin(page, {
+        id: PLUGIN, actions: [appHeaderAction],
+        canRun: { appList: { disabled: { ja: '取り込み元の設定が未完了です', en: 'The import source is not set up' } } },
+      });
+      const button = headerButtons(page);
+      await expect(button).toBeDisabled();
+      const reason = page.getByTestId('plugin-action-reason');
+      await expect(reason).toBeVisible();
+      await expect(reason).toHaveAttribute('aria-label', /外の置き場へ移す/);
+      await takeScreenshot(page, testInfo.outputPath('app-list-action-reason.png'));
+      // i は、ボタンの右に並ぶ
+      const [buttonBox, reasonBox] = await Promise.all([button.boundingBox(), reason.boundingBox()]);
+      expect(reasonBox!.x).toBeGreaterThanOrEqual(buttonBox!.x + buttonBox!.width - 1);
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  for (const lang of ['ja', 'en'] as const) {
+    test(`app list header: three long actions in a 375px window do not overflow or overlap (${lang})`, async ({}, testInfo) => {
+      const { app, page } = await startAppList(`maplat-plugin-actions-applist-narrow-${lang}-`, lang);
+      try {
+        await setContentSize(app, page, { width: 375, height: 700 });
+        await page.evaluate(() => { location.hash = '#/applist'; });
+        await expect(page.locator('[data-resource-list="app"]')).toBeVisible({ timeout: 30_000 });
+        const long = (id: string, ja: string, en: string): ExampleActionSpec => ({ id, title: { ja, en }, places: ['appList.header'] });
+        await registerExamplePlugin(page, {
+          id: PLUGIN,
+          actions: [
+            long('first', '外の一覧からまとめて読み込む', 'Load several apps from another list'),
+            long('second', '別の置き場の一覧から取り込む', 'Import from a list in another storage'),
+            long('third', '取り込み済みのアプリを整理する', 'Tidy up the apps that were imported'),
+          ],
+          canRun: { '*': true },
+        });
+        await expect(headerButtons(page)).toHaveCount(3);
+        await expectToolbarFits(page);
+        await takeScreenshot(page, testInfo.outputPath(`app-list-375-three-${lang}.png`));
+
+        // 押せない理由の i が付いても、収まる
+        await unregisterExamplePlugin(page, PLUGIN);
+        await registerExamplePlugin(page, {
+          id: PLUGIN,
+          actions: [
+            long('first', '外の一覧からまとめて読み込む', 'Load several apps from another list'),
+            long('second', '別の置き場の一覧から取り込む', 'Import from a list in another storage'),
+            long('third', '取り込み済みのアプリを整理する', 'Tidy up the apps that were imported'),
+          ],
+          canRun: { appList: { disabled: { ja: '取り込み元の設定が未完了です', en: 'The import source is not set up' } } },
+        });
+        await expect(page.getByTestId('plugin-action-reason')).toHaveCount(3);
+        await expectToolbarFits(page);
+        await takeScreenshot(page, testInfo.outputPath(`app-list-375-three-reasons-${lang}.png`));
+      } finally {
+        await quitElectronApplication(app);
+      }
+    });
+  }
 
   test('Enter and Space on the row menu open it and run its items instead of selecting the row', async ({}, testInfo) => {
     const session = await start('maplat-plugin-actions-menu-keys-');
