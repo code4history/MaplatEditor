@@ -998,12 +998,16 @@ test('点の組の数え方の一連の操作を、同じ本文で通す', async
 
   // 追加した組を削除すると 42 に戻る（印の上を狙うため、点から少し上を右クリックする）
   await expect.poll(() => markerHitAt(page, freeXy)).toBe(42);
-  const addedPoint = await illstScreenPoint(page, freeXy);
-  await page.mouse.click(addedPoint.x, addedPoint.y - 8, { button: 'right' });
-  await expect
-    .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 10_000 })
-    .toContain('対応点を削除');
-  await clickMenuItem(page, 'illst', '対応点を削除');
+  // 開いたメニューは、地図が動く・大きさが変わると閉じる。直前に足した点の後始末と重なることがあるので、
+  // 開いて押すまでを 1 組にし、途中で閉じたら開き直す
+  await expect(async () => {
+    const addedPoint = await illstScreenPoint(page, freeXy);
+    await page.mouse.click(addedPoint.x, addedPoint.y - 8, { button: 'right' });
+    await expect
+      .poll(async () => (await menuTexts(page, 'illst')).join('|'), { timeout: 2_000 })
+      .toContain('対応点を削除');
+    await clickMenuItem(page, 'illst', '対応点を削除');
+  }).toPass({ timeout: 20_000 });
   await expect.poll(() => pointCountText(page)).toBe('42');
   expect(await appliedCount(page)).toBe(appliedAtOpen + 2);
 
