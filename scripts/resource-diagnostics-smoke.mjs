@@ -419,7 +419,7 @@ try {
       console.log('ok: Part 5 bounded/unbounded search diagnostics');
 
       const labels = {
-        strictError: 'strictエラー',
+        strictError: '厳格モードのエラー',
         mapRefError: '参照地図エラー',
         missingBaseMap: 'ベースマップ欠損',
         missingPoi: 'POI参照欠損',

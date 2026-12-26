@@ -10,7 +10,7 @@
           <li class="nav-item h-100">
             <a
               href="#"
-              class="nav-link h-100 d-flex align-items-center px-4"
+              class="nav-link h-100 d-flex align-items-center px-2 px-xl-4"
               :class="{ active: isMapSection }"
               @click.prevent="navigate('MapList')"
             >
@@ -20,7 +20,7 @@
           <li class="nav-item h-100">
             <a
               href="#"
-              class="nav-link h-100 d-flex align-items-center px-4"
+              class="nav-link h-100 d-flex align-items-center px-2 px-xl-4"
               :class="{ active: isPoiSection }"
               @click.prevent="navigate('PoiSourceList')"
             >
@@ -30,7 +30,7 @@
           <li class="nav-item h-100">
             <a
               href="#"
-              class="nav-link h-100 d-flex align-items-center px-4"
+              class="nav-link h-100 d-flex align-items-center px-2 px-xl-4"
               :class="{ active: currentRoute === 'BaseMapList' }"
               @click.prevent="navigate('BaseMapList')"
             >
@@ -40,7 +40,7 @@
           <li class="nav-item h-100">
             <a
               href="#"
-              class="nav-link h-100 d-flex align-items-center px-4"
+              class="nav-link h-100 d-flex align-items-center px-2 px-xl-4"
               :class="{ active: isAppSection }"
               @click.prevent="navigate('AppList')"
             >
@@ -50,7 +50,7 @@
           <li class="nav-item h-100">
             <a
               href="#"
-              class="nav-link h-100 d-flex align-items-center px-4"
+              class="nav-link h-100 d-flex align-items-center px-2 px-xl-4"
               :class="{ active: isAssetSection }"
               @click.prevent="navigate('AssetList')"
             >
@@ -60,7 +60,7 @@
           <li class="nav-item h-100">
             <a
               href="#"
-              class="nav-link h-100 d-flex align-items-center px-4"
+              class="nav-link h-100 d-flex align-items-center px-2 px-xl-4"
               :class="{ active: currentRoute === 'Settings' }"
               @click.prevent="navigate('Settings')"
             >

@@ -68,7 +68,7 @@ binaries are distributed via GitHub Releases.
   Paste are one Undo step each. While a text field has focus, and while text
   on the screen is selected, Copy and Cut still act on text
 - After the first GCP of a pair is placed on one map, the other map shows what
-  to do next (right-click the same place and choose "Add Marker"); the hint goes
+  to do next (right-click the same place and choose "Add GCP"); the hint goes
   away when the second one is placed or the pending one is cancelled
 - When the error mode is Strict and the map cannot be made strict, the bottom
   band says why and where, for crossing triangles as well as collapsed ones:
@@ -101,6 +101,15 @@ binaries are distributed via GitHub Releases.
   version of the Editor replaces a polygon with a rectangle. The source card
   shows a polygon as "Polygon (N vertices)" with its bounding rectangle,
   read-only; a malformed value is shown in red and left out of the export
+- In the app editor's map-selection tab, a selected source's card folds to
+  one line with its title, ID, role and the move/remove buttons (the ▸ opens
+  and closes it; only the first card is open when the app is opened, a card
+  you add is open, and "Expand all" / "Collapse all" are there too). The
+  title is the app's own display label, otherwise the base map's title, so it
+  does not turn into the ID when the app is reopened. When the tab is narrow
+  (too narrow for a 280 px list beside the cards), the list to add from sits
+  on top and the selected sources below it in one column, without being cut
+  off sideways
 - App editor covers base map and POI source selection, per-source settings
   (built-in / TMS / WMTS), a coverage drawing tool, and PWA/OGP metadata
   (icons, splash image, keywords, canonical URL)
@@ -415,7 +424,9 @@ the GCP editing tab.
   much is needed, what is currently configured, and what to set**. Very
   large images (over 100 MP) also show a confirmation dialog before import,
   since decoding takes a long time at that size (roughly 5 minutes at
-  100 MP, over an hour at 400 MP) and cannot be canceled once started.
+  100 MP, over an hour at 400 MP). **Stop** in the progress window stops an
+  import that has started and leaves nothing behind (the decoding itself
+  cannot be interrupted midway, so the stop takes effect when it finishes).
   These are arithmetic thresholds that guard against decompression
   blow-ups; they **do not reserve actual memory**, so raising them will not
   help if the machine runs out of physical memory

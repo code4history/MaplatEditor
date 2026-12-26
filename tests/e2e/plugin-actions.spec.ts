@@ -1116,10 +1116,10 @@ test.describe('plugin actions', () => {
       await page.getByTestId('map-tab-gcps').click();
       await expect(page.locator('#illstMap canvas')).toBeVisible({ timeout: 20_000 });
 
-      // 空き部分を押して「マーカー追加」で、片側だけ置く
+      // 空き部分を押して「対応点を追加」で、片側だけ置く
       await pressIllstXy(page, [200, 150], 'right');
-      await expect.poll(async () => (await illstMenuTexts(page)).join('|'), { timeout: 10_000 }).toContain('マーカー追加');
-      await clickIllstMenuItem(page, 'マーカー追加');
+      await expect.poll(async () => (await illstMenuTexts(page)).join('|'), { timeout: 10_000 }).toContain('対応点を追加');
+      await clickIllstMenuItem(page, '対応点を追加');
       await expect.poll(async () => pendingNewMarkerCount(page), { timeout: 10_000 }).toBe(1);
 
       // 操作のボタンはメタデータのタブの中にあるので、そこへ戻ってから実行する
@@ -1625,7 +1625,7 @@ test.describe('plugin actions', () => {
 
       // 1 点目（(50, 250)）の上でメニューを開いたままにする
       await rightClickMarker([50, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('対応点を削除');
 
       // ほかの書き手が、対応点の並びを逆にして保存する（保存版だけが変わる）
       const rewritten = await page.evaluate(async (uid) => {
@@ -1658,8 +1658,8 @@ test.describe('plugin actions', () => {
 
       // 開き直したメニューは、見えている点（読み直した文書の 3 点目）に効く
       await rightClickMarker([50, 250]);
-      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('マーカー削除');
-      await clickIllstMenuItem(page, 'マーカー削除');
+      await expect.poll(() => illstMenuTexts(page), { timeout: 10_000 }).toContain('対応点を削除');
+      await clickIllstMenuItem(page, '対応点を削除');
       await expect.poll(async () => (await readGcps()).map((gcp: any) => gcp[0]), { timeout: 10_000 }).toEqual([[350, 50], [350, 250]]);
     } finally {
       await quitElectronApplication(app);
@@ -2121,21 +2121,21 @@ test.describe('plugin actions', () => {
         for (let attempt = 0; attempt < 3; attempt++) {
           await rightClickMarker(xy);
           try {
-            await expect.poll(() => illstMenuTexts(page), { timeout: 4_000 }).toContain('マーカー削除');
+            await expect.poll(() => illstMenuTexts(page), { timeout: 4_000 }).toContain('対応点を削除');
             return;
           } catch (error) {
             if (attempt === 2) throw error;
             // やり直すのは「開いてから地図の移動で閉じた」ときだけ。隠れたメニューに項目が無ければ、右クリックが効いていない
             const hidden = await page.locator('#illstMap .ol-ctx-menu-container.ol-ctx-menu-hidden > ul > li')
               .evaluateAll((items) => items.map((item) => (item as HTMLElement).textContent?.trim() ?? ''));
-            expect(hidden).toContain('マーカー削除');
+            expect(hidden).toContain('対応点を削除');
           }
         }
       };
 
       // 1 点目（(50, 250)）を消す → 並びは (350,250)・(350,50)
       await openMarkerMenu([50, 250]);
-      await clickIllstMenuItem(page, 'マーカー削除');
+      await clickIllstMenuItem(page, '対応点を削除');
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[350, 250], [350, 50]]);
       await page.waitForTimeout(1500);
 
@@ -2153,7 +2153,7 @@ test.describe('plugin actions', () => {
 
       // 開き直したメニューは、見えている点（(350, 250)）に効く
       await openMarkerMenu([350, 250]);
-      await clickIllstMenuItem(page, 'マーカー削除');
+      await clickIllstMenuItem(page, '対応点を削除');
       await expect.poll(readXy, { timeout: 10_000 }).toEqual([[50, 250], [350, 50]]);
     } finally {
       await quitElectronApplication(app);

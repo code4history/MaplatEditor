@@ -100,7 +100,7 @@ async function seedBareMap(page: Page): Promise<{ uid: string; slug: string }> {
 // アップロード完了(進捗モーダルの OK 活性化)まで待ち、OK を押してモーダルを閉じる
 async function uploadImageViaUi(page: Page, app: ElectronApplication, imagePath: string): Promise<void> {
   await installDialogHarness(app, imagePath);
-  await page.getByRole('button', { name: '地図画像登録' }).click();
+  await page.getByRole('button', { name: '地図画像をインポート' }).click();
   const okButton = page.getByRole('button', { name: 'OK' });
   await expect(okButton).toBeEnabled({ timeout: 60_000 });
   await okButton.click();

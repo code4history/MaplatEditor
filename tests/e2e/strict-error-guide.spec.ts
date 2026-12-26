@@ -222,13 +222,13 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
         await settle(page);
       };
       const guide = (face: 'illst' | 'merc') => page.getByTestId(`map-pending-gcp-guide-${face}`);
-      const GUIDE_TEXT = 'もう一方の地図で、同じ場所を右クリックして「マーカー追加」を選んでください。';
+      const GUIDE_TEXT = 'もう一方の地図で、同じ場所を右クリックして「対応点を追加」を選んでください。';
       const n0 = await count();
 
       // 紙の地図に 1 つ目 → 地理の地図の上に案内。置いた地図の上には出さない
       await expect(guide('merc')).toHaveCount(0);
       await rightClickAt('illst', [220, 205]);
-      await clickMenuItem('illst', 'マーカー追加');
+      await clickMenuItem('illst', '対応点を追加');
       await expect(guide('merc')).toBeVisible();
       await expect(guide('merc')).toHaveText(GUIDE_TEXT);
       await expect(guide('illst')).toHaveCount(0);
@@ -241,19 +241,19 @@ test.describe('strict にならない理由と、対応点を打つ案内', () =
       expect(guideBox.y + guideBox.height).toBeLessThanOrEqual(mapBox.y + mapBox.height);
       // 2 つ目を置くと消える
       await rightClickAt('merc', [220, 205]);
-      await clickMenuItem('merc', 'マーカー追加');
+      await clickMenuItem('merc', '対応点を追加');
       await expect(guide('merc')).toHaveCount(0);
       await expect(guide('illst')).toHaveCount(0);
       expect(await count()).toBe(n0 + 1);
 
       // 地理の地図に 1 つ目 → 紙の地図の上に案内。取り消すと消える
       await rightClickAt('merc', [220, 205], -40, 30);
-      await clickMenuItem('merc', 'マーカー追加');
+      await clickMenuItem('merc', '対応点を追加');
       await expect(guide('illst')).toBeVisible();
       await expect(guide('illst')).toHaveText(GUIDE_TEXT);
       await expect(guide('merc')).toHaveCount(0);
       await rightClickAt('merc', [220, 205], 90, -50);
-      await clickMenuItem('merc', 'マーカー追加キャンセル');
+      await clickMenuItem('merc', '対応点の追加を取り消す');
       await expect(guide('illst')).toHaveCount(0);
       expect(await count()).toBe(n0 + 1);
     } finally {

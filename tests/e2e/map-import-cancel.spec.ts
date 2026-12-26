@@ -95,7 +95,7 @@ test.describe('地図画像の取り込みの中断', () => {
       // 事前の状態: 取り込み前の staging にタイルは無い（新規の地図）
       expect((await stagingLeftovers(e2eRoot)).tiles).toEqual([]);
 
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
 
       // case 1 中断ボタンが進み具合（プログレスバー）のすぐ下に出ている
       const cancelButton = page.getByTestId('operation-progress-cancel');

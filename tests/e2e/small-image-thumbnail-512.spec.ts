@@ -4,7 +4,7 @@
 // （タイルが z1 までしか無いもの）では作らずに飛ばしていた。この試験は次の 2 つの道で、
 // 小さい画像と大きい画像を入れ、保存後の tmbs/{uid}_512.webp を確かめる。
 //
-// - 普通の画像の取り込み（新しい地図の編集画面で「地図画像登録」）
+// - 普通の画像の取り込み（新しい地図の編集画面で「地図画像をインポート」）
 // - 書誌だけの道（IIIF の書誌だけを写し、画像は利用者が選ぶ）
 //
 // 期待する大きさ: 長辺は min(元の長辺, 512)。512px より小さい画像は拡大せず元の大きさのまま。
@@ -108,7 +108,7 @@ async function openMapList(page: Page): Promise<void> {
 // 画像の取り込みの完了の知らせを OK で閉じる
 async function closeUploadModal(page: Page): Promise<void> {
   const progressModal = page.locator('.modal.d-block');
-  await expect(progressModal).toContainText('正常に地図画像が登録できました。', { timeout: 120_000 });
+  await expect(progressModal).toContainText('地図画像をインポートしました。', { timeout: 120_000 });
   await progressModal.getByRole('button', { name: 'OK' }).click();
   await expect(progressModal).toHaveCount(0);
 }
@@ -130,7 +130,7 @@ async function importPlain(page: Page, slug: string): Promise<string> {
   await expect(page.getByTestId('map-title')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('map-title').fill('small image thumbnail');
   await page.getByTestId('map-attr').fill('test copyright');
-  await page.getByRole('button', { name: '地図画像登録' }).click();
+  await page.getByRole('button', { name: '地図画像をインポート' }).click();
   await closeUploadModal(page);
   return saveNewMap(page, slug);
 }

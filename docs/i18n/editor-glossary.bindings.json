@@ -612,13 +612,43 @@
         "ja"
       ]
     },
+    "mapedit.error_image_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.iiif_map_tile_reason": {
       "by": [
         "en",
         "ja"
       ]
     },
+    "mapedit.image_uploading": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.import_interrupted": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.picker.thumbnail_unavailable": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.success_image_upload": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.upload_map": {
       "by": [
         "en",
         "ja"
@@ -4504,6 +4534,18 @@
         "ja"
       ]
     },
+    "mapedit.context_add_marker": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_cancel_add_marker": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.context_gcp_copy": {
       "by": [
         "en",
@@ -4523,6 +4565,18 @@
       ]
     },
     "mapedit.context_gcp_select_all": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_marker_on_line": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.context_remove_marker": {
       "by": [
         "en",
         "ja"

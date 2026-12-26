@@ -218,7 +218,7 @@ test.describe('renderer の Content-Security-Policy', () => {
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [selected] })) as typeof dialog.showOpenDialog;
         dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
       }, imagePath);
-      await page.getByRole('button', { name: '地図画像登録' }).click();
+      await page.getByRole('button', { name: '地図画像をインポート' }).click();
       const okButton = page.getByRole('button', { name: 'OK' });
       await expect(okButton).toBeEnabled({ timeout: 120_000 });
       await okButton.click();

@@ -444,10 +444,10 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       const e0 = await edges(page);
       const base = await hist(page);
 
-      // 地の上（対応点・対応線から離れた所）: 貼り付け・すべての対応点を選ぶ が「マーカー追加」の並びにある
+      // 地の上（対応点・対応線から離れた所）: 貼り付け・すべての対応点を選ぶ が「対応点を追加」の並びにある
       await rightClickIllst(page, [100, 120]);
       const ground = await menuTexts(page, 'illst');
-      expect(ground).toEqual(expect.arrayContaining(['マーカー追加', '対応点を貼り付ける', 'すべての対応点を選ぶ']));
+      expect(ground).toEqual(expect.arrayContaining(['対応点を追加', '対応点を貼り付ける', 'すべての対応点を選ぶ']));
       await shot(page, 'context-ground');
       await clickMenuItem(page, 'illst', 'すべての対応点を選ぶ');
       expect(await selection(page)).toEqual([0, 1, 2]);
@@ -455,7 +455,7 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
       // 選んでいる点の 1 つを右クリックしても選択は保たれ、切り取り・コピーが出る。コピー → クリップボードへ
       await rightClickIllst(page, [350, 50], { marker: true });
       const onMarker = await menuTexts(page, 'illst');
-      expect(onMarker).toEqual(expect.arrayContaining(['対応点を切り取る', '対応点をコピーする', 'マーカー削除']));
+      expect(onMarker).toEqual(expect.arrayContaining(['対応点を切り取る', '対応点をコピーする', '対応点を削除']));
       expect(await selection(page)).toEqual([0, 1, 2]);
       await shot(page, 'context-marker');
       await clickMenuItem(page, 'illst', '対応点をコピーする');

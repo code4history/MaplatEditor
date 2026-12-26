@@ -151,7 +151,7 @@ try {
   assert.doesNotMatch(
     f1Branch,
     /context_remove_marker|context_correspond_marker|context_home_/,
-    'F1 の枝にマーカー削除・対応マーカー表示・ホーム操作が残っている（F1 行）',
+    'F1 の枝に対応点を削除・対応マーカー表示・ホーム操作が残っている（F1 行）',
   );
   console.log('  [2/6] case 4 相判定順 F1→F2→F0 と 1 項目契約: PASS');
 

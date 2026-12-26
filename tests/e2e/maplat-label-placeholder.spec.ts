@@ -82,6 +82,8 @@ test('Maplat 地図のラベル欄に地図の label がプレースホルダと
     await page.evaluate((uid: string) => { location.hash = `#/appedit?uid=${uid}`; }, ids.appUid);
     await expect(page.getByTestId('app-id')).toBeVisible({ timeout: 30000 });
     await page.getByTestId('app-sources-tab').click();
+    // 開いた直後は 1 枚目のカードだけ開いている。3 枚とも見るので、すべて開く
+    await page.getByTestId('app-source-cards-expand').click();
 
     const labeledInput = page.getByTestId(`app-selected-source-${ids.labeled}`).getByTestId('app-source-maplat-label');
     const emptyInput = page.getByTestId(`app-selected-source-${ids.empty}`).getByTestId('app-source-maplat-label');
