@@ -1907,6 +1907,39 @@ scenario('an action shows only at the places it declares, and the target kind fo
   assert.deepEqual(header.env.refreshCalls, []);
 });
 
+scenario('the app list header place asks and runs with the one fixed target, and leaks nowhere else', async () => {
+  const table = makeTable();
+  const p = plugin(table, {
+    actions: [
+      quiet({ id: 'import', title: 'Import', places: ['appList.header'] }),
+      quiet({ id: 'header-only', title: 'Header', places: ['mapEdit.header'] }),
+      quiet({ id: 'rows', title: 'Rows', places: ['assetList.row', 'mapList.row'] }),
+    ],
+    canRun: (targets) => Object.fromEntries(targets.map((target) => [target.uid, true])),
+  });
+  const list = mount(table, { place: 'appList.header', targetKind: 'appList' });
+  const header = mount(table);
+  list.ui.setVisible(['appList']);
+  header.ui.setVisible(['m']);
+  await flush();
+  assert.deepEqual(names(list.ui), ['@example/alpha/import']);
+  assert.deepEqual(names(header.ui), ['@example/alpha/header-only']);
+  assert.deepEqual(list.ui.stateOf('@example/alpha/import', 'appList'), ENABLED);
+  const asked = p.log.canRun.filter((call) => call.action === 'import').map((call) => call.targets);
+  assert.deepEqual(asked, [[{ kind: 'appList', uid: 'appList' }]]);
+  assert.equal(await list.ui.run('@example/alpha/import', 'appList'), true);
+  assert.deepEqual(p.log.run[0].args.targets, [{ kind: 'appList', uid: 'appList' }]);
+  assert.deepEqual(list.env.refreshCalls, ['appList']);
+  assert.deepEqual(header.env.refreshCalls, []);
+  // 前に出した 3 つの置き場は、この置き場の宣言を拾わない
+  for (const place of ['mapEdit.header', 'assetList.row', 'mapList.row']) {
+    const other = mount(table, { place, targetKind: place === 'assetList.row' ? 'asset' : 'map' });
+    other.ui.setVisible(['x']);
+    await flush();
+    assert.ok(!names(other.ui).includes('@example/alpha/import'), `${place} does not show the app list action`);
+  }
+});
+
 scenario('texts follow the language at the time of each call', async () => {
   const { p, ui } = await setup({ canRun: () => ({ a: true, b: { disabled: { ...REASON } } }), visible: ['a', 'b'] });
   p.state.run = async () => ({ err: { ja: 'だめでした', en: 'It failed' } });
@@ -3800,6 +3833,24 @@ check('the map list is wired to the row place', async () => {
   assert.match(mapList, /<ProgressModal\s+:visible="mapActions\.running\.value"/);
   assert.match(gridCard, /\.\.\.props\.extraActions\]/);
   assert.doesNotMatch(mapList + gridCard, /v-html|innerHTML/);
+});
+
+check('the app list is wired to the header place', async () => {
+  const appList = read('src/views/AppList.vue');
+  const setup = extract(appList, 'const appActions = usePluginActions({', '\n});\n', 'appActions');
+  assert.match(setup, /place: "appList\.header",\s*targetKind: "appList",/);
+  assert.match(setup, /isClean: \(\) => true,/, 'there is no draft for the list itself');
+  assert.doesNotMatch(setup, /targetLabel/, 'the one target has no label');
+  assert.match(setup, /await restore\(Math\.max\(1, batchesLoaded\.value\)\);/, 'the loaded range is read again, keeping the filters');
+  assert.match(setup, /if \(state\.value === "error"\) throw new Error/, 'a failed re-read is refused');
+  assert.match(appList, /const APP_LIST_TARGET_UID = "appList";/);
+  assert.match(appList, /appActions\.setVisible\(\[APP_LIST_TARGET_UID\]\);/, 'the target does not depend on the number of apps');
+  assert.match(appList, /<ImportSlot kind="app"[^>]*\/>(?:\s*<!--[\s\S]*?-->)?\s*<div\s+v-for="action in appHeaderActions"/,
+    'the actions come right after the import button; with nothing to show, nothing is added');
+  assert.match(appList, /:disabled="!action\.state\.enabled \|\| appActions\.busy\.value"/);
+  assert.match(appList, /<ProgressModal\s+:visible="appActions\.running\.value"/);
+  assert.match(appList, /onBeforeUnmount\(\(\) => \{ isUnmounted = true;/);
+  assert.doesNotMatch(appList, /v-html|innerHTML/);
 });
 
 check('plugin functions are reached through the wrapper only, and screens do not read the table or the entry point', async () => {

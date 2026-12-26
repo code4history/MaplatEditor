@@ -487,6 +487,9 @@ export function useMapEditBaseMaps({
             return tileLayer;
         }));
 
+        // 源を作るのを待つ間に画面を離れると、地図はもう無い（取り込みの直後に一覧へ戻るなど）
+        if (rt.unmounted || !rt.mercMap) return;
+
         const validLayers = layers.filter(l => l !== null);
 
         const layerGroup = new Group({

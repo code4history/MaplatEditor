@@ -23,9 +23,9 @@ interface NativeDialogWindow {
 }
 
 export interface PluginActionsOptions {
-  place: "mapEdit.header" | "assetList.row" | "mapList.row";
+  place: "mapEdit.header" | "assetList.row" | "mapList.row" | "appList.header";
   /** targets に入れる kind */
-  targetKind: "map" | "asset";
+  targetKind: "map" | "asset" | "appList";
   /** その対象に、保存していない変更・保存の途中・下書きが無いか */
   isClean(uid: string): boolean;
   /** 押したときの対象が、今もこの画面の対象か */
