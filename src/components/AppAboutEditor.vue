@@ -28,15 +28,15 @@
       </div>
       <div class="col-lg-6">
         <div class="form-label fw-bold small mb-0">{{ t("appedit.about.preview") }}</div>
-        <!-- 読み方と HTML への直し方は公開したアプリと同じ実装（@maplat/core/about）。値はすべてエスケープ済み。
+        <!-- 本文の読み方は公開したアプリと同じ実装（@maplat/core/about）。読んだ結果を要素として組む（文字列の HTML は入れない）。
              リンクは見た目だけで、押しても開かない（編集の画面を離れさせない） -->
-        <!-- eslint-disable vue/no-v-html -->
         <div
-          v-if="previewHtml" class="app-about-preview border rounded" data-testid="app-about-preview" tabindex="0"
+          v-if="previewAbout" class="app-about-preview border rounded" data-testid="app-about-preview" tabindex="0"
           role="region" :aria-label="t('appedit.about.preview')"
-          @click.prevent @auxclick.prevent @keydown.enter.prevent v-html="previewHtml"
-        />
-        <!-- eslint-enable vue/no-v-html -->
+          @click.prevent @auxclick.prevent @keydown.enter.prevent
+        >
+          <AboutPreview />
+        </div>
         <p v-else class="app-about-preview border rounded text-muted small" data-testid="app-about-empty">{{ t("appedit.about.empty") }}</p>
       </div>
       <div class="col-12">
@@ -85,15 +85,14 @@
 // アプリの「この地図について」（紹介の本文と案内のリンク）の編集。
 // 値は親の文書が持ち、ここは直した新しい値を emit するだけ（履歴は親が 1 件積む）。
 // 本文・リンクの文字は言語ごと、リンクの数・並び・行き先は全言語で共通（翻訳中は変えられない）。
-import { computed, nextTick, reactive, ref, useId, watch } from "vue";
+import { computed, h, nextTick, reactive, ref, useId, watch, type VNode } from "vue";
 import { useTranslation } from "i18next-vue";
-import { renderAboutHtml, resolveAbout, safeAboutLink } from "@maplat/core/about";
+import { resolveAbout, safeAboutLink, type AboutInline } from "@maplat/core/about";
 import AssetPicker from "./AssetPicker.vue";
 import ContextHelp from "./editor-ui/ContextHelp.vue";
 import DiagnosticFeedback from "./editor-ui/DiagnosticFeedback.vue";
 import LangValueChips from "./editor-ui/LangValueChips.vue";
-import type { AppAbout, AppAboutLink } from "../utils/appAbout";
-import { collectAssetRefUids } from "../utils/poiContentMode";
+import { assetUidOfAboutImage, collectAboutAssetUids, type AppAbout, type AppAboutLink } from "../utils/appAbout";
 import type { LangCode } from "../utils/editorLanguages";
 
 const props = defineProps<{
@@ -191,7 +190,7 @@ const labelPlaceholder = (link: AppAboutLink): string => link.label[props.defaul
 // ---- 見え方 ----
 const imageUrls = reactive<Record<string, string>>({});
 watch(
-  () => [...collectAssetRefUids(props.modelValue.body)],
+  () => collectAboutAssetUids(props.modelValue.body),
   async (uids) => {
     for (const uid of uids) {
       if (imageUrls[uid]) continue;
@@ -201,13 +200,30 @@ watch(
   },
   { immediate: true },
 );
-const previewHtml = computed(() => {
-  const about = resolveAbout(
-    { appName: props.appName, description: props.description, lang: props.defaultLang, about: props.modelValue },
-    { lang: props.activeLang, resolveImage: (src) => imageUrls[/^maplat-asset:(.+)$/i.exec(src)?.[1].toLowerCase() ?? ""] },
-  );
-  return about ? renderAboutHtml(about, { titleLevel: 6 }) : "";
+const previewAbout = computed(() => resolveAbout(
+  { appName: props.appName, description: props.description, lang: props.defaultLang, about: props.modelValue },
+  { lang: props.activeLang, resolveImage: (src) => imageUrls[assetUidOfAboutImage(src) ?? ""] },
+));
+const inline = (parts: AboutInline[]): (VNode | string)[] => parts.map((part) => {
+  if (part.type === "text") return part.text;
+  if (part.type === "break") return h("br");
+  if (part.type === "link") return h("a", { href: part.href }, part.text);
+  return h("img", { src: part.src, alt: part.alt });
 });
+const AboutPreview = (): VNode[] => {
+  const about = previewAbout.value;
+  if (!about) return [];
+  return [
+    ...(about.title ? [h("h6", { class: "about-title" }, about.title)] : []),
+    ...(about.description ? [h("p", { class: "about-description" }, about.description)] : []),
+    ...about.body.map((block) => {
+      if (block.type === "heading") return h("h6", inline(block.children));
+      if (block.type === "list") return h("ul", block.items.map((item) => h("li", inline(item))));
+      return h("p", inline(block.children));
+    }),
+    ...(about.links.length ? [h("ul", { class: "about-links" }, about.links.map((link) => h("li", [h("a", { href: link.href }, link.label)])))] : []),
+  ];
+};
 </script>
 
 <style scoped>
@@ -218,6 +234,7 @@ const previewHtml = computed(() => {
 .app-about-preview { max-height: 22rem; overflow-y: auto; margin: 0; padding: .75rem; overflow-wrap: anywhere; }
 .app-about-preview :deep(h6) { margin: 1em 0 .3em; font-size: 1rem; font-weight: bold; }
 .app-about-preview :deep(h6.about-title) { margin-top: 0; font-size: 1.15rem; }
+.app-about-preview :deep(.about-description) { white-space: pre-line; }
 .app-about-preview :deep(img) { display: block; max-width: 100%; max-height: 14rem; margin: .3em auto; }
 .app-about-preview :deep(.about-links) { list-style: none; padding: 0; margin: 1em 0 0; border-top: 1px solid var(--bs-border-color); }
 .app-about-preview :deep(.about-links li) { padding: .4em 0; border-bottom: 1px solid var(--bs-border-color); }
