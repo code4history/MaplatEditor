@@ -14,6 +14,7 @@ import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
 import { launch } from './helpers/launchIsolated';
+import { stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
 const PNG = `data:image/png;base64,${PNG_BASE64}`;
@@ -133,9 +134,7 @@ test('タイルの印: 作って保存し開き直しても「生成し直して
     await page.evaluate(() => window.settings.set('lang', 'ja'));
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    await evalMain(app, ({ dialog }) => {
-      dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
-    });
+    await stubMessageBoxAutoOk(app); // 従来の方式の地図の移行の勧めには「そのまま」と答える（移すと履歴が 1 段増える）
     const saveFolder = await page.evaluate(() => window.settings.get('saveFolder'));
     const uid = await seedStrictMap(page, saveFolder);
     await openMap(page, uid);
