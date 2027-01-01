@@ -65,7 +65,7 @@ const html = `<head>\n${parts.head}</head>\n<body>\n${parts.body}\n<script>\n${m
 assert.deepEqual(m.readViewerSettingsFromIndexHtml(html), {
   flags: { overlay: true, enableHideMarker: false, enableMarkerList: false, enableBorder: false, enableCache: false, stateUrl: false, enableShare: true }, siteUrl: '',
 });
-for (const [real, text, want] of [['5.6.2', 'maplibre-gl@6.0', undefined], ['6.16.0', 'maplibre-gl@5.0', 6], [null, '"https://cdn.example/npm/maplibre-gl@6.0/x"', undefined]]) {
+for (const [real, text, want] of [['5.6.2', 'maplibre-gl@6.0', undefined], ['6.16.0', 'maplibre-gl@5.0', 6], ['5.6.2', '[a](https://cdn.jsdelivr.net/npm/maplibre-gl@6.16.0/dist/maplibre-gl.mjs)', undefined], ['6.16.0', '[a](https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/maplibre-gl.js)', 6], [null, '"https://cdn.example/npm/maplibre-gl@6.0/x"', undefined]]) {
   const about = m.renderAboutPageParts({ ...app, description: text, about: { body: text } });
   const tag = real ? `<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@${real}/dist/maplibre-gl.js"></script>` : '';
   assert.equal(m.readViewerSettingsFromIndexHtml(html.replace(parts.body, about.body + tag)).maplibreMajorVersion, want, text);
