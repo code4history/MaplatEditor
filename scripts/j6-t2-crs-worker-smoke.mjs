@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { _electron as electron } from '@playwright/test';
 import proj4 from 'proj4';
 import { worldFileToCrs } from '@maplat/transform';
+import { MAX_ESTIMATION_GCPS } from '../src/types/crsEstimation.ts';
 import { CrsEstimationService } from '../electron/services/CrsEstimationService.ts';
 import { describeCandidate, toCenteredWorldFile } from '../electron/workers/crsEstimationProcess.ts';
 
@@ -77,7 +78,7 @@ const service = new CrsEstimationService(() => {
 }, { overallTimeoutMs: 100, cancelGraceMs: 10, idleTtlMs: 20 });
 try {
   assert.equal(children.length, 0);
-  assert.equal((await service.estimate({ gcps: Array(501).fill(gcps[0]) })).failureReason, 'too_many_gcps');
+  assert.equal((await service.estimate({ gcps: Array(MAX_ESTIMATION_GCPS + 1).fill(gcps[0]) })).failureReason, 'too_many_gcps');
   assert.equal((await service.estimate({ gcps: [...gcps, { pixel: [0, NaN], geo: [135, 35] }] })).failureReason, 'invalid_input');
   assert.equal(children.length, 0);
 

@@ -62,6 +62,21 @@ binaries are distributed via GitHub Releases.
   removed; only Title being non-empty is still required
 - The display label is written to the map's exported `map.json` as `label`
 
+### Triangulation methods
+
+- New maps use the new triangulation method from the start. Without an
+  estimated CRS the geographic side is Web Mercator (EPSG:3857), and the
+  outside of the map is transformed with a quadrilateral around the GCPs and
+  many points along it
+- CRS estimation can switch a map to another CRS, or to a setup without a TIN
+  (CRS and world file only). It accepts up to 10,000 GCPs
+- Existing maps open with the previous method (V2, which sets the outside from
+  only the four corners of the image) and stay unchanged when saved as they
+  are. The first time you edit a GCP after opening such a map from the list,
+  the editor asks once whether to switch to the new method. Switching applies
+  to the sub layers too, keeps the GCPs and corresponding lines, and can be
+  undone
+
 ### Viewpoint Conversion Mode and Home Position
 
 - **Viewpoint conversion mode**, at the bottom of the **Edit GCP** tab on the

@@ -41,6 +41,21 @@ export function usableEstimation(response: CrsEstimationResponse | null | undefi
 }
 
 /**
+ * 推定できなかった理由の文言のキー。使える結果・中止・推定前は null。
+ * `insufficient` で候補が無い応答も、黙って空の画面にせず理由を出す。
+ */
+export function estimationFailureMessageKey(response: CrsEstimationResponse | null | undefined): string | null {
+  if (!response || response.status === 'canceled') return null;
+  if (response.status !== 'failed') return response.selected ? null : 'mapedit.crs_estimate_failed_insufficient';
+  switch (response.failureReason) {
+    case 'too_many_gcps': return 'mapedit.crs_estimate_failed_too_many';
+    case 'invalid_world_file': return 'mapedit.crs_estimate_failed_mirrored';
+    case 'timeout': return 'mapedit.crs_estimate_failed_timeout';
+    default: return 'mapedit.crs_estimate_failed';
+  }
+}
+
+/**
  * 推定結果が古いか（§4.8: 結果が古くなった後は「推奨のまま採用」を出さない）。
  * `editGeneration` が進んだら古い。推定前（`resultGeneration` 無し）は古くはないが、結果自体が無い。
  */

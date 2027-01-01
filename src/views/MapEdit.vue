@@ -390,6 +390,8 @@ const defaultMapData = () => ({
     dataAttr: '',
     strictMode: 'strict',   // 旧実装デフォルトは 'strict'
     vertexMode: 'plain',
+    // 新規の地図は、Web メルカトルの新しい方式の三角網で始める（crs の鍵が無い地図は従来の V2）
+    crs: { epsg: 3857 },
     gcps: [],
     edges: [],
     sub_maps: [],
@@ -1213,6 +1215,28 @@ function releaseAllLayerTins() {
 type MapEditTin = Tin | string;
 type MapEditTinSeed = ReadonlyMap<string, { tin: MapEditTin; diagnostics?: BoundaryDiagnostics }>;
 
+/**
+ * 従来の方式（V2）の地図を一覧から開いて最初に GCP を編集したとき、新しい方式への移行を勧める。
+ * 聞くのは一覧から開くごとに 1 回で、保存や画面の中での読み直しの後は聞かない（移行してほしいので、次からは聞かない設定は置かない）。編集は消さずに、確定した後で聞く。
+ */
+let legacyMigrationAsked = false;
+async function confirmLegacyMigration(): Promise<void> {
+    if (legacyMigrationAsked) return;
+    legacyMigrationAsked = true;
+    const model = layerTransformState.value;
+    const { response } = await (window as any).dialog.showMessageBox({
+        type: 'question',
+        buttons: [t('mapedit.legacy_tin_migrate'), t('mapedit.legacy_tin_keep')],
+        defaultId: 0,
+        cancelId: 1,
+        message: t('mapedit.legacy_tin_confirm'),
+        detail: t('mapedit.legacy_tin_confirm_detail'),
+    });
+    if (isUnmounted || model !== layerTransformState.value || response !== 0) return;
+    // 保存中などで移せなかったときは、次の編集でもう一度聞く
+    if (!model.migrateLegacyLayers()) legacyMigrationAsked = false;
+}
+
 function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins?: MapEditTinSeed) {
     releaseAllLayerTins();
     return useLayerTransformState<MapEditTin, BoundaryDiagnostics, CrsAdoptionSelection>(snapshot, {
@@ -1248,6 +1272,7 @@ function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins
             if (change === 'marked') noticeSpecialMesh();
             else if (change === 'cleared' && specialMeshLayers.size === 0) clearOperationNotice('mesh-origin');
         },
+        onLegacyGcpsEdited: () => { void confirmLegacyMigration(); },
         onLayerRemoved: (layerId) => releaseLayerTin(layerId),
         // Plan A（ワールドファイルだけ）に切り替わった・復元された層の、古い三角網（補完点の印の元）を捨てる（MaplatEditor#321）
         onTinDiscarded: (layerId) => releaseLayerTin(layerId),

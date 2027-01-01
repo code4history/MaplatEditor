@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { UtilityProcess } from 'electron';
-import type { CrsCandidateInput, CrsEstimationInput, CrsEstimationResponse } from '../../src/types/crsEstimation';
+import { MAX_ESTIMATION_GCPS, type CrsCandidateInput, type CrsEstimationInput, type CrsEstimationResponse } from '../../src/types/crsEstimation.ts';
 import { OVERALL_TIMEOUT_MS, type CrsEstimationRequest, type CrsEstimationWorkerResult } from '../workers/crsEstimationProtocol.ts';
 
-const MAX_ESTIMATION_GCPS = 500;
 const IDLE_TTL_MS = 5 * 60_000;
 const CANCEL_GRACE_MS = 1_500;
 const STOP_WAIT_MS = 5_000;

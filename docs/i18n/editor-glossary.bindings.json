@@ -1673,6 +1673,18 @@
         "ja"
       ]
     },
+    "mapedit.legacy_tin_confirm": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.legend_map_outline": {
       "by": [
         "en",
@@ -3582,6 +3594,24 @@
         "ja"
       ]
     },
+    "mapedit.crs_estimate_failed_insufficient": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_mirrored": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_gcp_edited_after_adopt": {
       "by": [
         "en",
@@ -3655,6 +3685,12 @@
       ]
     },
     "mapedit.gcp": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
       "by": [
         "en",
         "ja"
@@ -5023,6 +5059,30 @@
         "ja"
       ]
     },
+    "mapedit.crs_estimate_failed_insufficient": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_mirrored": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_timeout": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_gcp_edited_after_adopt": {
       "by": [
         "en",
@@ -5122,6 +5182,30 @@
       ]
     },
     "mapedit.crs_estimate_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_insufficient": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_mirrored": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_timeout": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_too_many": {
       "by": [
         "en",
         "ja"
@@ -5443,6 +5527,12 @@
         "ja"
       ]
     },
+    "mapedit.legacy_tin_confirm": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.legend_tin_edge": {
       "by": [
         "en",
@@ -5524,6 +5614,12 @@
       ]
     },
     "mapedit.edge_error_zero_length": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
       "by": [
         "en",
         "ja"

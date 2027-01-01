@@ -11,7 +11,7 @@ import {
   comparedCandidateNotice, recommendedAdoptionTarget, candidateRows, compare3857, estimationResultFor,
   estimateGcpsFromLayer, isEstimationStale, manualSelection, previewCornerPolygonMercator, previewMeshMercator,
   previewTinEdges, residualArrows, residualRows, setupAdvice, setupLabelKey, usableEstimation, warningMessageKeys,
-  crsVerdict, currentCrsLabel,
+  crsVerdict, currentCrsLabel, estimationFailureMessageKey,
 } from '../src/utils/crsEstimationPanel.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
 import { reactive } from 'vue';
@@ -776,4 +776,26 @@ test('sameSignature: 再採用の丸めの差（相対 1e-12）は同じと見�
   // 形が違えば違う
   assert.equal(sameSignature(sig(wf), JSON.stringify({ setup: 'C', crs: { epsg: 6677 } })), false);
   assert.equal(sameSignature(null, sig(wf)), false);
+});
+
+test('推定できなかった理由を原因ごとに出し、候補の無い応答でも黙らない', async () => {
+  const failed = (failureReason) => ({ requestId: 'r', status: 'failed', failureReason });
+  assert.equal(estimationFailureMessageKey(null), null);
+  assert.equal(estimationFailureMessageKey({ requestId: 'r', status: 'canceled' }), null);
+  assert.equal(estimationFailureMessageKey({ requestId: 'r', status: 'ok', selected: candidate() }), null);
+  const keys = new Map([
+    ['too_many_gcps', 'mapedit.crs_estimate_failed_too_many'],
+    ['invalid_world_file', 'mapedit.crs_estimate_failed_mirrored'],
+    ['timeout', 'mapedit.crs_estimate_failed_timeout'],
+    ['worker_crashed', 'mapedit.crs_estimate_failed'],
+    ['estimation_failed', 'mapedit.crs_estimate_failed'],
+  ]);
+  for (const [reason, key] of keys) assert.equal(estimationFailureMessageKey(failed(reason)), key, reason);
+  const insufficient = 'mapedit.crs_estimate_failed_insufficient';
+  assert.equal(estimationFailureMessageKey({ requestId: 'r', status: 'insufficient', selected: null }), insufficient);
+  for (const lang of LANGS) {
+    const { mapedit } = JSON.parse(await readFile(path.join(root, 'public/locales', lang, 'translation.json'), 'utf8'));
+    for (const key of [...keys.values(), insufficient]) assert.ok(mapedit[key.slice('mapedit.'.length)], `${lang}: ${key}`);
+    assert.ok(mapedit.crs_estimate_failed_too_many.includes('{{max}}'), `${lang}: 上限の点数を文に入れる`);
+  }
 });
