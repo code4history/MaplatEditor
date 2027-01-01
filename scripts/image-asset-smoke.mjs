@@ -384,15 +384,27 @@ try {
       assert.deepEqual(iconRefRow.title, { ja: 'アイコン参照あり' });
       console.log('ok: (k1) findAssetReferences finds icon and image-array references, not unrelated sources');
 
+      // アプリは「この地図について」の本文から素材を参照する
+      const aboutAppUid = (await SqliteDataService.createApp('app-about-ref', {
+        appID: 'app-about-ref', lang: 'ja', title: { ja: '紹介あり' }, appName: { ja: '紹介あり' },
+        about: { body: { ja: '![絵](maplat-asset:' + refUid + ')' }, links: [] },
+      })).uid;
+      await SqliteDataService.createApp('app-no-ref', { appID: 'app-no-ref', lang: 'ja', title: { ja: '紹介なし' } });
+      assert.deepEqual(
+        (await SqliteDataService.findAssetReferences(refUid)).apps,
+        [{ uid: aboutAppUid, slug: 'app-about-ref', title: { ja: '紹介あり' } }],
+        '「この地図について」の画像として使うアプリだけを拾うはず',
+      );
+
       const nonUuidRefs = await SqliteDataService.findAssetReferences('not-a-uuid');
-      assert.deepEqual(nonUuidRefs, { poiSources: [] }, 'UUID 形でない ref は空配列のはず(LIKE メタ文字混入ガード)');
+      assert.deepEqual(nonUuidRefs, { poiSources: [], apps: [] }, 'UUID 形でない ref は空配列のはず(LIKE メタ文字混入ガード)');
       console.log('ok: (k2) findAssetReferences returns empty for a non-UUID-shaped ref');
 
       // findReferences (service層): uid-or-slug 参照を解決してから同じ走査をする
       const viaService = await imageAssetService.findReferences('pin-icon');
       assert.deepEqual(viaService.poiSources.map((r) => r.uid).sort(), [poiWithIconUid, poiWithImageUid].sort(), 'imageAssetService.findReferences は slug 参照でも解決するはず');
       const viaServiceMissing = await imageAssetService.findReferences('no-such-slug');
-      assert.deepEqual(viaServiceMissing, { poiSources: [] }, '存在しないアセットへの findReferences は空のはず');
+      assert.deepEqual(viaServiceMissing, { poiSources: [], apps: [] }, '存在しないアセットへの findReferences は空のはず');
       console.log('ok: (k3) imageAssetService.findReferences resolves uid-or-slug and returns empty for a missing asset');
 
       console.log('image asset smoke passed');

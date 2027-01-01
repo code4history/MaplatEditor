@@ -309,6 +309,8 @@ export interface ImageAssetReference {
 
 export interface ImageAssetReferencesResult {
     poiSources: ImageAssetReference[];
+    /** 「この地図について」の本文の画像に使っているアプリ */
+    apps: ImageAssetReference[];
 }
 
 // feat2: 指定直後の一次画像（保存前のプレビュー）。

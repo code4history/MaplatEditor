@@ -20,6 +20,7 @@
 //   成功のあとで退けた物を消す（失敗なら戻す）。
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { collectAboutPackagedImages } from '../../src/utils/appAbout';
 import fs from 'fs-extra';
 import { BrowserWindow, dialog } from 'electron';
 import { dialogDefaultPath, rememberDialogPath } from '../utils/dialogFolders';
@@ -310,6 +311,9 @@ class AppImportService {
     }
     const poiEntries: AppImportPoiEntry[] = [...poiOwners].map(([name, owners]) => ({ name, present: nameKeys.has(entryNameKey(name)), owners }));
     if (parsed.splash && !names.has(`img/${parsed.splash}`)) missing.push({ kind: 'image', name: `img/${parsed.splash}` });
+    for (const name of collectAboutPackagedImages(parsed.about)) {
+      if (!nameKeys.has(entryNameKey(name))) missing.push({ kind: 'image', name });
+    }
 
     // Viewer の設定（index.html にだけ書かれる値）。読めなければ null（既定にして、結果の知らせに出す）
     let viewer: ViewerSettingsReadback | null = null;
@@ -605,8 +609,11 @@ class AppImportService {
     }
     let byDest = new Map<string, string>();
     let poiSourceCount = 0;
-    if (dests.length > 0) {
-      const restored = await dataUploadService.restorePoiDocuments(session.zipPath, dests, { warnUnreferenced: false });
+    let aboutImages: ReadonlyMap<string, string> = new Map();
+    const wantedImages = collectAboutPackagedImages(parsed.about);
+    if (dests.length > 0 || wantedImages.length > 0) {
+      const restored = await dataUploadService.restorePoiDocuments(session.zipPath, dests, { warnUnreferenced: false, images: wantedImages });
+      aboutImages = restored.images;
       onPoiRestored({ createdPoiUids: restored.createdPoiUids, cleanupAssets: restored.cleanupAssets });
       byDest = restored.byDest;
       poiSourceCount = restored.createdPoiUids.length;
@@ -682,7 +689,7 @@ class AppImportService {
     const appSlug = existingApp ? existingApp.slug : await resolveImportSlug(requestedSlug);
     if (appSlug === null) throw 'ExistApp';
     const document = composeImportedAppDocument({
-      parsed, slug: appSlug, resolved, pois: appPois, splashName, pwaManifest: analysis.pwaManifest, viewer: analysis.viewer,
+      parsed, slug: appSlug, resolved, pois: appPois, splashName, aboutImages, pwaManifest: analysis.pwaManifest, viewer: analysis.viewer,
     });
     if (existingApp) {
       // 上書きで置き換わる古いアプリが持っていた POI ソース。画像（スプラッシュ・PWA のアイコン）は消さない（複製したアプリが同じ名前の画像を共有しており、通常のアプリの削除も画像を消さない）。確定した後に片付ける

@@ -242,6 +242,13 @@ export interface PoiSourceSummary {
 }
 
 // 画像等アセット (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): バイト実体は別管理(tiles/tmbs同様のファイル)で、本テーブルはメタデータのみ持つ。
+/** 素材を参照している資産（POI ソース・アプリ） */
+export interface AssetReferenceRow {
+  uid: string;
+  slug: string;
+  title: Record<string, string>;
+}
+
 export interface AssetInput {
   lang: string;
   sourceName?: string | null;
@@ -1992,12 +1999,16 @@ class SqliteDataService {
   // どこに現れても文字列一致で拾える。参照文法は uid をそのまま値に持つため
   // "poiUid":"<uid>" のようなキー限定は不要) を走査する (43 削除確認フローが使う)。
   // 参照ありでも削除自体はブロックしない(未解決 asset は picker の解釈表示側で警告する)
-  async findAssetReferences(uid: string): Promise<{ poiSources: Array<{ uid: string; slug: string; title: Record<string, string> }> }> {
+  async findAssetReferences(uid: string): Promise<{ poiSources: AssetReferenceRow[]; apps: AssetReferenceRow[] }> {
     // UUID 形状のみ許可: %/_ 等の LIKE メタ文字混入で偽参照を作らないためのガード
     // (findPoiSourceReferences と同じ規律)
-    if (!UUID_PATTERN.test(uid)) return { poiSources: [] };
+    if (!UUID_PATTERN.test(uid)) return { poiSources: [], apps: [] };
     const db = await this.getDb();
     const needle = `%"${uid}"%`;
+    // アプリは「この地図について」の本文（about.body）の maplat-asset:<UID> で素材を参照する
+    const appRows = db
+      .prepare('SELECT uid, slug, data_json FROM apps WHERE data_json LIKE ? ORDER BY slug')
+      .all(`%maplat-asset:${uid}%`) as any[];
     const rows = db
       .prepare('SELECT uid, slug, title_json FROM poi_sources WHERE data_json LIKE ?')
       .all(needle) as any[];
@@ -2007,6 +2018,14 @@ class SqliteDataService {
         slug: String(row.slug),
         title: JSON.parse(row.title_json),
       })),
+      apps: appRows.map((row) => {
+        const doc = JSON.parse(String(row.data_json));
+        return {
+          uid: String(row.uid),
+          slug: String(row.slug),
+          title: normalizeLangResource(doc.title ?? doc.appName, doc.lang || 'ja'),
+        };
+      }),
     };
   }
 

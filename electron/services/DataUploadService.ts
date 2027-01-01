@@ -246,8 +246,10 @@ class DataUploadService {
     async restorePoiDocuments(
         zipFile: string,
         referenced: string[],
-        options: { warnUnreferenced?: boolean } = {},
+        options: { warnUnreferenced?: boolean; images?: readonly string[] } = {},
     ): Promise<{
+        /** options.images で頼んだ画像（imgs/…）→ 素材の UID */
+        images: Map<string, string>;
         byDest: Map<string, string>;
         createdPoiUids: string[];
         cleanupAssets: PoiZipImportCleanup | null;
@@ -277,7 +279,7 @@ class DataUploadService {
             // 合計の上限は無い。POI の中身（pois/・imgs/）の合計だけを止めた実績では、
             // 書き出した本人が取り込めない地図ができた（2026-11-20: 合計約 143 MB の POI 画像で
             // 「POI package is too large」）。1 枚あたり 20 MiB と 512 件の上限は残す
-            imported = await importManagedPoiDocuments(zip, referenced, { applyTotalLimit: false });
+            imported = await importManagedPoiDocuments(zip, referenced, { applyTotalLimit: false, images: options.images });
         } finally {
             await zip.close();
         }
@@ -311,7 +313,7 @@ class DataUploadService {
             if (residue.length > 0) attachResidue(e, residue);
             throw e;
         }
-        return { byDest, createdPoiUids, cleanupAssets: imported.cleanup, warnings };
+        return { byDest, createdPoiUids, cleanupAssets: imported.cleanup, warnings, images: imported.images };
     }
 
     /**

@@ -69,7 +69,10 @@ export interface ViewerSettingsReadback {
 
 const OPTION_ASSIGNMENT = /\n {4}var option = (\{[\s\S]*?\n {4}\});\n/;
 const CANONICAL_LINK = /<link rel="canonical" href="([^"]*)">/;
-const MAPLIBRE_VERSION = /maplibre-gl@(\d+)\./;
+// 生成したタグ・import map の中の URL（providerGlCdn.ts の形）だけを見る
+const MAPLIBRE_VERSION = /"https:\/\/cdn\.jsdelivr\.net\/npm\/maplibre-gl@(\d+)\.[^"/]*\/dist\//;
+// 「この地図について」の文。書いた人のリンクに同じ形の URL があっても、設定として読まない（中の字はエスケープ済みで、閉じタグは書けない）
+const ABOUT_SECTION = /<section id="maplat-about"[\s\S]*?<\/section>/;
 
 /**
  * 書き出した index.html から、Viewer の設定を読み戻す。option が読めなければ null（呼び出し側は既定にして知らせる）。
@@ -92,7 +95,7 @@ export function readViewerSettingsFromIndexHtml(html: string): ViewerSettingsRea
   }
   if (Object.keys(flags).length === 0) return null;
   const canonical = CANONICAL_LINK.exec(html);
-  const maplibre = MAPLIBRE_VERSION.exec(html);
+  const maplibre = MAPLIBRE_VERSION.exec(html.replace(ABOUT_SECTION, ''));
   return {
     flags,
     siteUrl: canonical ? unescapeHtml(canonical[1]) : '',

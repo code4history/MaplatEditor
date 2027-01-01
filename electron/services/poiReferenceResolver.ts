@@ -19,6 +19,7 @@
 // 出力形はページ相対 'imgs/...' で足りる (export は index.html と同階層、preview は
 // /preview/{token}/ 配下に imgs/ ルートを配信、download ZIP は zip ルートに imgs/ を同梱)。
 // Write Store 内は参照文法のまま保持し、この層は出力時のみ書き換える (raw ペインとは非干渉)。
+import { assetUidOfAboutImage, collectAboutAssetUids, mapAboutBodyImages } from '../../src/utils/appAbout';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'fs-extra';
@@ -798,11 +799,38 @@ export async function resolveAssetRefsForExport(
   icons: Map<string, IconFile>,
   names: PackageImageNames = createPackageImageNames(),
 ): Promise<{ entry: unknown; warnings: string[] }> {
-  const warnings: string[] = [];
-  const allUids = collectAssetRefUidsFromFcProps(entry);
-  const uidToDest = new Map<string, string>();
+  const { uidToDest, warnings } = await reserveAssetRefFiles(collectAssetRefUidsFromFcProps(entry), icons, names);
+  const result = resolveAssetRefsInFc(entry, (uid) => {
+    return uidToDest.get(uid) ?? `maplat-asset:${uid}`;
+  });
 
-  for (const uid of allUids) {
+  return { entry: result, warnings };
+}
+
+/**
+ * エクスポート・プレビュー用: アプリの「この地図について」の本文の画像（maplat-asset:<UID>）を imgs/{slug}.{ext} に替え、
+ * 実体のコピー要求を icons に足す。名前の規則は resolveAssetRefsForExport と同じ。画像の行き先だけを替える
+ * （本文の文字やリンクの行き先は、同じ形の字があっても触らない）。
+ */
+export async function resolveAboutImagesForExport(
+  body: string | Record<string, string>,
+  icons: Map<string, IconFile>,
+  names: PackageImageNames,
+): Promise<{ body: string | Record<string, string>; warnings: string[] }> {
+  const { uidToDest, warnings } = await reserveAssetRefFiles(collectAboutAssetUids(body), icons, names);
+  const replaced = mapAboutBodyImages(body, (src) => uidToDest.get(assetUidOfAboutImage(src) ?? ''));
+  return { body: replaced, warnings };
+}
+
+// UID の集合 → ZIP の中の名前（imgs/…）。見つかった素材は icons へコピー要求を足す
+async function reserveAssetRefFiles(
+  uids: Iterable<string>,
+  icons: Map<string, IconFile>,
+  names: PackageImageNames,
+): Promise<{ uidToDest: Map<string, string>; warnings: string[] }> {
+  const warnings: string[] = [];
+  const uidToDest = new Map<string, string>();
+  for (const uid of uids) {
     const record = await SqliteDataService.findAsset(uid);
     if (!record) {
       mergeWarnings(warnings, [MISSING_ASSET_REF_WARNING]);
@@ -818,10 +846,5 @@ export async function resolveAssetRefsForExport(
     uidToDest.set(uid, dest);
     icons.set(dest, { src, dest });
   }
-
-  const result = resolveAssetRefsInFc(entry, (uid) => {
-    return uidToDest.get(uid) ?? `maplat-asset:${uid}`;
-  });
-
-  return { entry: result, warnings };
+  return { uidToDest, warnings };
 }

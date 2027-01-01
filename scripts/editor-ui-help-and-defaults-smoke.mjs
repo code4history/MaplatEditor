@@ -210,6 +210,7 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
   // CSV の確認の画面の「その他（EPSG の番号か PROJ 文字列）」の、使える番号の ⓘ で +1 ∴ 107（GcpCsvImportDialog）
   // ピンの動きの欄（IconAnimationField）の説明で +1 ∴ 108
   // アプリの一覧の、プラグインの操作を押せない理由で +1 ∴ 109（AppList）
+  // アプリの「この地図について」（全体・本文・案内のリンク）で +3 ∴ 112（AppAboutEditor）
   // CRS 推定・数値説明・視点モード・地図画像選択・外部移行・一覧の説明を含む
   let total = 0;
   const walk = async (dir) => {
@@ -220,8 +221,8 @@ const defaultHttpBlock = extractDefaultAppHttpSettings(appEditVue, await readSrc
     }
   };
   await walk(path.join(projectRoot, "src"));
-  assert.equal(total, 109, `S3-S5: src 全体の <ContextHelp タグ数は 109 であること（ピンの動きの欄 1 件・アプリの一覧のプラグインの操作の理由 1 件・CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネル・アプリの ZIP のインポートの確認 1 件・エクスポートの形式 MBTiles の説明 1 件・利用範囲の小窓の頂点の理由 3 件・存在範囲からコピーが押せない理由 1 件・CSV の座標系の使える番号 1 件を含む） (got ${total})`);
-  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 31 / BaseMapEdit 13 / src 計 109: PASS");
+  assert.equal(total, 112, `S3-S5: src 全体の <ContextHelp タグ数は 112 であること（「この地図について」3 件・ピンの動きの欄 1 件・アプリの一覧のプラグインの操作の理由 1 件・CRS・三角網更新・視点モード・地図画像選択・外部移行・一覧・プラグインのパネル・アプリの ZIP のインポートの確認 1 件・エクスポートの形式 MBTiles の説明 1 件・利用範囲の小窓の頂点の理由 3 件・存在範囲からコピーが押せない理由 1 件・CSV の座標系の使える番号 1 件を含む） (got ${total})`);
+  console.log("  [S3-S5] ContextHelp タグ数 AppEdit 15 / MapEdit 31 / BaseMapEdit 13 / src 計 112: PASS");
 }
 
 // S4 続き: 旧 <p class="text-muted small"> の merc.tab_description が残っていない

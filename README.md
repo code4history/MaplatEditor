@@ -312,6 +312,22 @@ the GCP editing tab.
   5 uses a base map that needs 6, a warning with a **Switch to version 6**
   button appears on the app screen and above the preview, and export asks
   before continuing. The check never changes the version by itself
+- Each app can have an **About this map** text and related links. Visitors of
+  the published app open it with the "About this map" button (from the viewer
+  version that has it), and the same content is written into `index.html` as
+  text that can be read without JavaScript (in the app's default language).
+  An app with neither a body nor a link looks and exports the same as before
+  - The Description field is the short introduction. The body is a subset of
+    Markdown (`## ` heading, `### ` subheading, `- ` list, `[text](destination)`
+    link, `![description](image)` image); HTML appears as the text you wrote.
+    Buttons above the field insert the syntax, and an example is shown beside it
+  - Images are chosen from the assets. Export packs them into `imgs/`, and
+    importing the ZIP turns them back into asset references. Images at outside
+    URLs cannot be used, because they would not show offline
+  - A link may go to an `https:`, `http:`, `mailto:` or `tel:` URL or a relative
+    one. The body and the link texts are kept per language; the number, order
+    and destinations of the links are shared by all languages
+  - In the exported app JSON it is `about` (`body`, `links`)
 
 ### POI Editor
 
@@ -648,14 +664,16 @@ Documents otherwise.
     existing definition, thumbnail and Mercator tiles are replaced by those in
     the ZIP; for an app, the API keys, manifest settings, keywords and
     coverage return to their defaults, and the site URL and viewer settings
-    are replaced by the values in the ZIP's `index.html`. After the commit,
+    are replaced by the values in the ZIP's `index.html`; the "About this map"
+    text is replaced by the one in the ZIP (lost if the ZIP has none). After the commit,
     the old POI sources that were no longer referenced (those still referenced
     by another app or map are kept) are deleted; the old splash image stays,
     because a duplicated app may share it. When
     the import fails part-way, everything that was moved aside is put back and
     nothing is deleted
   - **Missing references** (in neither the ZIP nor this computer) — maps,
-    base maps, POI documents and the splash image — are listed by name before
+    base maps, POI documents, the splash image and the images of "About this
+    map" — are listed by name before
     anything is imported, and you cannot continue until you select **Import
     with the missing references**. A missing map or base map stays as a
     reference by name, so adding that map or base map later reconnects it;
@@ -668,12 +686,14 @@ Documents otherwise.
     out, and viewer settings that fell back to the defaults
   - While importing, **Stop** under the progress bar stops it. Stopping puts
     back everything registered so far (maps, base maps, POI sources, images,
-    files) and leaves nothing behind. A stop that arrives after the commit
+    files) and leaves nothing registered (the files of those images move to
+    `assets/_trash/`, as when an asset is deleted). A stop that arrives after the commit
     (registering the app) is not accepted, so the imported result stays. A
     failure part-way puts everything back in the same way
   - An export has the Viewer's shape, so values that are not in the ZIP are
     not restored and take the editor defaults. **Restored**: whether PWA is on
-    (the presence of `pwa/`); the home position, zoom, splash image and start
+    (the presence of `pwa/`); the home position, zoom, splash image, the
+    "About this map" text and the start
     map (the app JSON); the viewer settings (overlay, hide markers, marker
     list, border, state URL, share, cache), the site URL and the MapLibre
     version (when 6), which are read back from the form the export writes

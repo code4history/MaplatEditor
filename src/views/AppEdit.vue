@@ -11,6 +11,8 @@ import gsiThumb from "../assets/img/gsi.png";
 import gsiOrthoThumb from "../assets/img/gsi_ortho.png";
 import { UndoStack } from "../services/editorUndoStack";
 import AppSourceEditor from "../components/AppSourceEditor.vue";
+import AppAboutEditor from "../components/AppAboutEditor.vue";
+import { readAppAbout, type AppAbout } from "../utils/appAbout";
 import PoiReferenceEditor from "../components/PoiReferenceEditor.vue";
 import DraftConflictDialog from "../components/editor-ui/DraftConflictDialog.vue";
 import EditorActionHeader from "../components/editor-ui/EditorActionHeader.vue";
@@ -111,6 +113,8 @@ interface AppDocument {
   appName: Record<string, string>;
   title: Record<string, string>;
   description: Record<string, string>;
+  // 「この地図について」（本文と案内のリンク）。短い紹介文は description
+  about: AppAbout;
   keywords: Record<string, string>;
   siteUrl: string;
   lang: LangCode;
@@ -175,6 +179,7 @@ const defaultApp = (): AppDocument => ({
   appName: emptyLangRecord(),
   title: emptyLangRecord(),
   description: emptyLangRecord(),
+  about: { body: {}, links: [] },
   keywords: emptyLangRecord(),
   siteUrl: "",
   // 新規アプリのデフォルト言語は編集者のエディタUI言語(設定言語)に合わせる
@@ -410,6 +415,10 @@ const descriptionText = computed({
     appData.value.description[currentLang.value] = value;
   },
 });
+function updateAbout(about: AppAbout): void {
+  appData.value.about = about;
+  recordHistory();
+}
 function setLangValue(record: Record<string, string>, value: string): void {
   if (value.trim()) record[currentLang.value] = value;
   else delete record[currentLang.value];
@@ -844,6 +853,7 @@ function normalizeAppDocument(value: any): AppDocument {
   normalized.appName = normalizeLangObject(value.appName || value.title, normalized.lang);
   normalized.title = normalizeLangObject(value.title || value.appName, normalized.lang);
   normalized.description = normalizeLangObject(value.description, normalized.lang);
+  normalized.about = readAppAbout(value.about, normalized.lang);
   normalized.keywords = normalizeLangObject(value.keywords, normalized.lang);
   normalized.siteUrl = typeof value.siteUrl === "string" ? value.siteUrl : "";
   normalized.sources = Array.isArray(value.sources)
@@ -1740,6 +1750,18 @@ function onPoisChange(next: unknown[]) {
               <input v-model="appData.siteUrl" type="url" class="form-control form-control-sm" placeholder="https://example.com/myapp/" :disabled="translationMode" @input="recordHistory">
             </div>
           </div>
+          <AppAboutEditor
+            class="my-3"
+            :model-value="appData.about"
+            :app-name="appData.appName"
+            :description="appData.description"
+            :active-lang="currentLang"
+            :default-lang="appData.lang"
+            :language-options="SUPPORTED_LANGUAGES"
+            :structure-disabled="translationMode"
+            @select-language="selectEditorLanguage"
+            @update:model-value="updateAbout"
+          />
           <div class="row g-1">
             <div class="col-12">
               <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1">{{ t("appedit.extra_info") }} <ContextHelp :text="t('appedit.extra_info_note')" :ariaLabel="t('appedit.extra_info_note')" /></label>
