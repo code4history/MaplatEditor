@@ -7,7 +7,7 @@
 正本と locale は同じ PR で変えられない（初版を除く）。新しい語・例外は、先に正本だけの PR を合流させてから locale の PR を出す。
 新しい概念が後の locale の PR で足す根拠キー・additionalBindings は、その概念の pendingKeys に先行登録する。登録したキーだけが警告（pending-key）になり、どれか 1 言語へ足した時点で 11 言語すべてへの追加を検査する。先行登録した根拠キーが既に locale にあって文言が旧いときは、その旧文言の全文を pendingTexts に記録する。11 言語すべてが記録どおりのあいだだけ警告（pending-key）にとどめ、1 言語でも変わったら 11 言語で代表語を検査する。まだ無いキーへの例外も、従来どおり正本だけの PR の時点では警告になる。手順は AGENTS.md の「UI Wording & Glossary」。
 
-概念 53・結び付いたキー 659・例外 292（anchorExclusion 11・omission 100・untranslated 181）
+概念 53・結び付いたキー 660・例外 292（anchorExclusion 11・omission 100・untranslated 181）
 
 | 概念 | 説明 | 根拠キー | 結び付け |
 |---|---|---|---:|
@@ -45,7 +45,7 @@
 | [transform-setup-a](#transform-setup-a) | 変換の形「CRS」: CRS と world file だけを使い、三角網を持たない形。画面には A〜C の記号を出さない。定義データを指して「設定」とは呼ばない | `mapedit.crs_setup_a` | 1 |
 | [transform-setup-b](#transform-setup-b) | 変換の形「三角網＋大域外挿」: CRS と三角網を使い、四辺形の外を大域外挿（world file が表す大域モデル）で変換する形。画面には A〜C の記号を出さない | `mapedit.crs_setup_b` | 1 |
 | [transform-setup-c](#transform-setup-c) | 変換の形「三角網＋扇形外挿」: CRS と三角網を使い、四辺形の外を扇形に外挿する形。画面には A〜C の記号を出さない | `mapedit.crs_setup_c` | 1 |
-| [transform-setup-legacy](#transform-setup-legacy) | CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は今も使えるので、廃止予定のような響きにしない | `mapedit.crs_setup_legacy` | 1 |
+| [transform-setup-legacy](#transform-setup-legacy) | CRS を持たない V2 の地図の変換の形（従来型）。V2 の地図は今も使えるので、廃止予定のような響きにしない | `mapedit.crs_setup_legacy` | 4 |
 | [world-file](#world-file) | 画像の画素座標と CRS の座標を対応付ける 6 係数の world file。定義データを指して「設定」とは呼ばない | `mapedit.crs_gcp_edited_after_adopt` | 2 |
 | [tin](#tin) | GCP と補助頂点で構成する三角網（TIN）。CRS だけの形では持たない | `appedit.preview.compiled_required` | 13 |
 | [corresponding-line](#corresponding-line) | 2 つの GCP を結ぶ線（技術文書では制約エッジ）。三角網は必ずこの線を辺に含む。人間が打つ | `mapedit.edge_error_not_found` | 16 |

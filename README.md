@@ -75,12 +75,13 @@ binaries are distributed via GitHub Releases.
   leave almost no error at the GCPs (roughly 5 pixels of the old map on average
   and 10 pixels at most). Maps with remaining local errors get a setup with a
   TIN
-- Existing maps open with the previous method (V2, which sets the outside from
-  only the four corners of the image) and stay unchanged when saved as they
-  are. The first time you edit a GCP after opening such a map from the list,
-  the editor asks once whether to switch to the new method. Switching applies
-  to the sub layers too, keeps the GCPs and corresponding lines, and can be
-  undone
+- Existing maps without an adopted CRS open as the legacy type (V2, which sets
+  the outside from only the four corners of the image) and stay unchanged when
+  saved as they are. So do copies of them and drafts from earlier versions. The
+  first time you edit a GCP after opening such a map from the list, the editor
+  asks once whether to switch to the new method. Switching applies to every
+  legacy layer, including sub layers, keeps the GCPs and corresponding lines,
+  and can be undone
 
 ### Viewpoint Conversion Mode and Home Position
 

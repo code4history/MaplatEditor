@@ -5480,6 +5480,21 @@
       "by": [
         "ja"
       ]
+    },
+    "mapedit.legacy_tin_confirm": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_keep": {
+      "by": [
+        "ja"
+      ]
     }
   },
   "world-file": {

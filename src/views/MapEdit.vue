@@ -1224,6 +1224,16 @@ async function confirmLegacyMigration(): Promise<void> {
     if (legacyMigrationAsked) return;
     legacyMigrationAsked = true;
     const model = layerTransformState.value;
+    // 保存の確かめ・準備・書き込みと CRS の採用の間は移せない。窓も重ねずに、終わるのを待つ（中断したら偽）
+    const settled = async (): Promise<boolean> => {
+        while (!isUnmounted && model === layerTransformState.value) {
+            if (!preparingSave.value && !saving.value && !model.saveWriting.value && !model.adoptionInProgress.value) return true;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return false;
+    };
+    await nextTick();
+    if (!await settled()) return;
     const { response } = await (window as any).dialog.showMessageBox({
         type: 'question',
         buttons: [t('mapedit.legacy_tin_migrate'), t('mapedit.legacy_tin_keep')],
@@ -1232,9 +1242,9 @@ async function confirmLegacyMigration(): Promise<void> {
         message: t('mapedit.legacy_tin_confirm'),
         detail: t('mapedit.legacy_tin_confirm_detail'),
     });
-    if (isUnmounted || model !== layerTransformState.value || response !== 0) return;
-    // 保存中などで移せなかったときは、次の編集でもう一度聞く
-    if (!model.migrateLegacyLayers()) legacyMigrationAsked = false;
+    // 窓の答えを待つ間に保存が始まっていたら、捨てずに、終わってから移す
+    if (response !== 0 || !await settled()) return;
+    model.migrateLegacyLayers();
 }
 
 function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins?: MapEditTinSeed) {

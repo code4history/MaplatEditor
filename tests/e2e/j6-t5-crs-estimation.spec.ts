@@ -741,11 +741,11 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
           const { message } = args[args.length - 1];
           shown.push(message);
           // ほかの確認（保存など）には、いつも先頭のボタンで答える
-          return { response: message.includes('従来の方式（V2）') ? value : 0, checkboxChecked: false };
+          return { response: message.includes('従来型（V2）') ? value : 0, checkboxChecked: false };
         }) as typeof dialog.showMessageBox;
       }, response);
       const asked = () => evalMain(app, () => ((globalThis as any).__legacyAsked as string[])
-        .filter((message) => message.includes('従来の方式（V2）')).length);
+        .filter((message) => message.includes('従来型（V2）')).length);
       const intent = () => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main);
       const fixture = await loadFixture('fixture-a.json');
       const seeded = await seedFixtureMap(page, await saveFolderOf(page), {
@@ -784,8 +784,50 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
       expect(savedMap.crs).toEqual({ epsg: 3857 });
 
       // 新規の地図は、はじめから新しい方式
+      // 一覧を経て画面を作り直す（地図を開いたまま移ると、前の地図の画面が残る）
+      await openHash(page, '#/maplist');
+      await expect(page.locator('[data-resource-import]')).toBeVisible({ timeout: 30_000 });
       await openHash(page, '#/mapedit');
-      await expect.poll(intent, { timeout: 30_000 }).toEqual({ setup: 'C', crs: { epsg: 3857 } });
+      await expect.poll(() => page.evaluate(() => {
+        const { mapID, crs, status } = (window as any).testDebug.mapData.value;
+        return { mapID, crs, status };
+      }), { timeout: 30_000 }).toEqual({ mapID: '', crs: { epsg: 3857 }, status: 'New' });
+      expect(await intent()).toEqual({ setup: 'C', crs: { epsg: 3857 } });
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('保存と重なって「移行」と答えても、捨てずに保存の後で移す', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-legacy-save-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      // 移行の窓の答えを、試験が合図するまで待たせる
+      await evalMain(app, ({ dialog }) => {
+        dialog.showMessageBox = (async (...args: any[]) => {
+          if (args[args.length - 1].message.includes('従来型（V2）')) {
+            await new Promise<void>((resolve) => { (globalThis as any).__answerMigration = resolve; });
+          }
+          return { response: 0, checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      });
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), {
+        ...fixture, inputMap: { ...fixture.inputMap, crs: undefined as unknown as CrsObject },
+      }, 'j6-legacy-save');
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      await openMapInGcpsTab(page, seeded.uid);
+      await dragMercGcpMarker(page, 0, [merc[0] + 50, merc[1] + 20]);
+      await expect.poll(() => evalMain(app, () => Boolean((globalThis as any).__answerMigration))).toBe(true);
+      await page.getByTestId('editor-save').click();
+      await evalMain(app, () => { (globalThis as any).__answerMigration(); });
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main), { timeout: 30_000 })
+        .toEqual({ setup: 'C', crs: { epsg: 3857 } });
     } finally {
       await quitElectronApplication(app);
       await rm(e2eRoot, { recursive: true, force: true });
