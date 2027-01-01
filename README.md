@@ -69,7 +69,12 @@ binaries are distributed via GitHub Releases.
   outside of the map is transformed with a quadrilateral around the GCPs and
   many points along it
 - CRS estimation can switch a map to another CRS, or to a setup without a TIN
-  (CRS and world file only). It accepts up to 10,000 GCPs
+  (CRS and world file only). It accepts up to 10,000 GCPs. The grid of the
+  Japan City Plans (U.S. Army Map Service) is also a candidate
+- The setup without a TIN is recommended only when the CRS and world file alone
+  leave almost no error at the GCPs (roughly 5 pixels of the old map on average
+  and 10 pixels at most). Maps with remaining local errors get a setup with a
+  TIN
 - Existing maps open with the previous method (V2, which sets the outside from
   only the four corners of the image) and stay unchanged when saved as they
   are. The first time you edit a GCP after opening such a map from the list,

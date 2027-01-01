@@ -353,7 +353,6 @@ import {
   candidateRows,
   compare3857,
   comparedCandidateNotice,
-  estimationResultFor,
   isEstimationStale,
   manualSelection,
   previewCornerPolygonMercator,
@@ -361,7 +360,7 @@ import {
   recommendedAdoptionTarget,
   residualRows,
   resolveBase3857Selected,
-  setupAdvice,
+  candidateSetupAdvice,
   setupLabelKey,
   usableEstimation,
   warningMessageKeys,
@@ -551,7 +550,7 @@ const advice = computed(() => {
   const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
   if (!candidate) return null;
   const isFallbackCandidate = props.adoptionFallback && props.adoptionFallbackCrs === `${candidate.authority}:${candidate.code}`;
-  return setupAdvice(estimationResultFor(candidate), props.vertexMode, isFallbackCandidate ? 'C' : null);
+  return candidateSetupAdvice(candidate, props.vertexMode, isFallbackCandidate ? 'C' : null);
 });
 const setupCards = computed(() => advice.value?.cards ?? []);
 const stale = computed(() => isEstimationStale(resultGeneration.value, props.editGeneration));
@@ -835,7 +834,7 @@ function applyResponse(result: CrsEstimationResponse, generationAtStart: number)
   selectedCandidate.value = usableResult?.selected ?? null;
   if (usableResult?.selected) {
     candidateCache.set(usableResult.selected.id, usableResult.selected);
-    const cards = setupAdvice(estimationResultFor(usableResult.selected), props.vertexMode)?.cards ?? [];
+    const cards = candidateSetupAdvice(usableResult.selected, props.vertexMode)?.cards ?? [];
     selectedSetup.value = cards.find((card) => card.recommended)?.key ?? 'A';
   }
 }

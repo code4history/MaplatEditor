@@ -7,8 +7,10 @@ import { _electron as electron } from '@playwright/test';
 import proj4 from 'proj4';
 import { worldFileToCrs } from '@maplat/transform';
 import { MAX_ESTIMATION_GCPS } from '../src/types/crsEstimation.ts';
+import { crsToLonLat, lonLatToCrs } from '../src/utils/crsProjection.ts';
+import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
 import { CrsEstimationService } from '../electron/services/CrsEstimationService.ts';
-import { describeCandidate, toCenteredWorldFile } from '../electron/workers/crsEstimationProcess.ts';
+import { describeCandidate, estimate, toCenteredWorldFile } from '../electron/workers/crsEstimationProcess.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const rawWorldFile = { xScale: 2, xSkew: 3, xOrigin: 100, ySkew: 5, yScale: -7, yOrigin: 200 };
@@ -21,6 +23,38 @@ assert.equal(rawWorldFile.yOrigin, 200);
 assert.throws(() => toCenteredWorldFile({ ...rawWorldFile, yScale: 10 }));
 assert.throws(() => toCenteredWorldFile({ ...rawWorldFile, xOrigin: Infinity }));
 assert.throws(() => toCenteredWorldFile({ ...rawWorldFile, ySkew: 0, yScale: 0 }));
+
+// Japan City Plans の格子: 「陸域だけ」でも候補に入り、採用した地図に書く定義で同じ座標になる
+{
+  const definition = describeCandidate({ id: 'UTJCP:ZONE-A', authority: 'UTJCP', code: 'ZONE-A', name: '試験用', proj4: '+proj=pipeline' });
+  assert.equal(definition.coreCompatible, true);
+  const truth = { xScale: 2.6, xSkew: 0, xOrigin: 690000, ySkew: 0, yScale: -2.6, yOrigin: 1420000 };
+  const points = [[0, 0], [4000, 100], [200, 6000], [4200, 6500], [2000, 3000]];
+  const japanCityPlan = points.map((point) => ({
+    pixel: point, geo: crsToLonLat(worldFileToCrs(toCenteredWorldFile(truth), point), definition.crs),
+  }));
+  const result = await estimate({ type: 'estimate', requestId: 'jcp', input: { gcps: japanCityPlan, onshoreOnly: true } }, new AbortController().signal);
+  const grid = result.ranked.find(({ id }) => id === 'UTJCP:ZONE-A');
+  assert.ok(grid?.coreCompatible && grid.score < 1e-5, JSON.stringify(grid));
+  const only = await estimate({ type: 'estimate', requestId: 'jcp-1', candidateId: 'UTJCP:ZONE-A', input: { gcps: japanCityPlan } }, new AbortController().signal);
+  for (const [index, { geo }] of only.selected.gcpsNew.entries()) {
+    const expected = lonLatToCrs(japanCityPlan[index].geo, only.selected.crs);
+    assert.ok(Math.hypot(geo[0] - expected[0], geo[1] - expected[1]) < 0.05, `${index}: ${geo} / ${expected}`);
+  }
+  // 採用（座標の突き合わせ 1 m 以内）まで通る。B 帯・C 帯も同じ
+  for (const [id, longitude] of [['UTJCP:ZONE-A', 141], ['UTJCP:ZONE-B', 135.2], ['UTJCP:ZONE-C', 130.4]]) {
+    const layerGcps = [[0, 0], [0.1, 0], [0, 0.1], [0.1, 0.1]].map(([x, y], index) => [
+      [1000 * x * 10 + index, 1000 - 1000 * y * 10], proj4('EPSG:4326', 'EPSG:3857', [longitude + x, 33.5 + y]),
+    ]);
+    const { selected } = await estimate({ type: 'estimate', requestId: id, candidateId: id, input: {
+      gcps: layerGcps.map(([point, geo]) => ({ pixel: point, geo: crsToLonLat(geo, undefined) })),
+    } }, new AbortController().signal);
+    const layer = { layerId: 'main', intent: { setup: 'legacyV2' }, buildOptions: { strictMode: 'strict', vertexMode: 'plain' }, gcps: layerGcps, edges: [] };
+    const adopted = await prepareCrsAdoption(layer, { selected, setup: 'B' }, new AbortController().signal);
+    assert.equal(adopted.intent.crs.code, id.slice('UTJCP:'.length));
+  }
+
+}
 
 const esri = { id: 'ESRI:102012', authority: 'ESRI', code: '102012', name: '試験用' };
 const definition = '+proj=utm +zone=53 +datum=WGS84 +units=m';
@@ -230,3 +264,4 @@ try {
   await rm(profile, { recursive: true, force: true });
 }
 console.log('CRS 推定ワーカーの IPC・半画素換算・異常終了からの復旧を確認');
+process.exit(0); // 推定の本体が使う PROJ の worker が残り、自然には終わらない
