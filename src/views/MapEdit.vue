@@ -127,7 +127,7 @@ import {
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
     MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH,
     TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH,
-    TRANSFORM_TEST_PIN_SVG, gcpMarkerSvg, svgDataUrl,
+    TRANSFORM_TEST_PIN_SVG, gcpMarkerImage, svgDataUrl,
 } from '../utils/mapLegend';
 import MapLegend from '../components/mapedit/MapLegend.vue';
 import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
@@ -3380,6 +3380,11 @@ const getTextWidth = ( _text: string | number, _fontStyle: string ) => {
   return metrics.width;
 }
 
+const gcpMarkerIcon = (label: string, fillColor: string) => {
+    const { image, scale } = gcpMarkerImage(label, fillColor, (text) => getTextWidth(text, labelFontStyle));
+    return new Icon({ img: image, scale, anchor: [0.5, 1] });
+};
+
 const edgesClear = () => {
     if (illstMap && illstMap.getSource('edges')) {
         illstMap.getSource('edges').clear();
@@ -3433,25 +3438,19 @@ const gcpsToMarkers = () => {
         const _isEditing = typeof index === 'number' && currentEditingLayer.value !== 0 && currentEditingLayer.value !== (gcps.value[index] ? gcps.value[index][2] : 0);
         if (_isEditing) { /* console.log("Currently editing this layer"); */ }
         
-        let iconSrc;
+        let icon;
         if (index === 'home') {
              // ホームマーカー（赤い家のアイコン。凡例と同じ SVG）
-             iconSrc = svgDataUrl(HOME_MARKER_SVG);
+             icon = new Icon({ src: svgDataUrl(HOME_MARKER_SVG), anchor: [0.5, 1] });
         } else {
-             // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ SVG）
+             // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ形）
              const isEdgeStart = index === newlyAddEdge.value;
              const fillColor = isEdgeStart ? GCP_EDGE_START_FILL : GCP_MARKER_FILL;
              const label = String(typeof index === 'number' ? index + 1 : (newGcp.value ? newGcp.value[2] : 'New'));
-             const labelWidth = getTextWidth(label, labelFontStyle) + 10;
-             iconSrc = svgDataUrl(gcpMarkerSvg(label, labelWidth, fillColor));
+             icon = gcpMarkerIcon(label, fillColor);
         }
 
-        const iconStyle = new Style({
-            image: new Icon({
-                src: iconSrc,
-                anchor: [0.5, 1]
-            })
-        });
+        const iconStyle = new Style({ image: icon });
 
         if (illstSourceMarker && pt1 && illstMap && illstSource) {
             illstMap.setMarker(illstSource.xy2SysCoord(pt1), { gcpIndex: index }, iconStyle, 'marker');
@@ -3693,15 +3692,7 @@ const addNewMarker = (arg: any, map: any) => {
   }
 
   if (!newGcp.value) {
-    const labelWidth = getTextWidth( number, labelFontStyle ) + 10;
-    const iconSVG = gcpMarkerSvg(String(number), labelWidth, GCP_PENDING_FILL);
-
-    const iconStyle = new Style({
-      "image": new Icon({
-        "src": `data:image/svg+xml,${encodeURIComponent(iconSVG)}`,
-        "anchor": [0.5, 1]
-      })
-    });
+    const iconStyle = new Style({ image: gcpMarkerIcon(String(number), GCP_PENDING_FILL) });
 
     map.setMarker(coord, { gcpIndex: 'new' }, iconStyle);
 
