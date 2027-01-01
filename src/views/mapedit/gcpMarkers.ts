@@ -44,28 +44,35 @@ export function syncGcpMarks(source: VectorSource, marks: readonly GcpMark[], he
   replaceFeatures(source, surplus, added);
 }
 
-/** 対応線を `lines` に合わせる。1 本でも違えば全部を置き直し、真を返す（折れ点の印も作り直す合図） */
-export function syncGcpLines(source: VectorSource, lines: readonly GcpLine[], style: Style[]): boolean {
-  const drawn = (source.getFeatures() as OlFeature[]).sort((a, b) => Number(getUid(a)) - Number(getUid(b)));
+const inDrawnOrder = (source: VectorSource) =>
+  (source.getFeatures() as OlFeature[]).sort((a, b) => Number(getUid(a)) - Number(getUid(b)));
+
+/** 対応線を `lines` に合わせる。1 本でも違えば全部を置き直す */
+export function syncGcpLines(source: VectorSource, lines: readonly GcpLine[], style: Style[]): void {
+  const drawn = inDrawnOrder(source);
   const same = drawn.length === lines.length && lines.every(({ startEnd, coordinates }, index) => {
     const [start, end] = drawn[index].get('startEnd');
     const shape = (drawn[index].getGeometry() as LineString).getCoordinates();
     return start === startEnd[0] && end === startEnd[1]
       && shape.length === coordinates.length && shape.every((point, i) => samePosition(point, coordinates[i]));
   });
-  if (same) return false;
+  if (same) return;
   replaceFeatures(source, drawn, lines.map(({ startEnd, coordinates }) => {
     const feature = new OlFeature({ geometry: new LineString(coordinates), startEnd });
     feature.setStyle(style);
     return feature;
   }));
-  return true;
 }
 
-/** 点の印（折れ点）を全部置き直す */
-export function replacePoints(source: VectorSource | null, coordinates: readonly Coordinate[], style: Style | Style[]): void {
-  if (!source) return;
-  replaceFeatures(source, source.getFeatures() as OlFeature[], coordinates.map((coordinate) => {
+/**
+ * 点の印（折れ点）を `coordinates` に合わせる。1 つでも違えば全部を置き直す。
+ * 対応線とは別に比べる（線は利用者が直に変形するので、線だけが先に文書と同じ形になっていることがある）。
+ */
+export function syncPoints(source: VectorSource, coordinates: readonly Coordinate[], style: Style | Style[]): void {
+  const drawn = inDrawnOrder(source);
+  if (drawn.length === coordinates.length
+    && drawn.every((feature, i) => samePosition((feature.getGeometry() as Point).getCoordinates(), coordinates[i]))) return;
+  replaceFeatures(source, drawn, coordinates.map((coordinate) => {
     const feature = new OlFeature({ geometry: new Point(coordinate) });
     feature.setStyle(style);
     return feature;

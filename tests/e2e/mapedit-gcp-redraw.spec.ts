@@ -25,6 +25,7 @@ const surfaces = (page: Page) => page.evaluate(() => {
     marks: inOrder(map, 'marker').filter((f: any) => f.get('gcpIndex') !== 'home').map((f: any) => [f.get('gcpIndex'), round(f.getGeometry().getCoordinates())]),
     last: inOrder(map, 'marker').at(-1)?.get('gcpIndex'),
     lines: inOrder(map, 'edges').map((f: any) => [[...f.get('startEnd')], round(f.getGeometry().getCoordinates())]),
+    bends: inOrder(map, 'bendPoint').map((f: any) => round(f.getGeometry().getCoordinates())),
   });
   const gcps = JSON.parse(JSON.stringify(debug.gcps.value)) as any[];
   const edges = JSON.parse(JSON.stringify(debug.edges.value)) as any[];
@@ -32,6 +33,7 @@ const surfaces = (page: Page) => page.evaluate(() => {
     marks: gcps.map((gcp, index) => [index, round(place(gcp[side]))]),
     last: 'home',
     lines: edges.map((edge) => [edge[2], round([gcps[edge[2][0]][side], ...edge[side], gcps[edge[2][1]][side]].map(place))]),
+    bends: edges.flatMap((edge) => edge[side]).map((point: number[]) => round(place(point))),
   });
   return {
     drawn: { illst: drawn(illst), merc: drawn(merc) },
@@ -170,25 +172,69 @@ test('対応点を動かすと、違う印だけを直し、両面の印・対�
     expect(travelled.slice(0, 2), 'ポインタの動いた分だけ動く').toEqual([30, 24]);
     await expectInStep(page, 'つかんでいる間に三角網が届いた後');
 
-    // 点の数が変わる編集（切り取り・貼り付け）と、元に戻す・やり直し
+    const gcpsNow = () => page.evaluate(() => JSON.stringify((window as any).testDebug.gcps.value));
+    const expectGcps = async (wanted: string, what: string) => {
+      await expect.poll(async () => (await gcpsNow()) === wanted, { message: what }).toBe(true);
+      await expectInStep(page, what);
+    };
     const press = async (combo: string) => {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
       await page.keyboard.press(`ControlOrMeta+${combo}`);
-      await page.waitForTimeout(400);
     };
     const count = () => page.evaluate(() => (window as any).testDebug.gcps.value.length as number);
-    const click = await markAt(page, 30);
-    await page.mouse.click(click.x, click.y);
+
+    // つかんでいる間の切り取りは受けない（番号が繰り上がり、離したときに別の点を書き換える）
+    const beforeHold = await gcpsNow();
+    await drag(28, 10, 8, true);
     await press('x');
-    expect(await count()).toBe(COLUMNS * ROWS - 1);
+    await page.waitForTimeout(300);
+    expect(await count(), 'つかんでいる間は切り取らない').toBe(COLUMNS * ROWS);
+    await page.mouse.up();
+    await expect.poll(async () => (await gcpsNow()) !== beforeHold).toBe(true);
+    const [then, now] = [JSON.parse(beforeHold), JSON.parse(await gcpsNow())] as any[][];
+    expect(now.flatMap((gcp, i) => (JSON.stringify(gcp) === JSON.stringify(then[i]) ? [] : [i])), 'つかんだ点だけが動く').toEqual([28]);
+    await expectInStep(page, 'つかんでいる間に切り取りを押した後');
+
+    // 点の数が変わる編集（切り取り・貼り付け）と、元に戻す・やり直し
+    const whole = await gcpsNow();
+    const click = await markAt(page, 29);
+    await page.mouse.click(click.x, click.y);
+    await expect.poll(() => page.evaluate(() => [...(window as any).testDebug.selectedGcpIndices.value])).toEqual([29]);
+    await press('x');
+    await expect.poll(count).toBe(COLUMNS * ROWS - 1);
+    const cut = await gcpsNow();
     await expectInStep(page, '切り取った後');
     await press('v');
-    expect(await count()).toBe(COLUMNS * ROWS);
+    await expect.poll(count).toBe(COLUMNS * ROWS);
+    const pasted = await gcpsNow();
     await expectInStep(page, '貼り付けた後');
-    for (const combo of ['z', 'z', 'z', 'Shift+z', 'Shift+z']) {
+    for (const [combo, wanted] of [['z', cut], ['z', whole], ['Shift+z', cut], ['Shift+z', pasted]]) {
       await press(combo);
-      await expectInStep(page, `${combo} の後`);
+      await expectGcps(wanted, `${combo} の後`);
     }
+
+    // 折れ点を Alt+クリックで消すと、線だけでなく折れ点の印も消える
+    const bendAt = () => page.evaluate(() => {
+      const debug = (window as any).testDebug;
+      const { map, source } = debug.illstMapInfo();
+      const pixel = map.getPixelFromCoordinate(source.xy2SysCoord(debug.edges.value[0][0][0]));
+      const rect = map.getTargetElement().getBoundingClientRect();
+      return { x: rect.left + pixel[0], y: rect.top + pixel[1] };
+    });
+    // 前の操作の知らせが消えると地図の位置が下がるので、押す直前に毎回測る
+    await expect(async () => {
+      const bend = await bendAt();
+      await page.mouse.move(bend.x + 40, bend.y + 40);
+      await page.mouse.move(bend.x, bend.y);
+      await page.waitForTimeout(150);
+      await page.keyboard.down('Alt');
+      await page.mouse.click(bend.x, bend.y);
+      await page.keyboard.up('Alt');
+      await page.waitForTimeout(600);
+      expect(await page.evaluate(() => (window as any).testDebug.edges.value[0][0].length)).toBe(0);
+    }, '折れ点が文書から消える').toPass({ timeout: 20_000 });
+    await page.waitForTimeout(300);
+    await expectInStep(page, '折れ点を消した後');
 
     // 置きかけの点の色は、ほかの点を動かして描き直しても変わらない
     const empty = await page.evaluate(() => {

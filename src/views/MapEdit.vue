@@ -51,7 +51,7 @@ import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
 import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
 import { createLegacyMigrationPrompt } from './mapedit/legacyMigrationPrompt';
 import { useStrictErrorGuide } from './mapedit/strictErrorGuide';
-import { replacePoints, syncGcpLines, syncGcpMarks, type GcpLine, type GcpMark } from './mapedit/gcpMarkers';
+import { syncGcpLines, syncGcpMarks, syncPoints, type GcpLine, type GcpMark } from './mapedit/gcpMarkers';
 import { gcpMarkerStyle, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
@@ -2665,9 +2665,8 @@ const gcpsToMarkers = () => {
         if (markSource) syncGcpMarks(markSource, marks, held);
         const lineSource = map?.getSource('edges');
         // 折れ点は、人が打った面だけに出す。相手の面の位置は内分点として updateSupplementDisplay が描く
-        if (lineSource && syncGcpLines(lineSource, lines, correspondingLineStyles)) {
-            replacePoints(bends, lines.flatMap(({ coordinates }) => coordinates.slice(1, -1)), bendPointStyle);
-        }
+        if (lineSource) syncGcpLines(lineSource, lines, correspondingLineStyles);
+        if (bends) syncPoints(bends, lines.flatMap(({ coordinates }) => coordinates.slice(1, -1)), bendPointStyle);
     }
 };
 
@@ -2949,8 +2948,9 @@ const gcpCommandsClaimed = () =>
     !rt.unmounted && activeTab.value === 'gcps' && !crsPanelVisible.value && !saving.value && !exporting.value
     && !modalVisible.value && !mercModalVisible.value && !gcpCsvDialog.value && !showBaseMapRegionModal.value && !showPoiRegionModal.value
     && !mapExportOptionsVisible.value && !modalDialogOpen.value && !(poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value);
-const gcpCommandBusyReason = (): boolean =>
-    alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
+// 地図の上でつかんでいる間も受けない（点の数が変わると番号が繰り上がり、離したときに別の点を書き換える）
+const gcpCommandBusyReason = (): boolean => activeMapGestures.size > 0
+    || alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
 
 const selectAllGcps = (): void => {
     if (gcps.value.length === 0) {
