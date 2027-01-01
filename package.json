@@ -36,6 +36,7 @@
     "test:e2e:mapedit-bearing-scale": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-bearing-scale.spec.ts",
     "test:e2e:mapedit-gcp-csv": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-csv.spec.ts",
     "test:e2e:mapedit-gcp-clipboard": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-clipboard.spec.ts",
+    "test:e2e:mapedit-gcp-no-wrapped-hit": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-no-wrapped-hit.spec.ts",
     "smoke:single-instance-guard": "node scripts/single-instance-guard-smoke.mjs",
     "smoke:task-progress": "node scripts/task-progress-smoke.mjs",
     "smoke:prohibit-raw-ipc": "node scripts/prohibit-raw-ipc-smoke.mjs",
