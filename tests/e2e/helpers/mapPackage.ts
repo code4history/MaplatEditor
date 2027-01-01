@@ -43,6 +43,15 @@ export async function stubMessageBoxAutoOk(app: ElectronApplication): Promise<vo
   });
 }
 
+/** 確認にはいつも先頭のボタンで答え、従来の方式（V2）の地図の移行の勧めだけは「従来の方式のまま」と答える。 */
+export async function stubMessageBoxKeepingLegacyTin(app: ElectronApplication): Promise<void> {
+  await evalMain(app, async ({ dialog }) => {
+    dialog.showMessageBox = (async (...args: any[]) => ({
+      response: String(args[args.length - 1]?.message).includes('V2') ? 1 : 0, checkboxChecked: false,
+    })) as typeof dialog.showMessageBox;
+  });
+}
+
 /**
  * ネイティブダイアログの原本を退避する。**人間確認の前に必ず戻す**ためのもの。
  * 差し替えたまま人間へ渡すと、搬出ボタンが保存先を尋ねずに事前指定のパスへ書き、
