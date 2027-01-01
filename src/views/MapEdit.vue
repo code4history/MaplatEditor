@@ -1224,10 +1224,11 @@ async function confirmLegacyMigration(): Promise<void> {
     if (legacyMigrationAsked) return;
     legacyMigrationAsked = true;
     const model = layerTransformState.value;
-    // 保存の確かめ・準備・書き込みと CRS の採用の間は移せない。窓も重ねずに、終わるのを待つ（中断したら偽）
+    // 保存の確かめ・準備・書き込み、CRS の採用、履歴の復元の間は移せない。窓も重ねずに、終わるのを待つ（中断したら偽）
     const settled = async (): Promise<boolean> => {
         while (!isUnmounted && model === layerTransformState.value) {
-            if (!preparingSave.value && !saving.value && !model.saveWriting.value && !model.adoptionInProgress.value) return true;
+            if (!preparingSave.value && !saving.value && !historyRestoring.value
+                && !model.saveWriting.value && !model.adoptionInProgress.value) return true;
             await new Promise((resolve) => setTimeout(resolve, 50));
         }
         return false;

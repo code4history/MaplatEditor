@@ -7,7 +7,8 @@ import { _electron as electron } from '@playwright/test';
 import proj4 from 'proj4';
 import { worldFileToCrs } from '@maplat/transform';
 import { MAX_ESTIMATION_GCPS } from '../src/types/crsEstimation.ts';
-import { crsToLonLat, lonLatToCrs } from '../src/utils/crsProjection.ts';
+import { createCandidateTransformer, listProjectedCrsFromProjWasm } from '@c4h/atlas';
+import { crsToLonLat, geodesicDistanceMeters, lonLatToCrs } from '../src/utils/crsProjection.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
 import { CrsEstimationService } from '../electron/services/CrsEstimationService.ts';
 import { describeCandidate, estimate, toCenteredWorldFile } from '../electron/workers/crsEstimationProcess.ts';
@@ -40,6 +41,21 @@ assert.throws(() => toCenteredWorldFile({ ...rawWorldFile, ySkew: 0, yScale: 0 }
   for (const [index, { geo }] of only.selected.gcpsNew.entries()) {
     const expected = lonLatToCrs(japanCityPlan[index].geo, only.selected.crs);
     assert.ok(Math.hypot(geo[0] - expected[0], geo[1] - expected[1]) < 0.05, `${index}: ${geo} / ${expected}`);
+  }
+  // 帯の四隅と中央で、表示に使う定義が元の PROJ の定義と合う（proj4js の測地系の計算が変わったら気づく）
+  for (const [id, west] of [['UTJCP:ZONE-A', 139], ['UTJCP:ZONE-B', 131], ['UTJCP:ZONE-C', 123]]) {
+    const corners = [[west, 24], [west + 8, 24], [west, 46], [west + 8, 46], [west + 4, 35]];
+    const rows = (await listProjectedCrsFromProjWasm({
+      extent: { west: west + 3.9, east: west + 4.1, south: 35, north: 36 }, area: 'Japan City Plans', includeCustomProjections: true,
+    })).filter((row) => row.id === id);
+    const { points: truth, unit } = await createCandidateTransformer(rows)(id, corners, { kind: 'lonlat_deg', axisOrder: 'lon-lat' });
+    const { crs } = describeCandidate({ id, authority: 'UTJCP', code: id.slice('UTJCP:'.length), name: '試験用', proj4: '+proj=pipeline' });
+    corners.forEach((lonLat, index) => {
+      const projected = lonLatToCrs(lonLat, crs);
+      const forward = Math.hypot(projected[0] - truth[index][0], projected[1] - truth[index][1]) * unit.metresPerUnit;
+      const back = geodesicDistanceMeters(lonLat, crsToLonLat(truth[index], crs));
+      assert.ok(forward < 0.05 && back < 0.2, `${id} ${lonLat}: ${forward} / ${back}`);
+    });
   }
   // 採用（座標の突き合わせ 1 m 以内）まで通る。B 帯・C 帯も同じ
   for (const [id, longitude] of [['UTJCP:ZONE-A', 141], ['UTJCP:ZONE-B', 135.2], ['UTJCP:ZONE-C', 130.4]]) {
