@@ -664,14 +664,16 @@ Documents otherwise.
     existing definition, thumbnail and Mercator tiles are replaced by those in
     the ZIP; for an app, the API keys, manifest settings, keywords and
     coverage return to their defaults, and the site URL and viewer settings
-    are replaced by the values in the ZIP's `index.html`. After the commit,
+    are replaced by the values in the ZIP's `index.html`; the "About this map"
+    text is replaced by the one in the ZIP (lost if the ZIP has none). After the commit,
     the old POI sources that were no longer referenced (those still referenced
     by another app or map are kept) are deleted; the old splash image stays,
     because a duplicated app may share it. When
     the import fails part-way, everything that was moved aside is put back and
     nothing is deleted
   - **Missing references** (in neither the ZIP nor this computer) — maps,
-    base maps, POI documents and the splash image — are listed by name before
+    base maps, POI documents, the splash image and the images of "About this
+    map" — are listed by name before
     anything is imported, and you cannot continue until you select **Import
     with the missing references**. A missing map or base map stays as a
     reference by name, so adding that map or base map later reconnects it;
@@ -684,7 +686,8 @@ Documents otherwise.
     out, and viewer settings that fell back to the defaults
   - While importing, **Stop** under the progress bar stops it. Stopping puts
     back everything registered so far (maps, base maps, POI sources, images,
-    files) and leaves nothing behind. A stop that arrives after the commit
+    files) and leaves nothing registered (the files of those images move to
+    `assets/_trash/`, as when an asset is deleted). A stop that arrives after the commit
     (registering the app) is not accepted, so the imported result stays. A
     failure part-way puts everything back in the same way
   - An export has the Viewer's shape, so values that are not in the ZIP are

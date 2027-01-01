@@ -30,6 +30,16 @@ const EXT_MIME_FALLBACK: Record<string, string> = {
   tiff: 'image/tiff',
 };
 
+// 中身（デコードの結果）→ 保存してよい拡張子。先頭が既定
+const EXTS_OF_MIME: Record<string, readonly string[]> = {
+  'image/png': ['png'],
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/gif': ['gif'],
+  'image/bmp': ['bmp'],
+  'image/x-ms-bmp': ['bmp'],
+  'image/tiff': ['tif', 'tiff'],
+};
+
 // Error 結果の機械可読コード: 'not-found' = 対象アセット/元ファイル不在、
 // 'invalid-request' = 引数不正(slug欠落・拡張子不明・デコード不能な非画像ファイル・サイズ超過)、
 // 'internal' = 予期しない内部エラー
@@ -183,8 +193,8 @@ export class ImageAssetService {
 
     const sourcePath = String(input.sourcePath ?? '');
     if (!sourcePath) return { result: 'Error', code: 'invalid-request', message: 'sourcePath is required' };
-    const ext = path.extname(sourcePath).slice(1).toLowerCase();
-    if (!ext) return { result: 'Error', code: 'invalid-request', message: 'sourcePath must have a file extension' };
+    const sourceExt = path.extname(sourcePath).slice(1).toLowerCase();
+    if (!sourceExt) return { result: 'Error', code: 'invalid-request', message: 'sourcePath must have a file extension' };
     const lang = String(input.lang || 'ja');
     const sourceName = path.basename(String(input.sourceName || sourcePath));
 
@@ -208,10 +218,13 @@ export class ImageAssetService {
       return { result: 'Error', code: 'invalid-request', message: 'payload-too-large' };
     }
 
-    const meta = await this.decodeImageMeta(bytes, ext);
-    if (!meta) {
+    const meta = await this.decodeImageMeta(bytes, sourceExt);
+    const exts = meta ? EXTS_OF_MIME[meta.mime] : undefined;
+    if (!meta || !exts) {
       return { result: 'Error', code: 'invalid-request', message: `Unsupported or corrupt image file: ${sourcePath}` };
     }
+    // 拡張子は名前を信じず、中身の形式に合わせる（取り込む ZIP の中の画像の名前は、だれでも好きに付けられる）
+    const ext = exts.includes(sourceExt) ? sourceExt : exts[0];
 
     // 伸長爆弾対策: デコード後の総ピクセル数もガードする(ファイルは書き込まない)
     if (exceedsPixelLimit(meta.width, meta.height)) {

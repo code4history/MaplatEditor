@@ -69,7 +69,8 @@ export interface ViewerSettingsReadback {
 
 const OPTION_ASSIGNMENT = /\n {4}var option = (\{[\s\S]*?\n {4}\});\n/;
 const CANONICAL_LINK = /<link rel="canonical" href="([^"]*)">/;
-const MAPLIBRE_VERSION = /maplibre-gl@(\d+)\./;
+// 生成したタグ・import map の中の URL（" で始まる）だけを見る。紹介文や説明に書いた字は " が &quot; になるので当たらない
+const MAPLIBRE_VERSION = /"https:\/\/[^"\s]*\/maplibre-gl@(\d+)\./;
 
 /**
  * 書き出した index.html から、Viewer の設定を読み戻す。option が読めなければ null（呼び出し側は既定にして知らせる）。

@@ -1747,6 +1747,12 @@
         "ja"
       ]
     },
+    "appimport.warn_overwrite_app": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appimport.warn_overwrite_map": {
       "by": [
         "en",

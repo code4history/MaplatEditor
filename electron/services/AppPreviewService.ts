@@ -23,7 +23,7 @@ import {
   iconSetFilePath,
   mergeWarnings,
   externalizePoisArray,
-  resolveAssetRefsInTextForExport,
+  resolveAboutImagesForExport,
   createPoiExternalizationContext,
   DUPLICATE_POI_REFERENCE_WARNING,
 } from './poiReferenceResolver';
@@ -344,9 +344,9 @@ class AppPreviewService {
     // 「この地図について」。書き出しと同じ形（画像は imgs/…。実体は serveResolvedIcon が素材から配る）
     const about = composeViewerAbout(document.about, document.lang || 'ja');
     if (about?.body !== undefined) {
-      const images = await resolveAssetRefsInTextForExport(about.body, new Map(), poiCtx.names);
+      const images = await resolveAboutImagesForExport(about.body, new Map(), poiCtx.names);
       mergeWarnings(warnings, images.warnings);
-      about.body = images.value;
+      about.body = images.body;
     }
     // 実装レビュー round3 M-5: merc ソースの dirName(選択時点のslug) → baseMapUid。
     // AppExportService と同じ抽出関数を共有する（同一ロジックの重複を避ける）

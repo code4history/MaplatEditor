@@ -311,6 +311,9 @@ class AppImportService {
     }
     const poiEntries: AppImportPoiEntry[] = [...poiOwners].map(([name, owners]) => ({ name, present: nameKeys.has(entryNameKey(name)), owners }));
     if (parsed.splash && !names.has(`img/${parsed.splash}`)) missing.push({ kind: 'image', name: `img/${parsed.splash}` });
+    for (const name of collectAboutPackagedImages(parsed.about)) {
+      if (!nameKeys.has(entryNameKey(name))) missing.push({ kind: 'image', name });
+    }
 
     // Viewer の設定（index.html にだけ書かれる値）。読めなければ null（既定にして、結果の知らせに出す）
     let viewer: ViewerSettingsReadback | null = null;

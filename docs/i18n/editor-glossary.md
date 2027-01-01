@@ -18,7 +18,7 @@
 | [export](#export) | 配布・交換用データを出す操作 | `editor_ui.export_button` | 57 |
 | [configure](#configure) | 振る舞いを指定する画面・項目。データ主体の名詞にはしない（2026-10-21）。役割 screen（strict）と item（weak）に分ける | `navbar.settings` | 38 |
 | [settings-file](#settings-file) | 地図・アプリ等の定義データを保持する主体（設定ファイル） | `appedit.source_advanced` | 7 |
-| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 209 |
+| [map](#map) | 編集・公開する地図。ベースマップは別概念 | `navbar.edit_map` | 210 |
 | [basemap](#basemap) | 古地図の下に敷く地図（ベースマップ） | `navbar.add_basemap` | 75 |
 | [app](#app) | 地図と POI をまとめて公開するアプリ | `navbar.edit_app` | 74 |
 | [poi](#poi) | 地図上の地点情報 | `navbar.edit_poi` | 74 |

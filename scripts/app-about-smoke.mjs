@@ -42,6 +42,8 @@ assert.deepEqual(
   { body: '本文', links: [{ label: { ja: 'あ', en: 'A' }, url: 'https://a.example/' }] },
 );
 assert.deepEqual(m.composeViewerAbout({ body: { ja: `![](maplat-asset:${uid})` } }, 'ja'), { body: `![](maplat-asset:${uid})` }, '画像だけの本文も「ある」');
+assert.deepEqual(m.composeViewerAbout({ body: { ja: '##', en: 'Hello' } }, 'ja'), { body: { ja: '##', en: 'Hello' } }, '既定でない言語にだけ中身があっても落とさない');
+assert.equal(m.composeViewerAbout({ body: { ja: '##', en: '- ' } }, 'ja'), undefined);
 console.log('ok (b): 書き出しの形');
 
 // (c)
@@ -63,6 +65,11 @@ const html = `<head>\n${parts.head}</head>\n<body>\n${parts.body}\n<script>\n${m
 assert.deepEqual(m.readViewerSettingsFromIndexHtml(html), {
   flags: { overlay: true, enableHideMarker: false, enableMarkerList: false, enableBorder: false, enableCache: false, stateUrl: false, enableShare: true }, siteUrl: '',
 });
+for (const [real, text, want] of [['5.6.2', 'maplibre-gl@6.0', undefined], ['6.16.0', 'maplibre-gl@5.0', 6], [null, '"https://cdn.example/npm/maplibre-gl@6.0/x"', undefined]]) {
+  const about = m.renderAboutPageParts({ ...app, description: text, about: { body: text } });
+  const tag = real ? `<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@${real}/dist/maplibre-gl.js"></script>` : '';
+  assert.equal(m.readViewerSettingsFromIndexHtml(html.replace(parts.body, about.body + tag)).maplibreMajorVersion, want, text);
+}
 console.log('ok (d): Viewer の設定の読み戻し');
 
 // (e)
@@ -73,4 +80,7 @@ assert.deepEqual(doc.about, {
   body: { ja: `![a](maplat-asset:${uid}) ![b](imgs/none.png)`, en: `![a](maplat-asset:${uid})` },
   links: [{ label: { ja: '問い合わせ' }, url: 'mailto:a@example.com' }],
 });
+const mixed = m.readAppAbout({ body: '![城](imgs/a.png) と imgs/a.png\n[資料](https://example.org/imgs/a.png)' }, 'ja');
+assert.deepEqual(m.restoreAboutImages(mixed, new Map([['imgs/a.png', uid]])).body, { ja: `![城](maplat-asset:${uid}) と imgs/a.png\n[資料](https://example.org/imgs/a.png)` }, '画像の行き先だけを戻す');
+assert.deepEqual(m.collectAboutAssetUids(`![a](maplat-asset:${uid.toUpperCase()}) [b](maplat-asset:${uid}x) maplat-asset:22222222-2222-4333-8444-555555555555`), [uid]);
 console.log('ok (e): 取り込み');

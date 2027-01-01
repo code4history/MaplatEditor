@@ -19,6 +19,7 @@
 // 出力形はページ相対 'imgs/...' で足りる (export は index.html と同階層、preview は
 // /preview/{token}/ 配下に imgs/ ルートを配信、download ZIP は zip ルートに imgs/ を同梱)。
 // Write Store 内は参照文法のまま保持し、この層は出力時のみ書き換える (raw ペインとは非干渉)。
+import { assetUidOfAboutImage, collectAboutAssetUids, mapAboutBodyImages } from '../../src/utils/appAbout';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'fs-extra';
@@ -807,17 +808,18 @@ export async function resolveAssetRefsForExport(
 }
 
 /**
- * エクスポート・プレビュー用: 言語ごとの文（アプリの「この地図について」の本文など）の maplat-asset:<UID> を
- * imgs/{slug}.{ext} に置換し、実体のコピー要求を icons に足す。規則は resolveAssetRefsForExport と同じ。
+ * エクスポート・プレビュー用: アプリの「この地図について」の本文の画像（maplat-asset:<UID>）を imgs/{slug}.{ext} に替え、
+ * 実体のコピー要求を icons に足す。名前の規則は resolveAssetRefsForExport と同じ。画像の行き先だけを替える
+ * （本文の文字やリンクの行き先は、同じ形の字があっても触らない）。
  */
-export async function resolveAssetRefsInTextForExport(
-  value: unknown,
+export async function resolveAboutImagesForExport(
+  body: string | Record<string, string>,
   icons: Map<string, IconFile>,
   names: PackageImageNames,
-): Promise<{ value: unknown; warnings: string[] }> {
-  const { uidToDest, warnings } = await reserveAssetRefFiles(collectAssetRefUids(value), icons, names);
-  const { result } = replaceAssetRefsInLangValue(value, (uid) => uidToDest.get(uid) ?? `maplat-asset:${uid}`);
-  return { value: result, warnings };
+): Promise<{ body: string | Record<string, string>; warnings: string[] }> {
+  const { uidToDest, warnings } = await reserveAssetRefFiles(collectAboutAssetUids(body), icons, names);
+  const replaced = mapAboutBodyImages(body, (src) => uidToDest.get(assetUidOfAboutImage(src) ?? ''));
+  return { body: replaced, warnings };
 }
 
 // UID の集合 → ZIP の中の名前（imgs/…）。見つかった素材は icons へコピー要求を足す

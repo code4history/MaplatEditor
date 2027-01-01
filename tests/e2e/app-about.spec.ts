@@ -2,6 +2,8 @@
 //
 //   case 1  アプリの編集画面で本文・画像・リンクを書き、保存して開き直しても残る。Undo は 1 回で 1 つ戻る。
 //           書き出すと、アプリ JSON に about、index.html に字、ZIP に画像が入り、取り込むと素材の参照へ戻る
+//   case 3  取り込みは、画像の行き先だけを素材へ戻し（文字とリンクは触らない）、拡張子を中身の形式に合わせ、
+//           ZIP に無い画像は「欠け」として先に知らせる
 //   case 2  書いていないアプリは、アプリ JSON にも index.html にも何も足さない
 //
 // 写真は APP_ABOUT_SCREENSHOT_DIR を指定したときだけ撮る（操作の UI 点検用）。
@@ -212,6 +214,43 @@ test.describe('この地図について', () => {
       const html = zip.getEntry('index.html')!.getData().toString('utf8');
       expect(html).not.toContain('maplat-about');
       expect(html).not.toContain('maplat-js');
+    } finally {
+      await quitElectronApplication(app);
+    }
+  });
+
+  test('case 3: 取り込みは画像の行き先だけを戻し、欠けた画像は先に知らせる', async () => {
+    test.setTimeout(120_000);
+    const root = await mkdtemp(path.join(os.tmpdir(), 'maplat-about-zip-'));
+    const { app, page } = await launch(root);
+    try {
+      await stubMessageBoxAutoOk(app);
+      const uid = await createApp(page, 'crafted-app');
+      const zip = await exportZip(app, page, uid, path.join(root, 'base.zip'));
+      const entry = zip.getEntry('apps/crafted-app.json')!;
+      const json = JSON.parse(entry.getData().toString('utf8'));
+      const text = (src: string) => `![城](${src}) と imgs/photo.txt\n[資料](https://example.org/imgs/photo.txt)\n![欠け](imgs/absent.png)`;
+      json.about = { body: text('imgs/photo.txt') };
+      zip.updateFile(entry, Buffer.from(JSON.stringify(json)));
+      zip.addFile('imgs/photo.txt', Buffer.from(PNG_B64, 'base64'));
+      const crafted = path.join(root, 'crafted.zip');
+      zip.writeZip(crafted);
+      await evalMain(app, async ({ dialog }, file) => {
+        dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as typeof dialog.showOpenDialog;
+      }, crafted);
+      await openHash(page, '#/applist');
+      await page.locator('[data-resource-import]').click();
+      const dialog = page.getByTestId('app-import-dialog');
+      await expect(dialog.getByText('imgs/absent.png')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('app-import-submit')).toBeDisabled();
+      await dialog.getByLabel('欠けたままインポートする').check();
+      await page.getByTestId('app-import-submit').click();
+      await readOperationNotice(page, { timeout: 60_000 });
+      const assets = await page.evaluate(() => window.imageAssets.list());
+      expect(assets.map((row) => [row.slug, row.ext, row.mime])).toEqual([['photo', 'png', 'image/png']]);
+      const apps = await page.evaluate(async () => (await window.applist.request('', 1, 100)).docs);
+      const imported = apps.find((row: { uid: string }) => row.uid !== uid);
+      expect((await loadApp(page, imported.uid)).about.body).toEqual({ ja: text(`maplat-asset:${assets[0].uid}`) });
     } finally {
       await quitElectronApplication(app);
     }

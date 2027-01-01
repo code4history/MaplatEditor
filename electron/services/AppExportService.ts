@@ -31,7 +31,7 @@ import {
   mergeIconFiles,
   mergeWarnings,
   externalizePoisArray,
-  resolveAssetRefsInTextForExport,
+  resolveAboutImagesForExport,
   externalizeMapDocumentPois,
   createPoiExternalizationContext,
   writePoiDocuments,
@@ -829,9 +829,11 @@ class AppExportService {
     const about = composeViewerAbout(document.about, lang);
     if (about) {
       // 本文の画像（maplat-asset:<UID>）は imgs/… へ直し、実体を同梱する（POI の本文の HTML と同じ規則）
-      const images = await resolveAssetRefsInTextForExport(about.body, iconFiles, poiCtx.names);
-      mergeWarnings(warnings, images.warnings);
-      if (about.body !== undefined) about.body = images.value;
+      if (about.body !== undefined) {
+        const images = await resolveAboutImagesForExport(about.body, iconFiles, poiCtx.names);
+        mergeWarnings(warnings, images.warnings);
+        about.body = images.body;
+      }
       out.about = about;
     }
     const splash = String(document.appSettings?.splash || '');
