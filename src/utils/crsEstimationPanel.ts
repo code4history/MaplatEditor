@@ -41,6 +41,21 @@ export function usableEstimation(response: CrsEstimationResponse | null | undefi
 }
 
 /**
+ * 推定できなかった理由の文言のキー。使える結果・中止・推定前は null。
+ * `insufficient` で候補が無い応答も、黙って空の画面にせず理由を出す。
+ */
+export function estimationFailureMessageKey(response: CrsEstimationResponse | null | undefined): string | null {
+  if (!response || response.status === 'canceled') return null;
+  if (response.status !== 'failed') return response.selected ? null : 'mapedit.crs_estimate_failed_insufficient';
+  switch (response.failureReason) {
+    case 'too_many_gcps': return 'mapedit.crs_estimate_failed_too_many';
+    case 'invalid_world_file': return 'mapedit.crs_estimate_failed_mirrored';
+    case 'timeout': return 'mapedit.crs_estimate_failed_timeout';
+    default: return 'mapedit.crs_estimate_failed';
+  }
+}
+
+/**
  * 推定結果が古いか（§4.8: 結果が古くなった後は「推奨のまま採用」を出さない）。
  * `editGeneration` が進んだら古い。推定前（`resultGeneration` 無し）は古くはないが、結果自体が無い。
  */
@@ -279,6 +294,57 @@ export interface SetupAdvice {
   borderlineSetupKey: TransformSetupKey | null;
 }
 
+/**
+ * CRS とワールドファイルだけで「ほぼ誤差がない」と見なす、GCP の残差の上限（古地図の画素）。
+ * 手元の地図では、測量図を下敷きにした現代の地図が平均 2.5〜3.1・最大 4.2〜4.3 で、古地図や絵図は
+ * 平均 8 以上か、どこかに 15 以上の外れを持つ。地図の大きさに対する割合では、広い地図の大きな誤差を見落とす。
+ */
+export const WORLD_FILE_ONLY_MAX_RMS_PIXELS = 5;
+export const WORLD_FILE_ONLY_MAX_PIXELS = 10;
+
+/** 候補の CRS とワールドファイルだけで変換したときの、GCP ごとの残差（古地図の画素）の平均（RMS）と最大。 */
+export function worldFilePixelResiduals(
+  candidate: Pick<SelectedCrsCandidate, 'worldFile' | 'gcpsNew'>,
+): { rms: number; max: number } | null {
+  const { xScale, xSkew, ySkew, yScale } = candidate.worldFile as WorldFile;
+  const determinant = xScale * yScale - xSkew * ySkew;
+  if (!candidate.gcpsNew.length || !Number.isFinite(determinant) || determinant === 0) return null;
+  let sum = 0;
+  let max = 0;
+  for (const { pixel, geo } of candidate.gcpsNew) {
+    const predicted = worldFileToCrs(candidate.worldFile as WorldFile, [pixel[0], pixel[1]]);
+    if (!Array.isArray(predicted)) return null;
+    const dx = geo[0] - predicted[0];
+    const dy = geo[1] - predicted[1];
+    const squared = ((yScale * dx - xSkew * dy) / determinant) ** 2 + ((xScale * dy - ySkew * dx) / determinant) ** 2;
+    if (!Number.isFinite(squared)) return null;
+    sum += squared;
+    max = Math.max(max, Math.sqrt(squared));
+  }
+  return { rms: Math.sqrt(sum / candidate.gcpsNew.length), max };
+}
+
+/**
+ * 候補の変換の形の推奨。CRS とワールドファイルだけの形は、GCP の所で誤差がほぼ無いときだけ推奨し、
+ * 局地の誤差が残る地図には三角網での補完を推奨する（三角網は作らずに、GCP の残差だけで決める）。
+ * 地図の大きさに対する割合（score）と画素の残差の、両方が小さいことを求める。
+ */
+export function candidateSetupAdvice(
+  candidate: SelectedCrsCandidate,
+  vertexMode: 'plain' | 'birdeye',
+  demotedSetup: TransformSetupKey | null = null,
+): SetupAdvice {
+  const advice = setupAdvice(estimationResultFor(candidate), vertexMode, demotedSetup);
+  if (demotedSetup || (advice.reason !== 'clear' && advice.reason !== 'borderline')) return advice;
+  const residuals = worldFilePixelResiduals(candidate);
+  if (!residuals || !advice.cards.some((card) => card.key === 'A' && card.recommended)) return advice;
+  if (residuals.rms <= WORLD_FILE_ONLY_MAX_RMS_PIXELS && residuals.max <= WORLD_FILE_ONLY_MAX_PIXELS) return advice;
+  return {
+    ...advice, reason: 'clear', borderlineSetupKey: null,
+    cards: advice.cards.map((card) => ({ ...card, recommended: card.key === 'B' })),
+  };
+}
+
 /** `recommendTransformSetup` を画面のカードへ写す。A〜C を必ず並べ、推奨バッジと無効を付ける。 */
 export function setupAdvice(
   result: EstimationResult,
@@ -393,13 +459,13 @@ export function adoptRecommendedPlan(input: AdoptRecommendedInput): AdoptRecomme
   }
   const best = usable.selected;
   // 画面が「推奨」と示せない（`unavailable`）ときは押せない（§4.8 押せない条件 1）
-  if (setupAdvice(estimationResultFor(best), input.vertexMode).reason === 'unavailable') {
+  if (candidateSetupAdvice(best, input.vertexMode).reason === 'unavailable') {
     return { plan: null, disabled: 'unavailable' };
   }
   const crsChoice: 'best' | 'base3857' = shouldRecommendCrsSwitch(best.score, baseScore) ? 'best' : 'base3857';
   const target = crsChoice === 'best' ? best : input.base3857Selected;
   if (!target) return { plan: null, disabled: 'no-base-score' };
-  const advice = setupAdvice(estimationResultFor(target), input.vertexMode);
+  const advice = candidateSetupAdvice(target, input.vertexMode);
   if (advice.reason === 'unavailable' || advice.cards.every((card) => !card.recommended)) {
     return { plan: null, disabled: 'unavailable' };
   }

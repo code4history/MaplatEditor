@@ -11,7 +11,8 @@ import {
   comparedCandidateNotice, recommendedAdoptionTarget, candidateRows, compare3857, estimationResultFor,
   estimateGcpsFromLayer, isEstimationStale, manualSelection, previewCornerPolygonMercator, previewMeshMercator,
   previewTinEdges, residualArrows, residualRows, setupAdvice, setupLabelKey, usableEstimation, warningMessageKeys,
-  crsVerdict, currentCrsLabel,
+  crsVerdict, currentCrsLabel, estimationFailureMessageKey,
+  candidateSetupAdvice, worldFilePixelResiduals,
 } from '../src/utils/crsEstimationPanel.ts';
 import { prepareCrsAdoption } from '../src/utils/crsAdoption.ts';
 import { reactive } from 'vue';
@@ -56,7 +57,9 @@ function candidate(overrides = {}) {
     id: 'EPSG:6674', authority: 'EPSG', code: '6674', name: 'JGD2011 / 平面直角 VI 系',
     crs: planeVi, coreCompatible: true,
     rawWorldFile: { ...worldFile, xOrigin: 99 },
-    worldFile, gcpsNew: structuredClone(gcps),
+    worldFile,
+    // 既定は、ワールドファイルの予測とぴったり合う組（画素の残差 0）
+    gcpsNew: gcps.map(({ pixel }) => ({ pixel: [...pixel], geo: worldFileToCrs(overrides.worldFile ?? worldFile, pixel) })),
     score: 0.001, rmsMeters: 0.5, unit: { name: 'metre', metresPerUnit: 1 }, qualityGate: 'adoptable',
     ...overrides,
   };
@@ -182,7 +185,7 @@ test('単体再推定: 選択候補の worldFile と gcpsNew の同一変換済�
 });
 
 test('残差矢印は 1x / 5x / 自動拡大で長さが変わり、残差距離は Karney 法', () => {
-  const selected = candidate();
+  const selected = candidate({ gcpsNew: structuredClone(gcps) });
   const rows = residualRows(selected, gcps);
   const one = residualArrows(rows, '1x', 1);
   const five = residualArrows(rows, '5x', 1);
@@ -460,10 +463,10 @@ test('比較切替・不透明度・残差倍率の操作は地図文書を 1 �
 
 // ---- §4.8 推奨のまま採用 → Undo 1 回復元（採用は履歴に 1 件） ----
 const gcps3857 = [
-  [[10, 20], [1000, 2000]],
-  [[110, 20], [1200, 2000]],
-  [[10, 120], [1000, 2200]],
-  [[110, 120], [1200, 2200]],
+  [[10, 20], [1000, 2200]],
+  [[110, 20], [1200, 2200]],
+  [[10, 120], [1000, 2000]],
+  [[110, 120], [1200, 2000]],
 ];
 
 function historyFixture() {
@@ -499,7 +502,7 @@ function historyFixture() {
 test('§4.8: 推奨のまま採用は履歴に 1 件だけ積み、Undo 1 回で採用前の状態に戻る', async () => {
   const response = okResponse(candidate({
     id: 'EPSG:3857', authority: 'EPSG', code: '3857', crs: { epsg: 3857 },
-    worldFile: { ...worldFile, xOrigin: 7 },
+    worldFile: { ...worldFile, xOrigin: 980, yOrigin: 2240 },
     gcpsNew: gcps3857.map(([pixel, geo]) => ({ pixel: [pixel[0], pixel[1]], geo: [geo[0], geo[1]] })),
     score: 0.001,
   }), { base3857Score: 0.001 });
@@ -776,4 +779,48 @@ test('sameSignature: 再採用の丸めの差（相対 1e-12）は同じと見�
   // 形が違えば違う
   assert.equal(sameSignature(sig(wf), JSON.stringify({ setup: 'C', crs: { epsg: 6677 } })), false);
   assert.equal(sameSignature(null, sig(wf)), false);
+});
+
+test('推定できなかった理由を原因ごとに出し、候補の無い応答でも黙らない', async () => {
+  const failed = (failureReason) => ({ requestId: 'r', status: 'failed', failureReason });
+  assert.equal(estimationFailureMessageKey(null), null);
+  assert.equal(estimationFailureMessageKey({ requestId: 'r', status: 'canceled' }), null);
+  assert.equal(estimationFailureMessageKey({ requestId: 'r', status: 'ok', selected: candidate() }), null);
+  const keys = new Map([
+    ['too_many_gcps', 'mapedit.crs_estimate_failed_too_many'],
+    ['invalid_world_file', 'mapedit.crs_estimate_failed_mirrored'],
+    ['timeout', 'mapedit.crs_estimate_failed_timeout'],
+    ['worker_crashed', 'mapedit.crs_estimate_failed'],
+    ['estimation_failed', 'mapedit.crs_estimate_failed'],
+  ]);
+  for (const [reason, key] of keys) assert.equal(estimationFailureMessageKey(failed(reason)), key, reason);
+  const insufficient = 'mapedit.crs_estimate_failed_insufficient';
+  assert.equal(estimationFailureMessageKey({ requestId: 'r', status: 'insufficient', selected: null }), insufficient);
+  for (const lang of LANGS) {
+    const { mapedit } = JSON.parse(await readFile(path.join(root, 'public/locales', lang, 'translation.json'), 'utf8'));
+    for (const key of [...keys.values(), insufficient]) assert.ok(mapedit[key.slice('mapedit.'.length)], `${lang}: ${key}`);
+    assert.ok(mapedit.crs_estimate_failed_too_many.includes('{{max}}'), `${lang}: 上限の点数を文に入れる`);
+  }
+});
+
+test('CRS とワールドファイルだけの形は、GCP の残差が画素でもほぼ無いときだけ推奨する', () => {
+  // 予測の位置から、決めた画素だけずらした GCP の組を作る（回転のあるワールドファイル）
+  const rotated = { xScale: 2, xSkew: 1, xOrigin: 100, ySkew: 1, yScale: -2, yOrigin: 200 };
+  const shifted = (shifts) => candidate({
+    score: 0.002, worldFile: rotated,
+    gcpsNew: shifts.map((shift, i) => {
+      const pixel = [1000 * i, 700 * (i % 3)];
+      return { pixel, geo: worldFileToCrs(rotated, [pixel[0] + shift, pixel[1]]) };
+    }),
+  });
+  const recommended = (advice) => advice.cards.filter((card) => card.recommended).map((card) => card.key);
+  const residuals = worldFilePixelResiduals(shifted([3, -4, 0, 0]));
+  assert.ok(Math.abs(residuals.rms - 2.5) < 1e-6 && Math.abs(residuals.max - 4) < 1e-6, JSON.stringify(residuals));
+  assert.deepEqual(recommended(candidateSetupAdvice(shifted([3, -4, 0, 0]), 'plain')), ['A']);
+  assert.deepEqual(recommended(candidateSetupAdvice(shifted([6, -6, 6, -6]), 'plain')), ['B'], '平均が大きい');
+  assert.deepEqual(recommended(candidateSetupAdvice(shifted([0, 0, 0, 0, 0, 0, 0, 0, 11]), 'plain')), ['B'], '1 か所だけ大きい');
+  const borderline = candidateSetupAdvice({ ...shifted([20, -20, 20, -20]), score: 0.004 }, 'plain');
+  assert.deepEqual([borderline.reason, recommended(borderline), borderline.borderlineSetupKey], ['clear', ['B'], null]);
+  assert.deepEqual(recommended(candidateSetupAdvice(shifted([20, -20, 20, -20]), 'birdeye')), ['C'], '鳥瞰図は変えない');
+  assert.deepEqual(recommended(candidateSetupAdvice({ ...shifted([1, 0, 0, 0]), score: 0.01 }, 'plain')), ['B'], '割合が大きければ格上げしない');
 });

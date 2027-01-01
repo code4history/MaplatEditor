@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -452,7 +453,8 @@ test.describe('undo/redo でのタイルソース復元', () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-hf2-gcp-'));
     const { app, page } = await launch(e2eRoot);
     try {
-      await stubMessageBoxOk(app);
+      // 地図は従来の方式で作ってある。移行すると履歴が 1 件増えるので、移行しない
+      await stubMessageBoxAutoOk(app);
       const seeded = await seedMapWithEdge(page);
       await openHash(page, `#/mapedit?uid=${seeded.uid}`);
       await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60_000 });

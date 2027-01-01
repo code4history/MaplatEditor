@@ -39,7 +39,10 @@ export async function saveFolderOf(page: Page): Promise<string> {
 /** 保存/インポート完了ダイアログを自動 OK する（ネイティブダイアログ待ちで止まらないように） */
 export async function stubMessageBoxAutoOk(app: ElectronApplication): Promise<void> {
   await evalMain(app, async ({ dialog }) => {
-    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
+    dialog.showMessageBox = (async (...args: any[]) => ({
+      // 従来型（V2）の地図の移行の勧めだけは「従来型のまま」と答え、試験の地図の方式と履歴を変えない
+      response: String(args[args.length - 1]?.message).includes('（V2）') ? 1 : 0, checkboxChecked: false,
+    })) as typeof dialog.showMessageBox;
   });
 }
 

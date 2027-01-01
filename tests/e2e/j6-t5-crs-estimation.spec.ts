@@ -674,6 +674,166 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
     }
   });
 
+  test('GCP が千点を超える地図でも、推定・採用・保存まで通る', async () => {
+    test.setTimeout(240_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-many-gcps-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await stubMessageBoxAutoOk(app);
+      const fixture = await loadFixture('fixture-a.json');
+      // 決まった乱数で、格子からずらした 36×36 = 1,296 点を作る（3857・ずれは地図の幅の 1% ほど）
+      let seed = 20270101;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+      const side = 36;
+      const [width, height] = fixture.wh;
+      const gcps = Array.from({ length: side * side }, (_, i) => {
+        const x = ((i % side) + 0.5 + random() * 0.3) * width / side;
+        const y = (Math.floor(i / side) + 0.5 + random() * 0.3) * height / side;
+        return [[x, y], [
+          15_100_000 + 10 * x + 25 * Math.sin(y / height * 6),
+          4_160_000 - 10 * y + 25 * Math.sin(x / width * 6),
+        ]] as [[number, number], [number, number]];
+      });
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), {
+        // CRS の鍵が無い、従来の地図として始める
+        ...fixture, inputMap: { crs: undefined as unknown as CrsObject, gcps, edges: [] },
+      }, 'j6-many-gcps');
+
+      // 点が多いと、GPU の無い環境では最初の描画に時間がかかる
+      page.setDefaultTimeout(90_000);
+      await openMapInGcpsTab(page, seeded.uid);
+      await clickEstimateCrs(page);
+      await expect(page.getByTestId('crs-panel-verdict')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('crs-panel-failure')).toHaveCount(0);
+
+      await page.getByTestId('crs-adopt-recommended').click();
+      await expect(page.getByTestId('crs-adoption-feedback-local')).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('.crs-estimation-panel__feedback--failure')).toHaveCount(0);
+      await page.getByTestId('editor-save').click();
+      await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 60_000 });
+
+      const stored = await page.evaluate((uid) => window.mapedit.request(uid), seeded.uid) as any;
+      const savedMap = Array.isArray(stored) ? stored[0] : stored;
+      expect(savedMap.gcps).toHaveLength(gcps.length);
+      expect(savedMap.crs).toBeTruthy();
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('従来の方式の地図は、開いて最初に GCP を編集したときだけ移行を勧める', async () => {
+    test.setTimeout(180_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-legacy-migrate-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      // 確認の窓の答えを決め、出た文を控える（1 = 従来の方式のまま・0 = 新しい方式に移行）
+      const answer = (response: number) => evalMain(app, ({ dialog }, value) => {
+        const shown: string[] = [];
+        (globalThis as any).__legacyAsked = shown;
+        dialog.showMessageBox = (async (...args: any[]) => {
+          const { message } = args[args.length - 1];
+          shown.push(message);
+          // ほかの確認（保存など）には、いつも先頭のボタンで答える
+          return { response: message.includes('従来型（V2）') ? value : 0, checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      }, response);
+      const asked = () => evalMain(app, () => ((globalThis as any).__legacyAsked as string[])
+        .filter((message) => message.includes('従来型（V2）')).length);
+      const intent = () => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main);
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), {
+        ...fixture, inputMap: { ...fixture.inputMap, crs: undefined as unknown as CrsObject },
+      }, 'j6-legacy-migrate');
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      const save = async () => {
+        await page.getByTestId('editor-save').click();
+        await expect(page.getByTestId('editor-save-state')).toHaveText('保存済み', { timeout: 60_000 });
+      };
+
+      await answer(1);
+      await openMapInGcpsTab(page, seeded.uid);
+      expect(await intent()).toEqual({ setup: 'legacyV2' });
+      expect(await asked(), '開いただけでは聞かない').toBe(0);
+      await dragMercGcpMarker(page, 0, [merc[0] + 50, merc[1] + 20]);
+      await expect.poll(asked).toBe(1);
+      await save();
+      await dragMercGcpMarker(page, 0, [merc[0] + 80, merc[1] + 30]);
+      await save();
+      expect(await asked(), '開いている間は、保存の後も聞かない').toBe(1);
+      expect(await intent(), '従来の方式のまま').toEqual({ setup: 'legacyV2' });
+
+      await answer(0);
+      await openMapInGcpsTab(page, seeded.uid);
+      await dragMercGcpMarker(page, 0, [merc[0] + 110, merc[1] + 40]);
+      await expect.poll(asked, '開き直すと、また聞く').toBe(1);
+      await expect.poll(intent).toEqual({ setup: 'C', crs: { epsg: 3857 } });
+      await page.getByTestId('editor-undo').click();
+      await expect.poll(intent, '1 回の元に戻すで従来の方式に戻る').toEqual({ setup: 'legacyV2' });
+      await page.getByTestId('editor-redo').click();
+      await expect.poll(intent).toEqual({ setup: 'C', crs: { epsg: 3857 } });
+      await save();
+      const stored = await page.evaluate((uid) => window.mapedit.request(uid), seeded.uid) as any;
+      const savedMap = Array.isArray(stored) ? stored[0] : stored;
+      expect(savedMap.crs).toEqual({ epsg: 3857 });
+
+      // 新規の地図は、はじめから新しい方式
+      // 一覧を経て画面を作り直す（地図を開いたまま移ると、前の地図の画面が残る）
+      await openHash(page, '#/maplist');
+      await expect(page.locator('[data-resource-import]')).toBeVisible({ timeout: 30_000 });
+      await openHash(page, '#/mapedit');
+      await expect.poll(() => page.evaluate(() => {
+        const { mapID, crs, status } = (window as any).testDebug.mapData.value;
+        return { mapID, crs, status };
+      }), { timeout: 30_000 }).toEqual({ mapID: '', crs: { epsg: 3857 }, status: 'New' });
+      expect(await intent()).toEqual({ setup: 'C', crs: { epsg: 3857 } });
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('保存と重なって「移行」と答えても、捨てずに保存の後で移す', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-legacy-save-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      // 移行の窓の答えを、試験が合図するまで待たせる
+      await evalMain(app, ({ dialog }) => {
+        dialog.showMessageBox = (async (...args: any[]) => {
+          if (args[args.length - 1].message.includes('従来型（V2）')) {
+            await new Promise<void>((resolve) => { (globalThis as any).__answerMigration = resolve; });
+          }
+          return { response: 0, checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      });
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), {
+        ...fixture, inputMap: { ...fixture.inputMap, crs: undefined as unknown as CrsObject },
+      }, 'j6-legacy-save');
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      await openMapInGcpsTab(page, seeded.uid);
+      await dragMercGcpMarker(page, 0, [merc[0] + 50, merc[1] + 20]);
+      await expect.poll(() => evalMain(app, () => Boolean((globalThis as any).__answerMigration))).toBe(true);
+      await page.getByTestId('editor-save').click();
+      await evalMain(app, () => { (globalThis as any).__answerMigration(); });
+      await expect.poll(() => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main), { timeout: 30_000 })
+        .toEqual({ setup: 'C', crs: { epsg: 3857 } });
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
   test('推定後に GCP が変わると採用を止め、再推定で解除する', async () => {
     test.setTimeout(120_000);
     const scratch = path.join(projectRoot, '.tmp-smoke');

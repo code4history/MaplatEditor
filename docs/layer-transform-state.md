@@ -60,6 +60,7 @@
 
 - **crs のある層**: `resolveTinBuildOptions` が crs から導く（Editor が扱う CRS は東・北なので `invert`）。層直下や compiled に保存された値が食い違っていても、crs を正とする。
 - **crs の無い旧 V2 の層**: 保存されていた値（compiled、無ければ層の直下、副層は地図最上位）をそのまま使う。`follow` の旧 V2 だけ、意図に `{ setup: 'legacyV2', yaxisMode: 'follow' }` として持ち、作り直しても `compiled.yaxisMode` と点の向きが保たれる。既定の `invert` は省く。
-- **CRS の採用**: crs を持つ意図へ替わると、旧 V2 の `yaxisMode` も意図ごと消える。Undo は意図ごと戻すので、crs も向きも一緒に戻る。新規の旧 V2 副層は、主図が旧 V2 の `follow` ならそれを継ぐ。
+- **CRS の採用**: crs を持つ意図へ替わると、旧 V2 の `yaxisMode` も意図ごと消える。Undo は意図ごと戻すので、crs も向きも一緒に戻る。新規の副層は、主図が旧 V2 なら旧 V2（`follow` も継ぐ）、新しい方式なら `{ setup: 'C', crs: { epsg: 3857 } }` で始める。
+- **新規の地図と V2 からの移行**: 新規の地図は `crs: { epsg: 3857 }` を持って始まる。旧 V2 の層の GCP の編集を確定すると `onLegacyGcpsEdited` を呼び、画面が一覧から開くごとに 1 回だけ移行を勧める。`migrateLegacyLayers()` は旧 V2 の全層を同じ意図へ移し、履歴を 1 件だけ記録する（座標は変えない）。
 - **読み込みの食い違い**: crs から導いた向きと `compiled.yaxisMode` が食い違う層は、compiled を種にせず作り直す（鏡に映した対応で、凸包の外が大きくずれるため）。診断 `{ code: 'yaxis_mismatch', layerId, stored, derived }` を `layerLoadDiagnostics` に残す（揮発。表示は T5a）。GCP と対応線は、作った時の向き（保存された compiled）で外部へ戻してから、導いた向きで作り直す。
 - 描画の戻し（`compiledGeo.ts`）は Tin の `yaxisMode` 属性を読む。書かれる値は導いた値。

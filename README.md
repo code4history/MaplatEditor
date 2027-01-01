@@ -62,6 +62,27 @@ binaries are distributed via GitHub Releases.
   removed; only Title being non-empty is still required
 - The display label is written to the map's exported `map.json` as `label`
 
+### Triangulation methods
+
+- New maps use the new triangulation method from the start. Without an
+  estimated CRS the geographic side is Web Mercator (EPSG:3857), and the
+  outside of the map is transformed with a quadrilateral around the GCPs and
+  many points along it
+- CRS estimation can switch a map to another CRS, or to a setup without a TIN
+  (CRS and world file only). It accepts up to 10,000 GCPs. The grid of the
+  Japan City Plans (U.S. Army Map Service) is also a candidate
+- The setup without a TIN is recommended only when the CRS and world file alone
+  leave almost no error at the GCPs (roughly 5 pixels of the old map on average
+  and 10 pixels at most). Maps with remaining local errors get a setup with a
+  TIN
+- Existing maps without an adopted CRS open as the legacy type (V2, which sets
+  the outside from only the four corners of the image) and stay unchanged when
+  saved as they are. So do copies of them and drafts from earlier versions. The
+  first time you edit a GCP after opening such a map from the list, the editor
+  asks once whether to switch to the new method. Switching applies to every
+  legacy layer, including sub layers, keeps the GCPs and corresponding lines,
+  and can be undone
+
 ### Viewpoint Conversion Mode and Home Position
 
 - **Viewpoint conversion mode**, at the bottom of the **Edit GCP** tab on the
@@ -408,7 +429,7 @@ Documents otherwise.
 ## Quick Start
 
 <!-- release-pinned:start -->
-> **Current release: `v1.4.0-rc.1`** — This block is the only place in
+> **Current release: `v1.4.0-rc.2`** — This block is the only place in
 > this repository that carries a release version; everything outside it is
 > written against the 1.0 release.
 
@@ -418,15 +439,15 @@ MaplatEditor is distributed as a desktop installer via GitHub Releases.
 
 | Platform | Installer |
 |---|---|
-| Windows (x64) | [MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe) |
-| Windows (arm64) | [MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe) |
-| macOS (Apple Silicon) | [MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg) |
-| macOS (Intel) | [MaplatEditor-Mac-1.4.0-rc.1-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-x64.dmg) |
-| Linux (x86_64) | [MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage) |
-| Linux (arm64) | [MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage) |
+| Windows (x64) | [MaplatEditor-Windows-1.4.0-rc.2-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Windows-1.4.0-rc.2-x64-Setup.exe) |
+| Windows (arm64) | [MaplatEditor-Windows-1.4.0-rc.2-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Windows-1.4.0-rc.2-arm64-Setup.exe) |
+| macOS (Apple Silicon) | [MaplatEditor-Mac-1.4.0-rc.2-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Mac-1.4.0-rc.2-arm64.dmg) |
+| macOS (Intel) | [MaplatEditor-Mac-1.4.0-rc.2-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Mac-1.4.0-rc.2-x64.dmg) |
+| Linux (x86_64) | [MaplatEditor-Linux-1.4.0-rc.2-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Linux-1.4.0-rc.2-x86_64.AppImage) |
+| Linux (arm64) | [MaplatEditor-Linux-1.4.0-rc.2-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Linux-1.4.0-rc.2-arm64.AppImage) |
 
 > Release notes and checksums are on the
-> [v1.4.0-rc.1 release page](https://github.com/code4history/MaplatEditor/releases/tag/v1.4.0-rc.1).
+> [v1.4.0-rc.2 release page](https://github.com/code4history/MaplatEditor/releases/tag/v1.4.0-rc.2).
 <!-- release-pinned:end -->
 
 ### Screenshots

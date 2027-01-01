@@ -7,7 +7,7 @@ import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
-import { evalMain } from './helpers/evalMain';
+import { stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -156,9 +156,7 @@ test.describe('edge split (addMarkerOnEdge)', () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-edge-split-illst-'));
     const { app, page } = await launch(e2eRoot);
     try {
-      await evalMain(app, async ({ dialog }) => {
-        dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
-      });
+      await stubMessageBoxAutoOk(app);
       const seeded = await seedMapWithEdge(page);
       await openHash(page, `#/mapedit?uid=${seeded.uid}`);
       await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60000 });
@@ -240,9 +238,7 @@ test.describe('edge split (addMarkerOnEdge)', () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-edge-split-merc-'));
     const { app, page } = await launch(e2eRoot);
     try {
-      await evalMain(app, async ({ dialog }) => {
-        dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
-      });
+      await stubMessageBoxAutoOk(app);
       const seeded = await seedMapWithEdge(page);
       await openHash(page, `#/mapedit?uid=${seeded.uid}`);
       await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60000 });
@@ -277,9 +273,7 @@ test.describe('edge split (addMarkerOnEdge)', () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-edge-split-collision-'));
     const { app, page } = await launch(e2eRoot);
     try {
-      await evalMain(app, async ({ dialog }) => {
-        dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
-      });
+      await stubMessageBoxAutoOk(app);
       const seeded = await seedMapWithEdge(page);
       await openHash(page, `#/mapedit?uid=${seeded.uid}`);
       await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60000 });
