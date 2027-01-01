@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 const SHOTS = process.env.GCP_CLIPBOARD_SHOTS;
@@ -18,6 +19,8 @@ async function launch(e2eRoot: string): Promise<{ app: ElectronApplication; page
     args: [projectRoot, `--user-data-dir=${e2eRoot}`],
     cwd: projectRoot, env: { ...process.env, VITE_DEV_SERVER_URL: '', MAPLAT_E2E_ROOT: e2eRoot },
   });
+  // 従来の方式の地図は、最初の対応点の編集で移行を勧める。履歴が 1 段増えるので「そのまま」と答える
+  await stubMessageBoxAutoOk(app);
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await page.evaluate(() => window.settings.set('lang', 'ja'));
@@ -179,7 +182,14 @@ test.describe('対応点の切り取り・コピー・貼り付け・すべて�
         const fill = (window as any).testDebug.gcpFills.selected;
         const info = (window as any).testDebug.illstMapInfo();
         return info.map.getSource('marker').getFeatures()
-          .filter((f: any) => decodeURIComponent(f.getStyle().getImage().getSrc()).includes(fill))
+          .filter((f: any) => {
+            // 印は canvas の絵。字（左から 5 px）と縁に掛からない、左端の内側の地の色を読む
+            const icon = f.getStyle().getImage();
+            const canvas = icon.getImage(1) as HTMLCanvasElement;
+            const ratio = canvas.height / 20;
+            const [r, g, b] = canvas.getContext('2d')!.getImageData(Math.round(3 * ratio), Math.round(8 * ratio), 1, 1).data;
+            return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`.toLowerCase() === fill.toLowerCase();
+          })
           .map((f: any) => f.get('gcpIndex'));
       });
       expect(selectedIndices).toEqual([2]);

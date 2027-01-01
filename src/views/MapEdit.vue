@@ -49,6 +49,7 @@ import { computeBboxAndCentroid, estimateZoomForBbox, expandBboxByRatio } from '
 import { resolveBaseMapLayerMetadata } from '../utils/baseMapEditorDocument';
 import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
 import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
+import { createLegacyMigrationPrompt } from './mapedit/legacyMigrationPrompt';
 import { useStrictErrorGuide } from './mapedit/strictErrorGuide';
 import { gcpMarkerStyle, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
@@ -1162,38 +1163,10 @@ function releaseAllLayerTins() {
 type MapEditTin = Tin | string;
 type MapEditTinSeed = ReadonlyMap<string, { tin: MapEditTin; diagnostics?: BoundaryDiagnostics }>;
 
-/**
- * 従来の方式（V2）の地図を一覧から開いて最初に GCP を編集したとき、新しい方式への移行を勧める。
- * 聞くのは一覧から開くごとに 1 回で、保存や画面の中での読み直しの後は聞かない（移行してほしいので、次からは聞かない設定は置かない）。編集は消さずに、確定した後で聞く。
- */
-let legacyMigrationAsked = false;
-async function confirmLegacyMigration(): Promise<void> {
-    if (legacyMigrationAsked) return;
-    legacyMigrationAsked = true;
-    const model = layerTransformState.value;
-    // 保存の確かめ・準備・書き込み、CRS の採用、履歴の復元の間は移せない。窓も重ねずに、終わるのを待つ（中断したら偽）
-    const settled = async (): Promise<boolean> => {
-        while (!rt.unmounted && model === layerTransformState.value) {
-            if (!preparingSave.value && !saving.value && !historyRestoring.value
-                && !model.saveWriting.value && !model.adoptionInProgress.value) return true;
-            await new Promise((resolve) => setTimeout(resolve, 50));
-        }
-        return false;
-    };
-    await nextTick();
-    if (!await settled()) return;
-    const { response } = await (window as any).dialog.showMessageBox({
-        type: 'question',
-        buttons: [t('mapedit.legacy_tin_migrate'), t('mapedit.legacy_tin_keep')],
-        defaultId: 0,
-        cancelId: 1,
-        message: t('mapedit.legacy_tin_confirm'),
-        detail: t('mapedit.legacy_tin_confirm_detail'),
-    });
-    // 窓の答えを待つ間に保存が始まっていたら、捨てずに、終わってから移す
-    if (response !== 0 || !await settled()) return;
-    model.migrateLegacyLayers();
-}
+const confirmLegacyMigration = createLegacyMigrationPrompt({
+    rt, t: (key) => t(key), model: () => layerTransformState.value,
+    busy: () => preparingSave.value || saving.value || historyRestoring.value,
+});
 
 function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins?: MapEditTinSeed) {
     releaseAllLayerTins();
@@ -2654,9 +2627,6 @@ const gcpsToMarkers = () => {
     if (mercSourceMarker) mercSourceMarker.clear();
 
     const addMarkerToMap = (pt1: number[] | undefined, pt2: number[] | undefined, index: number | string, _isCurrentEditing: boolean) => {
-        const _isEditing = typeof index === 'number' && currentEditingLayer.value !== 0 && currentEditingLayer.value !== (gcps.value[index] ? gcps.value[index][2] : 0);
-        if (_isEditing) { /* console.log("Currently editing this layer"); */ }
-        
         let iconStyle: Style;
         if (index === 'home') {
              // ホームマーカー（赤い家のアイコン。凡例と同じ SVG）
