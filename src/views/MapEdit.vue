@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import OperationNotice from "../components/editor-ui/OperationNotice.vue";
 import { useOperationNotice } from "../composables/useOperationNotice";
-import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef, reactive } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, shallowRef, reactive, toRaw } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { isEqual, cloneDeep } from 'lodash-es';
 import ProgressModal from '../components/ProgressModal.vue';
@@ -51,6 +51,7 @@ import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
 import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
 import { createLegacyMigrationPrompt } from './mapedit/legacyMigrationPrompt';
 import { useStrictErrorGuide } from './mapedit/strictErrorGuide';
+import { syncGcpLines, syncGcpMarks, syncPoints, type GcpLine, type GcpMark } from './mapedit/gcpMarkers';
 import { gcpMarkerStyle, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
@@ -926,15 +927,17 @@ const historySuppression = useHistorySuppression({
 const { withoutHistory, withoutHistoryAsync, cancelPendingSnapshot, mergeOrigin, snapshotScope } = historySuppression;
 const historyRestoring = historySuppression.suppressed;
 
+/** 文書の写し。Vue の proxy を外してから写す（点の多い地図で、読むたびの proxy の手間が写しより大きい） */
+const plainCopy = <T,>(value: T): T => cloneDeep(toRaw(value));
 const captureHistoryState = (): MapEditHistoryState => ({
     layerSnapshot: layerTransformState.value.capture(),
     // 複製元UID。draft 経由(hot-exit→復元→保存)でもタイル/サムネイル複製を失わない
     copyFromUid: copyFromUidSource.value,
-    mapData: cloneDeep(mapData.value),
-    sub_maps: cloneDeep(sub_maps.value),
-    gcps: cloneDeep(gcps.value),
-    edges: cloneDeep(edges.value),
-    homePosition: cloneDeep(homePosition.value),
+    mapData: plainCopy(mapData.value),
+    sub_maps: plainCopy(sub_maps.value),
+    gcps: plainCopy(gcps.value),
+    edges: plainCopy(edges.value),
+    homePosition: plainCopy(homePosition.value),
     mercZoom: mercZoom.value,
     strictMode: strictMode.value,
     vertexMode: vertexMode.value,
@@ -1560,9 +1563,12 @@ watch([
     tinObject,
     () => tinObjects.value[0],
     () => layerTransformState.value.layers.value[currentEditingLayer.value],
-], () => {
+], ([tin, , layer], [drawnTin, , drawnLayer]) => {
     if (historyRestoring.value || !rt.illstSource) return;
-    tinResultUpdate();
+    // 対応点の編集の直後は、三角網がまだ前のまま。新しい三角網が届いてから描き直し、ここでは編集で古くなる印だけを片付ける
+    const sameMesh = tin === drawnTin && layer?.layerId === drawnLayer?.layerId
+        && isEqual(layer?.intent, drawnLayer?.intent) && isEqual(layer?.bounds, drawnLayer?.bounds);
+    if (sameMesh) clearTinMarks(); else tinResultUpdate();
     gcpsToMarkers();
 }, { flush: 'post' });
 
@@ -2577,17 +2583,6 @@ watch(currentBaseMapID, () => rt.baseMapSwitcher?.refreshLabel());
 const bendPointStyle = haloPointStyles(BEND_POINT_COLOR, BEND_POINT_RADIUS);
 // 補完点のツールチップを消す viewport の pointerleave リスナーの後始末（ol@10 は Map の 'pointerleave' を流さない）
 
-const edgesClear = () => {
-    if (rt.illstMap && rt.illstMap.getSource('edges')) {
-        rt.illstMap.getSource('edges').clear();
-    }
-    if (rt.mercMap && rt.mercMap.getSource('edges')) {
-        rt.mercMap.getSource('edges').clear();
-    }
-    rt.illstBendPointSource?.clear();
-    rt.mercBendPointSource?.clear();
-};
-
 function worldFileSurfaceAt(index: number): WorldFileSurface | null {
     const layer = layerDocumentAt(index);
     if (layer?.tinEnabled !== false || !layer.crs || !layer.worldFile) return null;
@@ -2616,100 +2611,63 @@ function transformXyToMercator(xy: number[], index: number): number[] | false {
     return transformXyToMercatorIn(xy, layerCoordTargetAt(index));
 }
 
+/** 対応線は編集中の図形なので縁取りを付ける（ui-map-overlay-proposal §5-7） */
+const correspondingLineStyles = haloLineStyles(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);
+/** ホームの印（赤い家のアイコン。凡例と同じ SVG） */
+const homeMarkerStyle = new Style({ image: new Icon({ src: svgDataUrl(HOME_MARKER_SVG), anchor: [0.5, 1] }) });
+/** 対応点の吹き出しの色（対応線の引き始め・選択中・ふだん） */
+const gcpFillAt = (index: number) => index === newlyAddEdge.value ? GCP_EDGE_START_FILL
+    : selectedGcpSet.value.has(index) ? GCP_SELECTED_FILL : GCP_MARKER_FILL;
+
+/** 対応点・ホームの印と対応線を、文書の今の形に合わせる。違う所だけを直す（何度呼んでもよい） */
 const gcpsToMarkers = () => {
-    edgesClear();
-
-    // 既存マーカーをクリア
-    const illstSourceMarker = rt.illstMap?.getSource('marker') as VectorSource;
-    const mercSourceMarker = rt.mercMap?.getSource('marker') as VectorSource;
-
-    if (illstSourceMarker) illstSourceMarker.clear();
-    if (mercSourceMarker) mercSourceMarker.clear();
-
-    const addMarkerToMap = (pt1: number[] | undefined, pt2: number[] | undefined, index: number | string, _isCurrentEditing: boolean) => {
-        let iconStyle: Style;
-        if (index === 'home') {
-             // ホームマーカー（赤い家のアイコン。凡例と同じ SVG）
-             iconStyle = new Style({ image: new Icon({ src: svgDataUrl(HOME_MARKER_SVG), anchor: [0.5, 1] }) });
-        } else {
-             // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ形）
-             const isEdgeStart = index === newlyAddEdge.value;
-             const fillColor = isEdgeStart ? GCP_EDGE_START_FILL
-                 : (typeof index === 'number' && selectedGcpSet.value.has(index)) ? GCP_SELECTED_FILL : GCP_MARKER_FILL;
-             const label = String(typeof index === 'number' ? index + 1 : (newGcp.value ? newGcp.value[2] : 'New'));
-             iconStyle = gcpMarkerStyle(label, fillColor);
-        }
-
-        if (illstSourceMarker && pt1 && rt.illstMap && rt.illstSource) {
-            rt.illstMap.setMarker(rt.illstSource.xy2SysCoord(pt1), { gcpIndex: index }, iconStyle, 'marker');
-        }
-
-        if (mercSourceMarker && pt2 && rt.mercMap) {
-            rt.mercMap.setMarker(pt2, { gcpIndex: index }, iconStyle, 'marker');
-        }
+    const crs = activeLayerCrs.value;
+    const toMerc = (point: number[]) => crsToMercator(point, crs);
+    const toIllst = (point: number[]): number[] => rt.illstSource.xy2SysCoord(point);
+    const illstMarks: GcpMark[] = [];
+    const mercMarks: GcpMark[] = [];
+    const addMark = (gcpIndex: GcpMark['gcpIndex'], xy: number[] | false | undefined, merc: number[] | false | undefined, style: Style) => {
+        if (xy && rt.illstSource) illstMarks.push({ gcpIndex, coordinate: toIllst(xy), style });
+        if (merc) mercMarks.push({ gcpIndex, coordinate: merc, style });
     };
 
-    // 既存の全 GCP をマーカーとして追加
-    gcps.value.forEach((gcp, index) => {
-        const mercator = crsToMercator(gcp[1], activeLayerCrs.value);
-        addMarkerToMap(gcp[0], mercator === false ? undefined : mercator, index, currentEditingLayer.value === gcp[2]);
-    });
-
-    // 未確定 GCP（新規追加中）があれば追加
+    const points = toRaw(gcps.value);
+    points.forEach((gcp, index) => addMark(index, gcp[0], toMerc(gcp[1]), gcpMarkerStyle(String(index + 1), gcpFillAt(index))));
+    // 置きかけの対応点（座標が入っている面にだけ出す）
     if (newGcp.value) {
-        const native = newGcp.value[1];
-        const mercator = native ? crsToMercator(native, activeLayerCrs.value) : undefined;
-        addMarkerToMap(newGcp.value[0], mercator === false ? undefined : mercator, 'new', true);
+        const [xy, native, number] = newGcp.value;
+        addMark('new', xy, native && toMerc(native), gcpMarkerStyle(String(number), GCP_PENDING_FILL));
     }
-    
-    // ホームポジションマーカーを追加
-    // 旧実装 homeToMarkers() に準拠: mercMap は常に表示、illstMap は TIN が valid な場合のみ逆変換で表示
+    // ホームは、地理の面には常に出し、紙の面には三角網で逆に変換できるときだけ出す（旧実装 homeToMarkers() に準拠）
     if (homePosition.value) {
         const merc = transform(homePosition.value, 'EPSG:4326', 'EPSG:3857');
-        const transformed = transformMercatorToXy(merc, 0);
-        const illstXy = transformed === false ? undefined : transformed;
-        addMarkerToMap(illstXy as any, merc, 'home', false);
+        addMark('home', transformMercatorToXy(merc, 0), merc, homeMarkerStyle);
     }
 
-    // エッジ（ドロネー境界線）を描画
-    edges.value.forEach((edge, _i) => {
-        const gcp1 = gcps.value[edge[2][0]];
-        const gcp2 = gcps.value[edge[2][1]];
-        if (!gcp1 || !gcp2) return;
-        
-        const illst1 = rt.illstSource.xy2SysCoord(gcp1[0]);
-        const illst2 = rt.illstSource.xy2SysCoord(gcp2[0]);
-        // ui-map-overlay-proposal §5-7: 対応線（編集中の図形）に縁取りを付ける
-        const style = haloLineStyles(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);
+    const illstLines: GcpLine[] = [];
+    const mercLines: GcpLine[] = [];
+    for (const edge of toRaw(edges.value)) {
+        const from = points[edge[2][0]];
+        const to = points[edge[2][1]];
+        if (!from || !to) continue;
+        const merc = [from[1], ...edge[1], to[1]].map(toMerc);
+        if (merc.some((point) => point === false)) continue;
+        illstLines.push({ startEnd: edge[2], coordinates: [from[0], ...edge[0], to[0]].map(toIllst) });
+        mercLines.push({ startEnd: edge[2], coordinates: merc as number[][] });
+    }
 
-        const nativeCoords = [gcp1[1], ...edge[1], gcp2[1]];
-        const mercCoords = nativeCoords.map((node: number[]) => crsToMercator(node, activeLayerCrs.value));
-        if (mercCoords.some((coord: number[] | false) => coord === false)) return;
-        const mercLine = {
-            geometry: new LineString(mercCoords as number[][]),
-            startEnd: edge[2]
-        };
-
-        const illstCoords = [illst1];
-        edge[0].forEach((node: any) => illstCoords.push(rt.illstSource.xy2SysCoord(node)));
-        illstCoords.push(illst2);
-        const illstLine = {
-            geometry: new LineString(illstCoords),
-            startEnd: edge[2]
-        };
-
-        if (rt.illstMap && rt.illstMap.setFeature) rt.illstMap.setFeature(illstLine, style, 'edges');
-        if (rt.mercMap && rt.mercMap.setFeature) rt.mercMap.setFeature(mercLine, style, 'edges');
-
-        // 折れ点（人が打った面だけに出す。相手の面の位置は内分点として updateSupplementDisplay が描く）
-        const addBendPoint = (source: VectorSource | null, coord: number[]) => {
-            const feature = new OlFeature({ geometry: new Point(coord) });
-            feature.setStyle(bendPointStyle);
-            source?.addFeature(feature);
-        };
-        illstCoords.slice(1, -1).forEach((coord: number[]) => addBendPoint(rt.illstBendPointSource, coord));
-        (mercCoords as number[][]).slice(1, -1).forEach((coord) => addBendPoint(rt.mercBendPointSource, coord));
-    });
+    // つかんで動かしている最中の印は、離すまで動かさない（無効にした操作は除く。文書が替わっているので、作り直す）
+    const held = new Set([...activeMapGestures].filter((gesture) => !staleMapGestures.has(gesture)).map((gesture) => (gesture as Partial<Drag>).feature_));
+    for (const [map, marks, lines, bends] of [
+        [rt.illstMap, illstMarks, illstLines, rt.illstBendPointSource], [rt.mercMap, mercMarks, mercLines, rt.mercBendPointSource],
+    ] as const) {
+        const markSource = map?.getSource('marker');
+        if (markSource) syncGcpMarks(markSource, marks, held);
+        const lineSource = map?.getSource('edges');
+        // 折れ点は、人が打った面だけに出す。相手の面の位置は内分点として updateSupplementDisplay が描く
+        if (lineSource) syncGcpLines(lineSource, lines, correspondingLineStyles);
+        if (bends) syncPoints(bends, lines.flatMap(({ coordinates }) => coordinates.slice(1, -1)), bendPointStyle);
+    }
 };
 
 // 旧実装 map.js L.413-415: errorStatus が strict/loose かつ homePosition が未設定の場合のみ
@@ -2978,9 +2936,7 @@ const restyleGcpMarkers = () => {
         for (const feature of source.getFeatures()) {
             const index = feature.get('gcpIndex');
             if (typeof index !== 'number') continue;
-            const fill = index === newlyAddEdge.value ? GCP_EDGE_START_FILL
-                : selectedGcpSet.value.has(index) ? GCP_SELECTED_FILL : GCP_MARKER_FILL;
-            const style = gcpMarkerStyle(String(index + 1), fill);
+            const style = gcpMarkerStyle(String(index + 1), gcpFillAt(index));
             if (feature.getStyle() !== style) feature.setStyle(style);
         }
     }
@@ -2992,8 +2948,9 @@ const gcpCommandsClaimed = () =>
     !rt.unmounted && activeTab.value === 'gcps' && !crsPanelVisible.value && !saving.value && !exporting.value
     && !modalVisible.value && !mercModalVisible.value && !gcpCsvDialog.value && !showBaseMapRegionModal.value && !showPoiRegionModal.value
     && !mapExportOptionsVisible.value && !modalDialogOpen.value && !(poiRefEditor.value?.pickerOpen || mapImagePickerVisible.value);
-const gcpCommandBusyReason = (): boolean =>
-    alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
+// 地図の上でつかんでいる間も受けない（点の数が変わると番号が繰り上がり、離したときに別の点を書き換える）
+const gcpCommandBusyReason = (): boolean => activeMapGestures.size > 0
+    || alignPhase.value !== 'P0' || newGcp.value !== undefined || newlyAddEdge.value !== undefined;
 
 const selectAllGcps = (): void => {
     if (gcps.value.length === 0) {
@@ -3926,15 +3883,12 @@ const edgeModifyCondition = (e: any) => {
     return false;
 };
 
+/** 三角網の線（参考の図形）。線を 1.5px 以上にして白の縁取りだけを付ける。三角形の数だけ作らず、1 組を使い回す */
+const tinFaceStyles = haloLineStyles(TIN_EDGE_COLOR, TIN_EDGE_WIDTH, { fill: TIN_FACE_FILL, outline: false });
 const tinStyle = (feature: any) => {
     const type = feature.getGeometry()?.getType();
-    if (type === 'Polygon') {
-        // ui-map-overlay-proposal §5-7: TIN の網（参考の図形）。線を 1.5px 以上にして白の縁取りだけを付ける（濃い灰の外線は編集中の図形だけ）
-        return haloLineStyles(TIN_EDGE_COLOR, TIN_EDGE_WIDTH, { fill: TIN_FACE_FILL, outline: false });
-    } else if (type === 'LineString') {
-        // ui-map-overlay-proposal §5-7: 対対応線（編集中の図形）に縁取りを付ける
-        return haloLineStyles(CORRESPONDING_LINE_COLOR, CORRESPONDING_LINE_WIDTH);
-    }
+    if (type === 'Polygon') return tinFaceStyles;
+    if (type === 'LineString') return correspondingLineStyles;
     // Point: kinks（交差エラー点）を黄色ダイヤ型アイコンで表示
     // 旧実装 mapedit.js L.731-743 に準拠
     const iconSVG = `<svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
@@ -3979,11 +3933,17 @@ const clearExceptMeshTriangles = () => {
     }
 };
 
+/** 編集や三角網の結果で古くなる印（変換テストのピン・エラーの強調）を片付け、補完点の印と一覧（MaplatEditor#321）を作り直す */
+const clearTinMarks = () => {
+    updateSupplementDisplay();
+    checkClear();
+    clearStrictErrorHighlight();
+    errorNumber.value = null;
+};
+
 const tinResultUpdate = () => {
     if (!rt.illstMap || !rt.mercMap || !rt.illstSource) return;
-
-    // 補完点の印と一覧（MaplatEditor#321）。三角網の結果のたびに作り直す
-    updateSupplementDisplay();
+    clearTinMarks();
 
     const displayMesh = incrementalDisplayMesh();
     // 描いてある三角形が今の網と同じなら、描き直さない（差分で描き直し済み）
@@ -3995,9 +3955,6 @@ const tinResultUpdate = () => {
         meshRenderer.forget();
     }
     boundsClear();
-    checkClear();
-    clearStrictErrorHighlight();
-    errorNumber.value = null;
 
     const forProj = `ZOOM:${rt.illstSource.maxZoom}`;
     const jsonReader = new GeoJSON();

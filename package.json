@@ -64,6 +64,7 @@
     "smoke:j6-t5a-crs-ui": "node --experimental-strip-types scripts/j6-t5a-crs-ui-smoke.mjs",
     "smoke:j6-t5-crs-fixtures": "node --experimental-strip-types scripts/generate-j6-crs-fixtures.mjs --check",
     "test:e2e:mapedit-gcp-no-wrapped-hit": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-no-wrapped-hit.spec.ts",
+    "test:e2e:mapedit-gcp-redraw": "node scripts/ensure-electron.mjs && pnpm --ignore-workspace run build && playwright test tests/e2e/mapedit-gcp-redraw.spec.ts",
     "test:e2e:j6-t5": "node scripts/ensure-electron.mjs && pnpm run build && playwright test tests/e2e/j6-t5-crs-estimation.spec.ts",
     "smoke:j6-t4-crs-reproject": "node --experimental-strip-types scripts/j6-t4-crs-reproject-smoke.mjs",
     "smoke:viewpoint-mode-roundtrip": "node scripts/viewpoint-mode-roundtrip-smoke.mjs",
