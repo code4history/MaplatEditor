@@ -1,5 +1,5 @@
 // 従来の方式（V2）の地図を、新しい方式の三角網へ移すことの勧め（地図の編集の画面）。
-import { nextTick, type Ref } from 'vue';
+import type { Ref } from 'vue';
 import type { MapEditRuntime } from './mapRuntime';
 
 interface MigratableModel {
@@ -15,6 +15,8 @@ export interface LegacyMigrationPromptDeps {
   model: () => MigratableModel;
   /** 画面の側で、移せない間（保存の確かめ・準備・履歴の復元）か */
   busy: () => boolean;
+  /** 直前の編集を「元に戻す」で取り消していて、やり直せる段が残っているか */
+  undone: () => boolean;
 }
 
 /**
@@ -22,7 +24,7 @@ export interface LegacyMigrationPromptDeps {
  * 聞くのは一覧から開くごとに 1 回で、保存や画面の中での読み直しの後は聞かない（移行してほしいので、次からは聞かない設定は置かない）。
  * 編集は消さずに、確定した後で聞く。
  */
-export function createLegacyMigrationPrompt({ rt, t, model, busy }: LegacyMigrationPromptDeps) {
+export function createLegacyMigrationPrompt({ rt, t, model, busy, undone }: LegacyMigrationPromptDeps) {
   let asked = false;
   return async (): Promise<void> => {
     if (asked) return;
@@ -36,8 +38,14 @@ export function createLegacyMigrationPrompt({ rt, t, model, busy }: LegacyMigrat
       }
       return false;
     };
-    await nextTick();
-    if (!await settled()) return;
+    // きっかけの編集が待つ間に取り消されていたら、勧めも移行もしない（移すと、取り消した編集をやり直せなくなる）。次の編集でまた聞く
+    const withdrawn = (): boolean => {
+      if (undone()) asked = false;
+      return !asked;
+    };
+    // 編集が履歴に積まれるのを待つ（積まれる前は、前の「元に戻す」で残った段が、まだやり直せるように見える）
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (!await settled() || withdrawn()) return;
     const { response } = await (window as any).dialog.showMessageBox({
       type: 'question',
       buttons: [t('mapedit.legacy_tin_migrate'), t('mapedit.legacy_tin_keep')],
@@ -47,7 +55,7 @@ export function createLegacyMigrationPrompt({ rt, t, model, busy }: LegacyMigrat
       detail: t('mapedit.legacy_tin_confirm_detail'),
     });
     // 窓の答えを待つ間に保存が始まっていたら、捨てずに、終わってから移す
-    if (response !== 0 || !await settled()) return;
+    if (response !== 0 || !await settled() || withdrawn()) return;
     target.migrateLegacyLayers();
   };
 }

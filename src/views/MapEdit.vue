@@ -1165,7 +1165,7 @@ type MapEditTinSeed = ReadonlyMap<string, { tin: MapEditTin; diagnostics?: Bound
 
 const confirmLegacyMigration = createLegacyMigrationPrompt({
     rt, t: (key) => t(key), model: () => layerTransformState.value,
-    busy: () => preparingSave.value || saving.value || historyRestoring.value,
+    busy: () => preparingSave.value || saving.value || historyRestoring.value, undone: () => canRedo.value,
 });
 
 function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins?: MapEditTinSeed) {

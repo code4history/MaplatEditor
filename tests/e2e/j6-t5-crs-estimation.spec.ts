@@ -834,6 +834,60 @@ test.describe('J6-T5b CRS 推定・比較オーバーレイ・固定 fixture・E
     }
   });
 
+  test('移行を勧める窓の答えを待つ間に元に戻したら、移さず、やり直しも残す', async () => {
+    test.setTimeout(120_000);
+    const scratch = path.join(projectRoot, '.tmp-smoke');
+    await mkdir(scratch, { recursive: true });
+    const e2eRoot = await mkdtemp(path.join(scratch, 'j6-legacy-undo-'));
+    const { app, page } = await launch(e2eRoot);
+    try {
+      await page.route(/^https?:/, (route) => route.abort());
+      await evalMain(app, ({ dialog }) => {
+        (globalThis as any).__legacyAsked = 0;
+        dialog.showMessageBox = (async (...args: any[]) => {
+          if (args[args.length - 1].message.includes('従来型（V2）')) {
+            (globalThis as any).__legacyAsked += 1;
+            await new Promise<void>((resolve) => { (globalThis as any).__answerMigration = resolve; });
+          }
+          return { response: 0, checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      });
+      const asked = () => evalMain(app, () => (globalThis as any).__legacyAsked as number);
+      const answer = () => evalMain(app, () => { (globalThis as any).__answerMigration(); });
+      const intent = () => page.evaluate(() => (window as any).testDebug.layerTransformIntents.value.main);
+      const first = () => page.evaluate(() => JSON.stringify((window as any).testDebug.gcps.value[0]));
+      const fixture = await loadFixture('fixture-a.json');
+      const seeded = await seedFixtureMap(page, await saveFolderOf(page), {
+        ...fixture, inputMap: { ...fixture.inputMap, crs: undefined as unknown as CrsObject },
+      }, 'j6-legacy-undo');
+      const merc = fixture.expectedAdoption.knownPixels[0].mercatorCoord;
+      await openMapInGcpsTab(page, seeded.uid);
+      const before = await first();
+      await dragMercGcpMarker(page, 0, [merc[0] + 50, merc[1] + 20]);
+      await expect.poll(asked).toBe(1);
+      const moved = await first();
+      expect(moved).not.toBe(before);
+      await page.getByTestId('editor-undo').click();
+      await expect.poll(first).toBe(before);
+      await answer();
+      await page.waitForTimeout(500);
+      expect(await intent(), '取り消した編集をきっかけに移さない').toEqual({ setup: 'legacyV2' });
+      await page.getByTestId('editor-redo').click();
+      await expect.poll(first, '取り消した編集は、やり直せる').toBe(moved);
+
+      // 次の編集で、もう一度聞いて移す（元に戻した後の編集でも聞く）
+      await page.getByTestId('editor-undo').click();
+      await expect.poll(first).toBe(before);
+      await dragMercGcpMarker(page, 0, [merc[0] + 80, merc[1] + 40]);
+      await expect.poll(asked).toBe(2);
+      await answer();
+      await expect.poll(intent, { timeout: 30_000 }).toEqual({ setup: 'C', crs: { epsg: 3857 } });
+    } finally {
+      await quitElectronApplication(app);
+      await rm(e2eRoot, { recursive: true, force: true });
+    }
+  });
+
   test('推定後に GCP が変わると採用を止め、再推定で解除する', async () => {
     test.setTimeout(120_000);
     const scratch = path.join(projectRoot, '.tmp-smoke');
