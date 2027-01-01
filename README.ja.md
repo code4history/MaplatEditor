@@ -100,6 +100,23 @@ MaplatEditor は Apache License 2.0（バージョン 0.7.0 以降）のオー�
   空でないことのみが必須
 - 表示ラベルはエクスポート時の `map.json` に `label` として出力される
 
+### 三角網の方式
+
+- 新しく作る地図は、はじめから新しい方式の三角網を使う。CRS を推定して
+  いなければ地理の面は Web メルカトル（EPSG:3857）で、地図の外側は、
+  GCP の広がりを囲む四辺形とその周りの多くの点で変換する
+- CRS の推定で、別の CRS や、三角網を使わない形（CRS とワールドファイル
+  だけ）に替えられる。推定に使える GCP は 10,000 点まで。Japan City Plans
+  （米国陸軍地図局の日本都市図）の独自の格子も候補に入る
+- 三角網を使わない形を推奨するのは、CRS とワールドファイルだけで GCP の
+  誤差がほぼ無いとき（古地図の画素で平均 5 以下、かつ最大 10 以下が目安）。
+  局地の誤差が残る地図には、三角網での補完を推奨する
+- CRS を採用していない、これまでの地図は、従来型（V2。画像の四隅だけで
+  外側を決める）のまま開き、そのまま保存しても変わらない。複製や、前の版の
+  下書きも同じ。一覧から開いて最初に GCP を編集したときに 1 回、新しい方式への
+  移行を勧める。移行すると、サブレイヤも含めて従来型のレイヤがすべて新しい
+  方式になり、GCP と対応線は変わらない。Undo で元に戻せる
+
 ### 視点の変換モードとホーム位置
 
 - 地図の編集画面の **対応点編集** タブの下にある **視点の変換モード** は、
@@ -629,7 +646,7 @@ MaplatEditor は Apache License 2.0（バージョン 0.7.0 以降）のオー�
 ## クイックスタート
 
 <!-- release-pinned:start -->
-> **現在のリリース: `v1.4.0-rc.1`**。このブロックは本リポジトリで唯一
+> **現在のリリース: `v1.4.0-rc.2`**。このブロックは本リポジトリで唯一
 > リリース版数を持つ場所です。ブロックの外はすべて 1.0 正式版を前提に
 > 書かれています。
 
@@ -640,15 +657,15 @@ MaplatEditor はデスクトップインストーラーとして GitHub Releases
 
 | プラットフォーム | インストーラー |
 |---|---|
-| Windows (x64) | [MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-x64-Setup.exe) |
-| Windows (arm64) | [MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Windows-1.4.0-rc.1-arm64-Setup.exe) |
-| macOS (Apple Silicon) | [MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-arm64.dmg) |
-| macOS (Intel) | [MaplatEditor-Mac-1.4.0-rc.1-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Mac-1.4.0-rc.1-x64.dmg) |
-| Linux (x86_64) | [MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-x86_64.AppImage) |
-| Linux (arm64) | [MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.1/MaplatEditor-Linux-1.4.0-rc.1-arm64.AppImage) |
+| Windows (x64) | [MaplatEditor-Windows-1.4.0-rc.2-x64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Windows-1.4.0-rc.2-x64-Setup.exe) |
+| Windows (arm64) | [MaplatEditor-Windows-1.4.0-rc.2-arm64-Setup.exe](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Windows-1.4.0-rc.2-arm64-Setup.exe) |
+| macOS (Apple Silicon) | [MaplatEditor-Mac-1.4.0-rc.2-arm64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Mac-1.4.0-rc.2-arm64.dmg) |
+| macOS (Intel) | [MaplatEditor-Mac-1.4.0-rc.2-x64.dmg](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Mac-1.4.0-rc.2-x64.dmg) |
+| Linux (x86_64) | [MaplatEditor-Linux-1.4.0-rc.2-x86_64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Linux-1.4.0-rc.2-x86_64.AppImage) |
+| Linux (arm64) | [MaplatEditor-Linux-1.4.0-rc.2-arm64.AppImage](https://github.com/code4history/MaplatEditor/releases/download/v1.4.0-rc.2/MaplatEditor-Linux-1.4.0-rc.2-arm64.AppImage) |
 
 > リリースノートとチェックサムは
-> [v1.4.0-rc.1 リリースページ](https://github.com/code4history/MaplatEditor/releases/tag/v1.4.0-rc.1)
+> [v1.4.0-rc.2 リリースページ](https://github.com/code4history/MaplatEditor/releases/tag/v1.4.0-rc.2)
 > にあります。
 <!-- release-pinned:end -->
 

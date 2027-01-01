@@ -319,7 +319,7 @@ test('CRS の採用は crs と一緒に向きも切り替え、Undo・Redo で�
   assert.deepEqual(model.capture()[0].intent, { setup: 'C', crs: planeVi });
   // 旧 V2 の副層は、主図が follow なら向きを継ぐ
   const sub = model.addLayer({ gcps: [], edges: [], bounds: [[0, 0], [10, 0], [10, 10]], buildOptions: main.buildOptions });
-  assert.deepEqual(model.capture().find(({ layerId }) => layerId === sub).intent, { setup: 'legacyV2' }, '主図が C なら継がない');
+  assert.deepEqual(model.capture().find(({ layerId }) => layerId === sub).intent, { setup: 'C', crs: { epsg: 3857 } }, '主図が新しい方式なら、副層も Web メルカトルの新しい方式で始める');
   model.undo(); model.undo();
   const sub2 = model.addLayer({ gcps: [], edges: [], bounds: [[0, 0], [10, 0], [10, 10]], buildOptions: main.buildOptions });
   assert.deepEqual(model.capture().find(({ layerId }) => layerId === sub2).intent, { setup: 'legacyV2', yaxisMode: 'follow' });

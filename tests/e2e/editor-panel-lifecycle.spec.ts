@@ -223,6 +223,8 @@ async function seedMap(page: Page, slug: string): Promise<string> {
         sub_maps: [],
         strictMode: 'loose',
         vertexMode: 'plain',
+        // 新しい方式の地図にする（従来の方式では、移行の勧めで履歴が 1 件増える）
+        crs: { epsg: 3857 },
         status: 'New',
       },
       tins: [],

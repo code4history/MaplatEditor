@@ -2291,6 +2291,18 @@
         "ja"
       ]
     },
+    "mapedit.legacy_tin_confirm": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.legend_map_outline": {
       "by": [
         "en",
@@ -4654,6 +4666,24 @@
         "ja"
       ]
     },
+    "mapedit.crs_estimate_failed_insufficient": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_mirrored": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_gcp_edited_after_adopt": {
       "by": [
         "en",
@@ -4811,6 +4841,12 @@
       ]
     },
     "mapedit.gcp_selection_label_other": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
       "by": [
         "en",
         "ja"
@@ -6449,6 +6485,30 @@
         "ja"
       ]
     },
+    "mapedit.crs_estimate_failed_insufficient": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_mirrored": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_timeout": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "mapedit.crs_gcp_edited_after_adopt": {
       "by": [
         "en",
@@ -6548,6 +6608,30 @@
       ]
     },
     "mapedit.crs_estimate_failed": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_insufficient": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_mirrored": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_timeout": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.crs_estimate_failed_too_many": {
       "by": [
         "en",
         "ja"
@@ -6822,6 +6906,21 @@
       "by": [
         "ja"
       ]
+    },
+    "mapedit.legacy_tin_confirm": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
+      "by": [
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_keep": {
+      "by": [
+        "ja"
+      ]
     }
   },
   "world-file": {
@@ -6870,6 +6969,12 @@
       ]
     },
     "mapedit.crs_yaxis_mismatch_rebuild": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm": {
       "by": [
         "en",
         "ja"
@@ -6974,6 +7079,12 @@
       ]
     },
     "mapedit.gcp_paste_bends_dropped": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "mapedit.legacy_tin_confirm_detail": {
       "by": [
         "en",
         "ja"

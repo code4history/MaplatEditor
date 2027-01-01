@@ -2,6 +2,9 @@ import type { GcpPair, WorldFile } from '@c4h/daedalus';
 import type { EstimationFailure, EstimationResult } from '@c4h/teiresias';
 import type { CrsObject } from '@maplat/transform';
 
+/** 推定に渡せる GCP の上限。細かく対応点を打った地図（千点台）が通り、壊れた入力は止まる値にする。 */
+export const MAX_ESTIMATION_GCPS = 10_000;
+
 export interface CrsEstimationInput {
   /** 画素は角原点、地理座標は WGS84 の経度・緯度順。 */
   gcps: readonly GcpPair[];

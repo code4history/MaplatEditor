@@ -10,6 +10,9 @@ export type LayerTransformIntent =
     | { setup: 'B'; crs: CrsObject; worldFile: WorldFile }
     | { setup: 'C'; crs: CrsObject };
 
+/** 推定をしていない地図の CRS。地理の面は Web メルカトルで、外側は四辺形と周辺の補助頂点で外挿する。 */
+export const webMercatorIntent = (): LayerTransformIntent => ({ setup: 'C', crs: { epsg: 3857 } });
+
 export interface LayerBuildOptions {
     strictMode: StrictMode;
     vertexMode: VertexMode;
@@ -110,6 +113,8 @@ export interface LayerTransformDependencies<Tin, Diagnostics, Selection> {
      * `tin` は今の構成の保存してよい三角網で、作り直しの途中・失敗・未生成・清書の前の層は undefined
      */
     onAdoptionApplied?(layers: readonly { layer: TransformLayer; tin: Tin | 'worldFile' | undefined }[]): void;
+    /** 従来の方式（V2）の層の GCP の編集を確定した。新しい方式への移行を勧めるのに使う */
+    onLegacyGcpsEdited?(): void;
     /** 清書の結果を文書へ入れた（`needsFinalize` が偽になる） */
     onFinalized?(layerId: string): void;
     /** 層が文書から無くなった（削除・履歴の復元で）。層に付いた計算の状態を捨てるのに使う */
@@ -320,6 +325,7 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
         if (byId.size !== edits.length || edits.some(({ layerId }) => !volatile.has(layerId))) return false;
 
         const changed: string[] = [];
+        let legacyGcpsEdited = false;
         const next = state.value.layers.map((target) => {
             const { layerId } = target;
             const edit = byId.get(layerId);
@@ -328,6 +334,7 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
             const bounds = 'bounds' in edit ? edit.bounds : target.bounds;
             const updated = copyLayer({ ...target, gcps, edges, buildOptions, bounds });
             if (isEqual(updated, target)) return target;
+            if (target.intent.setup === 'legacyV2' && !isEqual(updated.gcps, target.gcps)) legacyGcpsEdited = true;
 
             const previous = volatile.get(layerId);
             volatile.set(layerId, {
@@ -341,6 +348,32 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
         replaceDocument(next, volatile);
         dependencies.history.commit(capture());
         for (const layerId of changed) void requestTin(layerId);
+        if (legacyGcpsEdited) dependencies.onLegacyGcpsEdited?.();
+        return true;
+    }
+
+    /**
+     * 従来の方式（V2）の層を、全部まとめて Web メルカトルの新しい方式へ移す。
+     * V2 の地理座標は元から Web メルカトルなので、座標は変えない。履歴は 1 件で、Undo で V2 に戻る。
+     */
+    function migrateLegacyLayers(): boolean {
+        if (editsBlocked()) return false;
+        const volatile = new Map(state.value.volatile);
+        const migrated: string[] = [];
+        const next = state.value.layers.map((layer) => {
+            if (layer.intent.setup !== 'legacyV2') return layer;
+            const previous = volatile.get(layer.layerId);
+            volatile.set(layer.layerId, {
+                status: 'stale', tin: previous?.tin,
+                diagnostics: previous && 'diagnostics' in previous ? previous.diagnostics : undefined,
+            });
+            migrated.push(layer.layerId);
+            return copyLayer({ ...layer, intent: webMercatorIntent() });
+        });
+        if (migrated.length === 0) return false;
+        replaceDocument(next, volatile);
+        dependencies.history.commit(capture());
+        for (const layerId of migrated) void requestTin(layerId);
         return true;
     }
 
@@ -398,8 +431,9 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
         // 旧 V2 の副層は、主図が旧 V2 で follow ならそれを継ぐ（副層の保存形式に yaxisMode は無く、地図最上位の値を使う）。
         const mainLayer = state.value.layers[0];
         const mainIntent = mainLayer?.intent;
-        const intent: LayerTransformIntent = mainIntent?.setup === 'legacyV2' && mainIntent.yaxisMode
-            ? { setup: 'legacyV2', yaxisMode: mainIntent.yaxisMode } : { setup: 'legacyV2' };
+        // 主図が新しい方式なら、副層も新しい方式（Web メルカトル）で始める。
+        const intent: LayerTransformIntent = mainIntent?.setup !== 'legacyV2' ? webMercatorIntent()
+            : mainIntent.yaxisMode ? { setup: 'legacyV2', yaxisMode: mainIntent.yaxisMode } : { setup: 'legacyV2' };
         // 補完点の地図ごとの切り替え（supplementPairs）は地図全体の値なので、副層も主図にそろえる（MaplatEditor#321）
         const supplementPairs = mainLayer?.buildOptions.supplementPairs ?? input.buildOptions.supplementPairs;
         const buildOptions = {
@@ -581,7 +615,8 @@ export function useLayerTransformState<Tin, Diagnostics, Selection>(
 
     return {
         layers, editGeneration, adoptionInProgress, saveWriting, getTinState, capture,
-        editLayer, editLayers, changeLayerRanks, addLayer, removeLayer, requestTin, finalizeLayer, finalizeAll,
+        editLayer, editLayers,
+        migrateLegacyLayers, changeLayerRanks, addLayer, removeLayer, requestTin, finalizeLayer, finalizeAll,
         startAdoption, cancelAdoption, undo: () => navigate('undo'), redo: () => navigate('redo'),
         restoreDraft, save, dispose,
     };

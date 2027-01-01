@@ -332,7 +332,7 @@ import ContextHelp from '../editor-ui/ContextHelp.vue';
 import DiagnosticFeedback from '../editor-ui/DiagnosticFeedback.vue';
 import type { DiagnosticItem } from '../editor-ui/editorUiTypes';
 import type { CrsAdoptionSelection } from '../../utils/crsAdoption';
-import type { CrsEstimationAPI, CrsEstimationResponse, SelectedCrsCandidate } from '../../types/crsEstimation';
+import { MAX_ESTIMATION_GCPS, type CrsEstimationAPI, type CrsEstimationResponse, type SelectedCrsCandidate } from '../../types/crsEstimation';
 import { editorComputeBackend } from '../../services/editorComputeBackend';
 import type { ViewpointMode } from '../../utils/viewpointMode';
 import {
@@ -344,6 +344,7 @@ import {
   viewpointRecommendationForCandidate, type PreviewLayerContext,
 } from '../../utils/crsPreviewTin';
 import {
+  estimationFailureMessageKey,
   adoptRecommendedPlan,
   base3857CandidateId,
   buildPipelineSummary,
@@ -352,7 +353,6 @@ import {
   candidateRows,
   compare3857,
   comparedCandidateNotice,
-  estimationResultFor,
   isEstimationStale,
   manualSelection,
   previewCornerPolygonMercator,
@@ -360,7 +360,7 @@ import {
   recommendedAdoptionTarget,
   residualRows,
   resolveBase3857Selected,
-  setupAdvice,
+  candidateSetupAdvice,
   setupLabelKey,
   usableEstimation,
   warningMessageKeys,
@@ -446,10 +446,11 @@ const previewModes: PreviewMode[] = ['original', 'A', 'B', 'C'];
 const usable = computed(() => usableEstimation(response.value));
 const summary = computed(() => (usable.value ? buildPipelineSummary(usable.value, props.currentSetup) : null));
 const failureItems = computed<DiagnosticItem[]>(() => {
-  if (!response.value || response.value.status !== 'failed') return [];
-  return [{ key: 'crs-failed', severity: 'danger', message: failureMessage.value }];
+  const messageKey = estimationFailureMessageKey(response.value);
+  return messageKey
+    ? [{ key: 'crs-failed', severity: 'danger', message: t(messageKey, { max: MAX_ESTIMATION_GCPS }) }]
+    : [];
 });
-const failureMessage = computed(() => t('mapedit.crs_estimate_failed'));
 const staleItems = computed<DiagnosticItem[]>(() => [{
   key: props.adoptionNoticePresent ? 'crs-result-stale-after-adoption' : 'crs-result-stale',
   severity: 'warning',
@@ -549,7 +550,7 @@ const advice = computed(() => {
   const candidate = selectedCandidate.value ?? usable.value?.selected ?? null;
   if (!candidate) return null;
   const isFallbackCandidate = props.adoptionFallback && props.adoptionFallbackCrs === `${candidate.authority}:${candidate.code}`;
-  return setupAdvice(estimationResultFor(candidate), props.vertexMode, isFallbackCandidate ? 'C' : null);
+  return candidateSetupAdvice(candidate, props.vertexMode, isFallbackCandidate ? 'C' : null);
 });
 const setupCards = computed(() => advice.value?.cards ?? []);
 const stale = computed(() => isEstimationStale(resultGeneration.value, props.editGeneration));
@@ -833,7 +834,7 @@ function applyResponse(result: CrsEstimationResponse, generationAtStart: number)
   selectedCandidate.value = usableResult?.selected ?? null;
   if (usableResult?.selected) {
     candidateCache.set(usableResult.selected.id, usableResult.selected);
-    const cards = setupAdvice(estimationResultFor(usableResult.selected), props.vertexMode)?.cards ?? [];
+    const cards = candidateSetupAdvice(usableResult.selected, props.vertexMode)?.cards ?? [];
     selectedSetup.value = cards.find((card) => card.recommended)?.key ?? 'A';
   }
 }

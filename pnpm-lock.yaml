@@ -72,8 +72,8 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       '@maplat/core':
-        specifier: ^1.4.0-rc.1
-        version: 1.4.0-rc.1(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
+        specifier: ^1.4.0-rc.2
+        version: 1.4.0-rc.2(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
       '@maplat/tin':
         specifier: ^1.2.0-rc.1
         version: 1.2.0-rc.1(proj4@2.22.0)
@@ -81,8 +81,8 @@ importers:
         specifier: ^1.2.0-rc.1
         version: 1.2.0-rc.1(proj4@2.22.0)
       '@maplat/ui':
-        specifier: ^1.4.0-rc.1
-        version: 1.4.0-rc.1(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)
+        specifier: ^1.4.0-rc.2
+        version: 1.4.0-rc.2(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)
       '@popperjs/core':
         specifier: ^2.11.8
         version: 2.11.8
@@ -735,8 +735,8 @@ packages:
   '@mapbox/vector-tile@3.0.0':
     resolution: {integrity: sha512-Qf10S1uIHMk20ri/IVBnpS+esUEkVaR5Hftmz88jTInrpmWgPGJfPe3LVjjlE77trLx8tH6qjTG7uWH9hIq/0Q==}
 
-  '@maplat/core@1.4.0-rc.1':
-    resolution: {integrity: sha512-1tHc8o+Nzkw4FdRCoHjUTKsKB+1KIksOZzc5Wj0ssqeGvqxr5rtLeKoHaio6LTuJS5w2gzVZYK4C6sRgFSo42g==}
+  '@maplat/core@1.4.0-rc.2':
+    resolution: {integrity: sha512-8w2llA40uwLOJdRqz9ValU5ZLbluY4e2zAymcW7KsvDbUKUn4uPxbnkN5Ot3KzwIAbpSQL1wrREWRF+HbuFQTA==}
     engines: {pnpm: '>=9'}
     peerDependencies:
       mapbox-gl: ^2.0.0 || ^3.0.0
@@ -761,8 +761,8 @@ packages:
       proj4:
         optional: true
 
-  '@maplat/ui@1.4.0-rc.1':
-    resolution: {integrity: sha512-vxdYQaUWEDc1SLmlDqLGVaM2GlOjL3Ul6OXP3eAMEhWZQ8W4SjcjaR1j84gVEUob7Mrw3usKGPu55Z/S7Wf8OQ==}
+  '@maplat/ui@1.4.0-rc.2':
+    resolution: {integrity: sha512-aadZxSIo78TflZETsYlarwhHyt9yDS/TKMWAgi7+W0TeTvDWLm5ZAFdRC8esfV5w1uOTFCyrGHDm5RIh+zVNlA==}
     engines: {npm: use-pnpm-please, pnpm: '>=9.0.0'}
     peerDependencies:
       mapbox-gl: ^2.0.0 || ^3.0.0
@@ -4540,7 +4540,7 @@ snapshots:
       '@types/geojson': 7946.0.16
       pbf: 5.1.2
 
-  '@maplat/core@1.4.0-rc.1(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)':
+  '@maplat/core@1.4.0-rc.2(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)':
     dependencies:
       '@c4h/quyuan': 2.0.0-rc.1(chokidar@3.6.0)
       '@c4h/weiwudi': 1.2.0(workbox-routing@7.4.1)
@@ -4576,11 +4576,11 @@ snapshots:
     optionalDependencies:
       proj4: 2.22.0
 
-  '@maplat/ui@1.4.0-rc.1(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)':
+  '@maplat/ui@1.4.0-rc.2(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)':
     dependencies:
       '@c4h/quyuan': 2.0.0-rc.1(chokidar@3.6.0)
       '@c4h/weiwudi': 1.2.0(workbox-routing@7.4.1)
-      '@maplat/core': 1.4.0-rc.1(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
+      '@maplat/core': 1.4.0-rc.2(chokidar@3.6.0)(mapbox-gl@3.28.1)(maplibre-gl@6.4.1)(ol@10.11.0)(workbox-routing@7.4.1)
       mapbox-gl: 3.28.1
       maplibre-gl: 6.4.1
       ol: 10.11.0
