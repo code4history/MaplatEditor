@@ -7,6 +7,7 @@
 // ZIP に入っていない。取り込みで復元するのは、ZIP に載っている値だけである（足りない値は Editor の既定）。
 // index.html にだけ書かれる Viewer の設定・サイト URL・MapLibre の版は、書き出しの形を読み戻す（exportedViewerOption.ts）。
 // このファイルは electron・DB を import しない（smoke が node から直接 import できる）。
+import { readAppAbout, restoreAboutImages, type AppAbout } from '../../src/utils/appAbout';
 import { normalizeLangResource, type LangResource } from '../../src/utils/langResource';
 import { defaultAppHttpSettings } from '../../src/utils/appHttpSettings';
 import { normalizeEnvelopeRing } from '../../src/utils/envelopeShape';
@@ -50,6 +51,8 @@ export interface ParsedAppZip {
   lang: string;
   appName: unknown;
   description: unknown;
+  /** 「この地図について」。画像は ZIP の中の名前（imgs/…）のまま */
+  about: AppAbout;
   refs: AppZipRef[];
   /** 利用範囲の輪が壊れていたため取り込まなかったソースの名前（slug）。取り込みの警告に出す */
   droppedEnvelopes: string[];
@@ -166,6 +169,7 @@ export function parseAppZipJson(json: unknown, appID: string): ParsedAppZip {
     lang,
     appName: json.appName,
     description: json.description,
+    about: readAppAbout(json.about, lang),
     refs,
     droppedEnvelopes,
     ...(typeof json.startFrom === 'string' ? { startFrom: json.startFrom } : {}),
@@ -200,6 +204,8 @@ export function composeImportedAppDocument(input: {
   resolved: readonly ResolvedRef[];
   pois: unknown[];
   splashName?: string;
+  /** 本文の画像（imgs/…）→ 取り込んだ素材の UID */
+  aboutImages?: ReadonlyMap<string, string>;
   pwaManifest: boolean;
   /** index.html から読み戻した Viewer の設定。読めなかったとき（null・省略）は Editor の既定にする */
   viewer?: ViewerSettingsReadback | null;
@@ -248,6 +254,7 @@ export function composeImportedAppDocument(input: {
     appName,
     title: { ...appName },
     description,
+    about: restoreAboutImages(parsed.about, input.aboutImages ?? new Map()),
     keywords: {},
     siteUrl: input.viewer?.siteUrl ?? '',
     lang,

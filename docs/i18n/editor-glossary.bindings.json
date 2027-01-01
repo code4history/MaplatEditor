@@ -1,5 +1,23 @@
 {
   "asset": {
+    "appedit.about.body_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.about.image_not_asset": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.warn_missing_asset_ref": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "assetlist.delete_error": {
       "by": [
         "en",
@@ -1472,6 +1490,24 @@
     }
   },
   "map": {
+    "appedit.about.links_note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.about.note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "appedit.about.title": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.app_coverage_note": {
       "by": [
         "en",
@@ -3151,6 +3187,12 @@
     }
   },
   "app": {
+    "appedit.about.note": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "appedit.app_coverage": {
       "by": [
         "en",

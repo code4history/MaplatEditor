@@ -798,11 +798,37 @@ export async function resolveAssetRefsForExport(
   icons: Map<string, IconFile>,
   names: PackageImageNames = createPackageImageNames(),
 ): Promise<{ entry: unknown; warnings: string[] }> {
-  const warnings: string[] = [];
-  const allUids = collectAssetRefUidsFromFcProps(entry);
-  const uidToDest = new Map<string, string>();
+  const { uidToDest, warnings } = await reserveAssetRefFiles(collectAssetRefUidsFromFcProps(entry), icons, names);
+  const result = resolveAssetRefsInFc(entry, (uid) => {
+    return uidToDest.get(uid) ?? `maplat-asset:${uid}`;
+  });
 
-  for (const uid of allUids) {
+  return { entry: result, warnings };
+}
+
+/**
+ * エクスポート・プレビュー用: 言語ごとの文（アプリの「この地図について」の本文など）の maplat-asset:<UID> を
+ * imgs/{slug}.{ext} に置換し、実体のコピー要求を icons に足す。規則は resolveAssetRefsForExport と同じ。
+ */
+export async function resolveAssetRefsInTextForExport(
+  value: unknown,
+  icons: Map<string, IconFile>,
+  names: PackageImageNames,
+): Promise<{ value: unknown; warnings: string[] }> {
+  const { uidToDest, warnings } = await reserveAssetRefFiles(collectAssetRefUids(value), icons, names);
+  const { result } = replaceAssetRefsInLangValue(value, (uid) => uidToDest.get(uid) ?? `maplat-asset:${uid}`);
+  return { value: result, warnings };
+}
+
+// UID の集合 → ZIP の中の名前（imgs/…）。見つかった素材は icons へコピー要求を足す
+async function reserveAssetRefFiles(
+  uids: Iterable<string>,
+  icons: Map<string, IconFile>,
+  names: PackageImageNames,
+): Promise<{ uidToDest: Map<string, string>; warnings: string[] }> {
+  const warnings: string[] = [];
+  const uidToDest = new Map<string, string>();
+  for (const uid of uids) {
     const record = await SqliteDataService.findAsset(uid);
     if (!record) {
       mergeWarnings(warnings, [MISSING_ASSET_REF_WARNING]);
@@ -818,10 +844,5 @@ export async function resolveAssetRefsForExport(
     uidToDest.set(uid, dest);
     icons.set(dest, { src, dest });
   }
-
-  const result = resolveAssetRefsInFc(entry, (uid) => {
-    return uidToDest.get(uid) ?? `maplat-asset:${uid}`;
-  });
-
-  return { entry: result, warnings };
+  return { uidToDest, warnings };
 }

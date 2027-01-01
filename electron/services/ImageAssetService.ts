@@ -363,9 +363,9 @@ export class ImageAssetService {
   // 逆参照: uid-or-slug 参照を uid へ解決してから poi_sources を走査する (findAssetByRef と同じ
   // 参照解決の慣習)。対象アセットが存在しない場合は空扱い(削除確認フローが呼ぶ想定で、既に
   // 削除済みでもエラーにはしない)
-  async findReferences(ref: string): Promise<{ poiSources: Array<{ uid: string; slug: string; title: Record<string, string> }> }> {
+  async findReferences(ref: string): Promise<Awaited<ReturnType<typeof SqliteDataService.findAssetReferences>>> {
     const record = await SqliteDataService.findAssetByRef(ref);
-    if (!record) return { poiSources: [] };
+    if (!record) return { poiSources: [], apps: [] };
     return SqliteDataService.findAssetReferences(record.uid);
   }
 

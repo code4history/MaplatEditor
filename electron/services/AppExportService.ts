@@ -31,6 +31,7 @@ import {
   mergeIconFiles,
   mergeWarnings,
   externalizePoisArray,
+  resolveAssetRefsInTextForExport,
   externalizeMapDocumentPois,
   createPoiExternalizationContext,
   writePoiDocuments,
@@ -60,6 +61,8 @@ import { lacksRequiredAttribution } from '../../src/utils/attributionRequirement
 import { thumb512PathFor, thumb52PathFor } from '../../src/utils/thumbnailPaths';
 import { resolveAppLocalizedMetadata } from '../../src/utils/appLocalizedMetadata';
 import { readAppDocumentPois } from '../../src/utils/appPoisFormat';
+import { composeViewerAbout } from '../../src/utils/appAbout';
+import { renderAboutPageParts } from './exportedAppAbout';
 import { resolveViewerPwaWorker } from '../../src/utils/appHttpSettings';
 import { baseMapProviderKindOf, requiresProviderKey } from '../../src/utils/baseMapEditorDocument';
 import { normalizeAppExportOptions, type AppExportOptions } from '../../src/utils/exportOptions';
@@ -717,7 +720,7 @@ class AppExportService {
       // 7) index.html
       await fs.outputFile(
         path.join(outDir, 'index.html'),
-        this.renderIndexHtml(document, appID, htmlMeta, hasViewerBasemapSource(sources), sources, overrideKeys, baseMapLookup, ogImageRel),
+        this.renderIndexHtml(document, appID, htmlMeta, hasViewerBasemapSource(sources), sources, overrideKeys, baseMapLookup, ogImageRel, appJson),
       );
       progressState.step++;
       reporter.update(progressState.step);
@@ -823,6 +826,14 @@ class AppExportService {
     };
     const description = compactLangObject(document.description, lang);
     if (description) out.description = description;
+    const about = composeViewerAbout(document.about, lang);
+    if (about) {
+      // 本文の画像（maplat-asset:<UID>）は imgs/… へ直し、実体を同梱する（POI の本文の HTML と同じ規則）
+      const images = await resolveAssetRefsInTextForExport(about.body, iconFiles, poiCtx.names);
+      mergeWarnings(warnings, images.warnings);
+      if (about.body !== undefined) about.body = images.value;
+      out.about = about;
+    }
     const splash = String(document.appSettings?.splash || '');
     if (splash) out.splash = exportedSplashName(String(document.appID || '').trim(), splash);
     out.homePosition = [
@@ -1113,7 +1124,7 @@ class AppExportService {
     }
   }
 
-  private renderIndexHtml(document: any, appID: string, htmlMeta: Record<string, string>, hasBasemap: boolean, sources: readonly AppSource[] = [], overrideKeys?: ProviderKeyOverride, baseMapLookup?: BaseMapMasterLookup, ogImageRel?: string): string {
+  private renderIndexHtml(document: any, appID: string, htmlMeta: Record<string, string>, hasBasemap: boolean, sources: readonly AppSource[] = [], overrideKeys?: ProviderKeyOverride, baseMapLookup?: BaseMapMasterLookup, ogImageRel?: string, appJson?: Record<string, unknown>): string {
     const lang = document.lang || 'ja';
     const localized = resolveAppLocalizedMetadata({ ...document, appID });
     const title = escapeHtml(localized.appName);
@@ -1186,6 +1197,9 @@ class AppExportService {
       '    MaplatApp.createObject(option);',
     ].join('\n');
 
+    // 「この地図について」の中身を、JavaScript が無くても読める字で入れる（無ければ何も足さない）
+    const about = renderAboutPageParts(appJson);
+
     return `<!DOCTYPE html>
 <html>
 
@@ -1204,13 +1218,13 @@ ${headLines.join('\n')}
       right: 0px;
     }
   </style>
-</head>
+${about.head}</head>
 
 <body>
   <div class="mainview">
     <div id="map_div"></div>
   </div>
-
+${about.body}
 ${renderProviderGlCdnTags(requiredProviderGl, maplibreMajor)}  <script src="assets/ol.js"></script>
   <script src="assets/maplat_ui.umd.js"></script>
 ${renderViewerStartupScript(requiredProviderGl, startupBody, maplibreMajor)}

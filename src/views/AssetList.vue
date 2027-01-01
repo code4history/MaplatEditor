@@ -318,10 +318,11 @@ function refreshDraftsSoon(): void {
 const deletion = useResourceDelete({
   confirmTitle: (title) => t("resource_list.delete_confirm_title", { title }),
   references: async (uid) => {
-    const references: ImageAssetReference[] = (await window.imageAssets.findReferences(uid)).poiSources;
-    return references.map((reference) => ({
-      kind: "poi-source", slug: reference.slug, title: localizeTitle(reference.title, activeLang.value) || reference.slug,
+    const found = await window.imageAssets.findReferences(uid);
+    const rows = (kind: "poi-source" | "app", references: ImageAssetReference[]) => references.map((reference) => ({
+      kind, slug: reference.slug, title: localizeTitle(reference.title, activeLang.value) || reference.slug,
     }));
+    return [...rows("poi-source", found.poiSources), ...rows("app", found.apps)];
   },
   onDelete: async (uid) => {
     if (selectedUid.value === uid) await editor.value?.prepareForDelete();

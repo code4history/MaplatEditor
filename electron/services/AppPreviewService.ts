@@ -12,6 +12,7 @@ import { normalizeRuntimeKeys } from './MaplatRuntimeKeys';
 import { resolveResourceAsset, isUnderFolder } from '../utils/resourceAssets';
 // #105: プレビュー配信データの URL 書換（app://local → http://localhost）と Origin 判定に使う
 import { appUrlToLocalPath, isLocalAppUrl } from '../utils/appScheme';
+import { composeViewerAbout } from '../../src/utils/appAbout';
 import { readAppDocumentPois } from '../../src/utils/appPoisFormat';
 import { resolveViewerPwaWorker } from '../../src/utils/appHttpSettings';
 import SqliteDataService from './SqliteDataService';
@@ -22,6 +23,7 @@ import {
   iconSetFilePath,
   mergeWarnings,
   externalizePoisArray,
+  resolveAssetRefsInTextForExport,
   createPoiExternalizationContext,
   DUPLICATE_POI_REFERENCE_WARNING,
 } from './poiReferenceResolver';
@@ -339,6 +341,13 @@ class AppPreviewService {
       poiDocuments[doc.dest.replace(/^pois\//, '')] = doc.json;
     }
     if (duplicateReference) mergeWarnings(warnings, [DUPLICATE_POI_REFERENCE_WARNING]);
+    // 「この地図について」。書き出しと同じ形（画像は imgs/…。実体は serveResolvedIcon が素材から配る）
+    const about = composeViewerAbout(document.about, document.lang || 'ja');
+    if (about?.body !== undefined) {
+      const images = await resolveAssetRefsInTextForExport(about.body, new Map(), poiCtx.names);
+      mergeWarnings(warnings, images.warnings);
+      about.body = images.value;
+    }
     // 実装レビュー round3 M-5: merc ソースの dirName(選択時点のslug) → baseMapUid。
     // AppExportService と同じ抽出関数を共有する（同一ロジックの重複を避ける）
     const mercDirToUid: Record<string, string> = {};
@@ -349,6 +358,7 @@ class AppPreviewService {
       appName: document.appName || document.title,
       title: document.title || document.appName,
       description: document.description,
+      ...(about ? { about } : {}),
       lang: document.lang || 'ja',
       splash: document.appSettings?.splash || document.splash || '',
       homePosition: [

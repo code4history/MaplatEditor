@@ -211,6 +211,8 @@ export interface ManagedPoiDocumentsImport {
   cleanup: PoiZipImportCleanup;
   /** 未対応形式・解決不能参照などの警告（呼び出し側が集約する） */
   warnings: string[];
+  /** options.images で頼んだ画像（imgs/…）→ 素材の UID。ZIP に無い物・素材にならない物は入らない */
+  images: Map<string, string>;
 }
 
 /** 今回作成した asset を逆順に補償し、到達できなかったものを返す。途中で止めない。 */
@@ -239,7 +241,7 @@ function makeAssetCleanup(createdAssetUids: readonly string[]): PoiZipImportClea
 export async function importManagedPoiDocuments(
   zip: ZipArchive,
   dests: readonly string[],
-  options: { applyTotalLimit?: boolean } = {},
+  options: { applyTotalLimit?: boolean; images?: readonly string[] } = {},
 ): Promise<ManagedPoiDocumentsImport> {
   const archiveBytes = zip.size;
   const infos = zipEntryInfos(zip);
@@ -379,7 +381,13 @@ export async function importManagedPoiDocuments(
       documents.set(dest, await rewritePoiMediaReferences(
         fc, resolveMedia, resolveHtmlAssetRef) as FeatureCollection);
     }
-    return { documents, createdAssetUids, cleanup, warnings };
+    // POI の外から参照する画像（アプリの「この地図について」の本文）。利用者が書く文なので、html 本文と同じく無い物は飛ばす
+    const images = new Map<string, string>();
+    for (const image of options.images ?? []) {
+      const uid = await resolveHtmlAssetRef(image);
+      if (uid) images.set(image, uid);
+    }
+    return { documents, createdAssetUids, cleanup, warnings, images };
   } catch (error) {
     // 途中失敗の補償。**残留は握り潰さずログへ出す**（補償は成功したことにできない）。
     // 本 API は throw で失敗を伝えるため戻り値に residue を載せられない。地図 ZIP 経路では

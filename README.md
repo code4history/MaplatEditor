@@ -312,6 +312,22 @@ the GCP editing tab.
   5 uses a base map that needs 6, a warning with a **Switch to version 6**
   button appears on the app screen and above the preview, and export asks
   before continuing. The check never changes the version by itself
+- Each app can have an **About this map** text and related links. Visitors of
+  the published app open it with the "About this map" button (from the viewer
+  version that has it), and the same content is written into `index.html` as
+  text that can be read without JavaScript (in the app's default language).
+  An app with neither a body nor a link looks and exports the same as before
+  - The Description field is the short introduction. The body is a subset of
+    Markdown (`## ` heading, `### ` subheading, `- ` list, `[text](destination)`
+    link, `![description](image)` image); HTML appears as the text you wrote.
+    Buttons above the field insert the syntax, and an example is shown beside it
+  - Images are chosen from the assets. Export packs them into `imgs/`, and
+    importing the ZIP turns them back into asset references. Images at outside
+    URLs cannot be used, because they would not show offline
+  - A link may go to an `https:`, `http:`, `mailto:` or `tel:` URL or a relative
+    one. The body and the link texts are kept per language; the number, order
+    and destinations of the links are shared by all languages
+  - In the exported app JSON it is `about` (`body`, `links`)
 
 ### POI Editor
 
@@ -673,7 +689,8 @@ Documents otherwise.
     failure part-way puts everything back in the same way
   - An export has the Viewer's shape, so values that are not in the ZIP are
     not restored and take the editor defaults. **Restored**: whether PWA is on
-    (the presence of `pwa/`); the home position, zoom, splash image and start
+    (the presence of `pwa/`); the home position, zoom, splash image, the
+    "About this map" text and the start
     map (the app JSON); the viewer settings (overlay, hide markers, marker
     list, border, state URL, share, cache), the site URL and the MapLibre
     version (when 6), which are read back from the form the export writes
