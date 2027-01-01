@@ -19,6 +19,23 @@ const BASELINE = {
   proj4: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +type=crs',
 };
 type Candidate = typeof BASELINE;
+
+/**
+ * Japan City Plans（米国陸軍地図局の日本都市図）のポリコニック格子。Atlas の定義は PROJ の pipeline で、
+ * 地図の表示に使う proj4js では読めないため、採用した地図には同じ格子を表す 1 行の定義を書く。
+ * 元の定義は Clarke 1866 で投影した経緯度を Bessel の測地系として WGS84 へ移す。proj4js は投影と測地系の
+ * 楕円体を分けられないので、その差を towgs84 の 7 つの値に含めて帯ごとに当てはめた。値は地図の表示と同じ
+ * `createProj4ProjectionEngine` の計算（高さの補正を含む）に合わせてあり、測地系の変換の値ではない。
+ * 経度 8 度・北緯 24〜46 度の帯の全体で、元の定義との差は経緯度→格子が最大 0.032 m、格子→経緯度が最大 0.143 m。
+ */
+const japanCityPlansProj4 = (centralMeridian: number, towgs84: string): string =>
+  `+proj=poly +lat_0=40.5 +lon_0=${centralMeridian} +x_0=914398.5307444408 +y_0=1828797.0614888816 +ellps=clrk66`
+  + ` +towgs84=${towgs84} +to_meter=0.9143985307444408 +no_defs`;
+const JAPAN_CITY_PLANS_PROJ4 = new Map([
+  ['UTJCP:ZONE-A', japanCityPlansProj4(143, '-145.227,500.425,668.005,0.0444,0.05952,0.00104,-14055.9056')],
+  ['UTJCP:ZONE-B', japanCityPlansProj4(135, '-145.121,500.552,668.011,0.05227,0.05268,0.00079,-14056.02734')],
+  ['UTJCP:ZONE-C', japanCityPlansProj4(127, '-144.998,500.664,668.016,0.05914,0.04484,0.00055,-14056.13652')],
+]);
 const projectionEngine = createProj4ProjectionEngine(proj4);
 
 export function describeCandidate(candidate: Candidate): CrsCandidateInfo {
@@ -29,7 +46,8 @@ export function describeCandidate(candidate: Candidate): CrsCandidateInfo {
     : undefined;
   if (epsg === 3857 || epsg === 4326) return { id, authority, code, name, crs: { epsg }, coreCompatible: true };
 
-  const terms = candidate.proj4.trim().split('+').map(term => term.trim()).filter(Boolean);
+  const definition = JAPAN_CITY_PLANS_PROJ4.get(id) ?? candidate.proj4;
+  const terms = definition.trim().split('+').map(term => term.trim()).filter(Boolean);
   const crs: CrsObject = { authority, code, ...(epsg === undefined ? {} : { epsg }) };
   const incompatibility = (coreIncompatibilityReason: string) => ({
     id, authority, code, name, crs, coreCompatible: false, coreIncompatibilityReason,
@@ -47,7 +65,7 @@ export function describeCandidate(candidate: Candidate): CrsCandidateInfo {
       return incompatibility('unsupported_proj4');
     }
   }
-  const normalized = candidate.proj4.replace(/\+axis=enu(?=\s|\+|$)/gi, '').trim();
+  const normalized = definition.replace(/\+axis=enu(?=\s|\+|$)/gi, '').trim();
   if (!normalized) return incompatibility('missing_proj4');
   if (!normalized.startsWith('+') || !terms.some(term => /^proj=\S/i.test(term))) {
     return incompatibility('invalid_proj4');
@@ -85,14 +103,18 @@ export async function estimate(
   const latitude = gcps.map(gcp => gcp.geo[1]);
   await initializeProjWasmRuntime({ enableNetwork: false });
   signal.throwIfAborted();
+  const extent = {
+    west: Math.min(...longitude), south: Math.min(...latitude),
+    east: Math.max(...longitude), north: Math.max(...latitude),
+  };
   const rows: Candidate[] = await listProjectedCrsFromProjWasm({
-    extent: {
-      west: Math.min(...longitude), south: Math.min(...latitude),
-      east: Math.max(...longitude), north: Math.max(...latitude),
-    },
-    onshoreOnly,
-    includeCustomProjections: false,
+    extent, onshoreOnly, includeCustomProjections: false,
   });
+  signal.throwIfAborted();
+  // Japan City Plans の格子は地域の名前に「onshore」が無く、陸域だけの絞り込みで落ちるので、別に引いて足す
+  rows.push(...await listProjectedCrsFromProjWasm({
+    extent, area: 'Japan City Plans', includeCustomProjections: true,
+  }));
   signal.throwIfAborted();
   if (!rows.some(row => row.id === BASELINE.id)) rows.push(BASELINE);
   const candidates = candidateId === undefined ? rows : rows.filter(row => row.id === candidateId);

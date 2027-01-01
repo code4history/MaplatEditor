@@ -79,6 +79,8 @@ async function start(prefix: string, seed: { url?: string; gcps?: unknown[] } = 
       officialTitle: {}, author: {}, era: {}, createdAt: {}, contributor: {}, mapper: {},
       attr: { ja: '© 試験' }, dataAttr: {}, description: {}, license: 'PD', dataLicense: 'CC BY-SA',
       reference: '', url: mapUrl, lang: 'ja', imageExtension: 'png', width: 400, height: 300,
+      // 従来の方式の地図は、最初の GCP の編集で移行を勧める窓が出て履歴も増えるので、新しい方式の地図にする
+      crs: { epsg: 3857 },
       gcps: mapGcps, edges: [], sub_maps: [], strictMode: 'loose', vertexMode: 'plain', status: 'New',
     } as any, tins: [] });
     if (!saved || saved.result !== 'Success') throw new Error(`map seed failed: ${JSON.stringify(saved)}`);

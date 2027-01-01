@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -116,9 +117,7 @@ test.describe('MapEdit history (operation = one step)', () => {
     const e2eRoot = await mkdtemp(path.join(os.tmpdir(), 'maplat-history-ops-'));
     const { app, page } = await launch(e2eRoot);
     try {
-      await evalMain(app, async ({ dialog }) => {
-        dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
-      });
+      await stubMessageBoxAutoOk(app); // 移行の勧めは履歴が 1 段増えるので「そのまま」と答える
       const seeded = await seedMapWithEdge(page);
       await openHash(page, `#/mapedit?uid=${seeded.uid}`);
       await page.waitForFunction(() => !!(window as any).testDebug?.mapData?.value?.mapID, undefined, { timeout: 60000 });

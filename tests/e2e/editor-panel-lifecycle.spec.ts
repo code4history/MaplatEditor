@@ -223,6 +223,8 @@ async function seedMap(page: Page, slug: string): Promise<string> {
         sub_maps: [],
         strictMode: 'loose',
         vertexMode: 'plain',
+        // 新しい方式の地図にする（従来の方式では、移行の勧めで履歴が 1 件増える）
+        crs: { epsg: 3857 },
         status: 'New',
       },
       tins: [],
@@ -297,6 +299,7 @@ async function markerHitAt(page: Page, xy: [number, number]): Promise<number | n
   return page.evaluate((target) => {
     const info = (window as any).testDebug.illstMapInfo();
     info.map.updateSize();
+    info.map.renderSync();
     const coord = info.source.xy2SysCoord(target);
     const pixel = info.map.getPixelFromCoordinate(coord);
     const feature = info.map.forEachFeatureAtPixel(
@@ -322,6 +325,7 @@ async function dragGrabPoint(
     ({ target, expected }) => {
       const info = (window as any).testDebug.illstMapInfo();
       info.map.updateSize();
+      info.map.renderSync();
       const coord = info.source.xy2SysCoord(target);
       const pixel = info.map.getPixelFromCoordinate(coord);
       const rect = document.getElementById('illstMap')!.getBoundingClientRect();
@@ -348,6 +352,7 @@ async function illstScreenPoint(page: Page, xy: [number, number]): Promise<{ x: 
   return page.evaluate((target) => {
     const info = (window as any).testDebug.illstMapInfo();
     info.map.updateSize();
+    info.map.renderSync();
     const coord = info.source.xy2SysCoord(target);
     const pixel = info.map.getPixelFromCoordinate(coord);
     const rect = document.getElementById('illstMap')!.getBoundingClientRect();
@@ -408,13 +413,15 @@ async function centerOn(page: Page, face: MapFace, coord: number[]): Promise<voi
 
 /** 座標を面の地図の画素に直して右クリックする（iiif-delivery-editing と同型）。
  *  画素は地図の今の大きさで読む（枠（パネル）の開閉で地図の大きさが変わった直後は
- *  OpenLayers の内側の大きさがまだ古いことがあるので、先に updateSize を済ませる） */
+ *  OpenLayers の内側の大きさがまだ古いことがあるので、先に updateSize を済ませる。画素と座標の対応は
+ *  描き直すまで前の大きさのままなので、renderSync で描き直してから読む） */
 async function rightClickCoord(page: Page, face: MapFace, coord: number[]): Promise<void> {
   const point = await page.evaluate(
     ({ face: f, coord: c, elementId }) => {
       const debug = (window as any).testDebug;
       const info = f === 'illst' ? debug.illstMapInfo() : debug.mercMapInfo();
       info.map.updateSize();
+      info.map.renderSync();
       const pixel = info.map.getPixelFromCoordinate(c);
       const rect = document.getElementById(elementId)!.getBoundingClientRect();
       return { x: rect.left + pixel[0], y: rect.top + pixel[1] };

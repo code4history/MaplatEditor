@@ -49,8 +49,9 @@ import { computeBboxAndCentroid, estimateZoomForBbox, expandBboxByRatio } from '
 import { resolveBaseMapLayerMetadata } from '../utils/baseMapEditorDocument';
 import { useBaseMapAlign } from './mapedit/useBaseMapAlign';
 import { useNativeEditCommands } from './mapedit/useNativeEditCommands';
+import { createLegacyMigrationPrompt } from './mapedit/legacyMigrationPrompt';
 import { useStrictErrorGuide } from './mapedit/strictErrorGuide';
-import { gcpMarkerStyle, getTextWidth, labelFontStyle } from './mapedit/gcpMarkerStyle';
+import { gcpMarkerStyle, labelFontStyle } from './mapedit/gcpMarkerStyle';
 import { reserveSequencedSlug } from '../composables/useResourceDuplicate';
 import { isEditableElement } from '../utils/nativeTextUndo';
 import { editCommandOfKey, leavesToNative, type EditCommand } from '../utils/editCommands';
@@ -130,7 +131,7 @@ import {
     PROPORTIONAL_POINT_STROKE, SUPPLEMENT_POINT_COLOR, SUPPLEMENT_POINT_RADIUS, TIN_AUXILIARY_VERTEX_RADIUS,
     MAP_OUTLINE_COLOR, MAP_OUTLINE_DASH, MAP_OUTLINE_WIDTH,
     TIN_DECOR_COLOR, TIN_EDGE_COLOR, TIN_EDGE_WIDTH, TIN_FACE_FILL, TIN_QUADRILATERAL_DASH, TIN_QUADRILATERAL_WIDTH,
-    TRANSFORM_TEST_PIN_SVG, gcpMarkerSvg, svgDataUrl,
+    TRANSFORM_TEST_PIN_SVG, svgDataUrl,
 } from '../utils/mapLegend';
 import MapLegend from '../components/mapedit/MapLegend.vue';
 import { tinForViewpointRecommendation, useLayerTransformState, type LayerTinRequest, type LayerTransformIntent, type LayerTransformSnapshot, type TransformLayer } from '../composables/useLayerTransformState';
@@ -391,6 +392,8 @@ const defaultMapData = () => ({
     dataAttr: '',
     strictMode: 'strict',   // 旧実装デフォルトは 'strict'
     vertexMode: 'plain',
+    // 新規の地図は、Web メルカトルの新しい方式の三角網で始める（crs の鍵が無い地図は従来の V2）
+    crs: { epsg: 3857 },
     gcps: [],
     edges: [],
     sub_maps: [],
@@ -1160,6 +1163,11 @@ function releaseAllLayerTins() {
 type MapEditTin = Tin | string;
 type MapEditTinSeed = ReadonlyMap<string, { tin: MapEditTin; diagnostics?: BoundaryDiagnostics }>;
 
+const confirmLegacyMigration = createLegacyMigrationPrompt({
+    rt, t: (key) => t(key), model: () => layerTransformState.value,
+    busy: () => preparingSave.value || saving.value || historyRestoring.value, undone: () => canRedo.value,
+});
+
 function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins?: MapEditTinSeed) {
     releaseAllLayerTins();
     return useLayerTransformState<MapEditTin, BoundaryDiagnostics, CrsAdoptionSelection>(snapshot, {
@@ -1195,6 +1203,7 @@ function createLayerTransformState(snapshot: LayerTransformSnapshot, initialTins
             if (change === 'marked') noticeSpecialMesh();
             else if (change === 'cleared' && specialMeshLayers.size === 0) clearOperationNotice('mesh-origin');
         },
+        onLegacyGcpsEdited: () => { void confirmLegacyMigration(); },
         onLayerRemoved: (layerId) => releaseLayerTin(layerId),
         // Plan A（ワールドファイルだけ）に切り替わった・復元された層の、古い三角網（補完点の印の元）を捨てる（MaplatEditor#321）
         onTinDiscarded: (layerId) => releaseLayerTin(layerId),
@@ -2618,15 +2627,12 @@ const gcpsToMarkers = () => {
     if (mercSourceMarker) mercSourceMarker.clear();
 
     const addMarkerToMap = (pt1: number[] | undefined, pt2: number[] | undefined, index: number | string, _isCurrentEditing: boolean) => {
-        const _isEditing = typeof index === 'number' && currentEditingLayer.value !== 0 && currentEditingLayer.value !== (gcps.value[index] ? gcps.value[index][2] : 0);
-        if (_isEditing) { /* console.log("Currently editing this layer"); */ }
-        
         let iconStyle: Style;
         if (index === 'home') {
              // ホームマーカー（赤い家のアイコン。凡例と同じ SVG）
              iconStyle = new Style({ image: new Icon({ src: svgDataUrl(HOME_MARKER_SVG), anchor: [0.5, 1] }) });
         } else {
-             // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ SVG）
+             // 通常 GCP マーカー（ラベル付き吹き出し形状。凡例と同じ形）
              const isEdgeStart = index === newlyAddEdge.value;
              const fillColor = isEdgeStart ? GCP_EDGE_START_FILL
                  : (typeof index === 'number' && selectedGcpSet.value.has(index)) ? GCP_SELECTED_FILL : GCP_MARKER_FILL;
@@ -2878,15 +2884,7 @@ const addNewMarker = (arg: any, map: any) => {
   }
 
   if (!newGcp.value) {
-    const labelWidth = getTextWidth( number, labelFontStyle ) + 10;
-    const iconSVG = gcpMarkerSvg(String(number), labelWidth, GCP_PENDING_FILL);
-
-    const iconStyle = new Style({
-      "image": new Icon({
-        "src": `data:image/svg+xml,${encodeURIComponent(iconSVG)}`,
-        "anchor": [0.5, 1]
-      })
-    });
+    const iconStyle = gcpMarkerStyle(String(number), GCP_PENDING_FILL);
 
     map.setMarker(coord, { gcpIndex: 'new' }, iconStyle);
 

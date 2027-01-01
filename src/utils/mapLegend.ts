@@ -50,12 +50,55 @@ export function gcpMarkerWidth(label: string, measure: (text: string) => number)
   return measure(label) + 10;
 }
 
-/** GCP の吹き出しの SVG（地図と凡例で同じもの） */
+/** GCP の吹き出しの輪郭（SVG と canvas で同じ形） */
+function gcpMarkerOutline(labelWidth: number): [number, number][] {
+  const center = labelWidth / 2;
+  return [[0, 0], [labelWidth, 0], [labelWidth, 16], [center + 4, 16], [center, 20], [center - 4, 16], [0, 16]];
+}
+
+/** 画面の倍率が変わっても粗く見えないよう、印は少なくとも 2 倍の大きさで描いておく */
+const GCP_MARKER_MIN_SCALE = 2;
+const gcpMarkerImages = new Map<string, { image: HTMLCanvasElement; scale: number }>();
+
+/**
+ * 地図に置く GCP の吹き出し。形は `gcpMarkerSvg`（凡例）と同じで、canvas に描いて使い回す。
+ * SVG の画像は 1 枚ごとにブラウザの内側で文書を持ち、GCP が千点を超えると、その数だけ画面の処理のたびに
+ * 手間がかかって画面が固まる。
+ */
+export function gcpMarkerImage(
+  label: string, fillColor: string, measure: (text: string) => number,
+): { image: HTMLCanvasElement; scale: number } {
+  const ratio = Math.max(GCP_MARKER_MIN_SCALE, Math.ceil(window.devicePixelRatio || 1));
+  const key = `${ratio}|${fillColor}|${label}`;
+  const saved = gcpMarkerImages.get(key);
+  if (saved) return saved;
+  const labelWidth = gcpMarkerWidth(label, measure);
+  const image = document.createElement('canvas');
+  image.width = Math.ceil(labelWidth * ratio);
+  image.height = 20 * ratio;
+  const context = image.getContext('2d')!;
+  context.scale(ratio, ratio);
+  context.beginPath();
+  gcpMarkerOutline(labelWidth).forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+  context.closePath();
+  context.fillStyle = fillColor;
+  context.fill();
+  context.strokeStyle = '#000000';
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = '#000000';
+  context.font = GCP_LABEL_FONT;
+  context.fillText(label, 5, 13);
+  const result = { image, scale: 1 / ratio };
+  gcpMarkerImages.set(key, result);
+  return result;
+}
+
+/** GCP の吹き出しの SVG（凡例の見本） */
 export function gcpMarkerSvg(label: string, labelWidth: number, fillColor: string = GCP_MARKER_FILL): string {
   return `<svg version="1.1" xmlns="http://www.w3.org/2000/svg" x="0px" y="0px" width="${labelWidth}px" height="20px"
 viewBox="0 0 ${labelWidth} 20" enable-background="new 0 0 ${labelWidth} 20" xml:space="preserve">
-<polygon x="0" y="0" points="0,0 ${labelWidth},0 ${labelWidth},16 ${(labelWidth / 2 + 4)},16
-${(labelWidth / 2)},20 ${(labelWidth / 2 - 4)},16 0,16 0,0" stroke="#000000" fill="${fillColor}" stroke-width="2"></polygon>
+<polygon x="0" y="0" points="${gcpMarkerOutline(labelWidth).map((point) => point.join(',')).join(' ')}" stroke="#000000" fill="${fillColor}" stroke-width="2"></polygon>
 <text x="5" y="13" fill="#000000" font-family="Arial" font-size="12" font-weight="normal">${label}</text></svg>`;
 }
 

@@ -1080,3 +1080,44 @@ test('履歴アダプターが反映を呼ばなければ採用成功や履歴�
     assert.deepEqual(model.capture(), before);
     assert.deepEqual(events, []);
 });
+
+test('従来の方式（V2）の層をまとめて新しい方式へ移し、1 回の Undo で戻す', async () => {
+    const { model, history } = fixture({
+        initial: [layer('main', { intent: { setup: 'legacyV2', yaxisMode: 'follow' } }), layer('sub:b', { intent: intentB }), layer('sub:c')],
+    });
+    const before = model.capture();
+    const count = history.length;
+    assert.equal(model.migrateLegacyLayers(), true);
+    const after = model.capture();
+    const mercator = { setup: 'C', crs: { epsg: 3857 } };
+    assert.deepEqual(after.map(({ intent }) => intent), [mercator, intentB, mercator], 'CRS を採用済みの層は変えない');
+    assert.deepEqual(after.map(({ gcps: g, edges: e, buildOptions }) => [g, e, buildOptions]),
+        before.map(({ gcps: g, edges: e, buildOptions }) => [g, e, buildOptions]), '座標と作り方の設定は変えない');
+    assert.equal(history.length, count + 1, '履歴は 1 件');
+    assert.equal(model.migrateLegacyLayers(), false, '移す層が無ければ何もしない');
+    assert.equal(model.undo().restored, true);
+    assert.deepEqual(model.capture().map(({ intent }) => intent), before.map(({ intent }) => intent));
+});
+
+test('移行の勧めは、V2 の層の GCP を編集したときだけ出す', async () => {
+    let asked = 0;
+    const make = (intent) => useLayerTransformState([layer('main', { intent })], {
+        history: { commit() {}, undo() {}, redo() {}, async withoutHistoryAsync(apply) { apply(); } },
+        buildTin: fakeTin, prepareAdoption: () => selection, onLegacyGcpsEdited: () => { asked += 1; },
+    });
+    const legacy = make({ setup: 'legacyV2' });
+    await legacy.requestTin('main');
+    legacy.changeLayerRanks([{ layerId: 'main', importance: 3 }]);
+    legacy.editLayer('main', { gcps: gcps() });
+    legacy.editLayer('main', { edges });
+    legacy.editLayer('main', { buildOptions: subOptions });
+    legacy.addLayer({ buildOptions: subOptions });
+    assert.equal(asked, 0, '三角網の作り直し・対応線・設定・副層の追加・同じ値の編集では聞かない');
+    legacy.editLayer('main', { gcps: gcps(2) });
+    assert.equal(asked, 1);
+    const current = make({ setup: 'C', crs: { epsg: 3857 } });
+    current.editLayer('main', { gcps: gcps(2) });
+    const id = current.addLayer({ buildOptions: subOptions });
+    assert.deepEqual(current.capture().find(({ layerId }) => layerId === id).intent, { setup: 'C', crs: { epsg: 3857 } });
+    assert.equal(asked, 1, '新しい方式の地図では聞かない');
+});

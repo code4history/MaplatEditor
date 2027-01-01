@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { quitElectronApplication } from './helpers/electronLifecycle';
 import { evalMain } from './helpers/evalMain';
+import { stubMessageBoxAutoOk } from './helpers/mapPackage';
 
 const projectRoot = path.resolve(import.meta.dirname, '../..');
 const SHOTS = process.env.GCP_CSV_SHOTS;
@@ -20,6 +21,7 @@ async function launch(e2eRoot: string): Promise<{ app: ElectronApplication; page
     args: [projectRoot, `--user-data-dir=${e2eRoot}`],
     cwd: projectRoot, env: { ...process.env, VITE_DEV_SERVER_URL: '', MAPLAT_E2E_ROOT: e2eRoot },
   });
+  await stubMessageBoxAutoOk(app); // 従来の方式の地図の移行の勧めには「そのまま」と答える
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await page.evaluate(() => window.settings.set('lang', 'ja'));
