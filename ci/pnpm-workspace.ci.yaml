@@ -24,8 +24,8 @@ allowBuilds:
   less: true
 
 overrides:
-  # eslint / vitest まわりが引く js-yaml。>=4.0.0 <4.3.1 の high。4系の最新へ留める。
-  js-yaml: "^4.3.1"
+  # electron-updater と、eslint / vitest まわりが引く js-yaml。>=4.0.0 <4.3.3 の high。4系の最新へ留める。
+  js-yaml: "^4.3.3"
   # http-cache-semantics 4.2.0 の high は 4.2.1 で修正。4.3.0 を当てる
   # （経路は electron-builder > app-builder-lib > ... のビルド時のみ）
   http-cache-semantics: "^4.3.0"
