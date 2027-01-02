@@ -58,6 +58,8 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
     const snapping = ref(true);
     const panelOpen = ref(false);
     const dialogOpen = ref(false);
+    /** 右クリックのメニューを開いている間は、パネルを引っ込める（メニューの項目に重なるため） */
+    const menuOpen = ref(false);
     const group = shallowRef<LayerGroup | null>(null);
     /** まだ書けていない（未保存の地図の）写し。最初の保存の後に書く */
     const pendingSnapshots = new Map<string, unknown>();
@@ -346,7 +348,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
         entries.value.find(({ spec }) => spec.id === snap?.referenceId && spec.kind === 'vector')?.spec.attribution;
 
     return {
-        entries, emphasized, snapping, panelOpen, dialogOpen, full, usable,
+        entries, emphasized, snapping, panelOpen, dialogOpen, menuOpen, full, usable,
         attach, load, add, setVisible, remove: removeEntry, reload, zoomTo, titleOf, titleText, viewBbox,
         findSnap, showRing, nativeOf, bendSnapInteraction, bendNative, bendSnap, attributionOf,
     };

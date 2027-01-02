@@ -1955,13 +1955,13 @@ class Drag extends Pointer {
             } else {
                 this.coordinate_ = evt.coordinate;
                 this.feature_ = feature;
+                activeMapGestures.add(this);
+                staleMapGestures.delete(this);
                 this.free_ = (geom as Point).getCoordinates();
                 const pointer = map.getCoordinateFromPixel(evt.pixel);
                 this.grip_ = [pointer[0] - this.free_[0], pointer[1] - this.free_[1]];
                 this.snap_ = null;
                 this.moved_ = false;
-                activeMapGestures.add(this);
-                staleMapGestures.delete(this);
                 const gcpIndex = feature.get('gcpIndex');
                 if (gcpIndex !== 'new') {
                     // リアクティブな状態更新を直接行う（旧実装の vueMap プロパティ経由ではなく）
@@ -2040,7 +2040,8 @@ class Drag extends Pointer {
         
         if (!geom) return false;
         // 押しただけで動かしていないなら、何も書かない（丸めや座標系の往復で、参考情報に合わせた値を変えない）
-        if (!this.moved_) { this.feature_ = null; return false; }
+        // 前の貼り付けなどの結果の知らせは、動かしたときと同じく消す
+        if (!this.moved_) { this.feature_ = null; clearOperationNotice(GCP_CLIPBOARD_ORIGIN); return false; }
 
         let xy = geom.getCoordinates();
         xy = isIllst && rt.illstSource ? arrayRoundTo(rt.illstSource.sysCoord2Xy(xy as number[]) as number[], 2) : arrayRoundTo(xy as number[], 6);
@@ -3378,9 +3379,9 @@ const createContextMenu = (map: any) => {
   });
 
   // 地図の上端の「選択中の対応点」の札は、メニューを開いている間は出さない（メニューの項目に重なるため）
-  contextmenu.on('close', () => { if (map === rt.illstMap) illstMenuOpen.value = false; else referenceData.showRing(null); });
+  contextmenu.on('close', () => { if (map === rt.illstMap) illstMenuOpen.value = false; else { referenceData.menuOpen.value = false; referenceData.showRing(null); } });
   contextmenu.on('open', (evt: any) => {
-    if (map === rt.illstMap) illstMenuOpen.value = true;
+    if (map === rt.illstMap) illstMenuOpen.value = true; else referenceData.menuOpen.value = true;
     contextmenu.clear();
 
     // P1 / P2 の間は地理面の右クリックが F0 / F1 / F2 のいずれよりも優先する。
@@ -7001,7 +7002,7 @@ const goBack = async () => {
                         <div id="mercMap" class="w-100 h-100"></div>
                         <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
                         <div class="map-overlay-tools" data-testid="map-overlay-tools-merc">
-                            <ReferenceDataPanel v-if="referenceData.panelOpen.value" :data="referenceData" />
+                            <ReferenceDataPanel v-if="referenceData.panelOpen.value" v-show="!referenceData.menuOpen.value" :data="referenceData" />
                             <div class="map-overlay-tools__row">
                                 <button type="button" class="btn map-tool" :class="{ 'map-tool--on': referenceData.panelOpen.value }" data-testid="reference-toggle" :aria-expanded="referenceData.panelOpen.value" @click="referenceData.panelOpen.value = !referenceData.panelOpen.value" :title="t('reference.title')" :aria-label="t('reference.title')">
                                     <i class="bi bi-layers-half"></i>

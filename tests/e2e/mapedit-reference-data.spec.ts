@@ -42,14 +42,14 @@ async function openMap(page: Page, uid: string, settle = true): Promise<void> {
   if (settle) await center(page);
 }
 
-/** みんなの対応点が、右下のパネルに隠れない左上寄りに見えるようにする */
+/** いちばん小さい窓（知らせの帯が出ているとき）でも、みんなの対応点が見えるようにする */
 const center = async (page: Page) => {
   await page.evaluate(() => {
     const { map } = (window as any).testDebug.mercMapInfo();
-    const resolution = 8;
+    const resolution = 11;
     const [width, height] = map.getSize();
     map.getView().setResolution(resolution);
-    map.getView().setCenter([15551451 + (width / 2 - 55) * resolution, 4259837 - (height / 2 - 60) * resolution]);
+    map.getView().setCenter([15551451 + (width / 2 - 55) * resolution, 4259837 - (height / 2 - 45) * resolution]);
     map.renderSync();
   });
   await page.waitForTimeout(300);
@@ -63,8 +63,15 @@ const place = (page: Page, merc: number[]) => page.evaluate((point) => {
 const geo = (page: Page, index: number) => page.evaluate((i) => [...(window as any).testDebug.gcps.value[i][1]] as number[], index);
 const ring = (page: Page) => page.evaluate(() => (window as any).testDebug.mercMapInfo().map.getLayer('referenceSnap').getSource().getFeatures().length as number);
 
+/** 参考情報のパネルを開く・閉じる（小さい窓では地図を隠すので、地図を触る前に閉じる） */
+async function panel(page: Page, open: boolean): Promise<void> {
+  if ((await page.getByTestId('reference-panel').count() > 0) !== open) await page.getByTestId('reference-toggle').click();
+  await expect(page.getByTestId('reference-panel')).toHaveCount(open ? 1 : 0);
+}
+
 /** 印の先を `to` の少し横（px）まで運ぶ。吹き出しの上寄りをつかむ */
 async function dragTo(page: Page, index: number, to: number[], off: [number, number], keys: { shift?: boolean; hold?: () => Promise<void> } = {}) {
+  await panel(page, false);
   const before = await geo(page, index);
   const from = await place(page, before);
   const goal = await place(page, to);
@@ -81,7 +88,7 @@ async function dragTo(page: Page, index: number, to: number[], off: [number, num
 
 /** 別の地図を 1 枚足す */
 async function addOldMap(page: Page, old: string): Promise<void> {
-  await page.getByTestId('reference-toggle').click();
+  await panel(page, true);
   await page.getByTestId('reference-add').click();
   await page.getByTestId('reference-near-only').uncheck();
   await page.locator(`[data-resource-uid="${old}"]`).click();
@@ -98,6 +105,8 @@ async function withMaps(run: (stage: Stage) => Promise<void>, edges: unknown[] =
   });
   try {
     const page = await app.firstWindow();
+    // 窓の最小の大きさで確かめる
+    await evalMain(app, ({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(1000, 640); });
     await page.waitForLoadState('domcontentloaded');
     await page.evaluate(() => window.settings.set('lang', 'ja'));
     await page.reload();
@@ -124,7 +133,7 @@ test('別の地図の対応点へ、まったく同じ値で合わせられる',
     });
 
     await test.step('別の地図を足すと、この地図は候補に出ず、点と線が出る', async () => {
-      await page.getByTestId('reference-toggle').click();
+      await panel(page, true);
       // サブレイヤのある地図では、他のレイヤの行が最初からある（表示はしない）
       await expect(page.locator('[data-reference-kind="layers"]')).toBeVisible();
       await expect(page.locator('[data-reference-kind="layers"] [data-testid="reference-visible"]')).not.toBeChecked();
@@ -161,13 +170,16 @@ test('別の地図の対応点へ、まったく同じ値で合わせられる',
     await test.step('Shift・吸着を切る・隠す、のどれでも吸着しない', async () => {
       await dragTo(page, 1, OTHERS[0], [5, 4], { shift: true });
       expect(await geo(page, 1)).not.toEqual(OTHERS[0]);
+      await panel(page, true);
       await page.getByTestId('reference-snap').uncheck();
       await dragTo(page, 1, OTHERS[0], [8, -3]);
       expect(await geo(page, 1)).not.toEqual(OTHERS[0]);
+      await panel(page, true);
       await page.getByTestId('reference-snap').check();
       await page.locator('[data-reference-kind="map"] [data-testid="reference-visible"]').uncheck();
       await dragTo(page, 1, OTHERS[0], [-7, 4]);
       expect(await geo(page, 1)).not.toEqual(OTHERS[0]);
+      await panel(page, true);
       await page.locator('[data-reference-kind="map"] [data-testid="reference-visible"]').check();
       await dragTo(page, 1, OTHERS[0], [5, 4]);
       expect(await geo(page, 1)).toEqual(OTHERS[0]);
@@ -183,11 +195,15 @@ test('右クリックでは、合わせて置くか、そのまま置くかを�
       const at = await place(page, OTHERS[1]);
       await page.mouse.click(at.x + 4, at.y + 4, { button: 'right' });
       const menu = page.locator('#mercMap .ol-ctx-menu-container');
+      // 開いたままのパネルは、メニューの間だけ引っ込む
+      await expect(page.getByTestId('reference-panel')).toBeHidden();
       await expect(menu).toContainText('参考情報の位置に対応点を追加');
       await expect(menu.getByText('対応点を追加', { exact: true })).toBeVisible();
       expect(await ring(page)).toBe(1);
       await menu.getByText('参考情報の位置に対応点を追加').click();
       expect(await ring(page)).toBe(0);
+      await expect(page.getByTestId('reference-panel')).toBeVisible();
+      await panel(page, false);
       const pending = await page.evaluate(() => (window as any).testDebug.mercMapInfo().map.getSource('marker').getFeatures()
         .find((f: any) => f.get('gcpIndex') === 'new').getGeometry().getCoordinates());
       expect(pending).toEqual(OTHERS[1]);
@@ -207,13 +223,14 @@ test('他のレイヤ・GeoJSON にも合わせられ、開き直しても残り
   await withMaps(async ({ app, page, old, mine, root }) => {
     const geojson = path.join(root, 'line.geojson');
     await writeFile(geojson, JSON.stringify({ type: 'FeatureCollection', features: [
-      { type: 'Feature', properties: { name: '古い道' }, geometry: { type: 'LineString', coordinates: [[139.700, 35.680], [139.715, 35.680]] } },
+      { type: 'Feature', properties: { name: '古い道' }, geometry: { type: 'LineString', coordinates: [[139.700, 35.696], [139.715, 35.696]] } },
     ] }));
     await addOldMap(page, old);
     await test.step('この地図の他のレイヤと、GeoJSON の線にも合わせられる', async () => {
       await page.locator('[data-reference-kind="layers"] [data-testid="reference-visible"]').check();
       await dragTo(page, 2, [15551600, 4258600], [-6, 5]);
       expect(await geo(page, 2)).toEqual([15551600, 4258600]);
+      await panel(page, true);
       await evalMain(app, ({ dialog }, file) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as any; }, geojson);
       await page.getByTestId('reference-add').click();
       await page.locator('label[for="referenceKind-file"]').click();
@@ -230,6 +247,7 @@ test('他のレイヤ・GeoJSON にも合わせられ、開き直しても残り
       const opacity = () => page.evaluate(() => (window as any).testDebug.mercMapInfo().map.getLayer('references').getLayers().getArray().map((l: any) => l.getOpacity()));
       expect(new Set(await opacity())).toEqual(new Set([0.5]));
       if (shots) await page.screenshot({ path: path.join(shots, 'faint.png') });
+      await panel(page, true);
       await page.getByTestId('reference-emphasis').check();
       expect(new Set(await opacity())).toEqual(new Set([1]));
       await page.waitForTimeout(300);
@@ -246,7 +264,7 @@ test('他のレイヤ・GeoJSON にも合わせられ、開き直しても残り
       if (await leave.count()) await leave.first().click();
       await expect(page.locator('#mercMap')).toHaveCount(0);
       await openMap(page, mine);
-      await page.getByTestId('reference-toggle').click();
+      await panel(page, true);
       await expect(page.locator('[data-testid="reference-row"][data-reference-status="ready"]')).toHaveCount(3);
       await page.locator('[data-reference-kind="file"] [data-testid="reference-remove"]').click();
       await expect(page.locator('[data-reference-kind="file"]')).toHaveCount(0);
@@ -285,12 +303,12 @@ test('外から取ったデータへ合わせると帰属表記を加えられ�
       ipcMain.handle('referenceData:loadVector', () => (ok ? {
         ok: true, attribution: '© 見本の提供元', fetchedAt: '2027-01-02T00:00:00.000Z',
         collection: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { category: 'road' },
-          geometry: { type: 'LineString', coordinates: [[139.700, 35.682], [139.7035, 35.682], [139.7035, 35.680]] } }] },
+          geometry: { type: 'LineString', coordinates: [[139.700, 35.697], [139.7035, 35.697], [139.7035, 35.695]] } }] },
       } : { ok: false, code: 'network' }));
     }, ok);
     await answer(true);
     await page.evaluate(() => { const view = (window as any).testDebug.mercMapInfo().map.getView(); view.setResolution(4); });
-    await page.getByTestId('reference-toggle').click();
+    await panel(page, true);
     await page.getByTestId('reference-add').click();
     await page.locator('label[for="referenceKind-vector"]').click();
     await expect(page.getByTestId('reference-category-road')).toBeChecked();
@@ -310,6 +328,7 @@ test('外から取ったデータへ合わせると帰属表記を加えられ�
     expect(await page.evaluate(() => (window as any).testDebug.mapData.value.dataAttr.ja)).toBe('自分の表記, © 見本の提供元');
     await expect(page.getByRole('button', { name: 'データ帰属に加える' })).toHaveCount(0);
 
+    await panel(page, true);
     await answer(false);
     await row.getByTestId('reference-reload').click();
     await expect(row).toHaveAttribute('data-reference-status', 'failed');
