@@ -67,6 +67,21 @@ binaries are distributed via GitHub Releases.
   (the notice says how many). At most 500 GCPs can be pasted at once. Cut and
   Paste are one Undo step each. While a text field has focus, and while text
   on the screen is selected, Copy and Cut still act on text
+- **Reference data** on the geographic map helps several maps of one area share
+  exact GCP positions. The layers button at the bottom right of the right map
+  adds read-only points, lines and areas: the GCPs and corresponding lines of
+  another registered map or of the other layers of this map, POI sources, a
+  GeoJSON file, or roads, railways, buildings, water and boundaries of the
+  current view (up to 3 km a side) from Overture Maps, GSI Maps (Japan) or
+  OpenStreetMap. They are drawn faintly under the GCPs; **Emphasize** makes them
+  solid and labels the points. When a GCP or a bend point is moved on the
+  geographic map it snaps to a point or line within 12 pixels (hold Shift, or
+  turn **Snap** off, to place it freely), and right-clicking near one offers
+  "Add GCP at the reference data position". A GCP snapped to a point gets
+  exactly the same coordinates as the original. Nothing is downloaded until you
+  ask for it. The reference data stays in the editor: it is not saved in the
+  map or exported. A GCP that copies a position from a provider may need that
+  provider's attribution; the editor offers to add it
 - After the first GCP of a pair is placed on one map, the other map shows what
   to do next (right-click the same place and choose "Add GCP"); the hint goes
   away when the second one is placed or the pending one is cancelled

@@ -25,16 +25,30 @@ import { getFetchTransport, isHttpUrl, isUnsupportedSchemeError } from './fetchT
 export const DEFAULT_FETCH_TIMEOUT_MS = 10_000;
 export const DEFAULT_REMOTE_MAX_BYTES = 50 * 1024 * 1024;
 
-export type GuardedFetchResult =
-  | { ok: true; text: string; contentLanguage?: string }
+export type GuardedFetchFailure =
   | { ok: false; code: 'unsupported-scheme' }
   | { ok: false; code: 'too-large' }
-  | { ok: false; code: 'network' | 'http-status'; message: string };
+  | { ok: false; code: 'network' | 'http-status'; message: string; status?: number };
+export type GuardedFetchResult = { ok: true; text: string; contentLanguage?: string } | GuardedFetchFailure;
+export type GuardedFetchBytesResult = { ok: true; bytes: Buffer; headers: Headers } | GuardedFetchFailure;
 
-export async function guardedFetch(
-  url: string,
-  options?: { timeoutMs?: number; maxBytes?: number },
-): Promise<GuardedFetchResult> {
+export interface GuardedFetchOptions {
+  timeoutMs?: number;
+  maxBytes?: number;
+  headers?: Record<string, string>;
+  /** 呼ぶ側から止める。止めたときは network で返る */
+  signal?: AbortSignal;
+}
+
+export async function guardedFetch(url: string, options?: GuardedFetchOptions): Promise<GuardedFetchResult> {
+  const fetched = await guardedFetchBytes(url, { ...options, headers: { Accept: 'application/json', ...options?.headers } });
+  return fetched.ok
+    ? { ok: true, text: fetched.bytes.toString('utf8'), contentLanguage: fetched.headers.get('content-language') || undefined }
+    : fetched;
+}
+
+/** 文字に直さずに取る（タイルなど）。守りは guardedFetch と同じ */
+export async function guardedFetchBytes(url: string, options?: GuardedFetchOptions): Promise<GuardedFetchBytesResult> {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(url);
@@ -56,10 +70,13 @@ export async function guardedFetch(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  options?.signal?.addEventListener('abort', onAbort);
+  if (options?.signal?.aborted) onAbort();
   try {
     const response = await transport(url, {
       signal: controller.signal,
-      headers: { Accept: 'application/json' },
+      headers: options?.headers,
       // 専用 session でクッキーも共有しないが、念のため明示する
       credentials: 'omit',
     });
@@ -71,7 +88,7 @@ export async function guardedFetch(
       return { ok: false, code: 'unsupported-scheme' };
     }
     if (!response.ok) {
-      return { ok: false, code: 'http-status', message: `HTTP ${response.status} ${response.statusText}` };
+      return { ok: false, code: 'http-status', message: `HTTP ${response.status} ${response.statusText}`, status: response.status };
     }
     // content-length が明らかに上限超過なら本文を読まずに打ち切る
     const contentLength = response.headers.get('content-length');
@@ -81,11 +98,11 @@ export async function guardedFetch(
     }
     if (!response.body) {
       // body stream 非対応環境の保険 (Node の fetch は常に body を持つ)
-      const text = await response.text();
-      if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.byteLength > maxBytes) {
         return { ok: false, code: 'too-large' };
       }
-      return { ok: true, text, contentLanguage: response.headers.get('content-language') || undefined };
+      return { ok: true, bytes, headers: response.headers };
     }
     const reader = response.body.getReader();
     const chunks: Buffer[] = [];
@@ -101,7 +118,7 @@ export async function guardedFetch(
       }
       chunks.push(Buffer.from(value));
     }
-    return { ok: true, text: Buffer.concat(chunks).toString('utf8'), contentLanguage: response.headers.get('content-language') || undefined };
+    return { ok: true, bytes: Buffer.concat(chunks), headers: response.headers };
   } catch (e: any) {
     // リダイレクト先が http/https 以外だった（transport が拒否理由を返した）
     if (isUnsupportedSchemeError(e)) {
@@ -111,5 +128,6 @@ export async function guardedFetch(
     return { ok: false, code: 'network', message };
   } finally {
     clearTimeout(timeout);
+    options?.signal?.removeEventListener('abort', onAbort);
   }
 }

@@ -274,6 +274,26 @@ export interface PoiSourcesAPI {
     pickImportFile(): Promise<{ token: string; fileName: string } | null>;
 }
 
+/** 参考情報（地図の編集の地理の面に重ねる、読むだけのデータ）の口。取得の中身は、器ごとに替えてよい */
+export interface ReferenceDataAPI {
+    vectorProviders(): Promise<import('./utils/referenceData').VectorProvider[]>;
+    loadVector(requestId: string, input: {
+        provider: string;
+        categories: import('./utils/referenceData').VectorCategory[];
+        bbox: import('./utils/referenceData').LonLatBbox;
+    }): Promise<import('./utils/referenceData').VectorLoadResult>;
+    cancelVector(requestId: string): Promise<void>;
+    /** 保存済みの地図の、全レイヤーの対応点と対応線。無ければ null */
+    mapPoints(mapUid: string): Promise<{ title: unknown; layers: import('./utils/referenceData').ReferenceLayerInput[] } | null>;
+    /** GeoJSON のファイルを選んで読む。やめたら null */
+    pickFile(): Promise<{ ok: true; fileName: string; data: unknown } | { ok: false; code: 'too-large' | 'parse' | 'read-failed' } | null>;
+    list(mapUid: string): Promise<import('./utils/referenceData').ReferenceSpec[]>;
+    snapshot(mapUid: string, id: string): Promise<unknown | null>;
+    /** 保存済みの地図にだけ書く。書いたら true */
+    put(mapUid: string, spec: import('./utils/referenceData').ReferenceSpec, order: number, snapshot?: unknown): Promise<boolean>;
+    remove(mapUid: string, id: string): Promise<void>;
+}
+
 // 画像アセット (資産の正本の識別子は変わらない uid とし、slug は全種類で一意な利用者向けの名前とする決まり): uid正準 + slug契約。title は LangResource (内部形/交換形どちらも受容し
 // main 側で内部形へ正規化される)。バイト実体は main 側の {saveFolder}/assets/{uid}.{ext} に持ち、
 // renderer には file:// URL (getFilePath) またはメタデータ行のみが渡る
@@ -595,6 +615,7 @@ declare global {
     editCommands: EditCommandsAPI;
     mcp: McpAPI;
     poiSources: PoiSourcesAPI;
+    referenceData: ReferenceDataAPI;
     baseMaps: BaseMapsAPI;
     appAssets: AppAssetsAPI;
     assets: AssetsAPI;

@@ -964,6 +964,19 @@ class SqliteDataService {
         updated_at TEXT DEFAULT (datetime('now')),
         PRIMARY KEY (map_uid, base_map_uid)
       );
+      CREATE TABLE IF NOT EXISTS map_reference_data (
+        map_uid TEXT NOT NULL,
+        ref_id TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        spec_json TEXT NOT NULL,
+        PRIMARY KEY (map_uid, ref_id)
+      );
+      CREATE TABLE IF NOT EXISTS map_reference_snapshots (
+        map_uid TEXT NOT NULL,
+        ref_id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        PRIMARY KEY (map_uid, ref_id)
+      );
       CREATE TABLE IF NOT EXISTS base_map_always (
         base_map_uid TEXT PRIMARY KEY,
         always_visible INTEGER NOT NULL,
@@ -1817,6 +1830,8 @@ class SqliteDataService {
       db.prepare('DELETE FROM map_base_map_visibility WHERE map_uid = ?').run(uid);
       // シフト値の編集環境行も随伴削除する（恒久指示: 同一関数へ並置）
       db.prepare('DELETE FROM map_base_map_shift WHERE map_uid = ?').run(uid);
+      db.prepare('DELETE FROM map_reference_data WHERE map_uid = ?').run(uid);
+      db.prepare('DELETE FROM map_reference_snapshots WHERE map_uid = ?').run(uid);
     });
   }
 
@@ -2548,6 +2563,42 @@ class SqliteDataService {
       `INSERT OR REPLACE INTO map_base_map_shift (map_uid, base_map_uid, shift_x, shift_y, updated_at)
        VALUES (?, ?, ?, ?, datetime('now'))`
     ).run(mapKey, base.uid, x, y);
+  }
+
+  // 参考情報（地図の編集の地理の面に重ねる、読むだけのデータ）。編集環境の持ち物で、地図の文書・履歴・書き出しには入らない。
+  // 保存済みの地図にだけ書く（未保存の地図の分は画面が持ち、最初の保存の後に書く）。写しの本体は重いので表を分ける
+  async listMapReferences(mapUid: string): Promise<any[]> {
+    const db = await this.getDb();
+    return (db.prepare('SELECT spec_json FROM map_reference_data WHERE map_uid = ? ORDER BY sort_order').all(mapUid) as any[])
+      .map((row) => JSON.parse(row.spec_json));
+  }
+
+  async getMapReferenceSnapshot(mapUid: string, refId: string): Promise<any | null> {
+    const db = await this.getDb();
+    const row = db.prepare('SELECT data_json FROM map_reference_snapshots WHERE map_uid = ? AND ref_id = ?').get(mapUid, refId) as any;
+    return row ? JSON.parse(row.data_json) : null;
+  }
+
+  /** 1 件を書く。`snapshotJson` を省くと、写しは今のまま。保存済みの地図でなければ書かない */
+  async putMapReference(mapUid: string, spec: { id: string }, sortOrder: number, snapshotJson?: string): Promise<boolean> {
+    const db = await this.getDb();
+    if (!db.prepare('SELECT 1 FROM maps WHERE uid = ?').get(mapUid)) return false;
+    this.withTransaction(db, () => {
+      db.prepare('INSERT OR REPLACE INTO map_reference_data (map_uid, ref_id, sort_order, spec_json) VALUES (?, ?, ?, ?)')
+        .run(mapUid, spec.id, sortOrder, JSON.stringify(spec));
+      if (snapshotJson !== undefined) {
+        db.prepare('INSERT OR REPLACE INTO map_reference_snapshots (map_uid, ref_id, data_json) VALUES (?, ?, ?)').run(mapUid, spec.id, snapshotJson);
+      }
+    });
+    return true;
+  }
+
+  async removeMapReference(mapUid: string, refId: string): Promise<void> {
+    const db = await this.getDb();
+    this.withTransaction(db, () => {
+      db.prepare('DELETE FROM map_reference_data WHERE map_uid = ? AND ref_id = ?').run(mapUid, refId);
+      db.prepare('DELETE FROM map_reference_snapshots WHERE map_uid = ? AND ref_id = ?').run(mapUid, refId);
+    });
   }
 
   async listBaseMaps(): Promise<BaseMapCatalogItem[]> {

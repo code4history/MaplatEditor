@@ -42,6 +42,10 @@ import { tileStampOf } from './mapedit/tileStamp';
 import { useMapEditBaseMaps } from './mapedit/useMapEditBaseMaps';
 import { provideMapEdit } from './mapedit/context';
 import MapEditBaseMapTab from './mapedit/MapEditBaseMapTab.vue';
+import { useReferenceData } from './mapedit/useReferenceData';
+import type { ReferenceSnap } from '../utils/referenceSnap';
+import ReferenceDataPanel from '../components/mapedit/ReferenceDataPanel.vue';
+import ReferenceDataDialog from '../components/mapedit/ReferenceDataDialog.vue';
 import { isNonReferenceObjectEntry } from '../utils/poiReferenceUi';
 import { acceptDocumentPois, writeDocumentPois } from '../utils/appPoisFormat';
 import { usePoisFormatGuard } from '../composables/usePoisFormatGuard';
@@ -779,6 +783,20 @@ const {
     showBaseMapRegionModal, loadEditorGoogleKey, loadBaseMapVisibility, setupBaseMaps, illstAttributions, baseMapRegionFallbackBbox,
 } = baseMaps;
 provideMapEdit({ t, activeTab, baseMaps });
+const referenceData = useReferenceData({
+    rt, t, mapUid, lang: () => currentLang.value,
+    otherLayers: computed(() => [mapData.value, ...sub_maps.value].flatMap((layer, index) => index === currentEditingLayer.value ? []
+        : [{ gcps: layer?.gcps ?? [], edges: layer?.edges ?? [], crs: layer?.crs, labelPrefix: index ? `${index}-` : '' }])),
+    gcpPositions: () => gcps.value.map((gcp) => crsToMercator(gcp[1], activeLayerCrs.value)),
+    suspended: () => alignPhase.value !== 'P0',
+});
+/** 外から取ったデータの位置を写したら、帰属表記をデータ帰属へ加えるよう促す（まだ入っていないときだけ） */
+const suggestReferenceAttribution = (snap: ReferenceSnap | null) => {
+    const attribution = referenceData.attributionOf(snap);
+    if (!attribution || dataAttr.value.includes(attribution)) return;
+    notifyOperation({ type: 'info', origin: GCP_CLIPBOARD_ORIGIN, message: '', lines: [{ type: 'info', message: t('reference.copied_from', { attribution }),
+        action: { label: t('reference.add_attribution'), run: () => { dataAttr.value = [dataAttr.value, attribution].filter(Boolean).join(', '); clearOperationNotice(GCP_CLIPBOARD_ORIGIN); } } }] });
+};
 
 type MapEditHistoryState = {
     // 複製元UID (undefined=複製ではない)。保存時のタイル/サムネイル複製と
@@ -1901,6 +1919,11 @@ class Drag extends Pointer {
     coordinate_: number[] | null = null;
     cursor_: string = 'pointer';
     feature_: Feature | null = null;
+    /** 吸着しないときの印の位置・掴んだ所と印のずれ・今の吸着の先（地理の面だけ）・動かしたか */
+    free_: number[] = [];
+    grip_: number[] = [];
+    snap_: ReferenceSnap | null = null;
+    moved_ = false;
     previousCursor_: string | undefined = undefined;
     layerFilter: string = 'marker';
 
@@ -1932,6 +1955,11 @@ class Drag extends Pointer {
             } else {
                 this.coordinate_ = evt.coordinate;
                 this.feature_ = feature;
+                this.free_ = (geom as Point).getCoordinates();
+                const pointer = map.getCoordinateFromPixel(evt.pixel);
+                this.grip_ = [pointer[0] - this.free_[0], pointer[1] - this.free_[1]];
+                this.snap_ = null;
+                this.moved_ = false;
                 activeMapGestures.add(this);
                 staleMapGestures.delete(this);
                 const gcpIndex = feature.get('gcpIndex');
@@ -1953,10 +1981,15 @@ class Drag extends Pointer {
         const deltaX = evt.coordinate[0] - this.coordinate_[0];
         const deltaY = evt.coordinate[1] - this.coordinate_[1];
 
-        const geometry = this.feature_.getGeometry() as SimpleGeometry;
-        if (geometry) {
-             geometry.translate(deltaX, deltaY);
+        this.moved_ = true;
+        this.free_ = [this.free_[0] + deltaX, this.free_[1] + deltaY];
+        if (evt.map === rt.mercMap) {
+            const pointer = evt.map.getCoordinateFromPixel(evt.pixel);
+            this.snap_ = evt.originalEvent.shiftKey || staleMapGestures.has(this) ? null
+                : referenceData.findSnap([pointer[0] - this.grip_[0], pointer[1] - this.grip_[1]], Number(this.feature_.get('gcpIndex')));
+            referenceData.showRing(this.snap_);
         }
+        (this.feature_.getGeometry() as Point | undefined)?.setCoordinates(this.snap_?.coordinate ?? this.free_);
 
         this.coordinate_[0] = evt.coordinate[0];
         this.coordinate_[1] = evt.coordinate[1];
@@ -1991,6 +2024,7 @@ class Drag extends Pointer {
 
     handleUpEvent(evt: MapBrowserEvent<any>) {
         activeMapGestures.delete(this);
+        referenceData.showRing(null);
         // 掴んでいる間に、文書か座標の系が替わった。掴んだ物は前の物なので、何も書かずに、今の文書の形で描き直す
         if (staleMapGestures.delete(this)) {
             this.coordinate_ = null as any;
@@ -2005,13 +2039,16 @@ class Drag extends Pointer {
         const geom = feature.getGeometry() as SimpleGeometry;
         
         if (!geom) return false;
-        
+        // 押しただけで動かしていないなら、何も書かない（丸めや座標系の往復で、参考情報に合わせた値を変えない）
+        if (!this.moved_) { this.feature_ = null; return false; }
+
         let xy = geom.getCoordinates();
         xy = isIllst && rt.illstSource ? arrayRoundTo(rt.illstSource.sysCoord2Xy(xy as number[]) as number[], 2) : arrayRoundTo(xy as number[], 6);
         if (!isIllst) {
-            const native = mercatorToCrs(xy, activeLayerCrs.value);
+            const native = this.snap_ ? referenceData.nativeOf(this.snap_, activeLayerCrs.value) : mercatorToCrs(xy, activeLayerCrs.value);
             if (native === false) return false;
             xy = native;
+            suggestReferenceAttribution(this.snap_);
         }
 
         const gcpIndex = feature.get('gcpIndex');
@@ -2821,7 +2858,8 @@ const syncLayerData = () => {
 const addNewMarker = (arg: any, map: any) => {
   if (documentEditsBlocked.value) return;
   const number = gcps.value.length + 1;
-  const coord = arg.coordinate;
+  const snap: ReferenceSnap | undefined = arg.data?.snap;
+  const coord = snap?.coordinate ?? arg.coordinate;
   const isIllst = map === rt.illstMap;
 
   if (isIllst) {
@@ -2836,9 +2874,10 @@ const addNewMarker = (arg: any, map: any) => {
 
   let xy = isIllst ? arrayRoundTo(rt.illstSource.sysCoord2Xy(coord), 2) : arrayRoundTo(coord, 6);
   if (!isIllst) {
-    const native = mercatorToCrs(xy, activeLayerCrs.value);
+    const native = snap ? referenceData.nativeOf(snap, activeLayerCrs.value) : mercatorToCrs(xy, activeLayerCrs.value);
     if (native === false) return;
     xy = native;
+    if (snap) suggestReferenceAttribution(snap);
   }
 
   if (!newGcp.value) {
@@ -3339,7 +3378,7 @@ const createContextMenu = (map: any) => {
   });
 
   // 地図の上端の「選択中の対応点」の札は、メニューを開いている間は出さない（メニューの項目に重なるため）
-  contextmenu.on('close', () => { if (map === rt.illstMap) illstMenuOpen.value = false; });
+  contextmenu.on('close', () => { if (map === rt.illstMap) illstMenuOpen.value = false; else referenceData.showRing(null); });
   contextmenu.on('open', (evt: any) => {
     if (map === rt.illstMap) illstMenuOpen.value = true;
     contextmenu.clear();
@@ -3430,6 +3469,11 @@ const createContextMenu = (map: any) => {
       // 保留中のマーカー追加操作のキャンセルメニュー（面非依存の共通実装を通す）
       contextmenu.push({ text: t('mapedit.context_cancel_add_marker'), callback: () => cancelPendingNewGcp() });
     } else {
+      const snap = map === rt.mercMap ? referenceData.findSnap(map.getCoordinateFromPixel(evt.pixel)) : null;
+      if (snap) {
+          referenceData.showRing(snap);
+          contextmenu.push({ text: t('reference.context_add'), data: { snap }, callback: (e: any) => addNewMarker(e, map) });
+      }
       contextmenu.push({ text: t('mapedit.context_add_marker'), callback: (e: any) => addNewMarker(e, map) });
       if (newlyAddEdge.value !== undefined) {
           contextmenu.push({ text: t('mapedit.context_correspond_line_cancel') || 'Cancel Edge', callback: () => { newlyAddEdge.value = undefined; gcpsToMarkers(); } });
@@ -3847,7 +3891,11 @@ const edgeModifyEnd = (evt: any) => {
     if (isIllust) {
         edge[0] = rawPoints.map((pt: number[]) => arrayRoundTo(rt.illstSource.sysCoord2Xy(pt), 2));
     } else {
-        const converted = rawPoints.map((pt: number[]) => mercatorToCrs(arrayRoundTo(pt, 6), activeLayerCrs.value));
+        // 動かしていない折れ点は今の値のまま。動かした点は、吸着していればその値、そうでなければ丸めて書く
+        const crs = activeLayerCrs.value;
+        const before = edge[1].map((native: number[]) => ({ native: toRaw(native), merc: crsToMercator(native, crs) }));
+        const converted = rawPoints.map((pt: number[]) => before.find(({ merc }: any) => merc && merc[0] === pt[0] && merc[1] === pt[1])?.native
+            ?? (referenceData.bendNative(pt, crs) || mercatorToCrs(arrayRoundTo(pt, 6), crs)));
         if (converted.some((point: number[] | false) => point === false)) return;
         edge[1] = converted;
     }
@@ -4676,6 +4724,7 @@ const initMaps = async () => {
         mercOverlay.getLayers().push(mercTinDecorLayer);
         mercOverlay.getLayers().push(mercBendPointLayer);
         mercOverlay.getLayers().push(mercSupplementLayer);
+        referenceData.attach(mercOverlay);
     }
     // checkレイヤーはトップレベルに追加
     rt.mercMap.getLayers().push(mercCheckLayer);
@@ -4719,25 +4768,8 @@ const initMaps = async () => {
     mercEdgeModify.on('modifyend', edgeModifyEnd);
     const mercEdgeSnap = new Snap({ source: mercEdgesVSrc as VectorSource });
     rt.mercMap.addInteraction(mercEdgeModify);
+    rt.mercMap.addInteraction(referenceData.bendSnapInteraction(() => activeMapGestures.has(mercEdgeModify) && !staleMapGestures.has(mercEdgeModify)));
     rt.mercMap.addInteraction(mercEdgeSnap);
-
-    // 旧実装 mapedit.js L.1283-1296 相当: 未移植のため一時コメントアウト
-    // 地図の描画ごとにextentを送信し、表示範囲に重なる地図リストを取得する機能
-    //
-    // mercMap.on('postrender', () => {
-    //     // 地図の描画ごとにextentを送信
-    //     const extent = mercMap.getView().calculateExtent();
-    //     (window as any).mapedit.checkExtentMap(extent);
-    // });
-    // // 表示範囲に重なる地図リストをVueに格納
-    // (window as any).ipcRenderer.on('mapedit:extentMapList', (_event: any, mapIDs: string[]) => {
-    //     // templateMaps に相当する ref を定義し、UIに反映する
-    //     console.log('[checkExtentMap] overlapping mapIDs:', mapIDs);
-    // });
-    // // 1秒以内に新しいextentが来ていた場合のリトライ処理
-    // (window as any).ipcRenderer.on('mapedit:checkExtentMapRetry', (_event: any, extent: number[]) => {
-    //     (window as any).mapedit.checkExtentMap(extent);
-    // });
 
     const geocoder = new Geocoder('nominatim', {
         provider: 'osm',
@@ -4763,6 +4795,7 @@ const initMaps = async () => {
 
     // ベースマップの初期設定
     await setupBaseMaps();
+    void referenceData.load();
 
     // 地図の上に重ねる部品を 配置へ並べる（左上の一列・右下の帰属表示）
     const overlayLabels = { searchAddress: t('mapedit.control_search_address') };
@@ -6260,6 +6293,7 @@ const goBack = async () => {
             @import="onGcpCsvImport"
             @cancel="gcpCsvDialog = null"
         />
+        <ReferenceDataDialog v-if="referenceData.dialogOpen.value" :data="referenceData" :current-map-uid="mapUid" />
         <MapImagePicker
             v-if="mapImagePickerVisible"
             :visible="mapImagePickerVisible"
@@ -6966,7 +7000,11 @@ const goBack = async () => {
                         <div id="mercMap" class="w-100 h-100"></div>
                         <!-- 地図の上の道具（推定・ホーム位置）と帰属表示 -->
                         <div class="map-overlay-tools" data-testid="map-overlay-tools-merc">
+                            <ReferenceDataPanel v-if="referenceData.panelOpen.value" :data="referenceData" />
                             <div class="map-overlay-tools__row">
+                                <button type="button" class="btn map-tool" :class="{ 'map-tool--on': referenceData.panelOpen.value }" data-testid="reference-toggle" :aria-expanded="referenceData.panelOpen.value" @click="referenceData.panelOpen.value = !referenceData.panelOpen.value" :title="t('reference.title')" :aria-label="t('reference.title')">
+                                    <i class="bi bi-layers-half"></i>
+                                </button>
                                 <button class="btn map-tool" data-testid="map-edit-estimate-home" :disabled="gcps.length === 0" @click="estimateHomeFromGcps" :title="t('common.estimate')" :aria-label="t('common.estimate')">
                                     <i class="bi bi-magic"></i>
                                 </button>

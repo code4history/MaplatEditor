@@ -1183,6 +1183,12 @@
         "en",
         "ja"
       ]
+    },
+    "reference.help": {
+      "by": [
+        "en",
+        "ja"
+      ]
     }
   },
   "configure": {
@@ -2729,6 +2735,48 @@
         "ja"
       ]
     },
+    "reference.error_too_many": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.kind_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.own_layers": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.search_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.snap_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.too_wide": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "resource_list.badge_map_ref_error": {
       "by": [
         "en",
@@ -4076,6 +4124,18 @@
         "ja"
       ]
     },
+    "reference.help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.kind_poi": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
     "resource_list.badge_missing_poi": {
       "by": [
         "en",
@@ -4515,6 +4575,24 @@
       ]
     },
     "merc.modal_attr_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.add_attribution": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.copied_from": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.terms_note": {
       "by": [
         "en",
         "ja"
@@ -4997,6 +5075,42 @@
       ]
     },
     "range_filter.active_auto": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.context_add": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.copied_from": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.kind_map": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.snap_help": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.terms_note": {
       "by": [
         "en",
         "ja"
@@ -6243,6 +6357,12 @@
         "en",
         "ja"
       ]
+    },
+    "reference.own_layers": {
+      "by": [
+        "en",
+        "ja"
+      ]
     }
   },
   "preview": {
@@ -7177,6 +7297,12 @@
       ]
     },
     "mapedit.tin_input_edge_bend_count": {
+      "by": [
+        "en",
+        "ja"
+      ]
+    },
+    "reference.snap_help": {
       "by": [
         "en",
         "ja"
