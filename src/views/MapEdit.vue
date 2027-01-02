@@ -794,8 +794,8 @@ const referenceData = useReferenceData({
 const suggestReferenceAttribution = (snap: ReferenceSnap | null) => {
     const attribution = referenceData.attributionOf(snap);
     if (!attribution || dataAttr.value.includes(attribution)) return;
-    notifyOperation({ type: 'info', origin: GCP_CLIPBOARD_ORIGIN, message: '', lines: [{ type: 'info', message: t('reference.copied_from', { attribution }),
-        action: { label: t('reference.add_attribution'), run: () => { dataAttr.value = [dataAttr.value, attribution].filter(Boolean).join(', '); clearOperationNotice(GCP_CLIPBOARD_ORIGIN); } } }] });
+    notifyOperation({ type: 'info', origin: 'reference-attribution', message: '', lines: [{ type: 'info', message: t('reference.copied_from', { attribution }),
+        action: { label: t('reference.add_attribution'), run: () => { dataAttr.value = [dataAttr.value, attribution].filter(Boolean).join(', '); clearOperationNotice('reference-attribution'); } } }] });
 };
 
 type MapEditHistoryState = {
@@ -3896,6 +3896,7 @@ const edgeModifyEnd = (evt: any) => {
         const before = edge[1].map((native: number[]) => ({ native: toRaw(native), merc: crsToMercator(native, crs) }));
         const converted = rawPoints.map((pt: number[]) => before.find(({ merc }: any) => merc && merc[0] === pt[0] && merc[1] === pt[1])?.native
             ?? (referenceData.bendNative(pt, crs) || mercatorToCrs(arrayRoundTo(pt, 6), crs)));
+        suggestReferenceAttribution(referenceData.bendSnap());
         if (converted.some((point: number[] | false) => point === false)) return;
         edge[1] = converted;
     }

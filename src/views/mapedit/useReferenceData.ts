@@ -4,6 +4,7 @@
 //  - 吸着: 対応点を動かす・置くときと、対応線の折れ点を動かすときに、画面 12 px 以内の点・線へ寄せる
 import { computed, markRaw, reactive, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import type { TFunction } from 'i18next';
+import { isEqual } from 'lodash-es';
 import type { CrsObject } from '@maplat/transform';
 import type { Position } from 'geojson';
 import OlFeature from 'ol/Feature';
@@ -48,6 +49,7 @@ export interface ReferenceDataDeps {
     suspended: () => boolean;
 }
 
+const sizeOf = (layers: readonly ReferenceLayerInput[]) => layers.reduce((sum, { gcps, edges }) => sum + gcps.length + edges.length, 0);
 const spotKey = ([x, y]: readonly number[]) => `${x.toFixed(4)},${y.toFixed(4)}`;
 
 export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPositions, suspended }: ReferenceDataDeps) {
@@ -61,7 +63,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
     const pendingSnapshots = new Map<string, unknown>();
     const ringSource = new VectorSource({ wrapX: false });
 
-    const usable = computed(() => entries.value.some(({ spec, status }) => spec.visible && status === 'ready'));
+    const usable = computed(() => entries.value.some(({ spec, count }) => spec.visible && count > 0));
 
     // ---- 表示 ----
     const layerOf = (id: string) => group.value?.getLayers().getArray().find((layer) => layer.get('referenceId') === id) as VectorImageLayer<VectorSource> | undefined;
@@ -71,7 +73,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
         const line = strong
             ? [new Style({ stroke: new Stroke({ color: '#fff', width: 6 }), fill }), new Style({ stroke: new Stroke({ color, width: 3 }) })]
             : [new Style({ stroke: new Stroke({ color, width: 1.5 }), fill })];
-        const image = new Circle({ radius: strong ? 7 : 5, fill: new Fill({ color }), stroke: new Stroke({ color: '#fff', width: 1.5 }) });
+        const image = new Circle({ declutterMode: 'none', radius: strong ? 7 : 5, fill: new Fill({ color }), stroke: new Stroke({ color: '#fff', width: 1.5 }) });
         const point = new Style({ image });
         return (feature: any) => {
             if (feature.getGeometry().getType() !== 'Point') return line;
@@ -142,7 +144,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
             return source && geoJsonReferenceFeatures(source.fc, lang());
         }
         const snapshot = pendingSnapshots.get(spec.id) ?? (mapUid.value ? await window.referenceData.snapshot(mapUid.value, spec.id) : null);
-        return snapshot ? geoJsonReferenceFeatures(snapshot, lang()) : null;
+        return snapshot ? geoJsonReferenceFeatures(snapshot, lang(), spec.kind === 'vector') : null;
     }
 
     async function refresh(entry: ReferenceEntry): Promise<void> {
@@ -160,7 +162,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
 
     // ---- 保存（編集環境。保存済みの地図だけ） ----
     async function persist(entry: ReferenceEntry): Promise<void> {
-        if (!mapUid.value) return;
+        if (!mapUid.value || !entries.value.includes(entry)) return;
         const { id } = entry.spec;
         const snapshot = pendingSnapshots.get(id);
         try {
@@ -196,13 +198,15 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
             }));
             entry = entries.value[0];
         }
-        draw(entry, gcpReferenceFeatures(otherLayers.value));
+        // 出していない間は作らない（編集のたびに呼ばれる）。出すときに作る
+        if (entry.spec.visible) draw(entry, gcpReferenceFeatures(otherLayers.value));
+        else entry.count = sizeOf(otherLayers.value);
         entry.status = 'ready';
     }
+    // 編集のたびに全レイヤーの入れ物が替わるので、出している間だけ、中身を比べる
     watch(otherLayers, (now, before) => {
-        const same = now.length === before.length && now.every((layer, index) =>
-            layer.gcps === before[index].gcps && layer.edges === before[index].edges && layer.crs === before[index].crs && layer.labelPrefix === before[index].labelPrefix);
-        if (!same) syncOwnLayers();
+        const shown = entries.value.some(({ spec }) => spec.kind === 'layers' && spec.visible);
+        if (shown ? !isEqual(now, before) : sizeOf(now) !== sizeOf(before) || now.length !== before.length) syncOwnLayers();
     });
 
     // ---- 操作 ----
@@ -228,6 +232,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
 
     function setVisible(entry: ReferenceEntry, visible: boolean): void {
         entry.spec.visible = visible;
+        if (entry.spec.kind === 'layers') syncOwnLayers();
         applyLook(entry);
         void persist(entry);
     }
@@ -237,7 +242,11 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
         if (layer) group.value?.getLayers().remove(layer);
         entries.value = entries.value.filter((other) => other !== entry);
         pendingSnapshots.delete(entry.spec.id);
-        if (stored && mapUid.value) void window.referenceData.remove(mapUid.value, entry.spec.id);
+        if (entry.status === 'loading' && entry.spec.kind === 'vector') void window.referenceData.cancelVector(entry.spec.id);
+        if (!stored || !mapUid.value) return;
+        void window.referenceData.remove(mapUid.value, entry.spec.id);
+        // 並びの番号を詰める
+        persistAll();
     }
 
     /** 参照先を読み直す。外から取ったものは、同じ範囲を取り直す（失敗したら今の中身のまま） */
@@ -257,6 +266,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
     }
 
     function zoomTo(entry: ReferenceEntry): void {
+        if (!layerOf(entry.spec.id) && entry.spec.kind === 'layers') draw(entry, gcpReferenceFeatures(otherLayers.value));
         const extent = layerOf(entry.spec.id)?.getSource()?.getExtent();
         if (extent && Number.isFinite(extent[0])) rt.mercMap?.getView().fit(extent, { padding: [60, 60, 60, 60], maxZoom: 18 });
     }
@@ -329,6 +339,8 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
     const bendNative = (point: readonly number[], crs: CrsObject | undefined): [number, number] | false =>
         bend && bend.coordinate[0] === point[0] && bend.coordinate[1] === point[1] ? nativeOf(bend, crs) : false;
 
+    const bendSnap = () => bend;
+
     /** 吸着した先が外から取ったデータなら、その帰属表記 */
     const attributionOf = (snap: ReferenceSnap | null): string | undefined =>
         entries.value.find(({ spec }) => spec.id === snap?.referenceId && spec.kind === 'vector')?.spec.attribution;
@@ -336,7 +348,7 @@ export function useReferenceData({ rt, t, lang, mapUid, otherLayers, gcpPosition
     return {
         entries, emphasized, snapping, panelOpen, dialogOpen, full, usable,
         attach, load, add, setVisible, remove: removeEntry, reload, zoomTo, titleOf, titleText, viewBbox,
-        findSnap, showRing, nativeOf, bendSnapInteraction, bendNative, attributionOf,
+        findSnap, showRing, nativeOf, bendSnapInteraction, bendNative, bendSnap, attributionOf,
     };
 }
 export type ReferenceData = ReturnType<typeof useReferenceData>;

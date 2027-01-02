@@ -17,9 +17,9 @@ const PARALLEL = 6;
 const MAX_TILE_BYTES = 16 * 1024 * 1024;
 
 export const VECTOR_PROVIDERS: readonly VectorProvider[] = [
-  { id: 'overture', title: 'Overture Maps', categories: [...VECTOR_CATEGORIES], attribution: '© OpenStreetMap contributors, Overture Maps Foundation', maxSpanMeters: MAX_SPAN_METERS },
-  { id: 'gsi', title: '地理院地図（最適化ベクトルタイル）', categories: [...VECTOR_CATEGORIES], attribution: '国土地理院最適化ベクトルタイル', maxSpanMeters: MAX_SPAN_METERS },
-  { id: 'osm', title: 'OpenStreetMap', categories: [...VECTOR_CATEGORIES], attribution: '© OpenStreetMap contributors (ODbL)', maxSpanMeters: MAX_SPAN_METERS },
+  { id: 'overture', title: { en: 'Overture Maps' }, categories: [...VECTOR_CATEGORIES], attribution: '© OpenStreetMap contributors, Overture Maps Foundation', maxSpanMeters: MAX_SPAN_METERS },
+  { id: 'gsi', title: { ja: '地理院地図', en: 'GSI Maps (Japan)' }, categories: [...VECTOR_CATEGORIES], attribution: '国土地理院最適化ベクトルタイル', maxSpanMeters: MAX_SPAN_METERS },
+  { id: 'osm', title: { en: 'OpenStreetMap' }, categories: [...VECTOR_CATEGORIES], attribution: '© OpenStreetMap contributors (ODbL)', maxSpanMeters: MAX_SPAN_METERS },
 ];
 
 class LoadError extends Error {

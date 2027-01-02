@@ -22,8 +22,8 @@
              :aria-label="t('reference.show', { name: data.titleOf(entry) })" @change="data.setVisible(entry, ($event.target as HTMLInputElement).checked)">
       <span class="reference-panel__swatch" :style="{ backgroundColor: referenceColorOf(entry.spec.color) }" aria-hidden="true"></span>
       <button type="button" class="reference-panel__name" data-testid="reference-zoom" :title="t('reference.zoom_to', { name: data.titleOf(entry) })" @click="data.zoomTo(entry)">{{ data.titleOf(entry) }}</button>
-      <span v-if="entry.status === 'ready'" class="text-muted" data-testid="reference-count">{{ entry.count }}</span>
-      <span v-else :class="entry.status === 'loading' ? 'text-muted' : 'text-warning-emphasis'" role="status">{{ t(`reference.status_${entry.status}`) }}</span>
+      <span v-if="entry.status !== 'ready'" :class="entry.status === 'loading' ? 'text-muted' : 'text-warning-emphasis'" role="status">{{ t(`reference.status_${entry.status}`) }}</span>
+      <span v-if="entry.count > 0" class="text-muted" data-testid="reference-count">{{ entry.count }}</span>
       <template v-if="entry.spec.kind !== 'layers'">
         <button v-if="entry.spec.kind !== 'file'" type="button" class="btn btn-sm btn-outline-secondary reference-panel__icon" data-testid="reference-reload" :disabled="entry.status === 'loading'"
                 :aria-label="t('reference.reload', { name: data.titleOf(entry) })" :title="t('reference.reload', { name: data.titleOf(entry) })" @click="data.reload(entry)">

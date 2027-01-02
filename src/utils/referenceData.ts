@@ -52,7 +52,8 @@ export interface ReferenceSpec {
 
 export interface VectorProvider {
   id: string;
-  title: string;
+  /** 言語ごとの名前 */
+  title: Record<string, string>;
   categories: VectorCategory[];
   /** 地図の帰属表示に出す文（平文） */
   attribution: string;
@@ -154,8 +155,9 @@ const inLonLatRange = (geometry: ReferenceGeometry): boolean => {
 /**
  * 経緯度の GeoJSON（FeatureCollection・Feature・形だけ）を参考情報の地物にする。
  * 読めない形・経緯度でない座標の地物は飛ばす。GeoJSON でなければ null。
+ * `fromTiles` は、切り口の印（cut）を読むか。よそのデータの同じ名前の属性は、印ではない。
  */
-export function geoJsonReferenceFeatures(input: unknown, lang = 'ja'): ReferenceFeature[] | null {
+export function geoJsonReferenceFeatures(input: unknown, lang = 'ja', fromTiles = false): ReferenceFeature[] | null {
   const source = input as any;
   if (!source || typeof source !== 'object') return null;
   const items = source.type === 'FeatureCollection' ? source.features : source.type === 'Feature' ? [source] : [{ geometry: source, properties: null }];
@@ -165,7 +167,7 @@ export function geoJsonReferenceFeatures(input: unknown, lang = 'ja'): Reference
   for (const item of items) {
     const properties = item?.properties ?? {};
     const label = labelText(properties.label ?? properties.name ?? properties.title, lang);
-    const cut = Number(properties.cut) || undefined;
+    const cut = fromTiles ? Number(properties.cut) || undefined : undefined;
     for (const geometry of splitGeometry(item?.geometry)) {
       if (inLonLatRange(geometry)) features.push({ geometry, crs: WGS84, ...(label ? { label } : {}), ...(cut ? { cut } : {}) });
     }

@@ -275,3 +275,48 @@ test('対応線の折れ点も、まったく同じ値で合わせられ、動�
     expect(await page.evaluate(() => JSON.parse(JSON.stringify((window as any).testDebug.edges.value[0][1])))).toEqual([SHARED, kept]);
   }, [[[], [kept], [0, 2]]]);
 });
+
+test('外から取ったデータへ合わせると帰属表記を加えられ、読み直しに失敗しても中身と吸着は残る', async () => {
+  test.setTimeout(240_000);
+  await withMaps(async ({ app, page }) => {
+    // 外へは取りに行かず、決まった答えを返す。corner は線の角（頂点）
+    const answer = (ok: boolean) => evalMain(app, ({ ipcMain }, ok) => {
+      ipcMain.removeHandler('referenceData:loadVector');
+      ipcMain.handle('referenceData:loadVector', () => (ok ? {
+        ok: true, attribution: '© 見本の提供元', fetchedAt: '2027-01-02T00:00:00.000Z',
+        collection: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { category: 'road' },
+          geometry: { type: 'LineString', coordinates: [[139.700, 35.682], [139.7035, 35.682], [139.7035, 35.680]] } }] },
+      } : { ok: false, code: 'network' }));
+    }, ok);
+    await answer(true);
+    await page.evaluate(() => { const view = (window as any).testDebug.mercMapInfo().map.getView(); view.setResolution(4); });
+    await page.getByTestId('reference-toggle').click();
+    await page.getByTestId('reference-add').click();
+    await page.locator('label[for="referenceKind-vector"]').click();
+    await expect(page.getByTestId('reference-category-road')).toBeChecked();
+    await expect(page.getByTestId('reference-category-building')).not.toBeChecked();
+    await page.getByTestId('reference-load').click();
+    const row = page.locator('[data-reference-kind="vector"]');
+    await expect(row).toHaveAttribute('data-reference-status', 'ready');
+    await center(page);
+    await page.evaluate(() => { (window as any).testDebug.mapData.value.dataAttr = { ja: '自分の表記' }; });
+
+    const corner = await page.evaluate(() => (window as any).testDebug.mercMapInfo().map.getLayer('references').getLayers().getArray()
+      .at(-1).getSource().getFeatures()[0].getGeometry().getCoordinates()[1] as number[]);
+    await dragTo(page, 0, corner, [6, 5]);
+    expect(await geo(page, 0)).toEqual(corner);
+    await expect(page.getByText('© 見本の提供元').last()).toBeVisible();
+    await page.getByRole('button', { name: 'データ帰属に加える' }).click();
+    expect(await page.evaluate(() => (window as any).testDebug.mapData.value.dataAttr.ja)).toBe('自分の表記, © 見本の提供元');
+    await expect(page.getByRole('button', { name: 'データ帰属に加える' })).toHaveCount(0);
+
+    await answer(false);
+    await row.getByTestId('reference-reload').click();
+    await expect(row).toHaveAttribute('data-reference-status', 'failed');
+    await expect(row.getByTestId('reference-count')).toHaveText('1');
+    await dragTo(page, 0, [corner[0] + 500, corner[1] + 500], [0, 0]);
+    await dragTo(page, 0, corner, [-6, 5]);
+    expect(await geo(page, 0)).toEqual(corner);
+    await expect(page.getByRole('button', { name: 'データ帰属に加える' }), 'もう入っている表記は勧めない').toHaveCount(0);
+  });
+});

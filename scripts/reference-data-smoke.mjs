@@ -138,6 +138,9 @@ const m = await import(pathToFileURL(path.join(workDir, 'dist/m.mjs')).href);
     { type: 'Feature', properties: {}, geometry: null },
   ] });
   assert.deepEqual(read.map(({ geometry, label }) => [geometry.type, label]), [['Point', '城'], ['LineString', undefined], ['LineString', undefined]]);
+  const marked = { type: 'Feature', properties: { cut: 1 }, geometry: { type: 'LineString', coordinates: [[1, 1], [2, 2]] } };
+  assert.equal(m.geoJsonReferenceFeatures(marked)[0].cut, undefined, '利用者のデータの cut は切り口の印ではない');
+  assert.equal(m.geoJsonReferenceFeatures(marked, 'ja', true)[0].cut, 1);
   assert.equal(m.geoJsonReferenceFeatures({ type: 'Topology' }), null);
   assert.equal(m.sameCrs(undefined, { epsg: 3857 }), true);
   assert.equal(m.sameCrs({ epsg: 6677 }, { epsg: 6678 }), false);

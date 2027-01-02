@@ -30,7 +30,7 @@
           <form v-else-if="kind === 'vector'" @submit.prevent="loadVector">
             <label class="form-label" for="referenceProvider">{{ t('reference.provider') }}</label>
             <select id="referenceProvider" v-model="providerId" class="form-select form-select-sm mb-3" data-testid="reference-provider" :disabled="loading">
-              <option v-for="item in providers" :key="item.id" :value="item.id">{{ item.title }}</option>
+              <option v-for="item in providers" :key="item.id" :value="item.id">{{ nameOf(item) }}</option>
             </select>
             <fieldset class="mb-3" :disabled="loading">
               <legend class="form-label fs-6">{{ t('reference.categories') }}</legend>
@@ -81,7 +81,7 @@ import type { ReferenceData } from '../../views/mapedit/useReferenceData';
 const KINDS = ['map', 'poi', 'vector', 'file'] as const;
 
 const props = defineProps<{ data: ReferenceData; currentMapUid?: string }>();
-const { t } = useTranslation();
+const { t, i18next } = useTranslation();
 const { dialogOpen } = props.data;
 
 const root = ref<HTMLElement | null>(null);
@@ -97,6 +97,7 @@ const bbox = props.data.viewBbox();
 const requestId = crypto.randomUUID();
 let closed = false;
 
+const nameOf = ({ title }: VectorProvider): string => title[i18next.language] ?? title.en;
 const provider = computed(() => providers.value.find(({ id }) => id === providerId.value));
 const usableBbox = isLonLatBbox(bbox) ? bbox : null;
 const wanted = computed(() => categories.value.filter((category) => provider.value?.categories.includes(category)));
@@ -134,19 +135,21 @@ async function loadVector(): Promise<void> {
   if (loading.value || vectorBlocked.value || !provider.value || !usableBbox) return;
   error.value = null;
   loading.value = true;
-  const { id, title } = provider.value;
+  const { id } = provider.value;
+  const name = nameOf(provider.value);
   const chosen = [...wanted.value];
   const result = await window.referenceData.loadVector(requestId, { provider: id, categories: chosen, bbox: [...usableBbox] }).catch(() => null);
   loading.value = false;
   if (closed) return;
   if (!result?.ok) {
     const code = result?.code ?? 'network';
-    error.value = ['too-many', 'busy', 'parse'].includes(code) ? code.replace('-', '_') : 'network';
+    // 断られた（http-status）ときも、つながってはいるので、別の提供元を勧める
+    error.value = ({ 'too-many': 'too_many', busy: 'busy', parse: 'parse', 'http-status': 'parse' } as Record<string, string>)[code] ?? 'network';
     return;
   }
   if (result.collection.features.length === 0) { error.value = 'empty'; return; }
   void props.data.add({
-    kind: 'vector', title: `${title}: ${chosen.map((category) => t(`reference.category_${category}`)).join('・')}`,
+    kind: 'vector', title: `${name}: ${chosen.map((category) => t(`reference.category_${category}`)).join(', ')}`,
     provider: id, categories: chosen, bbox: usableBbox, fetchedAt: result.fetchedAt, attribution: result.attribution,
   }, result.collection);
   close();
