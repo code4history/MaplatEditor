@@ -178,6 +178,7 @@ const EXPECTED_TEST_IDS = [
   'merc-generate-button',
   'plugin-action',
   'plugin-action-reason',
+  'reference-toggle',
   'supplement-band-icon',
   'thumbnail-derive-52',
   'thumbnail-pending-note',

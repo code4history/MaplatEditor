@@ -3655,7 +3655,7 @@ check('map input begun before the document or the image coordinates were swapped
   // マーカーを離した時: 印が在れば、何も書かずに描き直す（印は、ここと、次に掴んだ時に外す）
   assert.match(
     mapEdit,
-    /handleUpEvent\(evt: MapBrowserEvent<any>\) \{\s*activeMapGestures\.delete\(this\);\s*(?:\/\/[^\n]*\n\s*)*if \(staleMapGestures\.delete\(this\)\) \{\s*this\.coordinate_ = null as any;\s*this\.feature_ = null;\s*gcpsToMarkers\(\);\s*return false;\s*\}\s*if \(documentEditsBlocked\.value/,
+    /handleUpEvent\(evt: MapBrowserEvent<any>\) \{\s*activeMapGestures\.delete\(this\);\s*referenceData\.showRing\(null\);\s*(?:\/\/[^\n]*\n\s*)*if \(staleMapGestures\.delete\(this\)\) \{\s*this\.coordinate_ = null as any;\s*this\.feature_ = null;\s*gcpsToMarkers\(\);\s*return false;\s*\}\s*if \(documentEditsBlocked\.value/,
     'releasing a marker marked stale writes nothing and redraws',
   );
   assert.match(

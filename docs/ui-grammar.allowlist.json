@@ -115,6 +115,13 @@
   },
   {
     "rule": "dialog.ad-hoc-modal",
+    "file": "src/components/mapedit/ReferenceDataDialog.vue",
+    "testid": "reference-dialog",
+    "reason": "一覧からの選択と入力を伴うモーダル（GcpCsvImportDialog と同型）。共通枠への抽出は未実施のため、この入口だけを許可する。",
+    "source": "docs/ui-grammar.md#53-ネイティブのダイアログとアプリ内のモーダル"
+  },
+  {
+    "rule": "dialog.ad-hoc-modal",
     "file": "src/components/mapedit/GcpCsvImportDialog.vue",
     "testid": "gcp-csv-dialog",
     "reason": "入力・選択を伴う既存の形のモーダル（MercTileSetModal と同型）。共通枠への抽出は未実施のため、この入口だけを許可する。",

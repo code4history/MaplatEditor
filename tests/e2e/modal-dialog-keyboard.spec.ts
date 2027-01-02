@@ -139,6 +139,15 @@ table('map', [
     },
     open: async (page) => { await page.getByTestId('map-edit-gcp-csv-pick').click(); },
   },
+  {
+    name: '参考情報を足す', testId: 'reference-dialog', escape: 'closes',
+    opener: (page) => page.getByTestId('reference-add'),
+    prepare: async (page) => {
+      await page.getByTestId('map-tab-gcps').click();
+      await page.getByTestId('reference-toggle').click();
+    },
+    open: async (page) => { await page.getByTestId('reference-add').click(); },
+  },
 ], async (page, app, root) => {
   const saveFolder = await page.evaluate(() => window.settings.get('saveFolder'));
   const csv = path.join(root, 'points.csv');

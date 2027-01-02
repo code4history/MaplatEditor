@@ -17,6 +17,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 export const WINDOWS = [
   { file: 'src/components/ProgressModal.vue', escape: 'never' },
   { file: 'src/components/mapedit/GcpCsvImportDialog.vue', escape: 'closes' },
+  { file: 'src/components/mapedit/ReferenceDataDialog.vue', escape: 'closes' },
   { file: 'src/components/mapedit/MercTileSetModal.vue', escape: 'closes' },
   { file: 'src/components/mapedit/IiifImportDialog.vue', escape: 'closes' },
   { file: 'src/components/AppImportDialog.vue', escape: 'closes' },

@@ -229,6 +229,7 @@ import { disposeCrsEstimation, registerCrsHandlers } from './ipc/crs'
 import { registerAssetDraftHandlers } from './ipc/assetDrafts'
 import { registerAppHandlers } from './ipc/apps'
 import { registerPoisourceHandlers } from './ipc/poisource'
+import { registerReferenceDataHandlers } from './ipc/referencedata'
 import { registerAppAssetHandlers } from './ipc/appassets'
 import { registerAssetHandlers } from './ipc/assets'
 import { registerImageAssetHandlers } from './ipc/assets-images'
@@ -349,6 +350,7 @@ app.whenReady().then(async () => {
   registerAssetDraftHandlers()
   registerAppHandlers()
   registerPoisourceHandlers()
+  registerReferenceDataHandlers()
   registerAppAssetHandlers()
   registerAssetHandlers()
   registerImageAssetHandlers()

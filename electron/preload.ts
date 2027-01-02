@@ -285,6 +285,19 @@ contextBridge.exposeInMainWorld('poiSources', {
   pickImportFile: () => ipcRenderer.invoke('poisource:pickImportFile'),
 })
 
+// 参考情報（地図の編集の地理の面に重ねる、読むだけのデータ）
+contextBridge.exposeInMainWorld('referenceData', {
+  vectorProviders: () => ipcRenderer.invoke('referenceData:vectorProviders'),
+  loadVector: (requestId: string, input: any) => ipcRenderer.invoke('referenceData:loadVector', requestId, input),
+  cancelVector: (requestId: string) => ipcRenderer.invoke('referenceData:cancelVector', requestId),
+  mapPoints: (mapUid: string) => ipcRenderer.invoke('referenceData:mapPoints', mapUid),
+  pickFile: () => ipcRenderer.invoke('referenceData:pickFile'),
+  list: (mapUid: string) => ipcRenderer.invoke('referenceData:list', mapUid),
+  snapshot: (mapUid: string, id: string) => ipcRenderer.invoke('referenceData:snapshot', mapUid, id),
+  put: (mapUid: string, spec: any, order: number, snapshot?: any) => ipcRenderer.invoke('referenceData:put', mapUid, spec, order, snapshot),
+  remove: (mapUid: string, id: string) => ipcRenderer.invoke('referenceData:remove', mapUid, id),
+})
+
 contextBridge.exposeInMainWorld('assets', {
   checkSlug: (payload: { slug: string; excludeUid?: string }) =>
     ipcRenderer.invoke('asset:checkSlug', payload),
